@@ -12,3 +12,7 @@
 - [ ] Contract examples exist for the edit, reorder and remove commands; both sides parse them.
 - [ ] Server tests cover each edit, the order surviving a reload, removal leaving the folder untouched, and the refusals.
 - [ ] The phone app has an Edit project screen (name, command, remove) and a way to reorder the list; state holder tests cover them.
+
+## Comments
+
+**2026-12-02.** Each edit here saves through ticket 09's per-project save (its Comments hold the rules: the file is the truth, save first then show, a half-written file refuses the command). A server test checks that an edit keeps a field this version doesn't know on the edited project, and leaves an entry Iris can't use where it was.

@@ -14,3 +14,7 @@
 - [ ] When the allowed phone changes, WebSockets already open from any other device are closed (today each is checked only when it opens; found in ticket 04's review); a server test covers it.
 - [ ] If Tailscale isn't up at start, the PC app retries binding until it can, and the tray says so; a test with the fake port covers the retry.
 - [ ] Tried for real: pick the phone in the settings window, and the phone app connects; quit Tailscale and the tray says waiting, start it and the phone app reconnects.
+
+## Comments
+
+**2026-12-02, open question from the architecture review after ticket 04 (not decided: put it to the user before starting).** The retry this ticket must test lives in `pc/src/main.ts`, which imports Electron, so no test can load it; and `startServer` is handed a host and a port its caller works out from the same Iris core and Windows port it also passes. The candidate: the PC app's server owns its listening (finding the Tailscale address, binding, retrying, and the status the tray shows), taking only Iris core and the Windows port. That makes the retry testable with the fake port, and gives "listens only on the Tailscale address" a test.

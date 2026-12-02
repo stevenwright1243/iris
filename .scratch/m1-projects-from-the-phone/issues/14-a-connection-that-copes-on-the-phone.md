@@ -13,3 +13,7 @@
 - [ ] Contract examples exist for a version mismatch; the PC app reports its protocol version and both sides parse the examples.
 - [ ] State holder tests with the fake PC link cover a drop and reconnect with a changed state, refused, version mismatch, and unreachable.
 - [ ] Tried for real: switch the phone from Wi-Fi to mobile data with the app open and watch it reconnect; turn Tailscale off on the phone and see the banner.
+
+## Comments
+
+**2026-12-02, open question from the architecture review after ticket 04 (not decided: put it to the user before starting).** The real PC link (`KtorPcLink`) has no test: seam 3's fake replaces all of it, so this ticket's "drop and reconnect" tests would exercise only the fake, while the pings, backoff and version check land in untested code. The candidate: a seam inside the PC link between what it decides (which state when, retry and backoff, the version check, unreachable since) and how the bytes travel, with two adapters (Ktor in the app, a scripted one with a fake clock in tests). It adds a fifth test seam to the spec's four.

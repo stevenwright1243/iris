@@ -9,4 +9,5 @@
 - [ ] The settings window lists the projects and project folders and offers add, edit, reorder and remove, all through the preload bridge's existing commands (Iris core gains nothing new).
 - [ ] The settings window updates when the phone app changes something, and the phone app updates when the settings window does.
 - [ ] Errors (e.g. `badCommand`) show in the settings window in plain words.
+- [ ] The settings window shows a note for each saved project entry Iris can't use, saying which one and why (agreed 2026-12-02; until now only the PC app's log says so, through `unusableProjects` in `pc/src/settings.ts`). The phone app's list stays clean. This is the one thing Iris core gains here.
 - [ ] Tried for real: add a project in the settings window and see it appear on the phone; rename it on the phone and see the settings window change.

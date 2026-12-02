@@ -14,3 +14,16 @@
 - [ ] Server tests use temp folders with package.json files to cover the finder, adding (found and custom), the refusals, and the project folders being saved and reloaded.
 - [ ] The phone app has an Add project screen (candidates with their script choices, or a custom command, plus a name) and project folders in its Settings screen; typing uses the phone's keyboard normally; the screens reflow in split screen and landscape. State holder tests cover the add flow.
 - [ ] Tried for real: add mobile novels from the phone with its `start` script.
+- [ ] The opening step (agreed 2026-12-02, see Comments): Iris core is the only thing that saves settings, and saves one project at a time onto the file's own entry, by the rules below; server tests cover each rule, and contract examples exist for the two new errors (a failed save; a settings file that can't be read right now).
+
+## Comments
+
+**2026-12-02, from the architecture review after ticket 04 (Iris core's write path).** Decided with the user, by grilling:
+
+1. **The file is the truth.** Every save reads `settings.json` as it is at that moment and applies the one change on top; what Iris core has in memory is never written out whole.
+2. **Save first, then show.** Only a saved change is published. If the save fails (disk full, file locked), the command answers with an error and the full state stays as it was.
+3. **Mid-edit means refuse.** If the file is half-written when a command arrives, the command is refused with its own error code and a plain message ("finish editing it on the PC"), and the file is left alone. A broken file is set aside only at start, never while the PC app runs.
+4. **The file watch stays**, so edits made by hand keep working. Iris core's own saves fire it too; nothing has changed by then, so nothing is pushed twice.
+5. **One project at a time, by id.** Adding, changing, reordering or removing writes onto the file's own entry for that id, so the entries Iris can't use, and the fields of each project this version doesn't know, survive. Of two entries with the same id, the first is the project and the rest count as entries Iris can't use (done on the reading side, 2026-12-02).
+
+Why it matters: writing the list whole from what was read would drop both. Until this ticket, the types forbid it (`SettingsChanges` in `pc/src/settings.ts` leaves `projects` out, and a test holds that). Ticket 10's edits use the same per-project save.
