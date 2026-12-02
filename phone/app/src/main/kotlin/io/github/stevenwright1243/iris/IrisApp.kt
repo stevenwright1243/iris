@@ -1,0 +1,21 @@
+package io.github.stevenwright1243.iris
+
+import android.app.Application
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import io.github.stevenwright1243.iris.data.DataStorePcAddressStore
+import io.github.stevenwright1243.iris.data.KtorPcLink
+import io.github.stevenwright1243.iris.data.PcAddressStore
+import io.github.stevenwright1243.iris.data.PcLink
+
+// The app as a whole (named in AndroidManifest.xml): made once, before any
+// screen, and holds what every screen shares. `by lazy` makes each the first
+// time it's asked for.
+class IrisApp : Application() {
+    val pcAddressStore: PcAddressStore by lazy { DataStorePcAddressStore(this) }
+    val pcLink: PcLink by lazy { KtorPcLink(pcAddressStore.address) }
+}
+
+/** The app object, from inside a screen. */
+@Composable
+fun irisApp(): IrisApp = LocalContext.current.applicationContext as IrisApp

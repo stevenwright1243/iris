@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android refuses plain (unencrypted) HTTP unless this says otherwise.
+     The PC app speaks plain HTTP, which is safe only because Tailscale's
+     WireGuard encrypts it, so it's allowed only for the PC's Tailscale
+     names: its MagicDNS name (`hyte.<tailnet>.ts.net`) and its short name
+     (`hyte`). Everything else stays HTTPS only. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">ts.net</domain>
+        <domain includeSubdomains="false">hyte</domain>
+    </domain-config>
+</network-security-config>

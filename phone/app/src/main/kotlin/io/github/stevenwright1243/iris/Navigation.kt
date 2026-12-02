@@ -1,24 +1,38 @@
 package io.github.stevenwright1243.iris
 
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
-import io.github.stevenwright1243.iris.ui.main.MainScreen
+import io.github.stevenwright1243.iris.ui.projects.ProjectsScreen
+import io.github.stevenwright1243.iris.ui.projects.ProjectsViewModel
+import io.github.stevenwright1243.iris.ui.settings.SettingsScreen
+import io.github.stevenwright1243.iris.ui.settings.SettingsViewModel
 
-// The app's screens and the back stack between them (Navigation 3). One
-// screen for now.
+// The app's screens and the back stack between them (Navigation 3). Each
+// screen's state holder is made here, from what the app shares (IrisApp).
 @Composable
 fun MainNavigation() {
-    val backStack = rememberNavBackStack(Main)
+    val backStack = rememberNavBackStack(Projects)
+    val app = irisApp()
 
     NavDisplay(
         backStack = backStack,
         onBack = { backStack.removeLastOrNull() },
         entryProvider =
             entryProvider {
-                entry<Main> {
-                    MainScreen()
+                entry<Projects> {
+                    ProjectsScreen(
+                        viewModel = viewModel { ProjectsViewModel(app.pcLink) },
+                        onOpenSettings = { backStack.add(Settings) },
+                    )
+                }
+                entry<Settings> {
+                    SettingsScreen(
+                        viewModel = viewModel { SettingsViewModel(app.pcAddressStore) },
+                        onDone = { backStack.removeLastOrNull() },
+                    )
                 }
             },
     )

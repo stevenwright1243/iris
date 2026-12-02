@@ -1,0 +1,53 @@
+package io.github.stevenwright1243.iris.data
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+// What the PC app sends the phone app: the Kotlin side of the contract. The
+// repo's `contract/` folder shows each message by example; the unit tests
+// parse those same files, as the PC app's tests do.
+
+/** The protocol version this phone app was built for. */
+const val PROTOCOL_VERSION = 1
+
+/** The PC app's port unless the PC's address names another. */
+const val DEFAULT_PC_PORT = 4870
+
+// `sealed`: these are the only kinds of message. Each is told apart by its
+// `type` field, which kotlinx.serialization reads to pick the class whose
+// `@SerialName` matches.
+@Serializable
+sealed interface PcMessage
+
+/** Everything the phone app shows, sent whole on every change. */
+@Serializable
+@SerialName("fullState")
+data class FullState(
+    val protocolVersion: Int,
+    val projects: List<Project>,
+) : PcMessage
+
+/** One of the user's projects on the PC. */
+@Serializable
+data class Project(
+    val id: String,
+    val name: String,
+    val folder: String,
+    val command: String,
+    val order: Int,
+)
+
+/** An error, with a code to act on and words for the user. */
+@Serializable
+@SerialName("error")
+data class PcError(
+    val code: String,
+    val message: String,
+) : PcMessage
+
+// Fields this version doesn't know (from a newer PC app) are skipped.
+private val json = Json { ignoreUnknownKeys = true }
+
+/** Reads one message from the PC app; throws if it isn't one. */
+fun decodePcMessage(text: String): PcMessage = json.decodeFromString(PcMessage.serializer(), text)

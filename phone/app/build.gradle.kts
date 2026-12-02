@@ -125,4 +125,22 @@ dependencies {
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+
+    // The PC link: Ktor's client on OkHttp (plain requests and the
+    // WebSocket), with the messages read by kotlinx.serialization.
+    implementation(libs.ktor.client.okhttp)
+    implementation(libs.ktor.client.websockets)
+    implementation(libs.kotlinx.serialization.json)
+
+    // The phone app's own settings (the PC's Tailscale name).
+    implementation(libs.androidx.datastore.preferences)
+}
+
+// The unit tests read the contract's example files (the repo's `contract/`
+// folder, shared with the PC app's tests) from where this property says,
+// and run again whenever those files change.
+tasks.withType<Test>().configureEach {
+    val contract = rootProject.layout.projectDirectory.dir("../contract")
+    inputs.dir(contract).withPropertyName("contract").withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("iris.contract", contract.asFile.absolutePath)
 }
