@@ -1,0 +1,102 @@
+// The commands the phone app (through the server) and the settings window
+// (through the preload bridge) can give, read the same way for both and
+// handed to Iris core. Neither caller holds logic of its own about them.
+// There is deliberately no command for changing the allowed phone: only the
+// settings window can, through its own call (settings-window-calls.ts).
+import type { Command, ErrorMessage } from './contract';
+import type { Answer, IrisCore } from './iris-core';
+
+/**
+ * The command in a request's body, or undefined if it isn't one this
+ * version knows. Only the fields a command has are kept; anything else in
+ * the body is ignored.
+ */
+export const commandIn = (body: unknown): Command | undefined => {
+  if (typeof body !== 'object' || body === null) {
+    return undefined;
+  }
+  const { type, projectId, projectIds, name, folder, command } = body as Record<
+    string,
+    unknown
+  >;
+  // `value is string`: where this check passes, TypeScript treats the value
+  // as text.
+  const isText = (value: unknown): value is string => typeof value === 'string';
+  if (
+    (type === 'start' || type === 'stop' || type === 'removeProject') &&
+    isText(projectId)
+  ) {
+    return { type, projectId };
+  }
+  if (type === 'scan') {
+    return { type };
+  }
+  if (
+    type === 'addProject' &&
+    isText(folder) &&
+    isText(command) &&
+    (name === undefined || isText(name))
+  ) {
+    return { type, name, folder, command };
+  }
+  if (
+    (type === 'addProjectFolder' || type === 'removeProjectFolder') &&
+    isText(folder)
+  ) {
+    return { type, folder };
+  }
+  if (
+    type === 'editProject' &&
+    isText(projectId) &&
+    isText(command) &&
+    (name === undefined || isText(name))
+  ) {
+    return { type, projectId, name, command };
+  }
+  if (
+    type === 'reorderProjects' &&
+    Array.isArray(projectIds) &&
+    projectIds.every(isText)
+  ) {
+    return { type, projectIds };
+  }
+  return undefined;
+};
+
+/**
+ * What a command answers: the full state after it, or the candidates for a
+ * scan (`body`), or the error saying why not.
+ */
+export type Reply =
+  | { ok: true; body: object }
+  | { ok: false; error: ErrorMessage };
+
+/** Hands a command to Iris core and turns its answer into the reply. */
+export const replyTo = async (
+  core: IrisCore,
+  command: Command,
+): Promise<Reply> => {
+  // Iris core's answer to a command that changes the state.
+  const fromAnswer = (answer: Answer): Reply =>
+    answer.ok ? { ok: true, body: answer.state } : answer;
+  switch (command.type) {
+    case 'start':
+      return fromAnswer(await core.start(command.projectId));
+    case 'stop':
+      return fromAnswer(await core.stop(command.projectId));
+    case 'scan':
+      return { ok: true, body: core.scan() };
+    case 'addProject':
+      return fromAnswer(core.addProject(command));
+    case 'addProjectFolder':
+      return fromAnswer(core.addProjectFolder(command.folder));
+    case 'removeProjectFolder':
+      return fromAnswer(core.removeProjectFolder(command.folder));
+    case 'editProject':
+      return fromAnswer(core.editProject(command));
+    case 'reorderProjects':
+      return fromAnswer(core.reorderProjects(command.projectIds));
+    case 'removeProject':
+      return fromAnswer(core.removeProject(command.projectId));
+  }
+};

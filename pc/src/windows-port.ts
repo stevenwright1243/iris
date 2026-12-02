@@ -10,6 +10,16 @@ export interface TailnetDevice {
   name: string;
 }
 
+/** A device on the tailnet as Tailscale's device list gives it. */
+export interface TailnetPeer extends TailnetDevice {
+  /** The name the device gives itself (e.g. `Steven's S24+`). */
+  hostName: string;
+  /** Its operating system as Tailscale says it (`android`, `windows`...). */
+  os: string;
+  /** Whether Tailscale sees it connected just now. */
+  online: boolean;
+}
+
 /** A process running on the PC, as Windows' process list gives it. */
 export interface ProcessInfo {
   /** The process id (Windows reuses them once a process has gone). */
@@ -66,4 +76,9 @@ export interface WindowsPort {
   tailscaleAddress(): Promise<string | undefined>;
   /** Which tailnet device owns an address, or undefined if none does. */
   whoIs(address: string): Promise<TailnetDevice | undefined>;
+  /**
+   * The tailnet's other devices (not this PC), or undefined while Tailscale
+   * is down.
+   */
+  tailnetDevices(): Promise<TailnetPeer[] | undefined>;
 }

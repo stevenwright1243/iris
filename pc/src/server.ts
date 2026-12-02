@@ -1,31 +1,57 @@
 // The PC app's server: what the phone app talks to (Node's `http` plus the
-// `ws` WebSocket library, in the main process). Before anything else, every
-// request and every WebSocket upgrade asks Tailscale (through the Windows
-// port) which device is calling, and anything but the allowed phone gets a
-// 403 and nothing more. The routes are in contract/README.md. It decides
-// nothing about projects: it reads each command, hands it to Iris core, and
-// sends back Iris core's answer.
+// `ws` WebSocket library, in the main process). It owns its listening: it
+// asks the Windows port for the PC's Tailscale address and listens only
+// there (never on every address), waits and tries again while Tailscale is
+// down or the port is taken, and listens afresh if the address goes away or
+// changes. Its status (what the tray shows) says which of those it's in.
+//
+// Before anything else, every request and every WebSocket upgrade asks
+// Tailscale (through the Windows port) which device is calling, and
+// anything but the allowed phone gets a 403 and nothing more; open
+// WebSockets from a device that's no longer the allowed phone are closed.
+// The routes are in contract/README.md. It decides nothing about projects:
+// it reads each command, hands it to Iris core, and sends back Iris core's
+// answer (commands.ts).
 import http from 'node:http';
 import type { Duplex } from 'node:stream';
-import { WebSocketServer } from 'ws';
-import type { Command, ErrorMessage } from './contract';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { commandIn, replyTo } from './commands';
+import type { ErrorMessage } from './contract';
 import { BAD_REQUEST, REFUSED } from './contract';
-import type { Answer, IrisCore } from './iris-core';
-import type { WindowsPort } from './windows-port';
+import type { IrisCore } from './iris-core';
+import type { TailnetDevice, WindowsPort } from './windows-port';
+
+/** Whether, and where, the server is listening; the tray shows it. */
+export type ListenStatus =
+  | { state: 'waitingForTailscale' }
+  | { state: 'cantListen'; address: string; port: number; reason: string }
+  | { state: 'listening'; address: string; port: number }
+  | { state: 'phoneConnected'; address: string; port: number };
 
 export interface RunningServer {
-  /** The port it listens on (the one asked for, or the one given for 0). */
-  port: number;
+  /** Resolves with the port once the server first listens. */
+  listening: Promise<number>;
+  /** The port it listens on now (the one given for 0), or undefined. */
+  port(): number | undefined;
+  status(): ListenStatus;
+  /** Calls `listener` with each new status; returns a way to stop. */
+  onStatus(listener: (status: ListenStatus) => void): () => void;
   close(): Promise<void>;
 }
 
 interface ServerOptions {
   core: IrisCore;
   windows: WindowsPort;
-  /** The address to listen on: the PC's Tailscale address, never all. */
-  host: string;
-  port: number;
+  /** The port to listen on; the settings' port unless given (tests: 0). */
+  port?: number;
+  /** How long between looks at the Tailscale address (tests make it short). */
+  retryMs?: number;
 }
+
+// How long between looks at the PC's Tailscale address, both while waiting
+// for it and, once listening, to notice it going away. Each look runs
+// `tailscale ip -4` (about 30 ms).
+const RETRY_MS = 5000;
 
 const NOT_FOUND: ErrorMessage = {
   type: 'error',
@@ -71,91 +97,6 @@ const readJson = (request: http.IncomingMessage) =>
     request.on('error', () => resolve(undefined));
   });
 
-// The command in a request's body, or undefined if it isn't one this
-// version knows.
-const commandIn = (body: unknown): Command | undefined => {
-  if (typeof body !== 'object' || body === null) {
-    return undefined;
-  }
-  const { type, projectId, projectIds, name, folder, command } = body as Record<
-    string,
-    unknown
-  >;
-  // `value is string`: where this check passes, TypeScript treats the value
-  // as text.
-  const isText = (value: unknown): value is string => typeof value === 'string';
-  if (
-    (type === 'start' || type === 'stop' || type === 'removeProject') &&
-    isText(projectId)
-  ) {
-    return { type, projectId };
-  }
-  if (type === 'scan') {
-    return { type };
-  }
-  if (
-    type === 'addProject' &&
-    isText(folder) &&
-    isText(command) &&
-    (name === undefined || isText(name))
-  ) {
-    return { type, name, folder, command };
-  }
-  if (
-    (type === 'addProjectFolder' || type === 'removeProjectFolder') &&
-    isText(folder)
-  ) {
-    return { type, folder };
-  }
-  if (
-    type === 'editProject' &&
-    isText(projectId) &&
-    isText(command) &&
-    (name === undefined || isText(name))
-  ) {
-    return { type, projectId, name, command };
-  }
-  if (
-    type === 'reorderProjects' &&
-    Array.isArray(projectIds) &&
-    projectIds.every(isText)
-  ) {
-    return { type, projectIds };
-  }
-  return undefined;
-};
-
-// What to send back: the body of a 200 (a full state, or the candidates for
-// a scan), or the error.
-type Reply = { ok: true; body: object } | { ok: false; error: ErrorMessage };
-
-// Hands a command to Iris core and turns its answer into the reply.
-const replyTo = async (core: IrisCore, command: Command): Promise<Reply> => {
-  // Iris core's answer to a command that changes the state.
-  const fromAnswer = (answer: Answer): Reply =>
-    answer.ok ? { ok: true, body: answer.state } : answer;
-  switch (command.type) {
-    case 'start':
-      return fromAnswer(await core.start(command.projectId));
-    case 'stop':
-      return fromAnswer(await core.stop(command.projectId));
-    case 'scan':
-      return { ok: true, body: core.scan() };
-    case 'addProject':
-      return fromAnswer(core.addProject(command));
-    case 'addProjectFolder':
-      return fromAnswer(core.addProjectFolder(command.folder));
-    case 'removeProjectFolder':
-      return fromAnswer(core.removeProjectFolder(command.folder));
-    case 'editProject':
-      return fromAnswer(core.editProject(command));
-    case 'reorderProjects':
-      return fromAnswer(core.reorderProjects(command.projectIds));
-    case 'removeProject':
-      return fromAnswer(core.removeProject(command.projectId));
-  }
-};
-
 const sendJson = (
   response: http.ServerResponse,
   status: number,
@@ -178,29 +119,39 @@ const refuseUpgrade = (socket: Duplex) => {
   );
 };
 
-/** Starts the server; resolves once it's listening. */
-export const startServer = async ({
+// The close code for a WebSocket whose device is no longer let in: 1008,
+// "policy violation".
+const NO_LONGER_ALLOWED = 1008;
+
+/**
+ * Starts the server: it listens as soon as Tailscale gives the PC an
+ * address, and keeps trying until then.
+ */
+export const startServer = ({
   core,
   windows,
-  host,
-  port,
-}: ServerOptions): Promise<RunningServer> => {
-  // Whether the caller at `address` is the allowed phone. A lookup that
-  // fails counts as no.
-  const isPhone = async (address: string | undefined) => {
+  port: givenPort,
+  retryMs = RETRY_MS,
+}: ServerOptions): RunningServer => {
+  // The caller at `address`, if it's the allowed phone. A lookup that fails
+  // counts as no.
+  const phoneAt = async (
+    address: string | undefined,
+  ): Promise<TailnetDevice | undefined> => {
     const phone = core.settings().allowedPhone;
     if (!phone || !address) {
-      return false;
+      return undefined;
     }
     try {
-      return (await windows.whoIs(address))?.id === phone.id;
+      const caller = await windows.whoIs(address);
+      return caller?.id === phone.id ? caller : undefined;
     } catch {
-      return false;
+      return undefined;
     }
   };
 
   const server = http.createServer(async (request, response) => {
-    if (!(await isPhone(request.socket.remoteAddress))) {
+    if (!(await phoneAt(request.socket.remoteAddress))) {
       sendJson(response, 403, REFUSED);
     } else if (request.method === 'GET' && request.url === '/state') {
       sendJson(response, 200, core.fullState());
@@ -223,6 +174,49 @@ export const startServer = async ({
     }
   });
 
+  // Each open WebSocket, with the id of the device that opened it.
+  const socketDevices = new Map<WebSocket, string>();
+
+  // The status, and those told when it changes.
+  let status: ListenStatus = { state: 'waitingForTailscale' };
+  const statusListeners = new Set<(status: ListenStatus) => void>();
+  const setStatus = (next: ListenStatus) => {
+    if (JSON.stringify(next) === JSON.stringify(status)) {
+      return;
+    }
+    status = next;
+    for (const listener of statusListeners) {
+      listener(status);
+    }
+  };
+
+  // Where it listens now, if it does.
+  let bound: { address: string; port: number } | undefined;
+  // Sets the status to listening, or phone connected while the phone's
+  // WebSocket is open.
+  const updateListeningStatus = () => {
+    if (bound) {
+      setStatus({
+        state: socketDevices.size > 0 ? 'phoneConnected' : 'listening',
+        ...bound,
+      });
+    }
+  };
+
+  // Closes `client` unless `deviceId` is the allowed phone's. It counts as
+  // gone at once; a device that doesn't answer the close is cut off after a
+  // second.
+  const closeUnlessPhone = (client: WebSocket, deviceId: string) => {
+    if (deviceId === core.settings().allowedPhone?.id) {
+      return;
+    }
+    client.close(NO_LONGER_ALLOWED, 'This device is no longer allowed.');
+    socketDevices.delete(client);
+    updateListeningStatus();
+    // `unref`: this timer alone doesn't keep the app from quitting.
+    setTimeout(() => client.terminate(), 1000).unref();
+  };
+
   // `noServer`: the WebSocket server takes only the upgrades handed to it
   // below, after the phone check.
   const live = new WebSocketServer({ noServer: true });
@@ -231,41 +225,135 @@ export const startServer = async ({
     // and an error with no listener (the caller hanging up meanwhile) would
     // crash the PC app.
     socket.on('error', () => socket.destroy());
-    if (!(await isPhone(request.socket.remoteAddress))) {
+    const phone = await phoneAt(request.socket.remoteAddress);
+    if (!phone) {
       refuseUpgrade(socket);
     } else if (request.url !== '/live') {
       socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
     } else {
       live.handleUpgrade(request, socket, head, (client) => {
+        socketDevices.set(client, phone.id);
+        client.on('close', () => {
+          socketDevices.delete(client);
+          updateListeningStatus();
+        });
+        updateListeningStatus();
         client.send(JSON.stringify(core.fullState()));
+        // The phone may have been changed while Tailscale was asked.
+        closeUnlessPhone(client, phone.id);
       });
     }
   });
 
   // Every change goes to every open WebSocket.
-  const stopListening = core.onChange((state) => {
+  const stopSending = core.onChange((state) => {
     const message = JSON.stringify(state);
     for (const client of live.clients) {
       client.send(message);
     }
   });
 
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, host, resolve);
+  // When the allowed phone changes, WebSockets opened by any other device
+  // are closed (each was checked only when it opened).
+  const stopWatchingPhone = core.onPhoneChange(() => {
+    for (const [client, deviceId] of socketDevices) {
+      closeUnlessPhone(client, deviceId);
+    }
   });
-  const address = server.address();
+
+  // An error after listening (rare) is logged rather than crashing the app.
+  server.on('error', (error) => console.error('Iris server error:', error));
+
+  const listen = (address: string, port: number) =>
+    new Promise<number>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(port, address, () => {
+        server.off('error', reject);
+        const at = server.address();
+        resolve(typeof at === 'object' && at ? at.port : port);
+      });
+    });
+
+  // Stops listening, closing every open connection and WebSocket.
+  const stopListening = async () => {
+    bound = undefined;
+    for (const client of live.clients) {
+      client.terminate();
+    }
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  };
+
+  let resolveListening: (port: number) => void = () => {};
+  const listening = new Promise<number>(
+    (resolve) => (resolveListening = resolve),
+  );
+
+  // The wait between looks, cut short when the server is closed.
+  let closed = false;
+  let pause: NodeJS.Timeout | undefined;
+  let wake: () => void = () => {};
+  const waitForNextLook = () =>
+    new Promise<void>((resolve) => {
+      wake = resolve;
+      pause = setTimeout(resolve, retryMs);
+    });
+
+  // Looks at the Tailscale address every `retryMs`: listens on it once
+  // there is one, and listens afresh if it goes away or changes.
+  const watch = async () => {
+    while (!closed) {
+      const address = await windows.tailscaleAddress().catch(() => undefined);
+      if (closed) {
+        break;
+      }
+      if (bound && bound.address !== address) {
+        console.log(`Iris stopped listening on ${bound.address}`);
+        await stopListening();
+      }
+      if (!bound && !address) {
+        setStatus({ state: 'waitingForTailscale' });
+      } else if (!bound && address) {
+        const port = givenPort ?? core.settings().port;
+        try {
+          bound = { address, port: await listen(address, port) };
+          if (closed) {
+            // Closed while it was starting to listen.
+            await stopListening();
+            break;
+          }
+          console.log(`Iris is listening on ${address}:${bound.port}`);
+          updateListeningStatus();
+          resolveListening(bound.port);
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error);
+          setStatus({ state: 'cantListen', address, port, reason });
+        }
+      }
+      await waitForNextLook();
+    }
+  };
+  // `void`: runs for as long as the server does, so nothing waits for it.
+  void watch();
 
   return {
-    port: typeof address === 'object' && address ? address.port : port,
+    listening,
+    port: () => bound?.port,
+    status: () => status,
+    onStatus: (listener) => {
+      statusListeners.add(listener);
+      return () => statusListeners.delete(listener);
+    },
     close: async () => {
-      stopListening();
-      for (const client of live.clients) {
-        client.terminate();
-      }
+      closed = true;
+      clearTimeout(pause);
+      wake();
+      stopSending();
+      stopWatchingPhone();
       live.close();
-      server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      if (bound) {
+        await stopListening();
+      }
     },
   };
 };

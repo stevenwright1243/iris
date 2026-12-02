@@ -365,6 +365,14 @@ export const reorderingProjects = (ids: readonly string[]): Change => {
 export const removingProject = (id: string): Change =>
   changingProjects((entry, project) => (project.id === id ? undefined : entry));
 
+/**
+ * The change that makes `phone` the one device let in (only the settings
+ * window makes it; the server has no command for it).
+ */
+export const settingAllowedPhone =
+  (phone: AllowedPhone): Change =>
+  (saved) => ({ saved: { ...saved, allowedPhone: phone } });
+
 /** The change that adds a folder at the end of the project folders. */
 export const addingProjectFolder = (folder: string): Change =>
   changingList('projectFolders', (entries) => [...entries, folder]);

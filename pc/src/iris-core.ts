@@ -3,8 +3,8 @@
 // Windows port's process list, by the running rules, and from the starts it
 // made: launches.ts), gives the full state, and tells its listeners whenever
 // the full state changes. It's the only code that saves the settings, one
-// change at a time (settings.ts). The server and (later) the settings window
-// only call it; neither holds logic of its own.
+// change at a time (settings.ts). The server and the settings window only
+// call it; neither holds logic of its own.
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -36,7 +36,9 @@ import {
   rereadSettings,
   samePath,
   saveOneChange,
+  settingAllowedPhone,
   unusableProjects,
+  type AllowedPhone,
   type Change,
   type Project,
   type Settings,
@@ -89,6 +91,16 @@ export interface IrisCore {
   reorderProjects(projectIds: readonly string[]): Answer;
   /** Takes a project off the list; nothing on the PC is stopped or deleted. */
   removeProject(projectId: string): Answer;
+  /**
+   * Makes `phone` the one device let in. Only the settings window calls
+   * this: the server has no command for it.
+   */
+  setAllowedPhone(phone: AllowedPhone): Answer;
+  /**
+   * Calls `listener` with the allowed phone whenever it changes (picked in
+   * the settings window, or the file edited by hand); returns a way to stop.
+   */
+  onPhoneChange(listener: (phone: AllowedPhone | null) => void): () => void;
   /** Stops watching the settings file and the process list. */
   close(): void;
 }
@@ -271,6 +283,19 @@ export const createIrisCore = (
   };
   let state = stateOf(settings, statuses());
   const listeners = new Set<(state: FullState) => void>();
+  const phoneListeners = new Set<(phone: AllowedPhone | null) => void>();
+
+  // Takes `next` as the settings, telling the phone's listeners if the
+  // allowed phone is now another device or has another name.
+  const adopt = (next: Settings) => {
+    const before = JSON.stringify(settings.allowedPhone);
+    settings = next;
+    if (JSON.stringify(next.allowedPhone) !== before) {
+      for (const listener of phoneListeners) {
+        listener(next.allowedPhone);
+      }
+    }
+  };
 
   // The one place that decides whether the full state is new: it is
   // worked out again from the settings, the processes and the starts made,
@@ -308,7 +333,7 @@ export const createIrisCore = (
     if (!latest) {
       return;
     }
-    settings = latest;
+    adopt(latest);
     logUnusableProjects();
     publish();
   };
@@ -321,7 +346,7 @@ export const createIrisCore = (
     if (!outcome.ok) {
       return outcome;
     }
-    settings = outcome.settings;
+    adopt(outcome.settings);
     logUnusableProjects();
     publish();
     return { ok: true, state };
@@ -597,6 +622,11 @@ export const createIrisCore = (
       save(unless(unknownIn(projectIds), reorderingProjects(projectIds))),
     removeProject: (projectId) =>
       save(unless(unknownIn([projectId]), removingProject(projectId))),
+    setAllowedPhone: (phone) => save(settingAllowedPhone(phone)),
+    onPhoneChange: (listener) => {
+      phoneListeners.add(listener);
+      return () => phoneListeners.delete(listener);
+    },
     close: () => {
       closed = true;
       clearTimeout(settle);

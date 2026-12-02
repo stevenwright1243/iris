@@ -17,7 +17,16 @@ import { WebSocket } from 'ws';
 import { dataFolder, prepareFolder } from './app-data';
 import { createIrisCore, type IrisCore } from './iris-core';
 import { startServer, type RunningServer } from './server';
-import type { ProcessInfo, TailnetDevice, WindowsPort } from './windows-port';
+import {
+  settingsWindowCalls,
+  type SettingsWindowCalls,
+} from './settings-window-calls';
+import type {
+  ProcessInfo,
+  TailnetDevice,
+  TailnetPeer,
+  WindowsPort,
+} from './windows-port';
 
 const CONTRACT = path.join(import.meta.dirname, '..', '..', 'contract');
 export const example = (name: string): unknown =>
@@ -138,6 +147,10 @@ interface Fake {
   hostFolder: string;
   // Who Tailscale says is calling.
   caller: TailnetDevice | undefined;
+  // The PC's Tailscale address; undefined while Tailscale is down.
+  address: string | undefined;
+  // The tailnet's devices as Tailscale lists them.
+  devices: TailnetPeer[];
   // What runs on the PC.
   processes: ProcessInfo[];
   // Whether the process list can't be read just now.
@@ -168,6 +181,11 @@ const freshFake = (): Fake => ({
   folder: '',
   hostFolder: '',
   caller: PHONE,
+  address: '127.0.0.1',
+  devices: [
+    { ...PHONE, hostName: "Steven's S24+", os: 'android', online: true },
+    { ...LAPTOP, hostName: 'laptop', os: 'windows', online: false },
+  ],
   processes: [NOVELS_SERVER, ...ELSEWHERE],
   unreadable: false,
   starts: [],
@@ -230,8 +248,9 @@ const windows: WindowsPort = {
     fake.afterKill = undefined;
     then?.();
   },
-  tailscaleAddress: async () => '127.0.0.1',
+  tailscaleAddress: async () => fake.address,
   whoIs: async () => fake.caller,
+  tailnetDevices: async () => (fake.address ? fake.devices : undefined),
   startCommand: async (command, folder, logFile) => {
     if (fake.startFailure) {
       throw new Error(fake.startFailure);
@@ -261,9 +280,20 @@ export const polls = async (count = 1) => {
   }
 };
 
-// How often Iris core looks at the fake process list: often, so tests are
-// quick.
+// How often Iris core looks at the fake process list, and the server at the
+// fake Tailscale address: often, so tests are quick.
 const POLL_MS = 5;
+
+// Starts the server on the fake Tailscale address (a free port, as tests
+// run side by side), without waiting for it to listen.
+const serverOnly = () =>
+  startServer({ core, windows, port: 0, retryMs: POLL_MS });
+
+// Starts the server and resolves once it listens.
+const startListening = async () => {
+  server = serverOnly();
+  await server.listening;
+};
 const startCore = () =>
   createIrisCore(fake.folder, windows, {
     pollMs: POLL_MS,
@@ -308,7 +338,7 @@ export const useServerHarness = () => {
     writeHostFile('apps.json', HOST_FILES['apps.json']);
     writeSettings({ allowedPhone: PHONE, projects: PROJECTS });
     core = startCore();
-    server = await startServer({ core, windows, host: '127.0.0.1', port: 0 });
+    await startListening();
   });
 
   afterEach(async () => {
@@ -325,10 +355,24 @@ export const restart = async () => {
   await server.close();
   core.close();
   core = startCore();
-  server = await startServer({ core, windows, host: '127.0.0.1', port: 0 });
+  await startListening();
 };
 
-export const url = (route: string) => `http://127.0.0.1:${server.port}${route}`;
+// Quits the server and starts it again with Tailscale down (`fake.address`
+// undefined), so it waits; answers the new server, for its status.
+export const restartWithoutTailscale = async () => {
+  await server.close();
+  fake.address = undefined;
+  server = serverOnly();
+  return server;
+};
+
+// The settings window's calls, made as the window makes them.
+export const settingsWindow = (): SettingsWindowCalls =>
+  settingsWindowCalls(core, windows, server);
+
+export const url = (route: string) =>
+  `http://127.0.0.1:${server.port()}${route}`;
 
 // Opens the live WebSocket. Resolves with the open socket and a way to wait
 // for its next message, or with the HTTP status if the upgrade is refused.
@@ -337,7 +381,7 @@ export const openLive = () =>
     | { status: 'open'; socket: WebSocket; next: () => Promise<unknown> }
     | { status: number; body: unknown }
   >((resolve, reject) => {
-    const socket = new WebSocket(`ws://127.0.0.1:${server.port}/live`);
+    const socket = new WebSocket(`ws://127.0.0.1:${server.port()}/live`);
     const messages: unknown[] = [];
     const waiting: ((message: unknown) => void)[] = [];
     socket.on('message', (data) => {

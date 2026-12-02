@@ -2,14 +2,16 @@
 // a page can't (files, other processes, the network). Each window's page runs
 // in its own renderer process and reaches main only through preload.ts.
 // See: https://www.electronjs.org/docs/latest/tutorial/process-model
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, ipcMain } from 'electron';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { dataFolder, prepareFolder } from './app-data';
-import { createIrisCore, type IrisCore } from './iris-core';
+import type { SettingsWindowEvents } from './bridge';
+import { createIrisCore } from './iris-core';
 import { realWindowsPort } from './real-windows-port';
 import { startServer } from './server';
-import type { WindowsPort } from './windows-port';
+import { settingsWindowCalls } from './settings-window-calls';
+import { createTray, openFolder } from './tray';
 
 // The Squirrel installer starts the app with special flags while installing
 // and uninstalling (to make shortcuts); quit straight away when it does.
@@ -17,53 +19,53 @@ if (started) {
   app.quit();
 }
 
-// The settings window. For now only a placeholder page; ticket 11 fills it
-// and hides the app to the tray.
-const createWindow = () => {
+// The settings window while it's open; closing it leaves Iris running in
+// the tray.
+let settingsWindow: BrowserWindow | undefined;
+
+// Opens the settings window, or brings it to the front if it's open.
+const openSettings = () => {
+  if (settingsWindow) {
+    settingsWindow.show();
+    settingsWindow.focus();
+    return;
+  }
   const window = new BrowserWindow({
-    width: 480,
-    height: 360,
+    width: 560,
+    height: 520,
     title: 'Iris',
+    autoHideMenuBar: true,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      // Forge's Vite plugin builds it as `.cjs`, beside main.
+      preload: path.join(__dirname, 'preload.cjs'),
     },
   });
+  window.on('closed', () => (settingsWindow = undefined));
+  settingsWindow = window;
   // In development the page comes from Vite's dev server (it reloads on
   // changes); in a packaged build, from the files built beside main.
+  // (`void`: the page loads on its own; nothing waits for it.)
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
-    window.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
+    void window.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
   } else {
-    window.loadFile(
+    void window.loadFile(
       path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`),
     );
   }
 };
 
-// How long to wait before asking again for the PC's Tailscale address, or
-// trying again to listen on it.
-const RETRY_MS = 5000;
+// What event `K`'s callback is handed: the first parameter (`[0]`) of the
+// callback, which is itself the event's first parameter.
+type EventPayload<K extends keyof SettingsWindowEvents> = Parameters<
+  Parameters<SettingsWindowEvents[K]>[0]
+>[0];
 
-// Listens on the PC's Tailscale address (never on every address), trying
-// again every few seconds until Tailscale is up and the port is free.
-// Ticket 11 shows this in the tray.
-const serve = async (core: IrisCore, windows: WindowsPort) => {
-  for (;;) {
-    const host = await windows.tailscaleAddress();
-    const { port } = core.settings();
-    if (host) {
-      try {
-        await startServer({ core, windows, host, port });
-        console.log(`Iris is listening on ${host}:${port}`);
-        return;
-      } catch (error) {
-        console.error(`Iris couldn't listen on ${host}:${port}:`, error);
-      }
-    } else {
-      console.log('Waiting for Tailscale...');
-    }
-    await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
-  }
-};
+// Sends the settings window an event, if it's open. `K extends ...`: the
+// payload's type follows from the event's name.
+const sendEvent = <K extends keyof SettingsWindowEvents>(
+  name: K,
+  payload: EventPayload<K>,
+) => settingsWindow?.webContents.send(name, payload);
 
 app.whenReady().then(() => {
   // The data folder: made, with its ABOUT.md. A problem is logged; Iris
@@ -78,11 +80,46 @@ app.whenReady().then(() => {
   // One Windows port for the whole app: its PowerShell (for the process
   // list) is ended when the app quits.
   const windows = realWindowsPort();
-  app.on('will-quit', () => windows.close());
-  void serve(createIrisCore(folder, windows), windows);
-  createWindow();
+  const core = createIrisCore(folder, windows);
+  // Listens on the PC's Tailscale address once there is one.
+  const server = startServer({ core, windows });
+
+  // The settings window's calls, each on the IPC channel of its own name
+  // (`Object.entries`: each name with its call). Whatever the page sends is
+  // checked by the call itself; `as` lets the page's arguments, typed
+  // `unknown`, through to calls that take something narrower.
+  const calls = settingsWindowCalls(core, windows, server);
+  for (const [name, call] of Object.entries(calls)) {
+    ipcMain.handle(name, (_event, ...args: unknown[]) =>
+      (call as (...given: unknown[]) => unknown)(...args),
+    );
+  }
+  core.onChange((state) => sendEvent('onState', state));
+  core.onPhoneChange((phone) => sendEvent('onPhone', phone));
+
+  const tray = createTray({
+    openSettings,
+    openDataFolder: () => void openFolder(folder),
+    quit: () => app.quit(),
+  });
+  tray.showStatus(server.status());
+  server.onStatus((status) => {
+    tray.showStatus(status);
+    sendEvent('onStatus', status);
+  });
+
+  app.on('will-quit', () => {
+    // Not waited for: Electron doesn't wait here, and the process ending
+    // closes whatever's left.
+    void server.close();
+    core.close();
+    windows.close();
+  });
+  // Until starting at sign-in (ticket 13) brings a `--hidden` start, the
+  // settings window opens with the app.
+  openSettings();
 });
 
-app.on('window-all-closed', () => {
-  app.quit();
-});
+// Closing the settings window leaves Iris in the tray (a listener here
+// stops Electron's default of quitting); the tray's menu quits it.
+app.on('window-all-closed', () => {});

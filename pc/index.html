@@ -8,14 +8,130 @@
     />
     <title>Iris</title>
     <style>
+      :root {
+        color-scheme: light dark;
+        --text: #1d1d24;
+        --muted: #62626e;
+        --line: #dcdce4;
+        --card: #ffffff;
+        --page: #f4f4f8;
+        --accent: #5b6bf0;
+        --waiting: #8a8a8a;
+        --problem: #c0392b;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --text: #ececf2;
+          --muted: #a0a0ad;
+          --line: #33333d;
+          --card: #1e1e25;
+          --page: #15151a;
+          --accent: #8794ff;
+          --problem: #ff7b6e;
+        }
+      }
       body {
         font-family: 'Segoe UI', sans-serif;
-        margin: 24px;
+        margin: 0;
+        padding: 20px 24px;
+        background: var(--page);
+        color: var(--text);
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 4px;
+      }
+      h2 {
+        font-size: 15px;
+        margin: 0 0 8px;
+      }
+      .status {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--muted);
+        margin-bottom: 20px;
+      }
+      .dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--waiting);
+      }
+      .dot.live {
+        background: var(--accent);
+      }
+      section {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 16px;
+      }
+      .hint {
+        color: var(--muted);
+        font-size: 13px;
+        margin: 0 0 12px;
+      }
+      .current {
+        margin: 0 0 12px;
+      }
+      ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      li {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 0;
+        border-top: 1px solid var(--line);
+      }
+      li .about {
+        flex: 1;
+      }
+      li .detail {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .yours {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      button {
+        font: inherit;
+        padding: 4px 12px;
+        cursor: pointer;
+      }
+      .row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .message {
+        color: var(--problem);
+        margin: 8px 0 0;
+        min-height: 1.2em;
       }
     </style>
   </head>
   <body>
     <h1>Iris</h1>
-    <p>The PC app is running. Its settings will be here.</p>
+    <div class="status">
+      <span class="dot" id="dot"></span><span id="status">Starting...</span>
+    </div>
+    <section>
+      <div class="row">
+        <h2>Your phone</h2>
+        <button id="refresh">Refresh</button>
+      </div>
+      <p class="hint">
+        Only this device can reach Iris. It can be changed only here, on the PC.
+      </p>
+      <p class="current" id="current"></p>
+      <ul id="devices"></ul>
+      <p class="message" id="message"></p>
+    </section>
+    <script type="module" src="/src/settings-window.ts"></script>
   </body>
 </html>

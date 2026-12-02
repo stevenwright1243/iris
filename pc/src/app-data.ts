@@ -38,8 +38,9 @@ written by its PC app.
     those missing, or an id an earlier entry has) is left as it is and not
     shown; the PC app's log says which and why.
   - \`allowedPhone\`: the one device let in, as Tailscale names it: its
-    stable device \`id\` (\`tailscale whois --json <phone's address>\`,
-    \`Node.StableID\`) and \`name\`. Until it's set, every device is refused.
+    stable device \`id\` and \`name\`. Picked in the PC app's settings window
+    (open it from the tray icon); the phone can't change it. Until it's
+    set, every device is refused.
   - \`port\`: the port the PC app listens on, on the PC's Tailscale address
     (4870 unless set).
   - \`hostConfigFolder\`: the host's config folder (where the PC app reads

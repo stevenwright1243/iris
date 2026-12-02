@@ -21,7 +21,7 @@ A hub for managing the user's Windows PC (hyte) from their Android phone (Galaxy
 
 **Next steps:**
 
-1. Milestone 1's tickets, in [.scratch/m1-projects-from-the-phone/issues/](.scratch/m1-projects-from-the-phone/issues/), each naming what blocks it: 11 and 14 are unblocked (12 waits on 11 too, now that 10 is done) (for 11 and 14 the user answered both tickets' questions, 2026-12-02: the server owns its listening and retry; the PC link's decisions sit behind a seam tested with a fake clock).
+1. Milestone 1's tickets, in [.scratch/m1-projects-from-the-phone/issues/](.scratch/m1-projects-from-the-phone/issues/), each naming what blocks it. 11 (tray, settings window, picking the phone) is built and waits on the user's trial with the phone; 14 is unblocked (its question answered 2026-12-02: the PC link's decisions sit behind a seam tested with a fake clock); 12 follows 11.
 2. The switch to Vibepollo, as its own step with the user present (it replaces the host they connect through): back up `C:\Program Files\Apollo\config` outside the repo, install stable 2.18.9, try it with Hermit Purple, keep `Apollo-0.4.6.exe` for going back.
 
 **To try early in Milestone 1 (not answered by research):**

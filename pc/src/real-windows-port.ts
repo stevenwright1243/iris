@@ -10,7 +10,12 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { closeWindow, shownWindowsOf, terminateIfSame } from './win32';
-import type { ProcessInfo, TailnetDevice, WindowsPort } from './windows-port';
+import type {
+  ProcessInfo,
+  TailnetDevice,
+  TailnetPeer,
+  WindowsPort,
+} from './windows-port';
 
 /** The real port, plus ending the PowerShell it keeps (when the app quits). */
 export type RealWindowsPort = WindowsPort & { close(): void };
@@ -39,7 +44,10 @@ const tailscale = (args: string[]) =>
   });
 
 // The Tailscale half of the real port.
-const tailscalePort: Pick<WindowsPort, 'tailscaleAddress' | 'whoIs'> = {
+const tailscalePort: Pick<
+  WindowsPort,
+  'tailscaleAddress' | 'whoIs' | 'tailnetDevices'
+> = {
   tailscaleAddress: async () => {
     const output = await tailscale(['ip', '-4']);
     const address = output?.trim().split(/\s+/)[0];
@@ -66,6 +74,50 @@ const tailscalePort: Pick<WindowsPort, 'tailscaleAddress' | 'whoIs'> = {
         // ComputedName is the short name (`stevens-s24`); Name the full one.
         name: Node.ComputedName ?? Node.Name ?? '',
       };
+    } catch {
+      return undefined;
+    }
+  },
+
+  tailnetDevices: async (): Promise<TailnetPeer[] | undefined> => {
+    const output = await tailscale(['status', '--json']);
+    if (!output) {
+      return undefined;
+    }
+    try {
+      // Only the fields used. `Peer` holds every device but this PC (which
+      // is `Self`), by its key; `ID` is the same stable id whois gives.
+      const { Peer } = JSON.parse(output) as {
+        Peer?: Record<
+          string,
+          {
+            ID?: string;
+            HostName?: string;
+            DNSName?: string;
+            OS?: string;
+            Online?: boolean;
+          }
+        >;
+      };
+      // `flatMap`: each device gives a list of none or one, joined into one
+      // list, so one without an id is simply left out.
+      return Object.values(Peer ?? {}).flatMap((peer) => {
+        if (!peer.ID) {
+          return [];
+        }
+        // The short name (`stevens-s24`), as whois gives it: the first part
+        // of the device's MagicDNS name.
+        const name = peer.DNSName?.split('.')[0] || peer.HostName || peer.ID;
+        return [
+          {
+            id: peer.ID,
+            name,
+            hostName: peer.HostName ?? name,
+            os: peer.OS ?? '',
+            online: peer.Online === true,
+          },
+        ];
+      });
     } catch {
       return undefined;
     }
