@@ -2,8 +2,10 @@ package io.github.stevenwright1243.iris
 
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.stevenwright1243.iris.ui.addproject.AddProjectScreen
 import io.github.stevenwright1243.iris.ui.addproject.AddProjectViewModel
@@ -22,6 +24,15 @@ fun MainNavigation() {
     NavDisplay(
         backStack = backStack,
         onBack = { backStack.removeLastOrNull() },
+        // Each screen on the back stack gets its own saved state and its own
+        // state holders (ViewModels), dropped when it leaves the stack.
+        // Without the second, a ViewModel lived as long as the app: the Add
+        // project screen showed its first scan every time it opened.
+        entryDecorators =
+            listOf(
+                rememberSaveableStateHolderNavEntryDecorator(),
+                rememberViewModelStoreNavEntryDecorator(),
+            ),
         entryProvider =
             entryProvider {
                 entry<Projects> {
