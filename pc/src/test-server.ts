@@ -1,0 +1,331 @@
+// The shared setup for the seam 1 tests (server-*.test.ts): the PC app's
+// server running on localhost with Iris core behind it, a fake Windows port
+// the test scripts, and a temporary data folder (test-data-folder.ts). Not a
+// test file itself.
+//
+// A test file calls `useServerHarness()` once at its top, which starts a
+// fresh server before each test and closes it after. What a test changes
+// about the fake PC (`fake.processes = [...]`, `fake.caller = LAPTOP`,
+// `fake.windowed.set(...)`, `fake.startWindowMs = 50`) is a field of the one
+// exported `fake` object, because an imported `let` can't be assigned from
+// another file; the harness puts every field back before each test.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, vi } from 'vitest';
+import { WebSocket } from 'ws';
+import { dataFolder, prepareFolder } from './app-data';
+import { createIrisCore, type IrisCore } from './iris-core';
+import { startServer, type RunningServer } from './server';
+import type { ProcessInfo, TailnetDevice, WindowsPort } from './windows-port';
+
+const CONTRACT = path.join(import.meta.dirname, '..', '..', 'contract');
+export const example = (name: string): unknown =>
+  JSON.parse(fs.readFileSync(path.join(CONTRACT, name), 'utf8'));
+
+export const PHONE: TailnetDevice = { id: 'nPhone1CNTRL', name: 'stevens-s24' };
+export const LAPTOP: TailnetDevice = { id: 'nLaptop1CNTRL', name: 'laptop' };
+
+// The projects behind the contract's full-state example, saved out of order
+// and with a field this version doesn't know, as a hand-edited file might be.
+export const PROJECTS = [
+  {
+    id: 'p-hermit-purple',
+    name: 'Hermit Purple',
+    folder: 'C:\\AI\\hermit-purple',
+    command: 'npm run dev',
+    order: 1,
+    colour: 'purple',
+  },
+  {
+    id: 'p-mobile-novels',
+    name: 'mobile novels',
+    folder: 'C:\\AI\\mobile-novels',
+    command: 'npm start',
+    order: 0,
+  },
+];
+
+// A process running on the PC, with only the fields a test cares about.
+let nextId = 1000;
+export const aProcess = (fields: Partial<ProcessInfo>): ProcessInfo => ({
+  id: nextId++,
+  parentId: 4,
+  created: 1_700_000_000_000,
+  ...fields,
+});
+
+// What runs on the PC unless a test says otherwise: mobile novels' dev
+// server (started by npm's shim, so its folder is in the command line), and
+// things that have nothing to do with any project.
+export const NOVELS_SERVER = aProcess({
+  path: 'C:\\Program Files\\nodejs\\node.exe',
+  commandLine:
+    '"node" "C:\\AI\\mobile-novels\\node_modules\\.bin\\\\..\\vite\\bin\\vite.js"',
+});
+export const ELSEWHERE = [
+  aProcess({ path: 'C:\\Windows\\explorer.exe', commandLine: 'explorer.exe' }),
+  aProcess({ commandLine: undefined }),
+];
+
+// Each command the fake port was asked to start, with its root process id
+// and a way for the test to end it with an exit code.
+export interface Start {
+  command: string;
+  folder: string;
+  logFile: string;
+  id: number;
+  exit: (code: number | null) => void;
+}
+
+// Everything a test may change about the fake PC, and what the fake port
+// records for it to check.
+interface Fake {
+  // The temporary data folder of this test's PC app.
+  folder: string;
+  // Who Tailscale says is calling.
+  caller: TailnetDevice | undefined;
+  // What runs on the PC.
+  processes: ProcessInfo[];
+  // Whether the process list can't be read just now.
+  unreadable: boolean;
+  starts: Start[];
+  // Set when the next start should fail to start at all, with this reason.
+  startFailure: string | undefined;
+  // The processes with a shown window, by id: whether it closes when asked
+  // (its process then ends) or is ignored.
+  windowed: Map<number, 'closes' | 'ignores'>;
+  // Each request to close windows and to force-kill, with its process ids.
+  closeRequests: number[][];
+  kills: number[][];
+  // Processes a force-kill can't end (an elevated program, say).
+  unkillable: Set<number>;
+  // Run once after the next force-kill (something starting meanwhile).
+  afterKill: (() => void) | undefined;
+  // How long a start may go unseen before it fails; read when Iris core
+  // starts, so a test that changes it calls `restart()`.
+  startWindowMs: number;
+  // How long a stop waits for windows to close: short, so tests are quick.
+  stopWaitMs: number;
+}
+
+// The fake PC as every test finds it. `Object.assign` below copies these
+// fields onto `fake` before each test.
+const freshFake = (): Fake => ({
+  folder: '',
+  caller: PHONE,
+  processes: [NOVELS_SERVER, ...ELSEWHERE],
+  unreadable: false,
+  starts: [],
+  startFailure: undefined,
+  windowed: new Map(),
+  closeRequests: [],
+  kills: [],
+  unkillable: new Set(),
+  afterKill: undefined,
+  startWindowMs: 15_000,
+  stopWaitMs: 50,
+});
+export const fake: Fake = freshFake();
+
+let core: IrisCore;
+let server: RunningServer;
+
+// Each wait for Iris core's next look at the process list.
+let pollWaiters: (() => void)[] = [];
+
+// Ends the given processes and those below them, as a program closing its
+// window ends its own helpers: by each process's parent id as listed now.
+const killTrees = (ids: readonly number[]) => {
+  const ending = new Set(ids);
+  let grown = true;
+  while (grown) {
+    grown = false;
+    for (const each of fake.processes) {
+      if (!ending.has(each.id) && ending.has(each.parentId)) {
+        ending.add(each.id);
+        grown = true;
+      }
+    }
+  }
+  fake.processes = fake.processes.filter((each) => !ending.has(each.id));
+};
+
+// The fake Windows port: whoever the test says is calling, whatever
+// processes the test says are running, and starts, closes and kills it only
+// records (closing and killing take the processes out of the list).
+const windows: WindowsPort = {
+  closeWindowsOf: async (ids) => {
+    fake.closeRequests.push([...ids]);
+    const asked = ids.filter((id) => fake.windowed.has(id));
+    killTrees(asked.filter((id) => fake.windowed.get(id) === 'closes'));
+    return asked.length;
+  },
+  // Ends just the given processes, each only if still listed with the same
+  // creation time, as the real port does.
+  forceKill: async (given) => {
+    fake.kills.push(given.map(({ id }) => id));
+    fake.processes = fake.processes.filter(
+      (each) =>
+        fake.unkillable.has(each.id) ||
+        !given.some(
+          ({ id, created }) => id === each.id && created === each.created,
+        ),
+    );
+    const then = fake.afterKill;
+    fake.afterKill = undefined;
+    then?.();
+  },
+  tailscaleAddress: async () => '127.0.0.1',
+  whoIs: async () => fake.caller,
+  startCommand: async (command, folder, logFile) => {
+    if (fake.startFailure) {
+      throw new Error(fake.startFailure);
+    }
+    let exit: Start['exit'] = () => {};
+    const exited = new Promise<number | null>((resolve) => (exit = resolve));
+    const id = nextId++;
+    fake.starts.push({ command, folder, logFile, id, exit });
+    return { id, exited };
+  },
+  listProcesses: async () => {
+    const waiters = pollWaiters;
+    pollWaiters = [];
+    // Once Iris core has had the list (a moment after it's handed over).
+    setTimeout(() => waiters.forEach((waiter) => waiter()), 0);
+    if (fake.unreadable) {
+      throw new Error('PowerShell went away');
+    }
+    return fake.processes;
+  },
+};
+
+// Resolves once Iris core has looked at the process list `count` more times.
+export const polls = async (count = 1) => {
+  for (let i = 0; i < count; i++) {
+    await new Promise<void>((resolve) => pollWaiters.push(resolve));
+  }
+};
+
+// How often Iris core looks at the fake process list: often, so tests are
+// quick.
+const POLL_MS = 5;
+const startCore = () =>
+  createIrisCore(fake.folder, windows, {
+    pollMs: POLL_MS,
+    startWindowMs: fake.startWindowMs,
+    stopWaitMs: fake.stopWaitMs,
+  });
+
+export const writeSettings = (settings: object) =>
+  fs.writeFileSync(
+    path.join(fake.folder, 'settings.json'),
+    JSON.stringify(settings, null, 2),
+  );
+
+// Registers the hooks that give each test a fresh PC app and fake PC. Call it
+// once at the top of a test file.
+export const useServerHarness = () => {
+  beforeEach(async () => {
+    fake.folder = dataFolder(path.join(os.homedir(), 'Documents'), process.env);
+    prepareFolder(fake.folder);
+    writeSettings({ allowedPhone: PHONE, projects: PROJECTS });
+    Object.assign(fake, { ...freshFake(), folder: fake.folder });
+    core = startCore();
+    server = await startServer({ core, windows, host: '127.0.0.1', port: 0 });
+  });
+
+  afterEach(async () => {
+    // Puts back anything a test stood in for (`vi.spyOn`), e.g. the log.
+    vi.restoreAllMocks();
+    await server.close();
+    core.close();
+  });
+};
+
+// Quits and starts the PC app's core and server again, so a settings change
+// is read straight away, without waiting on the file watch.
+export const restart = async () => {
+  await server.close();
+  core.close();
+  core = startCore();
+  server = await startServer({ core, windows, host: '127.0.0.1', port: 0 });
+};
+
+export const url = (route: string) => `http://127.0.0.1:${server.port}${route}`;
+
+// Opens the live WebSocket. Resolves with the open socket and a way to wait
+// for its next message, or with the HTTP status if the upgrade is refused.
+export const openLive = () =>
+  new Promise<
+    | { status: 'open'; socket: WebSocket; next: () => Promise<unknown> }
+    | { status: number; body: unknown }
+  >((resolve, reject) => {
+    const socket = new WebSocket(`ws://127.0.0.1:${server.port}/live`);
+    const messages: unknown[] = [];
+    const waiting: ((message: unknown) => void)[] = [];
+    socket.on('message', (data) => {
+      const message: unknown = JSON.parse(String(data));
+      const waiter = waiting.shift();
+      if (waiter) {
+        waiter(message);
+      } else {
+        messages.push(message);
+      }
+    });
+    const next = () =>
+      new Promise<unknown>((resolveNext) => {
+        if (messages.length > 0) {
+          resolveNext(messages.shift());
+        } else {
+          waiting.push(resolveNext);
+        }
+      });
+    socket.on('open', () => resolve({ status: 'open', socket, next }));
+    socket.on('unexpected-response', (_request, response) => {
+      let body = '';
+      response.on('data', (chunk) => (body += chunk));
+      response.on('end', () =>
+        resolve({ status: response.statusCode ?? 0, body: JSON.parse(body) }),
+      );
+    });
+    socket.on('error', reject);
+  });
+
+// Sends a command, as the phone app does; resolves with the HTTP status and
+// the answer.
+export const send = async (command: unknown) => {
+  const response = await fetch(url('/commands'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: typeof command === 'string' ? command : JSON.stringify(command),
+  });
+  return { status: response.status, body: (await response.json()) as unknown };
+};
+
+// Every project's state (and failure, if any) once Iris core has looked at
+// the process list again.
+export const projectsAfterLook = async () => {
+  await polls();
+  const response = await fetch(url('/state'));
+  const state = (await response.json()) as {
+    projects: { name: string; state: string; failure?: string }[];
+  };
+  return state.projects;
+};
+
+// One project's state (and failure, if any) by name, after a new look.
+export const projectNow = async (name: string) => {
+  const { state, failure } = (await projectsAfterLook()).find(
+    (project) => project.name === name,
+  )!;
+  return failure ? { state, failure } : { state };
+};
+
+// Resolves once the named project shows `state`, looking at most 200 times.
+export const waitUntilShows = async (name: string, state: string) => {
+  for (let i = 0; i < 200; i++) {
+    if ((await projectNow(name)).state === state) return;
+  }
+  throw new Error(`${name} never became ${state}`);
+};
