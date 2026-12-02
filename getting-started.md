@@ -31,6 +31,7 @@ A hub for managing the user's Windows PC (hyte) from their Android phone (Galaxy
 - **Projects are found, then picked:** Iris looks in the project folders (e.g. `C:\AI`, the Desktop) for package.json scripts and the like; a custom command can be typed. A project runs hidden, managed by Iris; it's detected as running whoever started it; Stop closes its windows first and kills the process tree only if it's still running after a few seconds.
 - **Waking is Milestone 2, not 1** (changed 2026-12-02 after research): the PC's Ethernet card (Realtek RTL8126) runs Microsoft's 2015 driver with no wake settings, so it can't be woken yet, and one owner of the same router never got waking to work. The router is a GL.iNet Flint 2 (GL-MT6000, firmware 4.6.2), which can join the tailnet. Milestone 1 assumes the PC is awake.
 - **Hermit Purple is replaced by Iris** over time and retired once Iris covers it; until then it keeps doing remote control.
+- **Tailscale stays exactly as it is** (the user, 2026-12-02): it's how the user reaches the PC to drive T3 Code, so Iris only uses it and never changes it. The PC app listens on the PC's Tailscale address and reads who is calling; it changes no Tailscale setting on the PC or the phone and never edits the tailnet's access rules. Anything that would (unattended mode, the router joining the tailnet or routing the home network in Milestone 2, access rules) is put to the user first, with what it could affect.
 
 **Tool choices** (each with the runner-up; evidence in [research/](research/)):
 
@@ -51,7 +52,7 @@ A hub for managing the user's Windows PC (hyte) from their Android phone (Galaxy
 **Known limits found in research:**
 
 - **Artemis never re-fits the stream when its window is resized**: split screen and pop-up windows letterbox the picture; a real orientation change means reconnecting. This shapes the remote-control milestones.
-- **After a reboot nothing is reachable until someone signs in to Windows.** Tailscale's unattended mode would let the user sign in through Artemis; suggested, not yet set.
+- **After a reboot nothing is reachable until someone signs in to Windows.** Tailscale's unattended mode would let the user sign in through Artemis, but it's a change to Tailscale, so it's only an option for the user to ask for (see "Tailscale stays exactly as it is").
 - **Wireless debugging shouldn't stay on** on the phone (CVE-2026-0073, fixed in the May 2026 patch): turn it on only to install.
 
 **Out of scope for now:** project logs, git and CI status; Claude Code / T3 Code threads; the Play Store and other users (sideloaded, one PC, one phone); iPhone, Mac and Linux.
