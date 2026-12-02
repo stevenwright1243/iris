@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "code": "refused",
+  "message": "This device isn't allowed to use Iris. Only the phone picked in the PC app's settings is let in."
+}

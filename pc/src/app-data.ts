@@ -31,8 +31,17 @@ projects on this PC from their Android phone, over Tailscale. It's built from
 \`C:\\AI\\Iris\` (https://github.com/stevenwright1243/iris); this folder is
 written by its PC app.
 
-- \`settings.json\`: the PC app's settings. For now only the host's config
-  folder (where the PC app reads what the phone's "Open Artemis" needs).
+- \`settings.json\`: the PC app's settings, re-read whenever it's saved:
+  - \`projects\`: the user's projects, each with an \`id\` (any text, unique),
+    a \`name\`, its \`folder\`, the \`command\` that starts it, and its
+    \`order\` in the list (lowest first).
+  - \`allowedPhone\`: the one device let in, as Tailscale names it: its
+    stable device \`id\` (\`tailscale whois --json <phone's address>\`,
+    \`Node.StableID\`) and \`name\`. Until it's set, every device is refused.
+  - \`port\`: the port the PC app listens on, on the PC's Tailscale address
+    (4870 unless set).
+  - \`hostConfigFolder\`: the host's config folder (where the PC app reads
+    what the phone's "Open Artemis" needs).
 - \`settings.json.broken-<date>\`: a settings file the app couldn't read, set
   aside instead of written over (if there is one).
 

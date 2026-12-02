@@ -6,7 +6,9 @@ import { app, BrowserWindow } from 'electron';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { dataFolder, prepareFolder } from './app-data';
-import { readSettings } from './settings';
+import { createIrisCore, type IrisCore } from './iris-core';
+import { realWindowsPort } from './real-windows-port';
+import { startServer } from './server';
 
 // The Squirrel installer starts the app with special flags while installing
 // and uninstalling (to make shortcuts); quit straight away when it does.
@@ -36,17 +38,44 @@ const createWindow = () => {
   }
 };
 
+// How long to wait before asking again for the PC's Tailscale address, or
+// trying again to listen on it.
+const RETRY_MS = 5000;
+
+// Listens on the PC's Tailscale address (never on every address), trying
+// again every few seconds until Tailscale is up and the port is free.
+// Ticket 11 shows this in the tray.
+const serve = async (core: IrisCore) => {
+  const windows = realWindowsPort();
+  for (;;) {
+    const host = await windows.tailscaleAddress();
+    const { port } = core.settings();
+    if (host) {
+      try {
+        await startServer({ core, windows, host, port });
+        console.log(`Iris is listening on ${host}:${port}`);
+        return;
+      } catch (error) {
+        console.error(`Iris couldn't listen on ${host}:${port}:`, error);
+      }
+    } else {
+      console.log('Waiting for Tailscale...');
+    }
+    await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+  }
+};
+
 app.whenReady().then(() => {
-  // The data folder: made, with its ABOUT.md, and the settings read once to
-  // check they can be. A problem is logged, never fatal.
+  // The data folder: made, with its ABOUT.md. A problem is logged; Iris
+  // then runs on its default settings.
   const folder = dataFolder(app.getPath('documents'), process.env);
   try {
     prepareFolder(folder);
-    readSettings(folder);
     console.log(`Iris's data folder: ${folder}`);
   } catch (error) {
     console.error(`The data folder ${folder} couldn't be prepared:`, error);
   }
+  void serve(createIrisCore(folder));
   createWindow();
 });
 

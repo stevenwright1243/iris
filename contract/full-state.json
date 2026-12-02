@@ -1,0 +1,20 @@
+{
+  "type": "fullState",
+  "protocolVersion": 1,
+  "projects": [
+    {
+      "id": "p-mobile-novels",
+      "name": "mobile novels",
+      "folder": "C:\\AI\\mobile-novels",
+      "command": "npm start",
+      "order": 0
+    },
+    {
+      "id": "p-hermit-purple",
+      "name": "Hermit Purple",
+      "folder": "C:\\AI\\hermit-purple",
+      "command": "npm run dev",
+      "order": 1
+    }
+  ]
+}

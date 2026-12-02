@@ -11,6 +11,10 @@ Electron Forge + Vite + TypeScript, set up like Hermit Purple's (`C:\AI\hermit-p
 
 Data: `Documents\Apps\Iris` (`pc/src/app-data.ts`, the `app-data-safety` way). `IRIS_DATA_DIR` points a run elsewhere; every test gets a fresh temporary folder through it (`pc/src/test-data-folder.ts`).
 
+## The contract: `contract/`
+
+What the two halves exchange, as example JSON files that both halves' tests read (its README has the routes and the protocol version). A change to a message changes the example, `pc/src/contract.ts` and the phone app's `data/Contract.kt` together.
+
 ## The phone app: `phone/`
 
 Kotlin + Jetpack Compose (Material 3), one module (`:app`), made with Google's Android CLI (`android`, in `%USERPROFILE%\AppData\AndroidCLI`; its `android-cli` skill says how to drive it). Versions are in `phone/gradle/libs.versions.toml`. Run these in `phone/` (`.\gradlew.bat` in PowerShell); one Gradle build at a time, since two fight over its locks on Windows:
