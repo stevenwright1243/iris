@@ -11,9 +11,19 @@ Electron Forge + Vite + TypeScript, set up like Hermit Purple's (`C:\AI\hermit-p
 
 Data: `Documents\Apps\Iris` (`pc/src/app-data.ts`, the `app-data-safety` way). `IRIS_DATA_DIR` points a run elsewhere; every test gets a fresh temporary folder through it (`pc/src/test-data-folder.ts`).
 
+## The phone app: `phone/`
+
+Kotlin + Jetpack Compose (Material 3), one module (`:app`), made with Google's Android CLI (`android`, in `%USERPROFILE%\AppData\AndroidCLI`; its `android-cli` skill says how to drive it). Versions are in `phone/gradle/libs.versions.toml`. Run these in `phone/` (`.\gradlew.bat` in PowerShell); one Gradle build at a time, since two fight over its locks on Windows:
+
+- `./gradlew assembleDebug`: build the app (`app/build/outputs/apk/debug/app-debug.apk`).
+- Installing on the phone: away from home (mobile data), send the APK with `tailscale file cp <apk> stevens-s24:` (Taildrop) and the user taps it to install; this is how 0.1.0 went on (2026-12-02). On the same Wi-Fi, `android run` in `phone/` should build, install and open it over wireless debugging (not tried yet); wireless debugging goes on only for the install and off after (CVE-2026-0073).
+- Checks: `./gradlew lintDebug` (Android lint), `./gradlew ktlintCheck` (ktlint; `./gradlew ktlintFormat` fixes it), `./gradlew testDebugUnitTest` (JUnit).
+
+Signing: the app's own key is `Documents\Keys\Iris\iris-phone.jks`, with its passwords in `keystore.properties` beside it (both outside the repo, backed up by the user). Without that file (GitHub's runners) builds use the standard debug key, which can't update the app on the phone.
+
 ## Git workflow
 
-Follows the user's git workflow in ~/.claude/CLAUDE.md. The checks are the PC app's three above; the Check workflow (`.github/workflows/check.yml`) runs them on a Windows runner after each push.
+Follows the user's git workflow in ~/.claude/CLAUDE.md. The checks are the PC app's three and the phone app's three above; the Check workflow (`.github/workflows/check.yml`) runs them after each push (the PC app's on Windows, the phone app's on Linux).
 
 ## Agent skills
 

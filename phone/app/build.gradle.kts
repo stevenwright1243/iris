@@ -1,0 +1,128 @@
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ktlint)
+}
+
+// The phone app's own signing key, kept outside the repo (losing it means
+// uninstalling the app, which wipes its data). `keystore.properties` beside
+// it says where the key is and holds its passwords; IRIS_KEYSTORE_PROPERTIES
+// can point somewhere else. Without the file (on GitHub's runners), builds
+// fall back to the standard debug key: fine for the checks, but such a build
+// can't update the app installed on the phone.
+val keystoreProperties =
+    file(
+        System.getenv("IRIS_KEYSTORE_PROPERTIES")
+            ?: "${System.getProperty("user.home")}/Documents/Keys/Iris/keystore.properties",
+    )
+
+android {
+    namespace = "io.github.stevenwright1243.iris"
+    // Android 17's 37.1 platform, which Compose BOM 2026.11.01 needs.
+    compileSdk {
+        version =
+            release(37) {
+                minorApiLevel = 1
+            }
+    }
+    defaultConfig {
+        applicationId = "io.github.stevenwright1243.iris"
+        minSdk = 24
+        targetSdk = 37
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+
+    signingConfigs {
+        if (keystoreProperties.exists()) {
+            create("iris") {
+                val properties = Properties().apply { keystoreProperties.inputStream().use { load(it) } }
+                storeFile = file(properties.getProperty("storeFile"))
+                storePassword = properties.getProperty("storePassword")
+                keyAlias = properties.getProperty("keyAlias")
+                keyPassword = properties.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        // Debug and release builds share the one key, so either can update
+        // the other on the phone.
+        val iris = signingConfigs.findByName("iris")
+        debug {
+            if (iris != null) signingConfig = iris
+        }
+        release {
+            if (iris != null) signingConfig = iris
+            isMinifyEnabled = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures {
+        compose = true
+        aidl = false
+        buildConfig = false
+        shaders = false
+    }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+ktlint {
+    version.set(libs.versions.ktlint)
+}
+
+dependencies {
+    val composeBom = platform(libs.androidx.compose.bom)
+    implementation(composeBom)
+    androidTestImplementation(composeBom)
+
+    // Core Android dependencies
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.activity.compose)
+
+    // Arch Components
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+
+    // Compose
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.material3)
+    // Tooling
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    // Instrumented tests
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+    // Local tests: jUnit, coroutines, Android runner
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+
+    // Instrumented tests: jUnit rules and runners
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.espresso.core)
+
+    // Navigation
+    implementation(libs.androidx.navigation3.ui)
+    implementation(libs.androidx.navigation3.runtime)
+    implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+}
