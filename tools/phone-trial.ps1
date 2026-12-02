@@ -17,7 +17,8 @@ that this PC is refused (403), and sends the APK to the phone (unless
 
 stop: closes the PC app through its window, ends whatever of it is left,
 with -EndProjects also ends every process of the trial's projects (by their
-folders), checks the port is free, and deletes <DataDir>.
+folders: those it started with, even if removed from Iris meanwhile, and
+any added), checks the port is free, and deletes <DataDir>.
 #>
 param(
   [Parameter(Mandatory = $true, Position = 0)]
@@ -116,8 +117,10 @@ if ($Action -eq 'start') {
     -ArgumentList '/d', '/c', 'node_modules\.bin\electron-forge.cmd start' `
     -WorkingDirectory (Join-Path $repo 'pc') -WindowStyle Hidden -PassThru `
     -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err"
-  @{ rootPid = $app.Id; started = $started.ToString('o'); apk = $apk.FullName } |
-    ConvertTo-Json | ForEach-Object { [IO.File]::WriteAllText($trialFile, $_) }
+  # The trial's projects are kept here too: the user may remove some from
+  # Iris during the trial, and stop -EndProjects still ends them.
+  @{ rootPid = $app.Id; started = $started.ToString('o'); apk = $apk.FullName; projects = [object[]]$projectList } |
+    ConvertTo-Json -Depth 5 | ForEach-Object { [IO.File]::WriteAllText($trialFile, $_) }
 
   $deadline = (Get-Date).AddMinutes(3)
   while (-not (Select-String -Path $logFile -Pattern 'Iris is listening on' -Quiet -ErrorAction SilentlyContinue)) {
@@ -156,8 +159,11 @@ if ($Action -eq 'stop') {
   $since = [datetime]::Parse($trial.started)
 
   if ($EndProjects) {
+    # The projects the trial started with (removed ones included) and any
+    # added during it, each folder once.
     $settings = Get-Content (Join-Path $DataDir 'settings.json') -Raw | ConvertFrom-Json
-    foreach ($project in $settings.projects) {
+    $all = @($trial.projects) + @($settings.projects) | Where-Object { $_.folder }
+    foreach ($project in ($all | Sort-Object -Property folder -Unique)) {
       $under = $project.folder.TrimEnd('\') + '\'
       $found = @(Get-Others | Where-Object {
           $_.ExecutablePath -like "$under*" -or $_.CommandLine -like "*$under*"
