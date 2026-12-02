@@ -1,12 +1,20 @@
 // Iris core: the PC app's one deep module. It owns the settings and the
-// project list, works out which projects are running (from the Windows
-// port's process list, by the running rules), gives the full state, and
-// tells its listeners whenever the full state changes. The server and
-// (later) the settings window only call it; neither holds logic of its own.
-// Later tickets add the commands (start, stop, add, edit...).
+// project list, starts projects, works out each one's state (from the
+// Windows port's process list, by the running rules, and from the starts it
+// made: launches.ts), gives the full state, and tells its listeners whenever
+// the full state changes. The server and (later) the settings window only
+// call it; neither holds logic of its own. Later tickets add the other
+// commands (stop, add, edit...).
 import fs from 'node:fs';
-import { PROTOCOL_VERSION, type FullState } from './contract';
-import { runningProjects } from './running-rules';
+import path from 'node:path';
+import {
+  ALREADY_RUNNING,
+  PROTOCOL_VERSION,
+  UNKNOWN_PROJECT,
+  type ErrorMessage,
+  type FullState,
+} from './contract';
+import { createLaunches, type Status } from './launches';
 import {
   readSettings,
   rereadSettings,
@@ -22,13 +30,25 @@ export interface IrisCore {
   fullState(): FullState;
   /** Calls `listener` with each new full state; returns a way to stop. */
   onChange(listener: (state: FullState) => void): () => void;
+  /**
+   * Starts a project. Answers with the new full state, which every listener
+   * has had by then, or with why not.
+   */
+  start(projectId: string): Promise<Answer>;
   /** Stops watching the settings file and the process list. */
   close(): void;
 }
 
+/** What a command answers: the new full state, or the error saying why not. */
+export type Answer =
+  | { ok: true; state: FullState }
+  | { ok: false; error: ErrorMessage };
+
 export interface IrisCoreOptions {
   /** How long between looks at the process list (tests make it short). */
   pollMs?: number;
+  /** How long a start may take to be seen running (tests make it short). */
+  startWindowMs?: number;
 }
 
 // How long to wait after the settings file changes before reading it, so
@@ -40,26 +60,38 @@ const SETTLE_MS = 100;
 // 135 ms of a PowerShell's time.
 const POLL_MS = 2000;
 
+// How long a start may take to be seen running, and how soon its command
+// ending counts as the start failing.
+const START_WINDOW_MS = 15_000;
+
+// Where a project's output goes, in the data folder: `logs\<id>.log`, the
+// latest run only. The id is the user's to edit, so anything but letters,
+// digits, `-`, `_` and `.` becomes `_`, keeping the file in that folder; and
+// a name Windows keeps for a device (`CON`, `NUL`, `COM1`...), which would
+// write to the device instead, gets a `_` in front.
+const logName = (projectId: string) => {
+  const safe = projectId.replace(/[^\w.-]/g, '_');
+  const reserved = /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(safe);
+  return `logs\\${reserved ? `_${safe}` : safe}.log`;
+};
+
 const stateOf = (
   settings: Settings,
-  processes: readonly ProcessInfo[],
-): FullState => {
-  const running = runningProjects(settings.projects, processes);
-  return {
-    type: 'fullState',
-    protocolVersion: PROTOCOL_VERSION,
-    projects: settings.projects
-      .toSorted((a, b) => a.order - b.order)
-      .map(({ id, name, folder, command, order }) => ({
-        id,
-        name,
-        folder,
-        command,
-        order,
-        state: running.has(id) ? 'running' : 'stopped',
-      })),
-  };
-};
+  statuses: ReadonlyMap<string, Status>,
+): FullState => ({
+  type: 'fullState',
+  protocolVersion: PROTOCOL_VERSION,
+  projects: settings.projects
+    .toSorted((a, b) => a.order - b.order)
+    .map(({ id, name, folder, command, order }) => ({
+      id,
+      name,
+      folder,
+      command,
+      order,
+      ...(statuses.get(id) ?? { state: 'stopped' }),
+    })),
+});
 
 /**
  * Iris core over the data folder `folder` (already prepared), reading the
@@ -68,19 +100,23 @@ const stateOf = (
 export const createIrisCore = (
   folder: string,
   windows: WindowsPort,
-  { pollMs = POLL_MS }: IrisCoreOptions = {},
+  { pollMs = POLL_MS, startWindowMs = START_WINDOW_MS }: IrisCoreOptions = {},
 ): IrisCore => {
   let settings = readSettings(folder);
   // Until the first look, nothing counts as running.
   let processes: readonly ProcessInfo[] = [];
-  let state = stateOf(settings, processes);
+  const launches = createLaunches(startWindowMs, logName);
+  const statuses = () =>
+    launches.statuses(settings.projects, processes, Date.now());
+  let state = stateOf(settings, statuses());
   const listeners = new Set<(state: FullState) => void>();
 
   // The one place that decides whether the full state is new: it is
-  // worked out again from the settings and processes, and the listeners
-  // hear of it only if it differs from the last. No change, no push.
+  // worked out again from the settings, the processes and the starts made,
+  // and the listeners hear of it only if it differs from the last. No
+  // change, no push.
   const publish = () => {
-    const next = stateOf(settings, processes);
+    const next = stateOf(settings, statuses());
     if (JSON.stringify(next) !== JSON.stringify(state)) {
       state = next;
       for (const listener of listeners) {
@@ -166,6 +202,40 @@ export const createIrisCore = (
     onChange: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    start: async (projectId) => {
+      const project = settings.projects.find(({ id }) => id === projectId);
+      if (!project) {
+        return { ok: false, error: UNKNOWN_PROJECT };
+      }
+      const now = state.projects.find(({ id }) => id === projectId)?.state;
+      if (now === 'running' || now === 'starting') {
+        return { ok: false, error: ALREADY_RUNNING };
+      }
+      // Starting from this moment, before anything else can ask, so a second
+      // Start meanwhile is refused.
+      launches.begin(projectId, Date.now());
+      publish();
+      try {
+        const started = await windows.startCommand(
+          project.command,
+          project.folder,
+          path.join(folder, logName(projectId)),
+        );
+        launches.rooted(projectId, started.id);
+        // Judged at the next look at the process list. `void`: not waited
+        // for here (it may be hours); `then` notes the end when it comes.
+        void started.exited.then((code) =>
+          launches.exited(projectId, started.id, code, Date.now()),
+        );
+      } catch (error) {
+        launches.couldNotStart(
+          projectId,
+          error instanceof Error ? error.message : String(error),
+        );
+        publish();
+      }
+      return { ok: true, state };
     },
     close: () => {
       closed = true;

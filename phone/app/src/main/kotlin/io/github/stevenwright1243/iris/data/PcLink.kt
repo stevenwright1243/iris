@@ -5,7 +5,11 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.coroutines.CancellationException
@@ -14,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 
@@ -41,23 +46,63 @@ sealed interface PcLinkState {
     ) : PcLinkState
 }
 
+/** What became of a command sent to the PC app. */
+sealed interface CommandAnswer {
+    /** Done: the PC app's full state after it. */
+    data class Done(
+        val state: FullState,
+    ) : CommandAnswer
+
+    /** Not done: why, in the PC app's words, or why it couldn't be reached. */
+    data class NotDone(
+        val message: String,
+    ) : CommandAnswer
+}
+
 interface PcLink {
     /** The connection's state, and the PC's full state while connected. */
     val state: Flow<PcLinkState>
+
+    /** Asks the PC app to start a project. */
+    suspend fun start(projectId: String): CommandAnswer
 }
 
 /**
  * The real PC link: reads the full state (`GET /state`), then follows the
  * live WebSocket (`/live`) for every change, trying again every few seconds
- * when either fails. It connects only while something collects [state]
+ * when either fails; and sends commands (`POST /commands`) to the address
+ * saved at the time. It connects only while something collects [state]
  * (the projects screen, while it's on screen). Ticket 14 adds pings,
  * backoff and a version check.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class KtorPcLink(
-    pcAddress: Flow<String?>,
+    private val pcAddress: Flow<String?>,
     private val client: HttpClient = HttpClient(OkHttp) { install(WebSockets) },
 ) : PcLink {
+    override suspend fun start(projectId: String) = send(StartCommand(projectId))
+
+    // Sends a command (`POST /commands`) to the PC's address as saved now.
+    private suspend fun send(command: PcCommand): CommandAnswer {
+        val address = pcAddress.first()?.trim()
+        if (address.isNullOrBlank()) return CommandAnswer.NotDone("Set the PC's Tailscale name in Settings first.")
+        return try {
+            val answer =
+                client.post("http://${withPort(address)}/commands") {
+                    contentType(ContentType.Application.Json)
+                    setBody(encodePcCommand(command))
+                }
+            when (val message = decodePcMessage(answer.bodyAsText())) {
+                is FullState -> CommandAnswer.Done(message)
+                is PcError -> CommandAnswer.NotDone(message.message)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            CommandAnswer.NotDone("Couldn't reach the PC: ${failure.message ?: failure.javaClass.simpleName}")
+        }
+    }
+
     // `flatMapLatest`: a new address drops the old connection and starts one
     // to the new address.
     override val state: Flow<PcLinkState> =

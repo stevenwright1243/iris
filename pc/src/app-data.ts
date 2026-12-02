@@ -46,6 +46,9 @@ written by its PC app.
     what the phone's "Open Artemis" needs).
 - \`settings.json.broken-<date>\`: a settings file the app couldn't read, set
   aside instead of written over (if there is one).
+- \`logs\\<project id>.log\`: what a project printed the last time the PC app
+  started it (each start replaces it), for finding out why it didn't work.
+  Safe to delete.
 
 To move Iris to another PC, copy this folder with the PC app closed.
 `;

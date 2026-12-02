@@ -6,7 +6,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { dataFolder, prepareFolder } from './app-data';
 import { createIrisCore, type IrisCore } from './iris-core';
 import { realWindowsPort } from './real-windows-port';
@@ -86,30 +86,22 @@ describe.runIf(process.platform === 'win32')(
 );
 
 describe.runIf(process.platform === 'win32')(
-  'a project started by hand, seen through the real port',
+  'a dummy project, through the real port',
   () => {
     let project: string;
+    // The script's name, different in each test, so its processes can be
+    // found by command line and ended after.
+    let scriptName: string;
     let dummy: ChildProcess | undefined;
     let core: IrisCore | undefined;
+    let folder: string;
 
-    afterEach(() => {
-      core?.close();
-      dummy?.kill();
-      fs.rmSync(project, { recursive: true, force: true });
-    });
-
-    it('shows as running, then as stopped once it’s killed', async () => {
-      // A tiny project: a Node script that keeps running.
-      project = fs.mkdtempSync(path.join(os.tmpdir(), 'iris-dummy-project-'));
-      const script = path.join(project, 'keep-running.js');
-      fs.writeFileSync(script, 'setInterval(() => {}, 1000);\n');
-
+    // Iris core over a fresh data folder holding one project: `command` run
+    // in `projectFolder`.
+    const coreWith = (command: string, projectFolder = project) => {
       // A fresh temporary folder: test-data-folder.ts points IRIS_DATA_DIR
       // there, so the Documents path given here is never used.
-      const folder = dataFolder(
-        path.join(os.homedir(), 'Documents'),
-        process.env,
-      );
+      folder = dataFolder(path.join(os.homedir(), 'Documents'), process.env);
       prepareFolder(folder);
       fs.writeFileSync(
         path.join(folder, 'settings.json'),
@@ -118,23 +110,98 @@ describe.runIf(process.platform === 'win32')(
             {
               id: 'p-dummy',
               name: 'dummy',
-              folder: project,
-              command: 'node keep-running.js',
+              folder: projectFolder,
+              command,
               order: 0,
             },
           ],
         }),
       );
       core = createIrisCore(folder, windows, { pollMs: 200 });
-      const state = () => core!.fullState().projects[0]?.state;
-      await until(() => state() === 'stopped');
+      return core;
+    };
+    const dummyState = () => core!.fullState().projects[0];
+
+    beforeEach(() => {
+      // A tiny project: a Node script that says it started, then keeps
+      // running.
+      project = fs.mkdtempSync(path.join(os.tmpdir(), 'iris-dummy-project-'));
+      scriptName = `keep-running-${path.basename(project)}.js`;
+      fs.writeFileSync(
+        path.join(project, scriptName),
+        "console.log('dummy started');\nsetInterval(() => {}, 1000);\n",
+      );
+    });
+
+    afterEach(async () => {
+      core?.close();
+      dummy?.kill();
+      // Whatever a start left running: its cmd.exe and node name the script.
+      for (const each of await windows.listProcesses()) {
+        if (each.commandLine?.includes(scriptName)) {
+          try {
+            process.kill(each.id);
+          } catch {
+            // Already gone.
+          }
+        }
+      }
+      // Retried for a moment: a process just killed may still hold the
+      // folder as its working folder.
+      fs.rmSync(project, {
+        recursive: true,
+        force: true,
+        maxRetries: 20,
+        retryDelay: 100,
+      });
+    });
+
+    it('started by hand, shows as running, then as stopped once it’s killed', async () => {
+      coreWith(`node ${scriptName}`);
+      await until(() => dummyState()?.state === 'stopped');
 
       // Started "by hand", as a terminal would: not through Iris.
-      dummy = spawn(process.execPath, [script], { stdio: 'ignore' });
-      await until(() => state() === 'running');
+      dummy = spawn(process.execPath, [path.join(project, scriptName)], {
+        stdio: 'ignore',
+      });
+      await until(() => dummyState()?.state === 'running');
 
       dummy.kill();
-      await until(() => state() === 'stopped');
+      await until(() => dummyState()?.state === 'stopped');
+    }, 180_000);
+
+    it('started by Iris, shows as running, with what it printed in its log', async () => {
+      // Named relative to its folder: only the started tree can find it.
+      coreWith(`node ${scriptName}`);
+      const answer = await core!.start('p-dummy');
+      expect(answer.ok).toBe(true);
+      await until(() => dummyState()?.state === 'running');
+      const log = path.join(folder, 'logs', 'p-dummy.log');
+      await until(
+        () =>
+          fs.existsSync(log) &&
+          fs.readFileSync(log, 'utf8').includes('dummy started'),
+      );
+    }, 180_000);
+
+    it('fails with the exit code when its command fails straight away', async () => {
+      // Quotes inside the command reach node as typed.
+      coreWith('node -e "process.exit(3)"');
+      await core!.start('p-dummy');
+      await until(() => dummyState()?.state === 'failed');
+      expect(dummyState()?.failure).toMatch(
+        /^It stopped straight away \(exit code 3\)/,
+      );
+    }, 180_000);
+
+    it('fails, saying why, when its folder isn’t there', async () => {
+      const missing = path.join(project, 'not-here');
+      coreWith('node -e "1"', missing);
+      await core!.start('p-dummy');
+      expect(dummyState()).toMatchObject({
+        state: 'failed',
+        failure: `Its folder, ${missing}, isn't there.`,
+      });
     }, 180_000);
   },
 );

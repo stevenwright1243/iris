@@ -39,6 +39,8 @@ data class Project(
     // A default, so a state this version doesn't know (from a newer PC app),
     // or none at all (an older one), reads as Unknown; see `json` below.
     val state: ProjectState = ProjectState.Unknown,
+    /** Why the last start didn't work, in the PC app's words; only when failed. */
+    val failure: String? = null,
 )
 
 /** Whether a project is running on the PC, however it was started. */
@@ -49,6 +51,14 @@ enum class ProjectState {
 
     @SerialName("stopped")
     Stopped,
+
+    /** Asked to start, and not yet seen running. */
+    @SerialName("starting")
+    Starting,
+
+    /** The last start didn't work (`Project.failure` says why). */
+    @SerialName("failed")
+    Failed,
 
     /** Never sent by the PC app: what a state this version can't read becomes. */
     Unknown,
@@ -73,3 +83,18 @@ private val json =
 
 /** Reads one message from the PC app; throws if it isn't one. */
 fun decodePcMessage(text: String): PcMessage = json.decodeFromString(PcMessage.serializer(), text)
+
+// What the phone app asks the PC app to do (`POST /commands`), each tagged
+// with its `type`, as the messages are.
+@Serializable
+sealed interface PcCommand
+
+/** Start a project, by its id. */
+@Serializable
+@SerialName("start")
+data class StartCommand(
+    val projectId: String,
+) : PcCommand
+
+/** Writes a command as the PC app reads it. */
+fun encodePcCommand(command: PcCommand): String = json.encodeToString(PcCommand.serializer(), command)

@@ -234,6 +234,61 @@ const powerShellSession = () => {
   };
 };
 
+// Windows' command interpreter, which runs a project's command as typed in
+// a terminal (`npm start` needs it: npm is a .cmd file).
+const CMD = path.join(
+  process.env.SystemRoot ?? 'C:\\Windows',
+  'System32',
+  'cmd.exe',
+);
+
+// Starts `command` in `folder` (see windows-port.ts). Not `detached`: that
+// makes the command's own children open console windows. Only the `cmd.exe`
+// is tied to the PC app (Node ends it when the PC app quits); what it starts
+// keeps running (ticket 03).
+const startCommand: WindowsPort['startCommand'] = async (
+  command,
+  folder,
+  logFile,
+) => {
+  if (!fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new Error(`Its folder, ${folder}, isn't there.`);
+  }
+  fs.mkdirSync(path.dirname(logFile), { recursive: true });
+  // The log file is opened here and handed to the command for both its
+  // outputs; once it has its own copy, this one is closed.
+  const log = fs.openSync(logFile, 'w');
+  try {
+    const child = spawn(
+      CMD,
+      // `/d`: no AutoRun commands from the registry; `/s /c "<command>"`:
+      // run the command, the outer quotes taken off and nothing else
+      // changed, so quotes inside it reach the program as typed.
+      ['/d', '/s', '/c', `"${command}"`],
+      {
+        cwd: folder,
+        windowsHide: true,
+        // Passed as written: Node would otherwise escape the quotes for
+        // programs that read their arguments the C way, which cmd.exe
+        // doesn't.
+        windowsVerbatimArguments: true,
+        stdio: ['ignore', log, log],
+      },
+    );
+    // Resolves once Windows has started it, or rejects if it couldn't.
+    await new Promise<void>((resolve, reject) => {
+      child.once('spawn', resolve);
+      child.once('error', reject);
+    });
+    const exited = new Promise<number | null>((resolve) =>
+      child.once('exit', (code) => resolve(code)),
+    );
+    return { id: child.pid!, exited };
+  } finally {
+    fs.closeSync(log);
+  }
+};
+
 // One process as LIST_PROCESSES prints it.
 interface Listed {
   i: number;
@@ -258,6 +313,7 @@ export const realWindowsPort = (): RealWindowsPort => {
         created: t,
       }));
     },
+    startCommand,
     close: powerShell.close,
     // `...`: the Tailscale half's two functions, copied in.
     ...tailscalePort,

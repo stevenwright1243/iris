@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "code": "unknownProject",
+  "message": "The PC app doesn't have that project any more."
+}

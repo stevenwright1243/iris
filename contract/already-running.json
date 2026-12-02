@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "code": "alreadyRunning",
+  "message": "That project is already running or starting."
+}

@@ -2,12 +2,14 @@
 // `ws` WebSocket library, in the main process). Before anything else, every
 // request and every WebSocket upgrade asks Tailscale (through the Windows
 // port) which device is calling, and anything but the allowed phone gets a
-// 403 and nothing more. The routes are in contract/README.md.
+// 403 and nothing more. The routes are in contract/README.md. It decides
+// nothing about projects: it reads each command, hands it to Iris core, and
+// sends back Iris core's answer.
 import http from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer } from 'ws';
-import type { ErrorMessage } from './contract';
-import { REFUSED } from './contract';
+import type { Command, ErrorMessage } from './contract';
+import { BAD_REQUEST, REFUSED } from './contract';
 import type { IrisCore } from './iris-core';
 import type { WindowsPort } from './windows-port';
 
@@ -29,6 +31,53 @@ const NOT_FOUND: ErrorMessage = {
   type: 'error',
   code: 'notFound',
   message: "The PC app doesn't know that address.",
+};
+
+// The HTTP status each error goes with.
+const STATUS: Record<ErrorMessage['code'], number> = {
+  refused: 403,
+  notFound: 404,
+  badRequest: 400,
+  unknownProject: 404,
+  alreadyRunning: 409,
+};
+
+// The most a command's body may be: commands are tiny.
+const MAX_BODY = 64 * 1024;
+
+// Reads a request's body as JSON; undefined if it isn't JSON or is too big.
+const readJson = (request: http.IncomingMessage) =>
+  new Promise<unknown>((resolve) => {
+    let body = '';
+    request.setEncoding('utf8');
+    request.on('data', (chunk: string) => {
+      body += chunk;
+      if (body.length > MAX_BODY) {
+        request.destroy();
+        resolve(undefined);
+      }
+    });
+    request.on('end', () => {
+      try {
+        resolve(JSON.parse(body));
+      } catch {
+        resolve(undefined);
+      }
+    });
+    request.on('error', () => resolve(undefined));
+  });
+
+// The command in a request's body, or undefined if it isn't one this
+// version knows.
+const commandIn = (body: unknown): Command | undefined => {
+  if (typeof body !== 'object' || body === null) {
+    return undefined;
+  }
+  const { type, projectId } = body as Record<string, unknown>;
+  if (type === 'start' && typeof projectId === 'string') {
+    return { type, projectId };
+  }
+  return undefined;
 };
 
 const sendJson = (
@@ -79,6 +128,20 @@ export const startServer = async ({
       sendJson(response, 403, REFUSED);
     } else if (request.method === 'GET' && request.url === '/state') {
       sendJson(response, 200, core.fullState());
+    } else if (request.method === 'POST' && request.url === '/commands') {
+      const command = commandIn(await readJson(request));
+      if (!command) {
+        sendJson(response, STATUS.badRequest, BAD_REQUEST);
+        return;
+      }
+      // The answer: the new full state (which has already gone to every
+      // open WebSocket), or why not.
+      const answer = await core.start(command.projectId);
+      if (answer.ok) {
+        sendJson(response, 200, answer.state);
+      } else {
+        sendJson(response, STATUS[answer.error.code], answer.error);
+      }
     } else {
       sendJson(response, 404, NOT_FOUND);
     }

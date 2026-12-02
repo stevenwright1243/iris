@@ -2,29 +2,101 @@ package io.github.stevenwright1243.iris.ui.projects
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.stevenwright1243.iris.data.CommandAnswer
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
 import io.github.stevenwright1243.iris.data.ProjectState
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 // Holds the projects screen's state, surviving screen rotations (a ViewModel
-// outlives the screen's composables). It turns the PC link's state into what
-// the screen shows; the screen itself only draws it.
+// outlives the screen's composables). It turns the PC link's state and the
+// user's taps into what the screen shows; the screen itself only draws it.
 class ProjectsViewModel(
-    pcLink: PcLink,
+    private val pcLink: PcLink,
 ) : ViewModel() {
-    // `stateIn` turns the stream into a state that starts as `Loading`, and
-    // reads the PC link (so keeps the connection open) only while the screen
-    // collects it, plus 5 s so a rotation doesn't reconnect.
+    // A tap whose result isn't shown yet: the project's state when tapped,
+    // and whether the PC app has answered (its push with the new state can
+    // come before or after its answer).
+    private data class PendingStart(
+        val from: ProjectState?,
+        val answered: Boolean = false,
+    )
+
+    // The projects tapped whose new state isn't shown yet, by id.
+    private val pending = MutableStateFlow(emptyMap<String, PendingStart>())
+
+    // Each project's state as last shown, by id.
+    private var shown = emptyMap<String, ProjectState>()
+
+    private val _message = MutableStateFlow<String?>(null)
+
+    /** A message to show once (why a tap didn't work); null when there's none. */
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    // `combine`: a new screen state whenever either the PC link's state or
+    // the pending projects change. `stateIn` turns that into a state that
+    // starts as `Loading`, and reads the PC link (so keeps the connection
+    // open) only while the screen collects it, plus 5 s so a rotation
+    // doesn't reconnect.
+    // `onEach` notes each new state from the PC link as it passes, first.
     val uiState: StateFlow<ProjectsUiState> =
-        pcLink.state
-            .map(::uiStateOf)
+        combine(pcLink.state.onEach(::noteShown), pending, ::uiStateOf)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ProjectsUiState.Loading)
 
-    private fun uiStateOf(link: PcLinkState): ProjectsUiState =
+    /** Starts a project: the Start button. A second tap before the result shows does nothing. */
+    fun start(projectId: String) {
+        if (projectId in pending.value) return
+        val from = shown[projectId]
+        pending.update { it + (projectId to PendingStart(from)) }
+        viewModelScope.launch {
+            when (val answer = pcLink.start(projectId)) {
+                is CommandAnswer.NotDone -> {
+                    pending.update { it - projectId }
+                    _message.value = answer.message
+                }
+
+                is CommandAnswer.Done -> {
+                    val after =
+                        answer.state.projects
+                            .find { it.id == projectId }
+                            ?.state
+                    // Shown already, or nothing to show: done. Otherwise the
+                    // marker stays until the push shows the new state.
+                    if (after == from || shown[projectId] != from) {
+                        pending.update { it - projectId }
+                    } else {
+                        pending.update { it + (projectId to PendingStart(from, answered = true)) }
+                    }
+                }
+            }
+        }
+    }
+
+    // Notes the projects' states as shown, and drops the marker of each
+    // answered tap whose new state now shows.
+    private fun noteShown(link: PcLinkState) {
+        if (link !is PcLinkState.Connected) return
+        shown = link.state.projects.associate { it.id to it.state }
+        pending.update { taps -> taps.filter { (id, tap) -> !tap.answered || shown[id] == tap.from } }
+    }
+
+    /** The screen has shown [message]. */
+    fun messageShown() {
+        _message.value = null
+    }
+
+    private fun uiStateOf(
+        link: PcLinkState,
+        pending: Map<String, PendingStart>,
+    ): ProjectsUiState =
         when (link) {
             PcLinkState.NoPcAddress -> {
                 ProjectsUiState.NeedsPcAddress
@@ -38,7 +110,17 @@ class ProjectsViewModel(
                 ProjectsUiState.Projects(
                     link.state.projects
                         .sortedBy { it.order }
-                        .map { ProjectRow(it.id, it.name, it.state) },
+                        .map {
+                            val isPending = it.id in pending
+                            ProjectRow(
+                                id = it.id,
+                                name = it.name,
+                                state = it.state,
+                                failure = it.failure,
+                                canStart = !isPending && it.state in STARTABLE,
+                                pending = isPending,
+                            )
+                        },
                 )
             }
 
@@ -50,6 +132,11 @@ class ProjectsViewModel(
                 ProjectsUiState.Unreachable(link.reason)
             }
         }
+
+    private companion object {
+        // The states Start is offered in.
+        val STARTABLE = setOf(ProjectState.Stopped, ProjectState.Failed)
+    }
 }
 
 /** One line of the list. */
@@ -57,6 +144,12 @@ data class ProjectRow(
     val id: String,
     val name: String,
     val state: ProjectState,
+    /** Why its last start didn't work, when it's failed. */
+    val failure: String? = null,
+    /** Whether its Start button can be tapped. */
+    val canStart: Boolean = false,
+    /** Tapped, and not yet answered by the PC app. */
+    val pending: Boolean = false,
 )
 
 // What the projects screen can show. `sealed` means these are the only

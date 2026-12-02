@@ -1,5 +1,6 @@
 package io.github.stevenwright1243.iris.data
 
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -56,6 +57,39 @@ class ContractTest {
         val refused = ContractExamples.message("refused.json") as PcError
         assertEquals("refused", refused.code)
         assertEquals(true, refused.message.startsWith("This device isn't allowed"))
+    }
+
+    @Test
+    fun `reads a project in each state, with why the failed one failed`() {
+        val projects = (ContractExamples.message("full-state-every-state.json") as FullState).projects
+        assertEquals(
+            listOf(ProjectState.Running, ProjectState.Stopped, ProjectState.Starting, ProjectState.Failed),
+            projects.map { it.state },
+        )
+        assertEquals(listOf(null, null, null), projects.take(3).map { it.failure })
+        assertEquals(
+            "It stopped straight away (exit code 1). " +
+                "What it printed is in logs\\p-basalt.log in the PC app's data folder.",
+            projects[3].failure,
+        )
+    }
+
+    @Test
+    fun `writes the start command as the example shows it`() {
+        assertEquals(
+            Json.parseToJsonElement(ContractExamples.text("start.json")),
+            Json.parseToJsonElement(encodePcCommand(StartCommand("p-hermit-purple"))),
+        )
+    }
+
+    @Test
+    fun `reads each error a command can be answered with`() {
+        assertEquals(
+            listOf("badRequest", "unknownProject", "alreadyRunning"),
+            listOf("bad-request.json", "unknown-project.json", "already-running.json").map {
+                (ContractExamples.message(it) as PcError).code
+            },
+        )
     }
 
     @Test

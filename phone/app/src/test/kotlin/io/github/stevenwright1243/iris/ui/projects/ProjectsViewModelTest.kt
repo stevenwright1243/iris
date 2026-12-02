@@ -1,11 +1,13 @@
 package io.github.stevenwright1243.iris.ui.projects
 
+import io.github.stevenwright1243.iris.data.CommandAnswer
 import io.github.stevenwright1243.iris.data.ContractExamples
 import io.github.stevenwright1243.iris.data.FullState
 import io.github.stevenwright1243.iris.data.PcError
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
 import io.github.stevenwright1243.iris.data.ProjectState
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -136,8 +138,133 @@ class ProjectsViewModelTest {
             link.state.value = PcLinkState.Unreachable("timeout")
             assertEquals(ProjectsUiState.Unreachable("timeout"), viewModel.uiState.value)
         }
+
+    // The rows shown now, by project name.
+    private fun ProjectsViewModel.rows() = (uiState.value as ProjectsUiState.Projects).projects.associateBy { it.name }
+
+    private val everyState = ContractExamples.message("full-state-every-state.json") as FullState
+
+    @Test
+    fun `offers Start only for a stopped or failed project`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(everyState)
+            assertEquals(
+                mapOf("mobile novels" to false, "Hermit Purple" to true, "serplora" to false, "basalt" to true),
+                viewModel.rows().mapValues { it.value.canStart },
+            )
+        }
+
+    @Test
+    fun `shows why a project failed to start, in the PC app's words`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(everyState)
+            assertEquals(everyState.projects[3].failure, viewModel.rows().getValue("basalt").failure)
+            assertEquals(null, viewModel.rows().getValue("Hermit Purple").failure)
+        }
+
+    @Test
+    fun `marks a project pending from the tap until the PC app answers`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(everyState)
+            viewModel.start("p-hermit-purple")
+            assertEquals(listOf("p-hermit-purple"), link.started)
+            val tapped = viewModel.rows().getValue("Hermit Purple")
+            assertEquals(true to false, tapped.pending to tapped.canStart)
+            // A second tap meanwhile asks nothing more.
+            viewModel.start("p-hermit-purple")
+            assertEquals(1, link.started.size)
+
+            // The PC app's push, then its answer: starting.
+            val starting =
+                everyState.copy(
+                    projects =
+                        everyState.projects.map {
+                            if (it.id == "p-hermit-purple") it.copy(state = ProjectState.Starting) else it
+                        },
+                )
+            link.state.value = PcLinkState.Connected(starting)
+            link.answer(CommandAnswer.Done(starting))
+            val answered = viewModel.rows().getValue("Hermit Purple")
+            assertEquals(
+                Triple(ProjectState.Starting, false, false),
+                Triple(answered.state, answered.pending, answered.canStart),
+            )
+            assertEquals(null, viewModel.message.value)
+        }
+
+    // The every-state example with Hermit Purple in `state`.
+    private fun hermitIn(state: ProjectState) =
+        everyState.copy(
+            projects =
+                everyState.projects.map {
+                    if (it.id ==
+                        "p-hermit-purple"
+                    ) {
+                        it.copy(state = state)
+                    } else {
+                        it
+                    }
+                },
+        )
+
+    @Test
+    fun `keeps the marker until the state shows the change, if the answer comes first`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(everyState)
+            viewModel.start("p-hermit-purple")
+            // The answer overtakes the PC app's push: the list still says stopped.
+            link.answer(CommandAnswer.Done(hermitIn(ProjectState.Starting)))
+            val waiting = viewModel.rows().getValue("Hermit Purple")
+            assertEquals(true to false, waiting.pending to waiting.canStart)
+            link.state.value = PcLinkState.Connected(hermitIn(ProjectState.Starting))
+            assertEquals(false, viewModel.rows().getValue("Hermit Purple").pending)
+        }
+
+    @Test
+    fun `drops the marker when the answer shows nothing changed`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(everyState)
+            viewModel.start("p-hermit-purple")
+            link.answer(CommandAnswer.Done(everyState))
+            assertEquals(true, viewModel.rows().getValue("Hermit Purple").canStart)
+        }
+
+    @Test
+    fun `says why when the PC app won't start it, and offers Start again`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(everyState)
+            viewModel.start("p-hermit-purple")
+            val error = ContractExamples.message("already-running.json") as PcError
+            link.answer(CommandAnswer.NotDone(error.message))
+            assertEquals(error.message, viewModel.message.value)
+            assertEquals(true, viewModel.rows().getValue("Hermit Purple").canStart)
+            // Once shown, the message is gone.
+            viewModel.messageShown()
+            assertEquals(null, viewModel.message.value)
+        }
 }
 
 private class FakePcLink : PcLink {
     override val state = MutableStateFlow<PcLinkState>(PcLinkState.Connecting)
+
+    /** The projects asked to start, in order. */
+    val started = mutableListOf<String>()
+    private var answer = CompletableDeferred<CommandAnswer>()
+
+    /** Answers the start waiting for one. */
+    fun answer(answer: CommandAnswer) {
+        this.answer.complete(answer)
+        this.answer = CompletableDeferred()
+    }
+
+    override suspend fun start(projectId: String): CommandAnswer {
+        started += projectId
+        return answer.await()
+    }
 }

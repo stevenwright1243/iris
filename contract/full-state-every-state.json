@@ -1,0 +1,39 @@
+{
+  "type": "fullState",
+  "protocolVersion": 1,
+  "projects": [
+    {
+      "id": "p-mobile-novels",
+      "name": "mobile novels",
+      "folder": "C:\\AI\\mobile-novels",
+      "command": "npm start",
+      "order": 0,
+      "state": "running"
+    },
+    {
+      "id": "p-hermit-purple",
+      "name": "Hermit Purple",
+      "folder": "C:\\AI\\hermit-purple",
+      "command": "npm run dev",
+      "order": 1,
+      "state": "stopped"
+    },
+    {
+      "id": "p-serplora",
+      "name": "serplora",
+      "folder": "C:\\AI\\serplora",
+      "command": "npm run dev",
+      "order": 2,
+      "state": "starting"
+    },
+    {
+      "id": "p-basalt",
+      "name": "basalt",
+      "folder": "C:\\AI\\basalt",
+      "command": "npm strat",
+      "order": 3,
+      "state": "failed",
+      "failure": "It stopped straight away (exit code 1). What it printed is in logs\\p-basalt.log in the PC app's data folder."
+    }
+  ]
+}

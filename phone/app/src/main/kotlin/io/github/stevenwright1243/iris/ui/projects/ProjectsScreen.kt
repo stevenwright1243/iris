@@ -14,19 +14,27 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -46,7 +54,15 @@ fun ProjectsScreen(
     // changes, and stops collecting (closing the connection) while the app
     // is in the background.
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    ProjectsScreen(uiState, onOpenSettings, modifier)
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    ProjectsScreen(
+        uiState,
+        onOpenSettings,
+        modifier,
+        message = message,
+        onStart = viewModel::start,
+        onMessageShown = viewModel::messageShown,
+    )
 }
 
 // The same screen drawn from a given state, for previews and UI tests.
@@ -57,9 +73,23 @@ internal fun ProjectsScreen(
     state: ProjectsUiState,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    message: String? = null,
+    onStart: (projectId: String) -> Unit = {},
+    onMessageShown: () -> Unit = {},
 ) {
+    // A message (why a tap didn't work) shows once, at the bottom, then
+    // goes. `remember` keeps the same host across redraws; the effect runs
+    // again whenever `message` changes.
+    val snackbars = remember { SnackbarHostState() }
+    LaunchedEffect(message) {
+        if (message != null) {
+            snackbars.showSnackbar(message)
+            onMessageShown()
+        }
+    }
     Scaffold(
         modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbars) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
@@ -95,7 +125,19 @@ internal fun ProjectsScreen(
                         items(state.projects, key = { it.id }) { project ->
                             ListItem(
                                 headlineContent = { Text(project.name) },
-                                trailingContent = { StateBadge(project.state) },
+                                supportingContent = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        StateBadge(project.state)
+                                        project.failure?.let {
+                                            Text(
+                                                it,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                        }
+                                    }
+                                },
+                                trailingContent = { StartButton(project, onStart) },
                             )
                             HorizontalDivider()
                         }
@@ -106,29 +148,63 @@ internal fun ProjectsScreen(
     }
 }
 
-// A project's state, said in a word beside a dot: filled while running,
-// hollow while stopped. The word and the dot's shape carry it, so it reads
-// without telling colours apart.
+// A project's Start button: tappable only when the project is stopped or
+// failed, and a small spinner in its place from the tap until the PC app
+// answers.
+@Composable
+private fun StartButton(
+    project: ProjectRow,
+    onStart: (projectId: String) -> Unit,
+) {
+    Box(contentAlignment = Alignment.Center) {
+        // Kept in the layout while the spinner shows, so the row doesn't
+        // change size.
+        FilledTonalButton(
+            onClick = { onStart(project.id) },
+            enabled = project.canStart,
+            modifier = Modifier.alpha(if (project.pending) 0f else 1f),
+        ) { Text(stringResource(R.string.start)) }
+        if (project.pending) {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+        }
+    }
+}
+
+// A project's state, said in a word beside a dot: filled while running or
+// failed, hollow otherwise. The word carries it, and the dot's shape helps,
+// so it reads without telling colours apart.
 @Composable
 private fun StateBadge(state: ProjectState) {
-    val (label, filled) =
+    val colours = MaterialTheme.colorScheme
+    // A lively state takes the theme's own colour for both the dot and the
+    // word; a quiet one a grey dot and the usual secondary text colour.
+    val (label, look) =
         when (state) {
-            ProjectState.Running -> stringResource(R.string.state_running) to true
-            ProjectState.Stopped -> stringResource(R.string.state_stopped) to false
-            ProjectState.Unknown -> stringResource(R.string.state_unknown) to false
+            ProjectState.Running -> stringResource(R.string.state_running) to BadgeLook(true, colours.primary)
+            ProjectState.Starting -> stringResource(R.string.state_starting) to BadgeLook(false, colours.primary)
+            ProjectState.Stopped -> stringResource(R.string.state_stopped) to BadgeLook.quiet(colours)
+            ProjectState.Failed -> stringResource(R.string.state_failed) to BadgeLook(true, colours.error)
+            ProjectState.Unknown -> stringResource(R.string.state_unknown) to BadgeLook.quiet(colours)
         }
-    val colour = if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val dot = Modifier.size(10.dp).clip(CircleShape)
-        Box(if (filled) dot.background(colour) else dot.border(2.dp, colour, CircleShape))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (filled) colour else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Box(if (look.filled) dot.background(look.dot) else dot.border(2.dp, look.dot, CircleShape))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = look.text)
+    }
+}
+
+// How a state's badge looks: whether its dot is filled, the dot's colour,
+// and the word's (the dot's unless said otherwise).
+private data class BadgeLook(
+    val filled: Boolean,
+    val dot: Color,
+    val text: Color = dot,
+) {
+    companion object {
+        fun quiet(colours: ColorScheme) = BadgeLook(false, colours.outline, colours.onSurfaceVariant)
     }
 }
 
@@ -158,7 +234,15 @@ fun ProjectsScreenPreview() {
             ProjectsUiState.Projects(
                 listOf(
                     ProjectRow("1", "mobile novels", ProjectState.Running),
-                    ProjectRow("2", "Hermit Purple", ProjectState.Stopped),
+                    ProjectRow("2", "Hermit Purple", ProjectState.Stopped, canStart = true),
+                    ProjectRow("3", "serplora", ProjectState.Starting, pending = true),
+                    ProjectRow(
+                        "4",
+                        "basalt",
+                        ProjectState.Failed,
+                        failure = "It stopped straight away (exit code 1).",
+                        canStart = true,
+                    ),
                 ),
             ),
             onOpenSettings = {},
