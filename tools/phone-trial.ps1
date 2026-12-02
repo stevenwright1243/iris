@@ -1,0 +1,188 @@
+<#
+.SYNOPSIS
+Sets up and tears down a phone trial of Iris: the PC app on a scratch data
+folder, the phone app's APK built and sent over Taildrop. How a trial goes is
+in docs/agents/phone-trial.md.
+
+.DESCRIPTION
+  phone-trial.ps1 start -DataDir <new folder> -Projects <projects.json> [-Phone <name>] [-NoBuild] [-NoSend]
+  phone-trial.ps1 stop  -DataDir <same folder> [-EndProjects]
+
+start: builds the APK (unless -NoBuild), looks up the phone's Tailscale id,
+writes <DataDir>\settings.json (the projects from -Projects, a JSON array of
+{id, name, folder, command, order}, and the phone as allowedPhone), starts the
+PC app hidden with IRIS_DATA_DIR=<DataDir>, waits until it listens, checks
+that this PC is refused (403), and sends the APK to the phone (unless
+-NoSend). It takes a few minutes with the build: run it under the watchdog.
+
+stop: closes the PC app through its window, ends whatever of it is left,
+with -EndProjects also ends every process of the trial's projects (by their
+folders), checks the port is free, and deletes <DataDir>.
+#>
+param(
+  [Parameter(Mandatory = $true, Position = 0)]
+  [ValidateSet('start', 'stop')]
+  [string]$Action,
+  [Parameter(Mandatory = $true)]
+  [string]$DataDir,
+  [string]$Projects,
+  [string]$Phone = 'stevens-s24',
+  [switch]$NoBuild,
+  [switch]$NoSend,
+  [switch]$EndProjects
+)
+
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+$tailscale = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
+$DataDir = [IO.Path]::GetFullPath($DataDir)
+$trialFile = Join-Path $DataDir 'trial.json'
+$logFile = Join-Path $DataDir 'trial-pc-app.log'
+
+function Say([string]$text) { Write-Output "[phone-trial] $text" }
+
+# Every process now, except this script's own (a search by command line
+# would otherwise find itself).
+function Get-Others {
+  Get-CimInstance Win32_Process |
+    Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -notlike '*phone-trial.ps1*' }
+}
+
+# The processes started from $rootPid at or after $since, by parent links.
+function Get-Tree([int]$rootPid, [datetime]$since) {
+  $all = @(Get-Others | Where-Object { $_.CreationDate -ge $since.AddSeconds(-2) })
+  $tree = @{}
+  $all | Where-Object { $_.ProcessId -eq $rootPid } | ForEach-Object { $tree[$_.ProcessId] = $_ }
+  do {
+    $grown = $false
+    foreach ($p in $all) {
+      if (-not $tree.ContainsKey($p.ProcessId) -and $tree.ContainsKey($p.ParentProcessId)) {
+        $tree[$p.ProcessId] = $p
+        $grown = $true
+      }
+    }
+  } while ($grown)
+  return @($tree.Values)
+}
+
+if ($Action -eq 'start') {
+  # Never the user's real data.
+  $real = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Apps\Iris'
+  if ($DataDir -ieq $real) { throw "That's the user's real data folder: give a scratch folder." }
+  if ((Test-Path $DataDir) -and (Get-ChildItem $DataDir -Force | Select-Object -First 1)) {
+    throw "$DataDir isn't empty: give a new folder."
+  }
+  if (-not $Projects) { throw '-Projects <projects.json> is needed to start.' }
+  # PowerShell 5.1's ConvertFrom-Json hands back an array as one object;
+  # `ForEach-Object` unrolls it.
+  $projectList = @((Get-Content $Projects -Raw | ConvertFrom-Json) | ForEach-Object { $_ })
+  foreach ($p in $projectList) {
+    if (-not (Test-Path $p.folder -PathType Container)) { throw "Project $($p.name): its folder $($p.folder) isn't there." }
+  }
+  # The running rules go by folder: two projects in one folder can't be
+  # told apart (ticket 06's trial).
+  $shared = $projectList | Group-Object { $_.folder.TrimEnd('\').ToLower() } | Where-Object Count -gt 1
+  if ($shared) { throw "These trial projects share a folder, so they'd show the same state: $($shared.Name -join ', ')" }
+
+  if (-not $NoBuild) {
+    Say 'Building the phone app...'
+    & (Join-Path $repo 'phone\gradlew.bat') -p (Join-Path $repo 'phone') assembleDebug --console=plain
+    if ($LASTEXITCODE -ne 0) { throw "The build failed (exit code $LASTEXITCODE)." }
+  }
+  $apk = Get-ChildItem (Join-Path $repo 'phone\app\build\outputs\apk\debug') -Filter 'iris-*-debug.apk' |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  if (-not $apk) { throw 'No APK: build it first (drop -NoBuild).' }
+
+  Say "Looking up $Phone on the tailnet..."
+  $status = & $tailscale status --json | ConvertFrom-Json
+  $peer = $status.Peer.PSObject.Properties.Value | Where-Object { $_.DNSName -like "$Phone.*" } | Select-Object -First 1
+  if (-not $peer) { throw "No device named $Phone on the tailnet." }
+  $whois = & $tailscale whois --json $peer.TailscaleIPs[0] | ConvertFrom-Json
+  $pcName = $status.Self.DNSName.TrimEnd('.')
+
+  New-Item -ItemType Directory -Force $DataDir | Out-Null
+  # `-InputObject` and a typed array keep a one-project list an array.
+  $settings = @{
+    allowedPhone = @{ id = $whois.Node.StableID; name = $whois.Node.ComputedName }
+    projects     = [object[]]$projectList
+  }
+  # Without a byte-order mark, which PowerShell 5.1's own UTF-8 writers add.
+  [IO.File]::WriteAllText((Join-Path $DataDir 'settings.json'), (ConvertTo-Json -InputObject $settings -Depth 5))
+
+  Say 'Starting the PC app...'
+  $env:IRIS_DATA_DIR = $DataDir
+  $started = Get-Date
+  $app = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" `
+    -ArgumentList '/d', '/c', 'node_modules\.bin\electron-forge.cmd start' `
+    -WorkingDirectory (Join-Path $repo 'pc') -WindowStyle Hidden -PassThru `
+    -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err"
+  @{ rootPid = $app.Id; started = $started.ToString('o'); apk = $apk.FullName } |
+    ConvertTo-Json | ForEach-Object { [IO.File]::WriteAllText($trialFile, $_) }
+
+  $deadline = (Get-Date).AddMinutes(3)
+  while (-not (Select-String -Path $logFile -Pattern 'Iris is listening on' -Quiet -ErrorAction SilentlyContinue)) {
+    if ($app.HasExited -or (Get-Date) -gt $deadline) {
+      Get-Content $logFile, "$logFile.err" -Tail 20 -ErrorAction SilentlyContinue
+      throw 'The PC app never started listening (its log is above).'
+    }
+    Start-Sleep -Seconds 1
+  }
+  $listening = (Select-String -Path $logFile -Pattern 'Iris is listening on (\S+)').Matches[0].Groups[1].Value
+  Say "The PC app is listening on $listening."
+
+  # This PC isn't the phone, so it must be refused.
+  try {
+    Invoke-WebRequest -UseBasicParsing "http://$listening/state" | Out-Null
+    throw 'This PC was let in: the phone check is broken.'
+  } catch [System.Net.WebException] {
+    $code = [int]$_.Exception.Response.StatusCode
+    if ($code -ne 403) { throw "Expected 403 from this PC, got $code." }
+    Say 'This PC is refused (403), as it should be.'
+  }
+
+  if (-not $NoSend) {
+    & $tailscale file cp $apk.FullName "${Phone}:"
+    if ($LASTEXITCODE -ne 0) { throw 'Taildrop failed.' }
+    Say "Sent $($apk.Name) to $Phone (My Files > Internal storage > Iris)."
+  }
+  Say "The PC's name for the phone's Settings: $pcName"
+  Say "PC app log: $logFile"
+  Say "To end the trial: phone-trial.ps1 stop -DataDir `"$DataDir`" [-EndProjects]"
+}
+
+if ($Action -eq 'stop') {
+  if (-not (Test-Path $trialFile)) { throw "No trial in $DataDir (no trial.json)." }
+  $trial = Get-Content $trialFile -Raw | ConvertFrom-Json
+  $since = [datetime]::Parse($trial.started)
+
+  if ($EndProjects) {
+    $settings = Get-Content (Join-Path $DataDir 'settings.json') -Raw | ConvertFrom-Json
+    foreach ($project in $settings.projects) {
+      $under = $project.folder.TrimEnd('\') + '\'
+      $found = @(Get-Others | Where-Object {
+          $_.ExecutablePath -like "$under*" -or $_.CommandLine -like "*$under*"
+        })
+      $found | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+      Say "Ended $($found.Count) process(es) of $($project.name)."
+    }
+  }
+
+  # The PC app quits when its window closes, as when the user closes it.
+  $tree = Get-Tree $trial.rootPid $since
+  foreach ($p in $tree) {
+    $window = Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue
+    if ($window -and $window.MainWindowTitle -eq 'Iris') { taskkill /PID $p.ProcessId | Out-Null }
+  }
+  $deadline = (Get-Date).AddSeconds(10)
+  while ((Get-Tree $trial.rootPid $since).Count -gt 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+  $left = Get-Tree $trial.rootPid $since
+  $left | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Say "The PC app is closed ($($left.Count) process(es) had to be ended by force)."
+
+  if (netstat -ano | Select-String ':4870 .*LISTENING') {
+    Say 'Something still listens on port 4870: look before starting another trial.'
+  }
+  Start-Sleep -Seconds 1
+  Remove-Item $DataDir -Recurse -Force
+  Say "Deleted $DataDir."
+}
