@@ -17,3 +17,5 @@
 ## Comments
 
 **2026-12-02, open question from the architecture review after ticket 04 (not decided: put it to the user before starting).** The real PC link (`KtorPcLink`) has no test: seam 3's fake replaces all of it, so this ticket's "drop and reconnect" tests would exercise only the fake, while the pings, backoff and version check land in untested code. The candidate: a seam inside the PC link between what it decides (which state when, retry and backoff, the version check, unreachable since) and how the bytes travel, with two adapters (Ktor in the app, a scripted one with a fake clock in tests). It adds a fifth test seam to the spec's four.
+
+**Decided by the user (2026-12-02): yes, split it.** The PC link's decisions (which state when, retry and backoff, the version check, unreachable since) sit behind a seam, tested with a scripted transport and a fake clock; Ktor is the thin adapter in the app. The spec's Testing Decisions gain this fifth seam when the ticket is built.

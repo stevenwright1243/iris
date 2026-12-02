@@ -29,3 +29,5 @@
 Why it matters: writing the list whole from what was read would drop both. Until this ticket, the types forbid it (`SettingsChanges` in `pc/src/settings.ts` leaves `projects` out, and a test holds that). Ticket 10's edits use the same per-project save.
 
 **2026-12-02, from ticket 06's trial (open question: put it to the user before starting).** Two projects in one folder can't be told apart: the running rules go by folder, so while one runs, the other shows Running too and its Start is greyed (seen with two commands for mobile novels' folder). Adding a second command for a folder that's already a project (e.g. its `dev` script beside `start`) would give exactly that. Options: allow it and say so in the add screen; refuse it (one project per folder); or tell them apart only when Iris started them (their own trees), accepting that one started by hand shows both.
+
+**Decided by the user (2026-12-02): one project per folder.** The add screen marks folders already added, and adding a second project in a folder that already has one is refused; to use another script, the user edits the project (ticket 10).
