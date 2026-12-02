@@ -1,31 +1,15 @@
-# Runs the checks on every push and every pull request. One job per half of
-# Iris: `pc` and `phone`.
-name: Check
+# The phone app's checks. Runs only when something under phone/ (or this
+# file) changes, on pushes and pull requests; the PC app has its own
+# workflow, check-pc.yml.
+name: Check phone app
 
 on:
   push:
+    paths: ['phone/**', '.github/workflows/check-phone.yml']
   pull_request:
+    paths: ['phone/**', '.github/workflows/check-phone.yml']
 
 jobs:
-  pc:
-    # Windows, like the PC the app runs on (paths, line endings).
-    runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: pc
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          # The Node that Electron 45's main process runs.
-          node-version: 24
-          cache: npm
-          cache-dependency-path: pc/package-lock.json
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
-
   phone:
     # Linux: Android builds don't depend on the PC's OS, and GitHub's Linux
     # runners come with the Android SDK.
