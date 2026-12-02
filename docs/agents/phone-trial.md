@@ -11,7 +11,7 @@ How to put a build on the user's phone and have them try it against the PC app, 
    It finishes once the PC app listens, this PC is refused (403) and the APK is sent; the PC app runs on after it, on the scratch data folder (never the real `Documents\Apps\Iris`). Its last lines name the PC's name for the phone's Settings screen and the PC app's log.
 4. **Tell the user the steps** in the reply, as a numbered list, and end the turn: tap the file named `iris-<version>-debug.apk` (My Files > Internal storage > Iris), choose Update, open Iris, and what to look for.
 5. **When the user answers**, check first that the PC app is still listening (`netstat -ano | grep :4870`): it stops if the session restarted meanwhile. Start it again before reading their answer as a failure. Check on the PC what they can't see (leftover processes, console windows) by process name or folder, never by a search text that's in your own command line.
-6. **After**: `phone-trial.ps1 stop -DataDir "<scratchpad>\iris-trial" -EndProjects` closes the PC app through its window (as the user would), ends what's left of it and of the trial's projects, checks the port and deletes the folder. Without `-EndProjects`, the projects' processes are left running.
+6. **After**: `phone-trial.ps1 stop -DataDir "<scratchpad>\iris-trial" -EndProjects` closes the PC app through its window (as the user would), ends what's left of it and of the trial's projects, checks the port and deletes the folder. Without `-EndProjects`, the projects' processes are left running, and they keep the trial's log files open (they inherit the PC app's redirected output), so the folder can't be deleted until they end: leave it in the scratchpad and say so.
 
 ## Known
 
