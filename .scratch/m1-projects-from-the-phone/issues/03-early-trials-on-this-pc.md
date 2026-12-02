@@ -16,11 +16,11 @@
 
 ## Comments
 
-**2026-12-02, done.** The full findings are in the planning doc's "to try early" section. In short:
+**2026-12-02, done.** The full findings (the planning doc keeps one line for each):
 
-1. **Yes.** Without `detached`, quitting the PC app ends only the root `cmd.exe`; npm's `node`, a windowless server and a windowed Electron app kept running, and no console window showed (watched every 200 ms). The trees lose their root, so the spec now says a relative-command project shows as running only until the PC app restarts.
-2. **The command works; the pipe doesn't.** `tailscale whois --json` answered in about 30 ms from Electron 45's main process, without elevation, with the phone's stable id and name. The pipe answers 401 "Unable to impersonate using a named pipe until data has been read from that pipe" to Node, through `http.request` and through a raw socket alike. The spec and the planning doc's trust decision now use the command.
+1. **Yes.** A bare Electron 45 main process started two test projects with `spawn('cmd.exe', ['/d', '/s', '/c', 'npm start'], { windowsHide: true, stdio: <log file> })`, then quit after 12 s. Only the two root `cmd.exe` processes died with it; npm's `node`, a windowless `node server.js` (still logging) and a windowed Electron app kept running. A watcher polling every visible window every 200 ms saw no console window at any point, only the windowed app's own. The trees lose their root, so the PC app can't find them again by parentage, and the spec now says a relative-command project shows as running only until the PC app restarts.
+2. **The command works; the pipe doesn't.** Run from Electron 45's main process, `tailscale whois --json <phone's address>` answered in about 30 ms without elevation, with the phone's stable id, name and OS. The local API's named pipe refuses Node's connections with 401 "authentication failed: Unable to impersonate using a named pipe until data has been read from that pipe", both through `http.request({ socketPath })` and with the request written raw the moment the pipe connects. The spec and the planning doc's trust decision now use the command.
 
-Also seen: `taskkill /T` without `/F` doesn't close a windowed Electron app (it only reaches its windowless helpers); closing the app's own window does, as the spec's stop sequence already plans.
+Also seen: a windowed project's polite stop works by closing its window (`taskkill /PID <its main process>` without `/T` closed it, and npm's chain ended with it); `taskkill /T` without `/F` doesn't, as it only reaches the windowless helpers and then refuses. The spec's stop sequence already plans this.
 
 The trial (an Electron main script, two test projects and a window watcher) lived in the session's scratchpad and isn't kept. Tailscale was only read from (`whois`, `status`, `ping`); no setting changed.
