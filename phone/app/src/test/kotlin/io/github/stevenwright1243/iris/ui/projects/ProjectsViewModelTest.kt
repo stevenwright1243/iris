@@ -3,6 +3,7 @@ package io.github.stevenwright1243.iris.ui.projects
 import io.github.stevenwright1243.iris.data.CommandAnswer
 import io.github.stevenwright1243.iris.data.ContractExamples
 import io.github.stevenwright1243.iris.data.FullState
+import io.github.stevenwright1243.iris.data.PROTOCOL_VERSION
 import io.github.stevenwright1243.iris.data.PcError
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
@@ -134,11 +135,49 @@ class ProjectsViewModelTest {
         }
 
     @Test
-    fun `says why when the PC can't be reached`() =
+    fun `says why and since when, when the PC can't be reached and no list is known yet`() =
         runTest {
             val viewModel = watchedViewModel()
-            link.state.value = PcLinkState.Unreachable("timeout")
-            assertEquals(ProjectsUiState.Unreachable("timeout"), viewModel.uiState.value)
+            link.state.value = PcLinkState.Unreachable("timeout", SINCE)
+            assertEquals(ProjectsUiState.Unreachable("timeout", SINCE), viewModel.uiState.value)
+        }
+
+    @Test
+    fun `keeps the last list, with nothing to tap, while the PC is out of reach, then shows the fresh one`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(everyState)
+            link.state.value = PcLinkState.Unreachable("timeout", SINCE)
+            val offline = viewModel.uiState.value as ProjectsUiState.Projects
+            assertEquals(SINCE, offline.offlineSince)
+            assertEquals(everyState.projects.map { it.name }.toSet(), offline.projects.map { it.name }.toSet())
+            assertEquals(false, offline.projects.any { it.canStart || it.canStop })
+            // Back, with Hermit Purple started on the PC meanwhile.
+            link.state.value = PcLinkState.Connected(hermitIn(ProjectState.Running))
+            val back = viewModel.uiState.value as ProjectsUiState.Projects
+            assertEquals(null, back.offlineSince)
+            assertEquals(ProjectState.Running, viewModel.rows().getValue("Hermit Purple").state)
+            assertEquals(true, viewModel.rows().getValue("Hermit Purple").canStop)
+        }
+
+    @Test
+    fun `says which half to update when the versions don't match`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.VersionMismatch(PROTOCOL_VERSION + 1)
+            assertEquals(ProjectsUiState.VersionMismatch(updatePhone = true), viewModel.uiState.value)
+            link.state.value = PcLinkState.VersionMismatch(PROTOCOL_VERSION - 1)
+            assertEquals(ProjectsUiState.VersionMismatch(updatePhone = false), viewModel.uiState.value)
+        }
+
+    @Test
+    fun `forgets the last list when the PC's address is cleared`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(everyState)
+            link.state.value = PcLinkState.NoPcAddress
+            link.state.value = PcLinkState.Unreachable("timeout", SINCE)
+            assertEquals(ProjectsUiState.Unreachable("timeout", SINCE), viewModel.uiState.value)
         }
 
     // The rows shown now, by project name.
@@ -310,6 +349,9 @@ class ProjectsViewModelTest {
             assertEquals(null, viewModel.message.value)
         }
 }
+
+// When the PC went out of reach in these tests (any time will do).
+private const val SINCE = 1_796_000_000_000L
 
 private class FakePcLink : PcLink {
     override val state = MutableStateFlow<PcLinkState>(PcLinkState.Connecting)

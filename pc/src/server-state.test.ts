@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { PROTOCOL_VERSION, type FullState } from './contract';
 import type { ProcessInfo } from './windows-port';
 import {
   aProcess,
@@ -29,6 +30,15 @@ describe('the full state', () => {
     const response = await fetch(url('/state'));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(example('full-state.json'));
+  });
+
+  it('says this version, not the newer one a phone app must refuse', () => {
+    const own = example('full-state.json') as FullState;
+    const newer = example('full-state-newer-version.json') as FullState;
+    expect(own.protocolVersion).toBe(PROTOCOL_VERSION);
+    expect(newer.protocolVersion).toBeGreaterThan(PROTOCOL_VERSION);
+    // Otherwise the same shape: only the version tells them apart.
+    expect(Object.keys(newer).sort()).toEqual(Object.keys(own).sort());
   });
 
   it('comes first on the live WebSocket', async () => {

@@ -6,7 +6,10 @@
     <string name="version">Iris %1$s</string>
     <string name="needs_pc_address">Set the PC\'s Tailscale name in Settings to see its projects.</string>
     <string name="no_projects">No projects yet. Tap Add to add one.</string>
-    <string name="unreachable">Can\'t reach the PC: %1$s</string>
+    <string name="unreachable">Can\'t reach the PC since %1$s: %2$s</string>
+    <string name="offline_banner">Can\'t reach the PC since %1$s. This is the last list it sent; it updates when the PC is back.</string>
+    <string name="update_phone">This phone app is older than the PC app and can\'t talk to it. Install the newer phone app.</string>
+    <string name="update_pc">The PC app is older than this phone app and can\'t talk to it. Update Iris on the PC.</string>
     <string name="state_running">Running</string>
     <string name="state_stopped">Stopped</string>
     <string name="state_unknown">Unknown</string>

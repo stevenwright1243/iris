@@ -3,6 +3,10 @@ package io.github.stevenwright1243.iris.data
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 
 // What the PC app sends the phone app: the Kotlin side of the contract. The
 // repo's `contract/` folder shows each message by example; the unit tests
@@ -123,6 +127,18 @@ private val json =
 
 /** Reads one message from the PC app; throws if it isn't one. */
 fun decodePcMessage(text: String): PcMessage = json.decodeFromString(PcMessage.serializer(), text)
+
+/**
+ * The protocol version of a full state, read on its own so it's found even
+ * when the rest can't be read (a PC app too new or too old); null for any
+ * other message, or text that isn't one. (`as?` gives null instead of
+ * failing when the value isn't of that kind.)
+ */
+fun protocolVersionOf(text: String): Int? {
+    val message = runCatching { json.parseToJsonElement(text) }.getOrNull() as? JsonObject ?: return null
+    val type = (message["type"] as? JsonPrimitive)?.contentOrNull
+    return if (type == "fullState") (message["protocolVersion"] as? JsonPrimitive)?.intOrNull else null
+}
 
 // What the phone app asks the PC app to do (`POST /commands`), each tagged
 // with its `type`, as the messages are.

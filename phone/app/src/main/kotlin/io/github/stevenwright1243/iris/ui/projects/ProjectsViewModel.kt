@@ -6,6 +6,8 @@ import io.github.stevenwright1243.iris.data.ARTEMIS_PACKAGE
 import io.github.stevenwright1243.iris.data.ArtemisHandOff
 import io.github.stevenwright1243.iris.data.ArtemisLauncher
 import io.github.stevenwright1243.iris.data.CommandAnswer
+import io.github.stevenwright1243.iris.data.FullState
+import io.github.stevenwright1243.iris.data.PROTOCOL_VERSION
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
 import io.github.stevenwright1243.iris.data.ProjectState
@@ -42,6 +44,9 @@ class ProjectsViewModel(
 
     // What Open Artemis needs, from the latest full state.
     private var handOff: ArtemisHandOff? = null
+
+    // The latest full state, shown greyed while the PC is out of reach.
+    private var lastKnown: FullState? = null
 
     private val _message = MutableStateFlow<String?>(null)
 
@@ -117,7 +122,11 @@ class ProjectsViewModel(
     // Notes the projects' states as shown, and drops the marker of each
     // answered tap whose new state now shows.
     private fun noteShown(link: PcLinkState) {
+        // No PC set, or a fresh connection (perhaps to another PC): the list
+        // known may not be this PC's.
+        if (link is PcLinkState.NoPcAddress || link is PcLinkState.Connecting) lastKnown = null
         if (link !is PcLinkState.Connected) return
+        lastKnown = link.state
         shown = link.state.projects.associate { it.id to it.state }
         handOff = link.state.artemis
         pending.update { taps -> taps.filter { (id, tap) -> !tap.answered || shown[id] == tap.from } }
@@ -142,31 +151,46 @@ class ProjectsViewModel(
             }
 
             is PcLinkState.Connected -> {
-                ProjectsUiState.Projects(
-                    link.state.projects
-                        .sortedBy { it.order }
-                        .map {
-                            val isPending = it.id in pending
-                            ProjectRow(
-                                id = it.id,
-                                name = it.name,
-                                state = it.state,
-                                failure = it.failure,
-                                canStart = !isPending && it.state in STARTABLE,
-                                canStop = !isPending && it.state == ProjectState.Running,
-                                pending = isPending,
-                            )
-                        },
-                )
+                ProjectsUiState.Projects(rowsOf(link.state, pending, live = true))
             }
 
             is PcLinkState.Refused -> {
                 ProjectsUiState.Refused(link.message)
             }
 
-            is PcLinkState.Unreachable -> {
-                ProjectsUiState.Unreachable(link.reason)
+            is PcLinkState.VersionMismatch -> {
+                ProjectsUiState.VersionMismatch(updatePhone = link.pcVersion > PROTOCOL_VERSION)
             }
+
+            // The last list known, greyed, with since when; or, with none
+            // yet, just why. (`?.let`: only when there is one.)
+            is PcLinkState.Unreachable -> {
+                lastKnown?.let {
+                    ProjectsUiState.Projects(rowsOf(it, pending, live = false), offlineSince = link.since)
+                } ?: ProjectsUiState.Unreachable(link.reason, link.since)
+            }
+        }
+
+    // The list's rows, in order. While not [live] (the PC out of reach), no
+    // button can be tapped.
+    private fun rowsOf(
+        state: FullState,
+        pending: Map<String, PendingTap>,
+        live: Boolean,
+    ) = state.projects
+        .sortedBy { it.order }
+        .map {
+            val isPending = it.id in pending
+            val canTap = live && !isPending
+            ProjectRow(
+                id = it.id,
+                name = it.name,
+                state = it.state,
+                failure = it.failure,
+                canStart = canTap && it.state in STARTABLE,
+                canStop = canTap && it.state == ProjectState.Running,
+                pending = isPending,
+            )
         }
 
     private companion object {
@@ -208,13 +232,26 @@ sealed interface ProjectsUiState {
 
     data class Projects(
         val projects: List<ProjectRow>,
+        /**
+         * When the PC went out of reach (milliseconds since 1970), while it
+         * is: the list is the last one known, shown greyed. Null while
+         * connected.
+         */
+        val offlineSince: Long? = null,
     ) : ProjectsUiState
 
     data class Refused(
         val message: String,
     ) : ProjectsUiState
 
+    /** The two halves' versions are too different to talk; which one to update. */
+    data class VersionMismatch(
+        val updatePhone: Boolean,
+    ) : ProjectsUiState
+
+    /** Out of reach since [since] (milliseconds since 1970), with no list known yet. */
     data class Unreachable(
         val reason: String,
+        val since: Long,
     ) : ProjectsUiState
 }

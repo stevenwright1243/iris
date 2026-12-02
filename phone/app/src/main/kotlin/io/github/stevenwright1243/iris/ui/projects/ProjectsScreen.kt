@@ -1,5 +1,6 @@
 package io.github.stevenwright1243.iris.ui.projects
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,6 +29,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -39,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -46,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.ProjectState
 import io.github.stevenwright1243.iris.ui.theme.IrisTheme
+import java.util.Date
 
 // The projects screen: the list of the user's projects on the PC.
 @Composable
@@ -101,13 +106,15 @@ internal fun ProjectsScreen(
             onMessageShown()
         }
     }
+    // The list, live from the PC app (not the last one known, while out of reach).
+    val connected = state is ProjectsUiState.Projects && state.offlineSince == null
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbars) },
         // Open Artemis, while the PC app is connected: the way from starting
         // a project to seeing it.
         floatingActionButton = {
-            if (state is ProjectsUiState.Projects) {
+            if (connected) {
                 ExtendedFloatingActionButton(onClick = onOpenArtemis) {
                     Text(stringResource(R.string.open_artemis))
                 }
@@ -118,7 +125,7 @@ internal fun ProjectsScreen(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
                     // Adding needs the PC app, so only while connected.
-                    if (state is ProjectsUiState.Projects) {
+                    if (connected) {
                         TextButton(onClick = onAddProject) { Text(stringResource(R.string.add)) }
                     }
                     TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.settings)) }
@@ -143,44 +150,78 @@ internal fun ProjectsScreen(
             }
 
             is ProjectsUiState.Unreachable -> {
-                Message(inner, stringResource(R.string.unreachable, state.reason))
+                Message(inner, stringResource(R.string.unreachable, timeOf(state.since), state.reason))
+            }
+
+            is ProjectsUiState.VersionMismatch -> {
+                Message(inner, stringResource(if (state.updatePhone) R.string.update_phone else R.string.update_pc))
             }
 
             is ProjectsUiState.Projects -> {
-                if (state.projects.isEmpty()) {
-                    Message(inner, stringResource(R.string.no_projects))
-                } else {
-                    // Room at the bottom so the last project's button isn't
-                    // under Open Artemis.
-                    LazyColumn(inner, contentPadding = PaddingValues(bottom = 88.dp)) {
-                        items(state.projects, key = { it.id }) { project ->
-                            ListItem(
-                                headlineContent = { Text(project.name) },
-                                supportingContent = {
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        StateBadge(project.state)
-                                        project.failure?.let {
-                                            Text(
-                                                it,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.error,
-                                            )
-                                        }
-                                    }
-                                },
-                                trailingContent = { ProjectButton(project, onStart, onStop) },
-                                // Tapping the project (not its button) opens
-                                // it to rename, move or remove.
-                                modifier = Modifier.clickable { onEditProject(project.id) },
-                            )
-                            HorizontalDivider()
-                        }
-                    }
+                ProjectList(state, inner, onStart, onStop, onEditProject)
+            }
+        }
+    }
+}
+
+// The list of projects; while the PC is out of reach, the last one known,
+// greyed, under a banner saying since when.
+@Composable
+private fun ProjectList(
+    state: ProjectsUiState.Projects,
+    modifier: Modifier,
+    onStart: (projectId: String) -> Unit,
+    onStop: (projectId: String) -> Unit,
+    onEditProject: (projectId: String) -> Unit,
+) {
+    Column(modifier) {
+        state.offlineSince?.let { since ->
+            Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    stringResource(R.string.offline_banner, timeOf(since)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
+        }
+        // The rest of the height (`weight`); half see-through while offline.
+        val list = Modifier.weight(1f).alpha(if (state.offlineSince == null) 1f else 0.5f)
+        if (state.projects.isEmpty()) {
+            Message(list, stringResource(R.string.no_projects))
+        } else {
+            // Room at the bottom so the last project's button isn't under
+            // Open Artemis.
+            LazyColumn(list, contentPadding = PaddingValues(bottom = 88.dp)) {
+                items(state.projects, key = { it.id }) { project ->
+                    ListItem(
+                        headlineContent = { Text(project.name) },
+                        supportingContent = {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                StateBadge(project.state)
+                                project.failure?.let {
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        },
+                        trailingContent = { ProjectButton(project, onStart, onStop) },
+                        // Tapping the project (not its button) opens it to
+                        // rename, move or remove.
+                        modifier = Modifier.clickable { onEditProject(project.id) },
+                    )
+                    HorizontalDivider()
                 }
             }
         }
     }
 }
+
+// A time of day as the phone shows it (12- or 24-hour, as set).
+@Composable
+private fun timeOf(millis: Long): String = DateFormat.getTimeFormat(LocalContext.current).format(Date(millis))
 
 // A project's button: Stop while it's running or stopping (tappable only
 // while running), Start otherwise (tappable only when stopped or failed);

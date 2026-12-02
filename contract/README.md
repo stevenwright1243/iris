@@ -10,7 +10,11 @@ Every message is a JSON object tagged with a `type` field.
 ## Protocol version
 
 `1`. It's in every full state (`protocolVersion`); raise it when a change
-means an older phone app or PC app can no longer understand the other.
+means an older phone app or PC app can no longer understand the other. A
+phone app that gets a full state with another version says the two need
+updating (which one: the one with the lower version) instead of showing it,
+and reads only `type` and `protocolVersion` to tell, so it can say so
+whatever else has changed.
 
 ## How the phone app reaches the PC app
 
@@ -53,6 +57,9 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
 - `full-state-no-host.json`: a full state whose host config folder is
   missing, so `artemis` has only a `problem`.
 - `full-state-every-state.json`: a full state with a project in each state.
+- `full-state-newer-version.json`: a full state from a PC app with a newer
+  protocol version (`2`), which a phone app built for `1` answers with
+  "update needed".
 - `start.json`, `stop.json`: the commands to start and stop a project, by
   its id.
 - `scan.json`: asks what the PC app could add; `candidates.json`, its

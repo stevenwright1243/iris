@@ -1,22 +1,8 @@
 package io.github.stevenwright1243.iris.data
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
-import io.ktor.client.plugins.websocket.WebSockets
-import io.ktor.client.plugins.websocket.webSocket
-import io.ktor.client.request.get
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.ContentType
-import io.ktor.http.contentType
-import io.ktor.websocket.Frame
-import io.ktor.websocket.readText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -41,8 +27,15 @@ sealed interface PcLinkState {
         val message: String,
     ) : PcLinkState
 
+    /** The PC app speaks protocol [pcVersion], not this phone app's ([PROTOCOL_VERSION]). */
+    data class VersionMismatch(
+        val pcVersion: Int,
+    ) : PcLinkState
+
+    /** The PC app can't be reached, and hasn't been since [since] (milliseconds since 1970). */
     data class Unreachable(
         val reason: String,
+        val since: Long,
     ) : PcLinkState
 }
 
@@ -113,17 +106,16 @@ interface PcLink {
 }
 
 /**
- * The real PC link: reads the full state (`GET /state`), then follows the
- * live WebSocket (`/live`) for every change, trying again every few seconds
- * when either fails; and sends commands (`POST /commands`) to the address
- * saved at the time. It connects only while something collects [state]
- * (the projects screen, while it's on screen). Ticket 14 adds pings,
- * backoff and a version check.
+ * The real PC link: its connection is [pcConnection] to the address saved
+ * (reconnecting with backoff, the version check, unreachable since), and it
+ * sends commands (`POST /commands`) to the address saved at the time, both
+ * through [transport]. It connects only while something collects [state]
+ * (the projects screen, while it's on screen).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class KtorPcLink(
+class RealPcLink(
     private val pcAddress: Flow<String?>,
-    private val client: HttpClient = HttpClient(OkHttp) { install(WebSockets) },
+    private val transport: PcTransport = KtorPcTransport(),
 ) : PcLink {
     override suspend fun start(projectId: String) = send(StartCommand(projectId))
 
@@ -197,12 +189,8 @@ class KtorPcLink(
         val address = pcAddress.first()?.trim()
         if (address.isNullOrBlank()) return Posted.Failed("Set the PC's Tailscale name in Settings first.")
         return try {
-            val answer =
-                client.post("http://${withPort(address)}/commands") {
-                    contentType(ContentType.Application.Json)
-                    setBody(encodePcCommand(command))
-                }
-            Posted.Answered(decodePcMessage(answer.bodyAsText()))
+            val answer = transport.postCommand(withPort(address), encodePcCommand(command))
+            Posted.Answered(decodePcMessage(answer))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -214,61 +202,14 @@ class KtorPcLink(
     // to the new address.
     override val state: Flow<PcLinkState> =
         pcAddress.distinctUntilChanged().flatMapLatest { address ->
-            if (address.isNullOrBlank()) flowOf(PcLinkState.NoPcAddress) else connection(withPort(address.trim()))
-        }
-
-    // `channelFlow`: Ktor may run the WebSocket's block on another coroutine,
-    // and a channel flow (unlike a plain `flow`) may be sent to from there.
-    private fun connection(host: String) =
-        channelFlow {
-            send(PcLinkState.Connecting)
-            while (true) {
-                try {
-                    when (val message = decodePcMessage(client.get("http://$host/state").bodyAsText())) {
-                        is PcError -> {
-                            send(
-                                if (message.code == "refused") {
-                                    PcLinkState.Refused(message.message)
-                                } else {
-                                    PcLinkState.Unreachable(message.message)
-                                },
-                            )
-                        }
-
-                        is Candidates -> {
-                            send(PcLinkState.Unreachable(UNEXPECTED))
-                        }
-
-                        is FullState -> {
-                            send(PcLinkState.Connected(message))
-                            client.webSocket("ws://$host/live") {
-                                // A message this version can't read (from a
-                                // newer PC app) is skipped, not fatal.
-                                for (frame in incoming) {
-                                    val text = (frame as? Frame.Text)?.readText() ?: continue
-                                    val update = runCatching { decodePcMessage(text) }.getOrNull()
-                                    if (update is FullState) send(PcLinkState.Connected(update))
-                                }
-                            }
-                            send(PcLinkState.Unreachable("The PC app closed the connection."))
-                        }
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    send(PcLinkState.Unreachable(failure.message ?: failure.javaClass.simpleName))
-                }
-                delay(RETRY_MS)
+            if (address.isNullOrBlank()) {
+                flowOf(PcLinkState.NoPcAddress)
+            } else {
+                pcConnection(withPort(address.trim()), transport)
             }
         }
 
     private companion object {
-        const val RETRY_MS = 5_000L
-
-        // An answer of the wrong kind (a PC app that doesn't follow the
-        // contract).
-        const val UNEXPECTED = "The PC app's answer wasn't what was asked for."
-
         // `hyte.tailnet.ts.net` → `hyte.tailnet.ts.net:4870`; an address that
         // names its port keeps it.
         fun withPort(address: String) = if (':' in address) address else "$address:$DEFAULT_PC_PORT"

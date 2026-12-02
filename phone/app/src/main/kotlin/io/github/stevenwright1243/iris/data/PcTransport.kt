@@ -1,0 +1,82 @@
+package io.github.stevenwright1243.iris.data
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.client.plugins.websocket.webSocket
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.websocket.Frame
+import io.ktor.websocket.readText
+import java.util.concurrent.TimeUnit
+
+// How the bytes travel between the phone app and the PC app, and nothing
+// else: what to make of them, and when to try again, is the PC link's
+// (PcConnection.kt). Tests put a scripted transport in its place.
+
+/** The three ways the phone app talks to the PC app at `host` (`name:port`). */
+interface PcTransport {
+    /** `GET /state`: the answer's body, whatever its HTTP status. Throws if the PC can't be reached. */
+    suspend fun getState(host: String): String
+
+    /**
+     * Follows `/live`, handing each text message to [onMessage] as it comes.
+     * Returns when the PC app closes it; throws if it fails, including when
+     * the PC stops answering pings.
+     */
+    suspend fun followLive(
+        host: String,
+        onMessage: suspend (String) -> Unit,
+    )
+
+    /** `POST /commands` with [body]: the answer's body. Throws if the PC can't be reached. */
+    suspend fun postCommand(
+        host: String,
+        body: String,
+    ): String
+}
+
+/**
+ * The real transport: Ktor's client on OkHttp. OkHttp pings the WebSocket
+ * every [PING_SECONDS] and fails it when a ping goes unanswered that long,
+ * so a connection lost without a word (Wi-Fi gone, the PC asleep) is
+ * noticed within about twice that.
+ */
+class KtorPcTransport(
+    private val client: HttpClient =
+        HttpClient(OkHttp) {
+            engine { config { pingInterval(PING_SECONDS, TimeUnit.SECONDS) } }
+            install(WebSockets)
+        },
+) : PcTransport {
+    override suspend fun getState(host: String) = client.get("http://$host/state").bodyAsText()
+
+    override suspend fun followLive(
+        host: String,
+        onMessage: suspend (String) -> Unit,
+    ) {
+        client.webSocket("ws://$host/live") {
+            for (frame in incoming) {
+                // `as?`: only text frames; anything else is skipped.
+                (frame as? Frame.Text)?.let { onMessage(it.readText()) }
+            }
+        }
+    }
+
+    override suspend fun postCommand(
+        host: String,
+        body: String,
+    ) = client
+        .post("http://$host/commands") {
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }.bodyAsText()
+
+    private companion object {
+        const val PING_SECONDS = 20L
+    }
+}
