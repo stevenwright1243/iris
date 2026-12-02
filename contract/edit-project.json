@@ -1,0 +1,6 @@
+{
+  "type": "editProject",
+  "projectId": "p-hermit-purple",
+  "name": "Hermit Purple (built)",
+  "command": "npm start"
+}

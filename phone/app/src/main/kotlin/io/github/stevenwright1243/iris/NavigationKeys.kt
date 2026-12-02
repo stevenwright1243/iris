@@ -10,3 +10,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object Settings : NavKey
 
 @Serializable data object AddProject : NavKey
+
+@Serializable data class EditProject(
+    val projectId: String,
+) : NavKey

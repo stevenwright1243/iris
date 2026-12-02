@@ -2,6 +2,7 @@ package io.github.stevenwright1243.iris.ui.projects
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +53,7 @@ fun ProjectsScreen(
     viewModel: ProjectsViewModel,
     onOpenSettings: () -> Unit,
     onAddProject: () -> Unit,
+    onEditProject: (projectId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // `by` reads the state's current value; the screen redraws when it
@@ -68,6 +70,7 @@ fun ProjectsScreen(
         onStop = viewModel::stop,
         onOpenArtemis = viewModel::openArtemis,
         onAddProject = onAddProject,
+        onEditProject = onEditProject,
         onMessageShown = viewModel::messageShown,
     )
 }
@@ -85,6 +88,7 @@ internal fun ProjectsScreen(
     onStop: (projectId: String) -> Unit = {},
     onOpenArtemis: () -> Unit = {},
     onAddProject: () -> Unit = {},
+    onEditProject: (projectId: String) -> Unit = {},
     onMessageShown: () -> Unit = {},
 ) {
     // A message (why a tap didn't work) shows once, at the bottom, then
@@ -165,6 +169,9 @@ internal fun ProjectsScreen(
                                     }
                                 },
                                 trailingContent = { ProjectButton(project, onStart, onStop) },
+                                // Tapping the project (not its button) opens
+                                // it to rename, move or remove.
+                                modifier = Modifier.clickable { onEditProject(project.id) },
                             )
                             HorizontalDivider()
                         }

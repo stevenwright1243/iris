@@ -347,4 +347,14 @@ private class FakePcLink : PcLink {
     override suspend fun addProjectFolder(folder: String): CommandAnswer = error("not used here")
 
     override suspend fun removeProjectFolder(folder: String): CommandAnswer = error("not used here")
+
+    override suspend fun editProject(
+        projectId: String,
+        name: String,
+        command: String,
+    ): CommandAnswer = error("not used here")
+
+    override suspend fun reorderProjects(projectIds: List<String>): CommandAnswer = error("not used here")
+
+    override suspend fun removeProject(projectId: String): CommandAnswer = error("not used here")
 }

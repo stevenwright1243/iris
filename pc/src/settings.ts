@@ -88,21 +88,22 @@ const readProject = (saved: unknown, index: number): Project | string => {
   };
 };
 
-// The project list as saved: the projects this version can use, and a line
-// for each entry it can't (which one, and why). Those stay in the file,
+// The project list as saved: the projects this version can use, where each
+// is in the file (`places`: its entry's index, by id), and a line for each
+// entry it can't use (which one, and why). Those stay in the file,
 // untouched. Of two entries with the same id (a copy made by hand), the
 // first is the project.
 const readProjects = (saved: unknown) => {
   const projects: Project[] = [];
+  const places = new Map<string, number>();
   const unusable: string[] = [];
   const entries: unknown[] = Array.isArray(saved) ? saved : [];
   entries.forEach((entry, index) => {
     const read = readProject(entry, index);
-    const isCopy =
-      typeof read !== 'string' &&
-      projects.some((earlier) => earlier.id === read.id);
+    const isCopy = typeof read !== 'string' && places.has(read.id);
     if (typeof read !== 'string' && !isCopy) {
       projects.push(read);
+      places.set(read.id, index);
       return;
     }
     const problem = isCopy ? 'the same id as an earlier project' : read;
@@ -110,7 +111,7 @@ const readProjects = (saved: unknown) => {
       isObject(entry) && isText(entry.name) ? ` ("${entry.name}")` : '';
     unusable.push(`project ${index + 1}${name} can't be used: ${problem}`);
   });
-  return { projects, unusable };
+  return { projects, places, unusable };
 };
 
 // The settings this version knows, each read over its default on its own: a
@@ -301,6 +302,68 @@ export const addingProject = ({ name, folder, command }: NewProject): Change =>
     };
     return [...entries, project];
   });
+
+// The change that replaces each project's own entry in the file (by id)
+// with what `update` makes of it, given the project as read; an entry
+// `update` answers undefined for is taken out. Every other entry stays as
+// it is, where it is: those this version can't use, a later copy with the
+// same id, and the fields of each that it doesn't know.
+const changingProjects = (
+  update: (entry: Saved, project: Project) => Saved | undefined,
+): Change =>
+  changingList('projects', (entries) => {
+    const { projects, places } = readProjects(entries);
+    const changed = new Map(
+      projects.map((project) => {
+        // `!`: every project read has its place.
+        const index = places.get(project.id)!;
+        return [index, update(entries[index] as Saved, project)];
+      }),
+    );
+    // `flatMap`: each entry gives a list of none or one, joined into one
+    // list, so a removed entry simply isn't there.
+    return entries.flatMap((entry, index) => {
+      if (!changed.has(index)) return [entry];
+      const after = changed.get(index);
+      return after ? [after] : [];
+    });
+  });
+
+/** The change that gives a project a new name and command. */
+export const editingProject = (
+  id: string,
+  { name, command }: { name: string; command: string },
+): Change =>
+  changingProjects((entry, project) =>
+    project.id === id ? { ...entry, name, command } : entry,
+  );
+
+/**
+ * The change that puts the projects in `ids` first, in that order, and the
+ * rest after them in the order they had; only `order` changes in the file.
+ */
+export const reorderingProjects = (ids: readonly string[]): Change => {
+  // `new Set`: each id once, where it first comes.
+  const named = [...new Set(ids)];
+  return (saved, now) => {
+    const rest = now.projects
+      .toSorted((a, b) => a.order - b.order)
+      .map(({ id }) => id)
+      .filter((id) => !named.includes(id));
+    const order = [...named, ...rest];
+    return changingProjects((entry, project) => ({
+      ...entry,
+      order: order.indexOf(project.id),
+    }))(saved, now);
+  };
+};
+
+/**
+ * The change that takes a project off the list. Only its own entry goes;
+ * nothing on the PC is stopped or deleted.
+ */
+export const removingProject = (id: string): Change =>
+  changingProjects((entry, project) => (project.id === id ? undefined : entry));
 
 /** The change that adds a folder at the end of the project folders. */
 export const addingProjectFolder = (folder: string): Change =>

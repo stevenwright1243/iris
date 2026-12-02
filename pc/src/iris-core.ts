@@ -4,8 +4,7 @@
 // made: launches.ts), gives the full state, and tells its listeners whenever
 // the full state changes. It's the only code that saves the settings, one
 // change at a time (settings.ts). The server and (later) the settings window
-// only call it; neither holds logic of its own. Later tickets add the other
-// commands (edit, reorder, remove...).
+// only call it; neither holds logic of its own.
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -29,8 +28,11 @@ import { findCandidates } from './project-finder';
 import {
   addingProject,
   addingProjectFolder,
+  editingProject,
   readSettings,
+  removingProject,
   removingProjectFolder,
+  reorderingProjects,
   rereadSettings,
   samePath,
   saveOneChange,
@@ -74,6 +76,19 @@ export interface IrisCore {
   addProjectFolder(folder: string): Answer;
   /** Stops looking in a project folder; nothing in it is touched. */
   removeProjectFolder(folder: string): Answer;
+  /**
+   * Renames a project and changes its command (named after its folder if
+   * `name` is blank); it keeps its id and folder.
+   */
+  editProject(edit: {
+    projectId: string;
+    name?: string;
+    command: string;
+  }): Answer;
+  /** Puts these projects first, in this order, then the rest as they were. */
+  reorderProjects(projectIds: readonly string[]): Answer;
+  /** Takes a project off the list; nothing on the PC is stopped or deleted. */
+  removeProject(projectId: string): Answer;
   /** Stops watching the settings file and the process list. */
   close(): void;
 }
@@ -201,6 +216,20 @@ const folderProblem = (folder: string) => {
 // Whether `folders` has `folder`, however either is written.
 const hasFolder = (folders: readonly string[], folder: string) =>
   folders.some((each) => samePath(each, folder));
+
+// The refusal of a change to projects that aren't all in the settings file
+// as it is at the save (one removed meanwhile, say).
+const unknownIn = (projectIds: readonly string[]) => (now: Settings) =>
+  projectIds.every((projectId) =>
+    now.projects.some(({ id }) => id === projectId),
+  )
+    ? undefined
+    : UNKNOWN_PROJECT;
+
+// A project's name as given, or its folder's when blank or missing (`?.`
+// stops at a missing name; `||` then takes the folder's).
+const nameOr = (name: string | undefined, folder: string) =>
+  name?.trim() || path.win32.basename(path.win32.resolve(folder));
 
 // A change refused with `refusal`'s error when it gives one, judged on the
 // settings file as it is at the save (`now`); otherwise made as usual.
@@ -519,9 +548,7 @@ export const createIrisCore = (
         unless(
           taken,
           addingProject({
-            // `||`: the folder's name when `name` is blank or missing.
-            name:
-              name?.trim() || path.win32.basename(path.win32.resolve(folder)),
+            name: nameOr(name, folder),
             folder,
             command: command.trim(),
           }),
@@ -550,6 +577,26 @@ export const createIrisCore = (
           : FOLDER_NOT_LISTED;
       return save(unless(notListed, removingProjectFolder(projectFolder)));
     },
+    editProject: ({ projectId, name, command }) => {
+      if (!command.trim()) {
+        return { ok: false, error: NO_COMMAND };
+      }
+      // The name falls back to the folder's as the file has it at the save.
+      // (`!`: the project is surely there, as `unknownIn` below refuses the
+      // change before this runs otherwise.)
+      const editing: Change = (saved, now) => {
+        const { folder } = now.projects.find(({ id }) => id === projectId)!;
+        return editingProject(projectId, {
+          name: nameOr(name, folder),
+          command: command.trim(),
+        })(saved, now);
+      };
+      return save(unless(unknownIn([projectId]), editing));
+    },
+    reorderProjects: (projectIds) =>
+      save(unless(unknownIn(projectIds), reorderingProjects(projectIds))),
+    removeProject: (projectId) =>
+      save(unless(unknownIn([projectId]), removingProject(projectId))),
     close: () => {
       closed = true;
       clearTimeout(settle);

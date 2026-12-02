@@ -97,6 +97,19 @@ interface PcLink {
 
     /** Asks the PC app to stop looking in a project folder. */
     suspend fun removeProjectFolder(folder: String): CommandAnswer
+
+    /** Asks the PC app to rename a project and change its command. */
+    suspend fun editProject(
+        projectId: String,
+        name: String,
+        command: String,
+    ): CommandAnswer
+
+    /** Asks the PC app to put the projects in this order. */
+    suspend fun reorderProjects(projectIds: List<String>): CommandAnswer
+
+    /** Asks the PC app to take a project off its list (it isn't stopped). */
+    suspend fun removeProject(projectId: String): CommandAnswer
 }
 
 /**
@@ -125,6 +138,16 @@ class KtorPcLink(
     override suspend fun addProjectFolder(folder: String) = send(AddProjectFolderCommand(folder))
 
     override suspend fun removeProjectFolder(folder: String) = send(RemoveProjectFolderCommand(folder))
+
+    override suspend fun editProject(
+        projectId: String,
+        name: String,
+        command: String,
+    ) = send(EditProjectCommand(projectId, name, command))
+
+    override suspend fun reorderProjects(projectIds: List<String>) = send(ReorderProjectsCommand(projectIds))
+
+    override suspend fun removeProject(projectId: String) = send(RemoveProjectCommand(projectId))
 
     override suspend fun scan(): ScanAnswer =
         when (val posted = post(ScanCommand)) {

@@ -9,6 +9,8 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.stevenwright1243.iris.ui.addproject.AddProjectScreen
 import io.github.stevenwright1243.iris.ui.addproject.AddProjectViewModel
+import io.github.stevenwright1243.iris.ui.editproject.EditProjectScreen
+import io.github.stevenwright1243.iris.ui.editproject.EditProjectViewModel
 import io.github.stevenwright1243.iris.ui.projects.ProjectsScreen
 import io.github.stevenwright1243.iris.ui.projects.ProjectsViewModel
 import io.github.stevenwright1243.iris.ui.settings.SettingsScreen
@@ -40,6 +42,14 @@ fun MainNavigation() {
                         viewModel = viewModel { ProjectsViewModel(app.pcLink, app.artemis) },
                         onOpenSettings = { backStack.add(Settings) },
                         onAddProject = { backStack.add(AddProject) },
+                        onEditProject = { projectId -> backStack.add(EditProject(projectId)) },
+                    )
+                }
+                // `key`: this entry's key, which names the project.
+                entry<EditProject> { key ->
+                    EditProjectScreen(
+                        viewModel = viewModel { EditProjectViewModel(app.pcLink, key.projectId) },
+                        onDone = { backStack.removeLastOrNull() },
                     )
                 }
                 entry<Settings> {

@@ -160,7 +160,7 @@ class ContractTest {
     }
 
     @Test
-    fun `writes the scan and project commands as the examples show them`() {
+    fun `writes the project commands as the examples show them`() {
         // Each example, and the command that should be written the same.
         val commands =
             mapOf(
@@ -168,6 +168,9 @@ class ContractTest {
                 "add-project.json" to AddProjectCommand("serplora", "C:\\Iris-test\\projects\\serplora", "npm run dev"),
                 "add-project-folder.json" to AddProjectFolderCommand("C:\\Iris-test\\more-projects"),
                 "remove-project-folder.json" to RemoveProjectFolderCommand("C:\\Iris-test\\projects"),
+                "edit-project.json" to EditProjectCommand("p-hermit-purple", "Hermit Purple (built)", "npm start"),
+                "reorder-projects.json" to ReorderProjectsCommand(listOf("p-hermit-purple", "p-mobile-novels")),
+                "remove-project.json" to RemoveProjectCommand("p-hermit-purple"),
             )
         for ((file, command) in commands) {
             assertEquals(

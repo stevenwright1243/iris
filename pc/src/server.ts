@@ -77,14 +77,17 @@ const commandIn = (body: unknown): Command | undefined => {
   if (typeof body !== 'object' || body === null) {
     return undefined;
   }
-  const { type, projectId, name, folder, command } = body as Record<
+  const { type, projectId, projectIds, name, folder, command } = body as Record<
     string,
     unknown
   >;
   // `value is string`: where this check passes, TypeScript treats the value
   // as text.
   const isText = (value: unknown): value is string => typeof value === 'string';
-  if ((type === 'start' || type === 'stop') && isText(projectId)) {
+  if (
+    (type === 'start' || type === 'stop' || type === 'removeProject') &&
+    isText(projectId)
+  ) {
     return { type, projectId };
   }
   if (type === 'scan') {
@@ -103,6 +106,21 @@ const commandIn = (body: unknown): Command | undefined => {
     isText(folder)
   ) {
     return { type, folder };
+  }
+  if (
+    type === 'editProject' &&
+    isText(projectId) &&
+    isText(command) &&
+    (name === undefined || isText(name))
+  ) {
+    return { type, projectId, name, command };
+  }
+  if (
+    type === 'reorderProjects' &&
+    Array.isArray(projectIds) &&
+    projectIds.every(isText)
+  ) {
+    return { type, projectIds };
   }
   return undefined;
 };
@@ -129,6 +147,12 @@ const replyTo = async (core: IrisCore, command: Command): Promise<Reply> => {
       return fromAnswer(core.addProjectFolder(command.folder));
     case 'removeProjectFolder':
       return fromAnswer(core.removeProjectFolder(command.folder));
+    case 'editProject':
+      return fromAnswer(core.editProject(command));
+    case 'reorderProjects':
+      return fromAnswer(core.reorderProjects(command.projectIds));
+    case 'removeProject':
+      return fromAnswer(core.removeProject(command.projectId));
   }
 };
 

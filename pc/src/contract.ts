@@ -115,14 +115,46 @@ export interface RemoveProjectFolderCommand {
   folder: string;
 }
 
-/** What the phone app can ask the PC app to do. Later tickets add more. */
+/**
+ * Rename a project and change its command; it keeps its id and folder, so
+ * it stays the same project. A blank or missing name means the folder's.
+ */
+export interface EditProjectCommand {
+  type: 'editProject';
+  projectId: string;
+  name?: string;
+  command: string;
+}
+
+/**
+ * Set the list's order: these projects first, in this order, then any it
+ * leaves out, in the order they had.
+ */
+export interface ReorderProjectsCommand {
+  type: 'reorderProjects';
+  projectIds: string[];
+}
+
+/**
+ * Take a project off the list. Nothing is stopped or deleted: a running
+ * project keeps running, and its folder and files stay.
+ */
+export interface RemoveProjectCommand {
+  type: 'removeProject';
+  projectId: string;
+}
+
+/** What the phone app can ask the PC app to do. */
 export type Command =
   | StartCommand
   | StopCommand
   | ScanCommand
   | AddProjectCommand
   | AddProjectFolderCommand
-  | RemoveProjectFolderCommand;
+  | RemoveProjectFolderCommand
+  | EditProjectCommand
+  | ReorderProjectsCommand
+  | RemoveProjectCommand;
 
 /** An error, with a code for the phone app and words for the user. */
 export interface ErrorMessage {

@@ -33,6 +33,20 @@
     <string name="project_folders_offline">Connect to the PC to see and change its project folders.</string>
     <string name="new_project_folder">Another folder, e.g. C:\\AI</string>
     <string name="remove">Remove</string>
+    <string name="edit_project">Edit project</string>
+    <string name="edit_offline">Connect to the PC to edit its projects.</string>
+    <string name="project_gone">This project isn\'t on the PC app\'s list any more.</string>
+    <string name="back">Back</string>
+    <string name="place_in_list">Place in the list: %1$d of %2$d</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="remove_heading">Remove from Iris</string>
+    <string name="remove_help">Iris stops listing it. Nothing on the PC is stopped or deleted.</string>
+    <string name="remove_from_iris">Remove from Iris</string>
+    <string name="remove_question">Remove %1$s?</string>
+    <string name="remove_stopped">Iris stops listing it. Its folder and files stay on the PC.</string>
+    <string name="remove_running">It\'s running now, and removing it won\'t stop it: stop it first if you want it stopped. Its folder and files stay on the PC.</string>
+    <string name="cancel">Cancel</string>
     <string name="pc_address">The PC\'s Tailscale name</string>
     <string name="pc_address_help">Its MagicDNS name, e.g. hyte.your-tailnet.ts.net (add :port if the PC app doesn\'t use 4870).</string>
 </resources>

@@ -24,11 +24,12 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
   every time it changes. Whole states, not differences.
 - `POST /commands`: a command as JSON (`start.json`, `stop.json`,
   `add-project.json`, `add-project-folder.json`, `remove-project-folder.json`,
+  `edit-project.json`, `reorder-projects.json`, `remove-project.json`,
   `scan.json`). Answered with the new full state (HTTP 200), which every open
   WebSocket has been sent by then; a scan instead with the candidates
   (`candidates.json`). Or with an error: 400 `badRequest` (not a command),
-  404 `unknownProject`, 409 `alreadyRunning` (Start on a project running,
-  starting or stopping), 409 `notRunning` (Stop on a project that isn't
+  404 `unknownProject` (including a reorder naming one), 409
+  `alreadyRunning` (Start on a project running, starting or stopping), 409 `notRunning` (Stop on a project that isn't
   running), 400 `badCommand` (a project or project folder that can't be
   added or removed as asked: no command, a folder that isn't a full path or
   doesn't exist, a folder that's already a project or project folder),
@@ -62,6 +63,11 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
   folder's name); one project per folder. `add-project-folder.json`,
   `remove-project-folder.json`: change the project folders (removing one
   touches nothing in it). Folders are full paths.
+- `edit-project.json`: renames a project and changes its command (a blank
+  or missing `name` means the folder's name); its id and folder stay.
+  `reorder-projects.json`: puts the projects it names first, in that order,
+  then any it leaves out, in the order they had. `remove-project.json`:
+  takes a project off the list; nothing is stopped or deleted on the PC.
 - `bad-request.json`, `unknown-project.json`, `already-running.json`,
   `not-running.json`, `bad-command.json`, `settings-busy.json`,
   `save-failed.json`: the errors a command can be answered with.

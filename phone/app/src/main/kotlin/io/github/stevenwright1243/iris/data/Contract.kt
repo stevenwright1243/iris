@@ -171,5 +171,28 @@ data class RemoveProjectFolderCommand(
     val folder: String,
 ) : PcCommand
 
+/** Rename a project and change its command; its id and folder stay. A blank name means the folder's. */
+@Serializable
+@SerialName("editProject")
+data class EditProjectCommand(
+    val projectId: String,
+    val name: String,
+    val command: String,
+) : PcCommand
+
+/** Put these projects first, in this order; any left out follow, in the order they had. */
+@Serializable
+@SerialName("reorderProjects")
+data class ReorderProjectsCommand(
+    val projectIds: List<String>,
+) : PcCommand
+
+/** Take a project off the list; nothing on the PC is stopped or deleted. */
+@Serializable
+@SerialName("removeProject")
+data class RemoveProjectCommand(
+    val projectId: String,
+) : PcCommand
+
 /** Writes a command as the PC app reads it. */
 fun encodePcCommand(command: PcCommand): String = json.encodeToString(PcCommand.serializer(), command)
