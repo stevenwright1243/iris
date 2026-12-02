@@ -80,8 +80,12 @@ const POWERSHELL = path.join(
   'powershell.exe',
 );
 
-// How long one answer may take before the PowerShell counts as stuck.
+// How long one answer may take before the PowerShell counts as stuck. A new
+// PowerShell's first answer gets longer: it loads its modules first, which
+// took over 10 s on GitHub's fresh Windows runner (and could at sign-in,
+// while Windows is busy). Killed at 10 s, it would start cold every time.
 const ANSWER_MS = 10_000;
+const FIRST_ANSWER_MS = 60_000;
 
 // Every process, one line of JSON: an array of {i: id, p: parent id,
 // x: program path, c: command line, t: started, in ms since 1970}. Short
@@ -110,6 +114,8 @@ const powerShellSession = () => {
         child: ChildProcess;
         // Everything read since the last answer.
         output: string;
+        // Whether it has answered anything yet.
+        answered: boolean;
         // The command waiting for its answer, if any.
         waiting?: {
           resolve: (answer: string) => void;
@@ -128,7 +134,11 @@ const powerShellSession = () => {
       ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', '-'],
       { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] },
     );
-    const started: NonNullable<typeof shell> = { child, output: '' };
+    const started: NonNullable<typeof shell> = {
+      child,
+      output: '',
+      answered: false,
+    };
     child.stdout?.setEncoding('utf8');
     child.stdout?.on('data', (chunk: string) => {
       started.output += chunk;
@@ -136,6 +146,7 @@ const powerShellSession = () => {
       if (end >= 0) {
         const answer = started.output.slice(0, end);
         started.output = started.output.slice(end + marker.length);
+        started.answered = true;
         const waiting = started.waiting;
         started.waiting = undefined;
         waiting?.resolve(answer);
@@ -174,14 +185,15 @@ const powerShellSession = () => {
       // `??=`: start one only if there's none (`shell` is undefined).
       shell ??= start();
       const current = shell;
+      const limit = current.answered ? ANSWER_MS : FIRST_ANSWER_MS;
       const timer = setTimeout(() => {
         // Stuck: forgotten and ended, so the next command starts afresh.
         if (shell === current) {
           shell = undefined;
         }
         current.child.kill();
-        reject(new Error(`PowerShell didn't answer in ${ANSWER_MS} ms`));
-      }, ANSWER_MS);
+        reject(new Error(`PowerShell didn't answer in ${limit} ms`));
+      }, limit);
       current.waiting = {
         resolve: (answer) => {
           clearTimeout(timer);

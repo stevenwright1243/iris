@@ -34,7 +34,9 @@ describe.skipIf(address === undefined)(
 
 // Resolves once `check` is true, looking every 100 ms; fails after
 // `timeoutMs`.
-const until = async (check: () => boolean, timeoutMs = 15_000) => {
+// A new PowerShell's first answer can take up to a minute on a fresh
+// Windows (GitHub's runners), so the time limits here allow for it.
+const until = async (check: () => boolean, timeoutMs = 75_000) => {
   const deadline = Date.now() + timeoutMs;
   while (!check()) {
     if (Date.now() > deadline) {
@@ -56,7 +58,7 @@ describe.runIf(process.platform === 'win32')(
       // Started before now, and not before this test run began.
       expect(me?.created).toBeLessThanOrEqual(Date.now());
       expect(me?.created).toBeGreaterThan(Date.now() - 10 * 60_000);
-    }, 30_000);
+    }, 90_000);
 
     it('keeps answering after its PowerShell dies', async () => {
       const before = await windows.listProcesses();
@@ -79,7 +81,7 @@ describe.runIf(process.platform === 'win32')(
       });
       const after = await windows.listProcesses();
       expect(after.some((each) => each.id === process.pid)).toBe(true);
-    }, 30_000);
+    }, 90_000);
   },
 );
 
@@ -133,6 +135,6 @@ describe.runIf(process.platform === 'win32')(
 
       dummy.kill();
       await until(() => state() === 'stopped');
-    }, 45_000);
+    }, 180_000);
   },
 );
