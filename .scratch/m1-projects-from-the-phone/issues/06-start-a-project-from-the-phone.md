@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 (Early trials on this PC), 05 (Live running state).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] The real Windows port starts a command with `cmd.exe /d /s /c <command>` in the project's folder, hidden and not detached (unless trial 03 found otherwise), and returns the process id.
 - [x] The project's output goes to a latest-run log file per project in the data folder.
@@ -13,14 +13,21 @@
 - [x] Contract examples exist for the start command, a starting project, a failed project and each error; both sides parse them.
 - [x] Server tests with the fake port cover starting, detection through the started tree, each failure, and the refusals; a real-Windows test starts a dummy project through the real port and sees it running.
 - [x] The phone app's Start button is enabled only for stopped or failed projects, shows a pending marker until the state confirms, and shows failures as a message; state holder tests cover these.
-- [ ] Tried for real: start mobile novels from the phone, see no console window on the PC, quit the PC app, and the project keeps running.
+- [x] Tried for real: start mobile novels from the phone, see no console window on the PC, quit the PC app, and the project keeps running.
 - [x] The opening step (agreed 2026-12-02, see Comments): a command changes Iris core directly and answers with the new full state, which has gone to every connection by then; whether a state is new ("no change, no push") is decided in one place in Iris core.
 
 ## Comments
 
 **2026-12-02, from the architecture review after ticket 04 (Iris core's write path).** Today a change reaches Iris core only through the file watch on `settings.json`, about 100 ms after a save, so a command couldn't answer with the new full state. Start is the first command, so this ticket opens by giving Iris core its commands' path: apply the change, publish, answer. Saving settings isn't part of it (starting changes a project's state, not the settings); that half is ticket 09's opening step. The file watch stays, for edits made by hand.
 
-**2026-12-02, built (not yet tried on the phone).**
+**2026-12-02, done.** Tried for real with phone app 0.4.0 on the S24+, against a PC app run on a scratch data folder:
+
+- Start on mobile novels: Running on the phone; its own window opened on the PC and no console window did (the `conhost` processes started meanwhile had no window).
+- Start on a project running `npm strat` in an empty folder: Failed, with "It stopped straight away (exit code 1)…".
+- The PC app quit by closing its window: all 9 of mobile novels' processes kept running, its window open. Started again, the PC app showed it as Running (its Electron runs from its folder).
+- Found: two projects in **one folder** can't be told apart. The trial first had the broken project in mobile novels' folder, and it showed Running (Start greyed) while mobile novels ran, because the running rules go by folder. Noted in ticket 09, where adding a second command for a folder would arise.
+
+**2026-12-02, built.**
 
 - `POST /commands` with `{"type": "start", "projectId": ...}` (contract/README.md). Iris core marks the project starting and publishes before asking the Windows port, so a second Start meanwhile is refused; it answers after.
 - The starts are tracked in `pc/src/launches.ts`. Each start remembers the processes of its tree it has seen (by id and creation time), so a process whose parent has ended still counts, and a process id Windows reuses later doesn't. The root `cmd.exe` is never forgotten.

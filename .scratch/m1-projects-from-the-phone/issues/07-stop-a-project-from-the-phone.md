@@ -19,3 +19,5 @@
 ## Comments
 
 **2026-12-02, seen in ticket 05's trial.** mobile novels started by hand (`npm start` through `cmd.exe`) was closed with `taskkill /PID <the cmd.exe> /T /F`: 4 of its processes (Electron's) survived, because their parent had already exited, so `/T` couldn't find them. Killed by process id after, they went. This confirms why the stop sequence snapshots the trees first and kills survivors by id; the running rules then saw it as stopped once they were gone.
+
+**2026-12-02, seen in ticket 06's trial.** mobile novels (started from the phone, `npm start` = `electron-forge start`) was closed by asking its window to close (`taskkill /PID <its Electron>` without `/F`): the window went, but 8 of its processes (npm, electron-forge's dev tooling) were still there 8 s later and had to be killed. So for an Electron project in development, closing the window isn't the whole stop: the force step after the wait is what ends the rest.
