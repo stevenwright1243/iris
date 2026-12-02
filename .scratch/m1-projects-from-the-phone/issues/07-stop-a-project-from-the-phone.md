@@ -15,3 +15,7 @@
 - [ ] A real-Windows test stops a windowless dummy project and a dummy project with a window through the real port.
 - [ ] The phone app's Stop button is enabled only for running projects, with a pending marker until the state confirms; state holder tests cover it.
 - [ ] Tried for real: stop mobile novels (a window) and a dev server (no window) from the phone, including one started by hand in a terminal.
+
+## Comments
+
+**2026-12-02, seen in ticket 05's trial.** mobile novels started by hand (`npm start` through `cmd.exe`) was closed with `taskkill /PID <the cmd.exe> /T /F`: 4 of its processes (Electron's) survived, because their parent had already exited, so `/T` couldn't find them. Killed by process id after, they went. This confirms why the stop sequence snapshots the trees first and kills survivors by id; the running rules then saw it as stopped once they were gone.
