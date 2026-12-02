@@ -15,21 +15,22 @@ A hub for managing the user's Windows PC (hyte) from their Android phone (Galaxy
 - 05 (2026-12-02): live running state. Each project shows Running or Stopped on the phone within about 2 seconds, however it was started.
 - 06 (2026-12-02): Start from the phone. The project runs hidden, keeps running if the PC app quits, and shows Failed with the reason if its command dies at once.
 - 07 (2026-12-02): Stop from the phone. Windows asked to close first, the rest ended by force after about 5 s (at once with no window); a reused process id, and the PC app itself, are never ended.
+- 08 (2026-12-02): Open Artemis. The PC app reads the host's id and its Desktop entry's from the host's config folder; the phone's button opens Artemis straight into the PC's desktop, resuming a running session (answer below).
 
 **Next steps:**
 
-1. Milestone 1's tickets, in [.scratch/m1-projects-from-the-phone/issues/](.scratch/m1-projects-from-the-phone/issues/), each naming what blocks it: 08 (Open Artemis), 09 (add projects; has an open question for the user first), 11 and 14 (each has an open question for the user first) are unblocked.
+1. Milestone 1's tickets, in [.scratch/m1-projects-from-the-phone/issues/](.scratch/m1-projects-from-the-phone/issues/), each naming what blocks it: 09 (add projects; has an open question for the user first), 11 and 14 (each has an open question for the user first) are unblocked.
 2. The switch to Vibepollo, as its own step with the user present (it replaces the host they connect through): back up `C:\Program Files\Apollo\config` outside the repo, install stable 2.18.9, try it with Hermit Purple, keep `Apollo-0.4.6.exe` for going back.
 
 **To try early in Milestone 1 (not answered by research):**
 
-- Does "Open Artemis" (the `art://launch` link) resume a running session or restart it? (Artemis issue #258 saw a restart once.)
 - After the Vibepollo switch: the phone still paired, touch, the phone-sized display.
 
 **Answered by trial** (the detail is in [ticket 03](.scratch/m1-projects-from-the-phone/issues/03-early-trials-on-this-pc.md)):
 
 - A project started hidden and not `detached` keeps running, with no console window, after the PC app quits. Its process tree loses its root, so the PC app can't find it again by parentage.
 - Tailscale's device lookup works from the main process through the `tailscale whois --json` command (about 30 ms); the local API's named pipe refuses Node's connections.
+- "Open Artemis" (the `art://launch` link to the Desktop entry) **resumes** a running session, with Apollo 0.4.6 and Artemis on the S24+ (ticket 08, 2026-12-02): Apollo's log said "Session resuming for app [Desktop]" on every tap, never a quit or relaunch. Artemis still reconnects each time (about 5 s of "Establishing Connection"), since leaving Artemis ends its connection. A fresh start (Desktop not running on the host) wasn't truly tried: quitting in Artemis didn't end Desktop on the host.
 
 **Key decisions, and why:**
 
