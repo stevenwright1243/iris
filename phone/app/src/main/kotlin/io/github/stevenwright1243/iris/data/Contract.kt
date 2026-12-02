@@ -26,7 +26,22 @@ sealed interface PcMessage
 data class FullState(
     val protocolVersion: Int,
     val projects: List<Project>,
+    /** What Open Artemis needs; null from an older PC app, which doesn't send it. */
+    val artemis: ArtemisHandOff? = null,
 ) : PcMessage
+
+/**
+ * What Open Artemis needs, read by the PC app from the host's config folder:
+ * the host's id and its Desktop entry's, which the `art://launch` link takes.
+ * When the PC app couldn't read them, both are null and [problem] says why, in
+ * words for the user.
+ */
+@Serializable
+data class ArtemisHandOff(
+    val hostUuid: String? = null,
+    val desktopUuid: String? = null,
+    val problem: String? = null,
+)
 
 /** One of the user's projects on the PC. */
 @Serializable

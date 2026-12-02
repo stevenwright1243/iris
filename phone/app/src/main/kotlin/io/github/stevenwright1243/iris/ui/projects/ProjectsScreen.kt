@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -16,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
@@ -63,6 +65,7 @@ fun ProjectsScreen(
         message = message,
         onStart = viewModel::start,
         onStop = viewModel::stop,
+        onOpenArtemis = viewModel::openArtemis,
         onMessageShown = viewModel::messageShown,
     )
 }
@@ -78,6 +81,7 @@ internal fun ProjectsScreen(
     message: String? = null,
     onStart: (projectId: String) -> Unit = {},
     onStop: (projectId: String) -> Unit = {},
+    onOpenArtemis: () -> Unit = {},
     onMessageShown: () -> Unit = {},
 ) {
     // A message (why a tap didn't work) shows once, at the bottom, then
@@ -93,6 +97,15 @@ internal fun ProjectsScreen(
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbars) },
+        // Open Artemis, while the PC app is connected: the way from starting
+        // a project to seeing it.
+        floatingActionButton = {
+            if (state is ProjectsUiState.Projects) {
+                ExtendedFloatingActionButton(onClick = onOpenArtemis) {
+                    Text(stringResource(R.string.open_artemis))
+                }
+            }
+        },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
@@ -124,7 +137,9 @@ internal fun ProjectsScreen(
                 if (state.projects.isEmpty()) {
                     Message(inner, stringResource(R.string.no_projects))
                 } else {
-                    LazyColumn(inner) {
+                    // Room at the bottom so the last project's button isn't
+                    // under Open Artemis.
+                    LazyColumn(inner, contentPadding = PaddingValues(bottom = 88.dp)) {
                         items(state.projects, key = { it.id }) { project ->
                             ListItem(
                                 headlineContent = { Text(project.name) },

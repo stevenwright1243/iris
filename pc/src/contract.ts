@@ -31,11 +31,22 @@ export interface ProjectInfo {
   failure?: string;
 }
 
+/**
+ * What Open Artemis needs, read from the host's config folder: the host's id
+ * and its Desktop entry's id, which the `art://launch` link takes; or, when
+ * they can't be read, why not, in words for the user. (`|`: one or the
+ * other.)
+ */
+export type ArtemisHandOff =
+  | { hostUuid: string; desktopUuid: string }
+  | { problem: string };
+
 /** Everything the phone app shows, sent whole on every change. */
 export interface FullState {
   type: 'fullState';
   protocolVersion: number;
   projects: ProjectInfo[];
+  artemis: ArtemisHandOff;
 }
 
 /** Start a project (`POST /commands`). Answered with the new full state. */

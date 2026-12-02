@@ -3,6 +3,8 @@ package io.github.stevenwright1243.iris
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import io.github.stevenwright1243.iris.data.AndroidArtemisLauncher
+import io.github.stevenwright1243.iris.data.ArtemisLauncher
 import io.github.stevenwright1243.iris.data.DataStorePcAddressStore
 import io.github.stevenwright1243.iris.data.KtorPcLink
 import io.github.stevenwright1243.iris.data.PcAddressStore
@@ -14,6 +16,7 @@ import io.github.stevenwright1243.iris.data.PcLink
 class IrisApp : Application() {
     val pcAddressStore: PcAddressStore by lazy { DataStorePcAddressStore(this) }
     val pcLink: PcLink by lazy { KtorPcLink(pcAddressStore.address) }
+    val artemis: ArtemisLauncher by lazy { AndroidArtemisLauncher(this) }
 }
 
 /** The app object, from inside a screen. */

@@ -1,0 +1,25 @@
+{
+  "type": "fullState",
+  "protocolVersion": 1,
+  "projects": [
+    {
+      "id": "p-mobile-novels",
+      "name": "mobile novels",
+      "folder": "C:\\AI\\mobile-novels",
+      "command": "npm start",
+      "order": 0,
+      "state": "running"
+    },
+    {
+      "id": "p-hermit-purple",
+      "name": "Hermit Purple",
+      "folder": "C:\\AI\\hermit-purple",
+      "command": "npm run dev",
+      "order": 1,
+      "state": "stopped"
+    }
+  ],
+  "artemis": {
+    "problem": "Iris can't find the host's config folder, C:\\Iris-test\\no-host\\config. Is Apollo (or Vibepollo) installed? Another folder can be set as hostConfigFolder in the PC app's settings.json."
+  }
+}

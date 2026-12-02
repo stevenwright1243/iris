@@ -59,6 +59,7 @@ describe('the full state', () => {
           state: 'running',
         },
       ],
+      artemis: (example('full-state.json') as { artemis: unknown }).artemis,
     });
     live.socket.close();
   });

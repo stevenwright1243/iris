@@ -2,6 +2,9 @@ package io.github.stevenwright1243.iris.ui.projects
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.stevenwright1243.iris.data.ARTEMIS_PACKAGE
+import io.github.stevenwright1243.iris.data.ArtemisHandOff
+import io.github.stevenwright1243.iris.data.ArtemisLauncher
 import io.github.stevenwright1243.iris.data.CommandAnswer
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
@@ -21,6 +24,7 @@ import kotlinx.coroutines.launch
 // user's taps into what the screen shows; the screen itself only draws it.
 class ProjectsViewModel(
     private val pcLink: PcLink,
+    private val artemis: ArtemisLauncher,
 ) : ViewModel() {
     // A tap (Start or Stop) whose result isn't shown yet: the project's state
     // when tapped, and whether the PC app has answered (its push with the
@@ -35,6 +39,9 @@ class ProjectsViewModel(
 
     // Each project's state as last shown, by id.
     private var shown = emptyMap<String, ProjectState>()
+
+    // What Open Artemis needs, from the latest full state.
+    private var handOff: ArtemisHandOff? = null
 
     private val _message = MutableStateFlow<String?>(null)
 
@@ -56,6 +63,22 @@ class ProjectsViewModel(
 
     /** Stops a project: the Stop button. A second tap before the result shows does nothing. */
     fun stop(projectId: String) = send(projectId) { pcLink.stop(projectId) }
+
+    /**
+     * Opens Artemis straight into the PC's desktop: the Open Artemis button.
+     * Says why not when the PC app couldn't read what it needs, or Artemis
+     * isn't installed.
+     */
+    fun openArtemis() {
+        val hostUuid = handOff?.hostUuid
+        val desktopUuid = handOff?.desktopUuid
+        if (hostUuid == null || desktopUuid == null) {
+            // `?:` gives the right-hand side when the left is null.
+            _message.value = handOff?.problem ?: NO_HAND_OFF
+        } else if (!artemis.open(hostUuid, desktopUuid)) {
+            _message.value = NO_ARTEMIS
+        }
+    }
 
     // Sends a command for a project, marking it pending until its result
     // shows (or the PC app says why not). `command` is a function that sends
@@ -96,6 +119,7 @@ class ProjectsViewModel(
     private fun noteShown(link: PcLinkState) {
         if (link !is PcLinkState.Connected) return
         shown = link.state.projects.associate { it.id to it.state }
+        handOff = link.state.artemis
         pending.update { taps -> taps.filter { (id, tap) -> !tap.answered || shown[id] == tap.from } }
     }
 
@@ -148,6 +172,14 @@ class ProjectsViewModel(
     private companion object {
         // The states Start is offered in.
         val STARTABLE = setOf(ProjectState.Stopped, ProjectState.Failed)
+
+        // Open Artemis's messages. Written here rather than in strings.xml,
+        // like the PC app's messages this screen also shows, since a
+        // ViewModel has no access to the app's resources.
+        const val NO_HAND_OFF =
+            "The PC app didn't send what Open Artemis needs. It may be older than this phone app: update it."
+        const val NO_ARTEMIS =
+            "Artemis isn't installed on this phone ($ARTEMIS_PACKAGE). Install it to see the PC's screen."
     }
 }
 

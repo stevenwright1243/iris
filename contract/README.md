@@ -35,6 +35,13 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
   `stopped`, `starting` (from Start until it's seen running), `failed` (with
   a `failure` saying why, in words for the user) or `stopping` (from Stop
   until it's gone). A phone app shows a state it doesn't know as unknown.
+  `artemis` is what Open Artemis needs, read from the host's config folder
+  (the PC app's `hostConfigFolder` setting): the host's id (`hostUuid`, the
+  `uniqueid` in `sunshine_state.json`) and its Desktop entry's id
+  (`desktopUuid`, from `apps.json`), which the `art://launch` link takes; or,
+  when they can't be read, a `problem` saying why, in words for the user.
+- `full-state-no-host.json`: a full state whose host config folder is
+  missing, so `artemis` has only a `problem`.
 - `full-state-every-state.json`: a full state with a project in each state.
 - `start.json`, `stop.json`: the commands to start and stop a project, by
   its id.

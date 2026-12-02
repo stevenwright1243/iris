@@ -15,6 +15,7 @@
     <string name="start">Start</string>
     <string name="stop">Stop</string>
     <string name="state_stopping">Stopping</string>
+    <string name="open_artemis">Open Artemis</string>
     <string name="pc_address">The PC\'s Tailscale name</string>
     <string name="pc_address_help">Its MagicDNS name, e.g. hyte.your-tailnet.ts.net (add :port if the PC app doesn\'t use 4870).</string>
 </resources>

@@ -39,7 +39,8 @@ class ProjectsViewModelTest {
     // A view model whose state is being watched, as the screen watches it
     // (it reads the PC link only while something does).
     private fun TestScope.watchedViewModel(): ProjectsViewModel {
-        val viewModel = ProjectsViewModel(link)
+        // `{ _, _ -> true }`: an Artemis that always opens (these tests don't tap it).
+        val viewModel = ProjectsViewModel(link) { _, _ -> true }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         return viewModel
     }

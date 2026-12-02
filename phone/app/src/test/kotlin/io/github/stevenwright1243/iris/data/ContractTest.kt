@@ -31,9 +31,22 @@ class ContractTest {
                             ProjectState.Stopped,
                         ),
                     ),
+                artemis =
+                    ArtemisHandOff(
+                        hostUuid = "6F9E3C1A-2B4D-4E8F-9A0B-1C2D3E4F5A6B",
+                        desktopUuid = "D35C70D0-1A2B-4C3D-8E9F-0A1B2C3D4E5F",
+                    ),
             ),
             ContractExamples.message("full-state.json"),
         )
+    }
+
+    @Test
+    fun `reads why Open Artemis can't work, when the PC app couldn't read what it needs`() {
+        val artemis = (ContractExamples.message("full-state-no-host.json") as FullState).artemis
+        assertEquals(null, artemis?.hostUuid)
+        assertEquals(null, artemis?.desktopUuid)
+        assertEquals(true, artemis?.problem?.startsWith("Iris can't find the host's config folder"))
     }
 
     @Test

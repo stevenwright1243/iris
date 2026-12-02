@@ -24,7 +24,7 @@ fun MainNavigation() {
             entryProvider {
                 entry<Projects> {
                     ProjectsScreen(
-                        viewModel = viewModel { ProjectsViewModel(app.pcLink) },
+                        viewModel = viewModel { ProjectsViewModel(app.pcLink, app.artemis) },
                         onOpenSettings = { backStack.add(Settings) },
                     )
                 }

@@ -15,6 +15,7 @@ import {
   type ErrorMessage,
   type FullState,
 } from './contract';
+import { readHandOff } from './artemis-hand-off';
 import { createLaunches, type Status } from './launches';
 import {
   readSettings,
@@ -122,6 +123,9 @@ const logName = (projectId: string) => {
   return `logs\\${reserved ? `_${safe}` : safe}.log`;
 };
 
+// The full state, worked out afresh. What Open Artemis needs is read from the
+// host's files each time (two small files, at most every couple of seconds),
+// so installing or setting up the host shows without restarting Iris.
 const stateOf = (
   settings: Settings,
   statuses: ReadonlyMap<string, Status>,
@@ -138,6 +142,7 @@ const stateOf = (
       order,
       ...(statuses.get(id) ?? { state: 'stopped' }),
     })),
+  artemis: readHandOff(settings.hostConfigFolder),
 });
 
 /**
