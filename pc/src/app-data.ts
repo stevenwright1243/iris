@@ -1,0 +1,107 @@
+// Where the user's data lives, and reading and saving its files safely (main
+// process; Node only, no Electron inside, so it can be tested). The
+// `app-data-safety` way: one folder, `Documents\Apps\Iris`, that explains
+// itself in an ABOUT.md; files written so a crash mid-save, a broken file, or
+// a newer or older build never loses what's in them. Built from the generic
+// part of Hermit Purple's `src/app-data.ts`; what the settings hold is in
+// settings.ts.
+import fs from 'node:fs';
+import path from 'node:path';
+
+/** Everything in a saved file: an object with any keys, values unchecked. */
+export type Saved = Record<string, unknown>;
+
+/**
+ * The data folder: `Apps\Iris` in the Documents folder Windows gives
+ * (`documents`, from Electron's `app.getPath('documents')`), unless the
+ * environment variable IRIS_DATA_DIR points elsewhere, as every automated run
+ * does (a temporary folder), so they never touch the real one.
+ */
+export const dataFolder = (
+  documents: string,
+  env: Record<string, string | undefined>,
+) => env.IRIS_DATA_DIR ?? path.join(documents, 'Apps', 'Iris');
+
+// Update this whenever a file or folder is added to the data folder: the
+// app rewrites the folder's ABOUT.md when this text changes.
+const ABOUT = `# Iris
+
+This folder belongs to Iris, the app that starts and stops the user's
+projects on this PC from their Android phone, over Tailscale. It's built from
+\`C:\\AI\\Iris\` (https://github.com/stevenwright1243/iris); this folder is
+written by its PC app.
+
+- \`settings.json\`: the PC app's settings. For now only the host's config
+  folder (where the PC app reads what the phone's "Open Artemis" needs).
+- \`settings.json.broken-<date>\`: a settings file the app couldn't read, set
+  aside instead of written over (if there is one).
+
+To move Iris to another PC, copy this folder with the PC app closed.
+`;
+
+/** Makes the folder if needed, and its ABOUT.md if missing or out of date. */
+export const prepareFolder = (folder: string) => {
+  fs.mkdirSync(folder, { recursive: true });
+  const about = path.join(folder, 'ABOUT.md');
+  if (!fs.existsSync(about) || fs.readFileSync(about, 'utf8') !== ABOUT) {
+    writeSafely(about, ABOUT);
+  }
+};
+
+// Writes to a temporary file beside the real one, then renames it into
+// place, so a crash mid-write leaves the old file whole.
+const writeSafely = (file: string, text: string) => {
+  const temporary = `${file}.tmp`;
+  fs.writeFileSync(temporary, text);
+  fs.renameSync(temporary, file);
+};
+
+/**
+ * Everything in a JSON file, known to this version or not, or `{}` when
+ * there's no file. A file that can't be read as an object is moved aside
+ * (`<file>.broken-<date>`, never written over), and `{}` used.
+ */
+export const readSaved = (file: string): Saved => {
+  if (!fs.existsSync(file)) {
+    return {};
+  }
+  // Less a byte order mark (an invisible U+FEFF some editors, like Notepad,
+  // put first), which JSON.parse won't take.
+  const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      !Array.isArray(parsed)
+    ) {
+      return parsed as Saved;
+    }
+  } catch {
+    // Not JSON: set aside below.
+  }
+  // `:` isn't allowed in Windows file names, so the time's are swapped out.
+  const stamp = new Date().toISOString().replaceAll(':', '-');
+  fs.renameSync(file, `${file}.broken-${stamp}`);
+  return {};
+};
+
+/**
+ * Saves changes to a JSON file whose known fields `known` reads (each over
+ * its default). Every field already in the file is written back, even ones
+ * this version doesn't know, so going back to an older build doesn't wipe
+ * what a newer one saved.
+ */
+export const saveChanges = <T extends object>(
+  file: string,
+  known: (saved: Saved) => T,
+  changes: Partial<T>,
+) => {
+  const saved = readSaved(file);
+  const text = JSON.stringify(
+    { ...saved, ...known(saved), ...changes },
+    null,
+    2,
+  );
+  writeSafely(file, `${text}\n`);
+};

@@ -1,0 +1,27 @@
+# Runs the checks on every push and every pull request. One job per half of
+# Iris: `pc` here; the phone app's job joins it with its own scaffold.
+name: Check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pc:
+    # Windows, like the PC the app runs on (paths, line endings).
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: pc
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          # The Node that Electron 45's main process runs.
+          node-version: 24
+          cache: npm
+          cache-dependency-path: pc/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
