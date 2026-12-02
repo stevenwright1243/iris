@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "code": "badCommand",
+  "message": "A project needs a command that starts it."
+}

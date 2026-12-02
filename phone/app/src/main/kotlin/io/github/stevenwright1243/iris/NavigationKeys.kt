@@ -8,3 +8,5 @@ import kotlinx.serialization.Serializable
 @Serializable data object Projects : NavKey
 
 @Serializable data object Settings : NavKey
+
+@Serializable data object AddProject : NavKey

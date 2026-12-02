@@ -31,6 +31,7 @@ class ContractTest {
                             ProjectState.Stopped,
                         ),
                     ),
+                projectFolders = listOf("C:\\Iris-test\\projects"),
                 artemis =
                     ArtemisHandOff(
                         hostUuid = "6F9E3C1A-2B4D-4E8F-9A0B-1C2D3E4F5A6B",
@@ -112,11 +113,68 @@ class ContractTest {
     @Test
     fun `reads each error a command can be answered with`() {
         assertEquals(
-            listOf("badRequest", "unknownProject", "alreadyRunning", "notRunning"),
-            listOf("bad-request.json", "unknown-project.json", "already-running.json", "not-running.json").map {
+            listOf(
+                "badRequest",
+                "unknownProject",
+                "alreadyRunning",
+                "notRunning",
+                "badCommand",
+                "settingsBusy",
+                "saveFailed",
+            ),
+            listOf(
+                "bad-request.json",
+                "unknown-project.json",
+                "already-running.json",
+                "not-running.json",
+                "bad-command.json",
+                "settings-busy.json",
+                "save-failed.json",
+            ).map {
                 (ContractExamples.message(it) as PcError).code
             },
         )
+    }
+
+    @Test
+    fun `reads the candidates a scan finds`() {
+        assertEquals(
+            Candidates(
+                listOf(
+                    Candidate(
+                        "C:\\Iris-test\\projects\\mobile-novels",
+                        "mobile-novels",
+                        listOf("npm start", "npm run build"),
+                        added = true,
+                    ),
+                    Candidate(
+                        "C:\\Iris-test\\projects\\serplora",
+                        "serplora",
+                        listOf("npm run dev", "npm run test"),
+                        added = false,
+                    ),
+                ),
+            ),
+            ContractExamples.message("candidates.json"),
+        )
+    }
+
+    @Test
+    fun `writes the scan and project commands as the examples show them`() {
+        // Each example, and the command that should be written the same.
+        val commands =
+            mapOf(
+                "scan.json" to ScanCommand,
+                "add-project.json" to AddProjectCommand("serplora", "C:\\Iris-test\\projects\\serplora", "npm run dev"),
+                "add-project-folder.json" to AddProjectFolderCommand("C:\\Iris-test\\more-projects"),
+                "remove-project-folder.json" to RemoveProjectFolderCommand("C:\\Iris-test\\projects"),
+            )
+        for ((file, command) in commands) {
+            assertEquals(
+                Json.parseToJsonElement(ContractExamples.text(file)),
+                Json.parseToJsonElement(encodePcCommand(command)),
+            )
+        }
     }
 
     @Test

@@ -51,6 +51,7 @@ import io.github.stevenwright1243.iris.ui.theme.IrisTheme
 fun ProjectsScreen(
     viewModel: ProjectsViewModel,
     onOpenSettings: () -> Unit,
+    onAddProject: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // `by` reads the state's current value; the screen redraws when it
@@ -66,6 +67,7 @@ fun ProjectsScreen(
         onStart = viewModel::start,
         onStop = viewModel::stop,
         onOpenArtemis = viewModel::openArtemis,
+        onAddProject = onAddProject,
         onMessageShown = viewModel::messageShown,
     )
 }
@@ -82,6 +84,7 @@ internal fun ProjectsScreen(
     onStart: (projectId: String) -> Unit = {},
     onStop: (projectId: String) -> Unit = {},
     onOpenArtemis: () -> Unit = {},
+    onAddProject: () -> Unit = {},
     onMessageShown: () -> Unit = {},
 ) {
     // A message (why a tap didn't work) shows once, at the bottom, then
@@ -109,7 +112,13 @@ internal fun ProjectsScreen(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
-                actions = { TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.settings)) } },
+                actions = {
+                    // Adding needs the PC app, so only while connected.
+                    if (state is ProjectsUiState.Projects) {
+                        TextButton(onClick = onAddProject) { Text(stringResource(R.string.add)) }
+                    }
+                    TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.settings)) }
+                },
             )
         },
     ) { innerPadding ->

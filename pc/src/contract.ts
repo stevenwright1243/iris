@@ -46,7 +46,26 @@ export interface FullState {
   type: 'fullState';
   protocolVersion: number;
   projects: ProjectInfo[];
+  /** Where the project finder looks for projects (scan). */
+  projectFolders: string[];
   artemis: ArtemisHandOff;
+}
+
+/** A folder the project finder offers as a project. */
+export interface Candidate {
+  folder: string;
+  /** What to call it unless the user says otherwise: the folder's name. */
+  name: string;
+  /** The commands its package.json's scripts give, `npm start` first. */
+  commands: string[];
+  /** Whether it's a project already (one project per folder). */
+  added: boolean;
+}
+
+/** The answer to a scan: what the project finder found. */
+export interface Candidates {
+  type: 'candidates';
+  candidates: Candidate[];
 }
 
 /** Start a project (`POST /commands`). Answered with the new full state. */
@@ -65,8 +84,45 @@ export interface StopCommand {
   projectId: string;
 }
 
+/**
+ * Look in the project folders for projects to add (`POST /commands`).
+ * Answered with the candidates, not a full state.
+ */
+export interface ScanCommand {
+  type: 'scan';
+}
+
+/**
+ * Add a project: a folder and the command that starts it, with a name (the
+ * folder's name if none is given). Answered with the new full state.
+ */
+export interface AddProjectCommand {
+  type: 'addProject';
+  name?: string;
+  folder: string;
+  command: string;
+}
+
+/** Add a folder for the project finder to look in. */
+export interface AddProjectFolderCommand {
+  type: 'addProjectFolder';
+  folder: string;
+}
+
+/** Stop looking in a project folder; nothing in it is touched. */
+export interface RemoveProjectFolderCommand {
+  type: 'removeProjectFolder';
+  folder: string;
+}
+
 /** What the phone app can ask the PC app to do. Later tickets add more. */
-export type Command = StartCommand | StopCommand;
+export type Command =
+  | StartCommand
+  | StopCommand
+  | ScanCommand
+  | AddProjectCommand
+  | AddProjectFolderCommand
+  | RemoveProjectFolderCommand;
 
 /** An error, with a code for the phone app and words for the user. */
 export interface ErrorMessage {
@@ -77,9 +133,69 @@ export interface ErrorMessage {
     | 'badRequest'
     | 'unknownProject'
     | 'alreadyRunning'
-    | 'notRunning';
+    | 'notRunning'
+    | 'badCommand'
+    | 'settingsBusy'
+    | 'saveFailed';
   message: string;
 }
+
+// A `badCommand` error with these words: a project or project folder that
+// can't be added or removed as asked.
+const badCommand = (message: string): ErrorMessage => ({
+  type: 'error',
+  code: 'badCommand',
+  message,
+});
+
+export const NO_COMMAND = badCommand(
+  'A project needs a command that starts it.',
+);
+
+export const NOT_A_FULL_PATH = badCommand(
+  "Give the folder's full path on the PC, starting with its drive (e.g. C:\\AI\\mobile-novels).",
+);
+
+export const NO_SUCH_FOLDER = badCommand(
+  "That folder doesn't exist on the PC.",
+);
+
+export const FOLDER_TAKEN = badCommand(
+  'That folder is already a project in Iris, which keeps one project per folder.',
+);
+
+export const FOLDER_LISTED = badCommand(
+  'That folder is already one of the project folders.',
+);
+
+export const FOLDER_NOT_LISTED = badCommand(
+  "That folder isn't one of the project folders.",
+);
+
+export const SETTINGS_BUSY: ErrorMessage = {
+  type: 'error',
+  code: 'settingsBusy',
+  message:
+    "The PC app's settings.json can't be read just now: it may be open in an editor on the PC. Finish editing it, then try again.",
+};
+
+export const SAVE_FAILED: ErrorMessage = {
+  type: 'error',
+  code: 'saveFailed',
+  message:
+    "The PC app couldn't save its settings (settings.json in its data folder), so nothing changed. Is the file read-only, or the disk full?",
+};
+
+/**
+ * A `saveFailed` error for a settings file whose list at `key` isn't a list
+ * (edited by hand): the PC app leaves it for the user to fix rather than
+ * writing over it.
+ */
+export const notAList = (key: string): ErrorMessage => ({
+  type: 'error',
+  code: 'saveFailed',
+  message: `In the PC app's settings.json, "${key}" isn't a list, so the PC app won't change it. Fix it on the PC (in the app's data folder), then try again.`,
+});
 
 export const REFUSED: ErrorMessage = {
   type: 'error',

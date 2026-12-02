@@ -271,12 +271,25 @@ const startCore = () =>
     stopWaitMs: fake.stopWaitMs,
   });
 
-// Writes the settings file. It points at the test's own host config folder
-// unless `settings` names another (`...settings` comes second, so wins).
+// The project folders in the contract's full-state examples: a path no PC
+// has, so nothing ever looks in a real folder unless a test says so.
+export const PROJECT_FOLDERS = ['C:\\Iris-test\\projects'];
+
+// Writes the settings file. It points at the test's own host config folder,
+// with the examples' project folders, unless `settings` names others
+// (`...settings` comes second, so wins).
 export const writeSettings = (settings: object) =>
   fs.writeFileSync(
     path.join(fake.folder, 'settings.json'),
-    JSON.stringify({ hostConfigFolder: fake.hostFolder, ...settings }, null, 2),
+    JSON.stringify(
+      {
+        hostConfigFolder: fake.hostFolder,
+        projectFolders: PROJECT_FOLDERS,
+        ...settings,
+      },
+      null,
+      2,
+    ),
   );
 
 // Registers the hooks that give each test a fresh PC app and fake PC. Call it

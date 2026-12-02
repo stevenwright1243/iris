@@ -26,6 +26,8 @@ sealed interface PcMessage
 data class FullState(
     val protocolVersion: Int,
     val projects: List<Project>,
+    /** Where the PC app looks for projects to add. */
+    val projectFolders: List<String> = emptyList(),
     /** What Open Artemis needs; null from an older PC app, which doesn't send it. */
     val artemis: ArtemisHandOff? = null,
 ) : PcMessage
@@ -83,6 +85,25 @@ enum class ProjectState {
     Unknown,
 }
 
+/** The answer to a scan: the folders the PC app could add as projects. */
+@Serializable
+@SerialName("candidates")
+data class Candidates(
+    val candidates: List<Candidate>,
+) : PcMessage
+
+/** A folder the PC app found that could be a project. */
+@Serializable
+data class Candidate(
+    val folder: String,
+    /** The folder's name, what to call it unless the user says otherwise. */
+    val name: String,
+    /** The commands its package.json's scripts give, `npm start` first. */
+    val commands: List<String> = emptyList(),
+    /** Whether it's a project already (one project per folder). */
+    val added: Boolean = false,
+)
+
 /** An error, with a code to act on and words for the user. */
 @Serializable
 @SerialName("error")
@@ -120,6 +141,34 @@ data class StartCommand(
 @SerialName("stop")
 data class StopCommand(
     val projectId: String,
+) : PcCommand
+
+/** Look in the project folders for projects to add; answered with [Candidates]. */
+@Serializable
+@SerialName("scan")
+data object ScanCommand : PcCommand
+
+/** Add a project: a folder and the command that starts it, with a name. */
+@Serializable
+@SerialName("addProject")
+data class AddProjectCommand(
+    val name: String,
+    val folder: String,
+    val command: String,
+) : PcCommand
+
+/** Add a folder for the PC app to look in for projects. */
+@Serializable
+@SerialName("addProjectFolder")
+data class AddProjectFolderCommand(
+    val folder: String,
+) : PcCommand
+
+/** Stop looking in a project folder; nothing in it is touched. */
+@Serializable
+@SerialName("removeProjectFolder")
+data class RemoveProjectFolderCommand(
+    val folder: String,
 ) : PcCommand
 
 /** Writes a command as the PC app reads it. */

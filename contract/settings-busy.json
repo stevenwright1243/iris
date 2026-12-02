@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "code": "settingsBusy",
+  "message": "The PC app's settings.json can't be read just now: it may be open in an editor on the PC. Finish editing it, then try again."
+}

@@ -22,12 +22,20 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
 - `GET /state`: the full state (`full-state.json`).
 - `/live` (WebSocket): sends the full state as soon as it opens, and again
   every time it changes. Whole states, not differences.
-- `POST /commands`: a command as JSON (`start.json`, `stop.json`). Answered
-  with the new full state (HTTP 200), which every open WebSocket has been
-  sent by then, or with an error: 400 `badRequest`, 404 `unknownProject`,
-  409 `alreadyRunning` (Start on a project running, starting or stopping),
-  409 `notRunning` (Stop on a project that isn't running). Stop answers at
-  once with the project stopping; it shows stopped once it's gone.
+- `POST /commands`: a command as JSON (`start.json`, `stop.json`,
+  `add-project.json`, `add-project-folder.json`, `remove-project-folder.json`,
+  `scan.json`). Answered with the new full state (HTTP 200), which every open
+  WebSocket has been sent by then; a scan instead with the candidates
+  (`candidates.json`). Or with an error: 400 `badRequest` (not a command),
+  404 `unknownProject`, 409 `alreadyRunning` (Start on a project running,
+  starting or stopping), 409 `notRunning` (Stop on a project that isn't
+  running), 400 `badCommand` (a project or project folder that can't be
+  added or removed as asked: no command, a folder that isn't a full path or
+  doesn't exist, a folder that's already a project or project folder),
+  409 `settingsBusy` (the settings file is mid-edit on the PC), 500
+  `saveFailed` (the settings couldn't be saved, or a list in them was
+  edited into something else). Stop answers at once with the project
+  stopping; it shows stopped once it's gone.
 
 ## The files
 
@@ -40,11 +48,21 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
   `uniqueid` in `sunshine_state.json`) and its Desktop entry's id
   (`desktopUuid`, from `apps.json`), which the `art://launch` link takes; or,
   when they can't be read, a `problem` saying why, in words for the user.
+  `projectFolders` are where the PC app looks for projects to add.
 - `full-state-no-host.json`: a full state whose host config folder is
   missing, so `artemis` has only a `problem`.
 - `full-state-every-state.json`: a full state with a project in each state.
 - `start.json`, `stop.json`: the commands to start and stop a project, by
   its id.
+- `scan.json`: asks what the PC app could add; `candidates.json`, its
+  answer: each folder one level down in a project folder that has a
+  package.json, with its name, the commands its scripts give (`npm start`
+  first, then `npm run <script>`), and whether it's a project already.
+- `add-project.json`: adds a project (a blank or missing `name` means the
+  folder's name); one project per folder. `add-project-folder.json`,
+  `remove-project-folder.json`: change the project folders (removing one
+  touches nothing in it). Folders are full paths.
 - `bad-request.json`, `unknown-project.json`, `already-running.json`,
-  `not-running.json`: the errors a command can be answered with.
+  `not-running.json`, `bad-command.json`, `settings-busy.json`,
+  `save-failed.json`: the errors a command can be answered with.
 - `refused.json`: the answer to any device other than the allowed phone.

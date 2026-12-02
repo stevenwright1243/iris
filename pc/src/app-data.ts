@@ -44,6 +44,9 @@ written by its PC app.
     (4870 unless set).
   - \`hostConfigFolder\`: the host's config folder (where the PC app reads
     what the phone's "Open Artemis" needs).
+  - \`projectFolders\`: the folders the PC app looks in (one level down, for
+    package.json files) when the phone asks what projects it could add.
+    Removing one only stops it looking there; nothing in it is touched.
 - \`settings.json.broken-<date>\`: a settings file the app couldn't read, set
   aside instead of written over (if there is one).
 - \`logs\\<project id>.log\`: what a project printed the last time the PC app
@@ -63,12 +66,26 @@ export const prepareFolder = (folder: string) => {
 };
 
 // Writes to a temporary file beside the real one, then renames it into
-// place, so a crash mid-write leaves the old file whole.
+// place, so a crash mid-write leaves the old file whole. If the write fails
+// (the file read-only, the disk full), the temporary file goes and the error
+// is passed on.
 const writeSafely = (file: string, text: string) => {
   const temporary = `${file}.tmp`;
-  fs.writeFileSync(temporary, text);
-  fs.renameSync(temporary, file);
+  try {
+    fs.writeFileSync(temporary, text);
+    fs.renameSync(temporary, file);
+  } catch (error) {
+    fs.rmSync(temporary, { force: true });
+    throw error;
+  }
 };
+
+/**
+ * Writes everything in `saved` to a JSON file, safely (see `writeSafely`);
+ * throws if it can't.
+ */
+export const writeSaved = (file: string, saved: Saved) =>
+  writeSafely(file, `${JSON.stringify(saved, null, 2)}\n`);
 
 // The file's object, or undefined if it isn't a JSON object (or is gone).
 const parse = (file: string): Saved | undefined => {
@@ -129,10 +146,5 @@ export const saveChanges = <T extends object>(
   changes: Partial<T>,
 ) => {
   const saved = readSaved(file);
-  const text = JSON.stringify(
-    { ...saved, ...known(saved), ...changes },
-    null,
-    2,
-  );
-  writeSafely(file, `${text}\n`);
+  writeSaved(file, { ...saved, ...known(saved), ...changes });
 };

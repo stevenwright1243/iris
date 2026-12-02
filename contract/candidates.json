@@ -1,0 +1,17 @@
+{
+  "type": "candidates",
+  "candidates": [
+    {
+      "folder": "C:\\Iris-test\\projects\\mobile-novels",
+      "name": "mobile-novels",
+      "commands": ["npm start", "npm run build"],
+      "added": true
+    },
+    {
+      "folder": "C:\\Iris-test\\projects\\serplora",
+      "name": "serplora",
+      "commands": ["npm run dev", "npm run test"],
+      "added": false
+    }
+  ]
+}

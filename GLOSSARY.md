@@ -22,6 +22,14 @@ _Avoid_: server, streamer
 One of the user's own programs that Iris can start and stop: a folder and the command that starts it (e.g. mobile novels and its `npm start`).
 _Avoid_: app (on its own), repo, job, task
 
+**Project folder**:
+A folder the PC app looks in (one level down) for projects to add, e.g. `C:\AI`. Removing one only stops it looking there.
+_Avoid_: workspace, root, search path
+
+**Candidate**:
+A folder the project finder offers as a project to add: one with a package.json inside a project folder, with its scripts as the commands to choose from. Iris keeps one project per folder.
+_Avoid_: suggestion, match
+
 ## Inside the PC app
 
 **Iris core**:

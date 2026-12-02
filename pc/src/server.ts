@@ -10,7 +10,7 @@ import type { Duplex } from 'node:stream';
 import { WebSocketServer } from 'ws';
 import type { Command, ErrorMessage } from './contract';
 import { BAD_REQUEST, REFUSED } from './contract';
-import type { IrisCore } from './iris-core';
+import type { Answer, IrisCore } from './iris-core';
 import type { WindowsPort } from './windows-port';
 
 export interface RunningServer {
@@ -41,6 +41,9 @@ const STATUS: Record<ErrorMessage['code'], number> = {
   unknownProject: 404,
   alreadyRunning: 409,
   notRunning: 409,
+  badCommand: 400,
+  settingsBusy: 409,
+  saveFailed: 500,
 };
 
 // The most a command's body may be: commands are tiny.
@@ -74,11 +77,59 @@ const commandIn = (body: unknown): Command | undefined => {
   if (typeof body !== 'object' || body === null) {
     return undefined;
   }
-  const { type, projectId } = body as Record<string, unknown>;
-  if ((type === 'start' || type === 'stop') && typeof projectId === 'string') {
+  const { type, projectId, name, folder, command } = body as Record<
+    string,
+    unknown
+  >;
+  // `value is string`: where this check passes, TypeScript treats the value
+  // as text.
+  const isText = (value: unknown): value is string => typeof value === 'string';
+  if ((type === 'start' || type === 'stop') && isText(projectId)) {
     return { type, projectId };
   }
+  if (type === 'scan') {
+    return { type };
+  }
+  if (
+    type === 'addProject' &&
+    isText(folder) &&
+    isText(command) &&
+    (name === undefined || isText(name))
+  ) {
+    return { type, name, folder, command };
+  }
+  if (
+    (type === 'addProjectFolder' || type === 'removeProjectFolder') &&
+    isText(folder)
+  ) {
+    return { type, folder };
+  }
   return undefined;
+};
+
+// What to send back: the body of a 200 (a full state, or the candidates for
+// a scan), or the error.
+type Reply = { ok: true; body: object } | { ok: false; error: ErrorMessage };
+
+// Hands a command to Iris core and turns its answer into the reply.
+const replyTo = async (core: IrisCore, command: Command): Promise<Reply> => {
+  // Iris core's answer to a command that changes the state.
+  const fromAnswer = (answer: Answer): Reply =>
+    answer.ok ? { ok: true, body: answer.state } : answer;
+  switch (command.type) {
+    case 'start':
+      return fromAnswer(await core.start(command.projectId));
+    case 'stop':
+      return fromAnswer(await core.stop(command.projectId));
+    case 'scan':
+      return { ok: true, body: core.scan() };
+    case 'addProject':
+      return fromAnswer(core.addProject(command));
+    case 'addProjectFolder':
+      return fromAnswer(core.addProjectFolder(command.folder));
+    case 'removeProjectFolder':
+      return fromAnswer(core.removeProjectFolder(command.folder));
+  }
 };
 
 const sendJson = (
@@ -136,14 +187,12 @@ export const startServer = async ({
         return;
       }
       // The answer: the new full state (which has already gone to every
-      // open WebSocket), or why not.
-      const answer = await (command.type === 'start'
-        ? core.start(command.projectId)
-        : core.stop(command.projectId));
-      if (answer.ok) {
-        sendJson(response, 200, answer.state);
+      // open WebSocket), the candidates for a scan, or why not.
+      const reply = await replyTo(core, command);
+      if (reply.ok) {
+        sendJson(response, 200, reply.body);
       } else {
-        sendJson(response, STATUS[answer.error.code], answer.error);
+        sendJson(response, STATUS[reply.error.code], reply.error);
       }
     } else {
       sendJson(response, 404, NOT_FOUND);

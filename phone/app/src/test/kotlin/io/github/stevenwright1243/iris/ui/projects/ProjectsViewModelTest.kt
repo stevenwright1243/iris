@@ -7,6 +7,7 @@ import io.github.stevenwright1243.iris.data.PcError
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
 import io.github.stevenwright1243.iris.data.ProjectState
+import io.github.stevenwright1243.iris.data.ScanAnswer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -333,4 +334,17 @@ private class FakePcLink : PcLink {
         stopped += projectId
         return answer.await()
     }
+
+    // Not used by the projects screen; `error(...)` fails a test that calls them.
+    override suspend fun scan(): ScanAnswer = error("not used here")
+
+    override suspend fun addProject(
+        name: String,
+        folder: String,
+        command: String,
+    ): CommandAnswer = error("not used here")
+
+    override suspend fun addProjectFolder(folder: String): CommandAnswer = error("not used here")
+
+    override suspend fun removeProjectFolder(folder: String): CommandAnswer = error("not used here")
 }

@@ -2,25 +2,40 @@
 // project list, starts projects, works out each one's state (from the
 // Windows port's process list, by the running rules, and from the starts it
 // made: launches.ts), gives the full state, and tells its listeners whenever
-// the full state changes. The server and (later) the settings window only
-// call it; neither holds logic of its own. Later tickets add the other
-// commands (stop, add, edit...).
+// the full state changes. It's the only code that saves the settings, one
+// change at a time (settings.ts). The server and (later) the settings window
+// only call it; neither holds logic of its own. Later tickets add the other
+// commands (edit, reorder, remove...).
 import fs from 'node:fs';
 import path from 'node:path';
 import {
   ALREADY_RUNNING,
+  FOLDER_LISTED,
+  FOLDER_NOT_LISTED,
+  FOLDER_TAKEN,
+  NO_COMMAND,
+  NO_SUCH_FOLDER,
+  NOT_A_FULL_PATH,
   NOT_RUNNING,
   PROTOCOL_VERSION,
   UNKNOWN_PROJECT,
+  type Candidates,
   type ErrorMessage,
   type FullState,
 } from './contract';
 import { readHandOff } from './artemis-hand-off';
 import { createLaunches, type Status } from './launches';
+import { findCandidates } from './project-finder';
 import {
+  addingProject,
+  addingProjectFolder,
   readSettings,
+  removingProjectFolder,
   rereadSettings,
+  samePath,
+  saveOneChange,
   unusableProjects,
+  type Change,
   type Project,
   type Settings,
 } from './settings';
@@ -44,6 +59,21 @@ export interface IrisCore {
    * seconds. It shows stopped once it's gone.
    */
   stop(projectId: string): Promise<Answer>;
+  /** What the project finder offers from the project folders. */
+  scan(): Candidates;
+  /**
+   * Adds a project (one per folder), saving it before it's shown; named
+   * after its folder if `name` is blank.
+   */
+  addProject(project: {
+    name?: string;
+    folder: string;
+    command: string;
+  }): Answer;
+  /** Adds a folder for the project finder to look in. */
+  addProjectFolder(folder: string): Answer;
+  /** Stops looking in a project folder; nothing in it is touched. */
+  removeProjectFolder(folder: string): Answer;
   /** Stops watching the settings file and the process list. */
   close(): void;
 }
@@ -142,8 +172,47 @@ const stateOf = (
       order,
       ...(statuses.get(id) ?? { state: 'stopped' }),
     })),
+  projectFolders: settings.projectFolders,
   artemis: readHandOff(settings.hostConfigFolder),
 });
+
+// Whether `folder` is a folder on the PC (`?.`: a missing one gives
+// undefined, which isn't true). A path Windows can't take at all isn't one.
+const isFolder = (folder: string) => {
+  try {
+    return (
+      fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory() === true
+    );
+  } catch {
+    return false;
+  }
+};
+
+// What's wrong with a folder the phone sent, if anything: it must be a full
+// path (a drive, or `\\server\share`), since a relative one would mean
+// somewhere else whenever the PC app's own folder changed; and it must exist.
+const folderProblem = (folder: string) => {
+  if (!/^([a-z]:[\\/]|\\\\)/i.test(folder)) {
+    return NOT_A_FULL_PATH;
+  }
+  return isFolder(folder) ? undefined : NO_SUCH_FOLDER;
+};
+
+// Whether `folders` has `folder`, however either is written.
+const hasFolder = (folders: readonly string[], folder: string) =>
+  folders.some((each) => samePath(each, folder));
+
+// A change refused with `refusal`'s error when it gives one, judged on the
+// settings file as it is at the save (`now`); otherwise made as usual.
+const unless =
+  (
+    refusal: (now: Settings) => ErrorMessage | undefined,
+    change: Change,
+  ): Change =>
+  (saved, now) => {
+    const error = refusal(now);
+    return error ? { error } : change(saved, now);
+  };
 
 /**
  * Iris core over the data folder `folder` (already prepared), reading the
@@ -213,6 +282,20 @@ export const createIrisCore = (
     settings = latest;
     logUnusableProjects();
     publish();
+  };
+
+  // Saves one change to the settings file, and only then shows it; a save
+  // that can't be made changes nothing and answers why. The save is seen
+  // by the file watch below too, which then finds nothing new to show.
+  const save = (change: Change): Answer => {
+    const outcome = saveOneChange(folder, change);
+    if (!outcome.ok) {
+      return outcome;
+    }
+    settings = outcome.settings;
+    logUnusableProjects();
+    publish();
+    return { ok: true, state };
   };
 
   // Watches the folder rather than the file: saves replace the file (a
@@ -406,6 +489,66 @@ export const createIrisCore = (
       publish();
       void runStop(project);
       return { ok: true, state };
+    },
+    scan: () => ({
+      type: 'candidates',
+      candidates: findCandidates(settings.projectFolders, (folder) =>
+        hasFolder(
+          settings.projects.map((project) => project.folder),
+          folder,
+        ),
+      ),
+    }),
+    addProject: ({ name, folder: typed, command }) => {
+      const folder = typed.trim();
+      const problem = !command.trim() ? NO_COMMAND : folderProblem(folder);
+      if (problem) {
+        return { ok: false, error: problem };
+      }
+      // One project per folder: the running rules go by folder, so two
+      // would always show the same state. Checked against the file as it is
+      // at the save (`now`).
+      const taken = (now: Settings) =>
+        hasFolder(
+          now.projects.map((each) => each.folder),
+          folder,
+        )
+          ? FOLDER_TAKEN
+          : undefined;
+      return save(
+        unless(
+          taken,
+          addingProject({
+            // `||`: the folder's name when `name` is blank or missing.
+            name:
+              name?.trim() || path.win32.basename(path.win32.resolve(folder)),
+            folder,
+            command: command.trim(),
+          }),
+        ),
+      );
+    },
+    addProjectFolder: (typed) => {
+      const projectFolder = typed.trim();
+      const listed = (now: Settings) =>
+        hasFolder(now.projectFolders, projectFolder)
+          ? FOLDER_LISTED
+          : undefined;
+      // `??`: the first that isn't undefined. Already listed is the more
+      // useful thing to say, so it comes first.
+      const problem = listed(settings) ?? folderProblem(projectFolder);
+      if (problem) {
+        return { ok: false, error: problem };
+      }
+      return save(unless(listed, addingProjectFolder(projectFolder)));
+    },
+    removeProjectFolder: (typed) => {
+      const projectFolder = typed.trim();
+      const notListed = (now: Settings) =>
+        hasFolder(now.projectFolders, projectFolder)
+          ? undefined
+          : FOLDER_NOT_LISTED;
+      return save(unless(notListed, removingProjectFolder(projectFolder)));
     },
     close: () => {
       closed = true;

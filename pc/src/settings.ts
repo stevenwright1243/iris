@@ -1,15 +1,23 @@
 // What the PC app's settings hold, read from and saved to `settings.json` in
 // the data folder (app-data.ts does the safe reading and writing). Later
-// tickets add the spec's other settings (project folders, start at sign-in),
+// tickets add the spec's other settings (start at sign-in),
 // each read the same way, and each named in the data folder's ABOUT.md (in
 // app-data.ts).
+import fs from 'node:fs';
 import path from 'node:path';
 import {
   readSaved,
   readSavedIfWhole,
   saveChanges,
+  writeSaved,
   type Saved,
 } from './app-data';
+import {
+  notAList,
+  SAVE_FAILED,
+  SETTINGS_BUSY,
+  type ErrorMessage,
+} from './contract';
 
 /** One of the user's projects: a folder and the command that starts it. */
 export interface Project {
@@ -39,11 +47,14 @@ export interface Settings {
   allowedPhone: AllowedPhone | null;
   // The port the PC app listens on, on the PC's Tailscale address.
   port: number;
+  // Where the project finder looks for projects to add.
+  projectFolders: string[];
 }
 
 // What a setting is when nothing (or nothing usable) has been saved.
 export const DEFAULTS: Settings = {
   hostConfigFolder: 'C:\\Program Files\\Apollo\\config',
+  projectFolders: [],
   projects: [],
   allowedPhone: null,
   port: 4870,
@@ -123,16 +134,28 @@ const known = (saved: Saved): Settings => ({
     (saved.port as number) < 65536
       ? (saved.port as number)
       : DEFAULTS.port,
+  // The entries that are text; anything else in the list is skipped.
+  projectFolders: Array.isArray(saved.projectFolders)
+    ? saved.projectFolders.filter(isText)
+    : DEFAULTS.projectFolders,
 });
 
-// What a save writes back of the known settings. Not the project list
-// unless it's being changed: the file's own list keeps projects this version
-// can't use, and the fields of each project it doesn't know.
+// What a save writes back of the known settings. Not the lists (projects,
+// project folders) unless they're being changed: the file's own lists keep
+// entries this version can't use, and the fields of each it doesn't know.
 const knownToWrite = (saved: Saved): Partial<Settings> => {
   const settings: Partial<Settings> = known(saved);
   delete settings.projects;
+  delete settings.projectFolders;
   return settings;
 };
+
+/**
+ * Whether two folder paths name the same folder: Windows ignores case, and
+ * a slash at the end or `/` for `\` makes no difference.
+ */
+export const samePath = (a: string, b: string) =>
+  path.win32.resolve(a).toLowerCase() === path.win32.resolve(b).toLowerCase();
 
 /** The saved settings, or their defaults. */
 export const readSettings = (folder: string): Settings =>
@@ -159,13 +182,135 @@ export const unusableProjects = (folder: string): string[] => {
 };
 
 /**
- * What a save may change: any of the settings (`Partial`) but not the
- * project list (`Omit`). Writing the list whole would drop the entries this
- * version can't use and the fields of each project it doesn't know; ticket
- * 09 adds saving one project at a time, onto the file's own entry.
+ * What a save may change: any of the settings (`Partial`) but not the lists
+ * (`Omit`). Writing a list whole would drop the entries this version can't
+ * use and the fields of each it doesn't know; `saveOneChange` below changes
+ * one entry at a time, onto the file's own list.
  */
-export type SettingsChanges = Partial<Omit<Settings, 'projects'>>;
+export type SettingsChanges = Partial<
+  Omit<Settings, 'projects' | 'projectFolders'>
+>;
 
 /** Saves changes to the settings, keeping every other field in the file. */
 export const saveSettings = (folder: string, changes: SettingsChanges) =>
   saveChanges<Partial<Settings>>(settingsFile(folder), knownToWrite, changes);
+
+/**
+ * One change to the settings file. Given everything in it now (`saved`) and
+ * the settings read from that (`now`), it answers with what the file should
+ * hold after, or the error saying why the change can't be made.
+ */
+export type Change = (
+  saved: Saved,
+  now: Settings,
+) => { saved: Saved } | { error: ErrorMessage };
+
+/** What came of `saveOneChange`: the settings saved, or why nothing was. */
+export type SaveOutcome =
+  | { ok: true; settings: Settings }
+  | { ok: false; error: ErrorMessage };
+
+/**
+ * Saves one change: reads the settings file as it is now (the file is the
+ * truth, not what was read before), makes the change on top, and writes it
+ * back safely. A file that can't be read just now (mid-edit) is left alone.
+ */
+export const saveOneChange = (folder: string, change: Change): SaveOutcome => {
+  const file = settingsFile(folder);
+  const saved = fs.existsSync(file) ? readSavedIfWhole(file) : {};
+  if (!saved) {
+    return { ok: false, error: SETTINGS_BUSY };
+  }
+  const changed = change(saved, known(saved));
+  // `'error' in changed`: whether the change answered with an error.
+  if ('error' in changed) {
+    return { ok: false, error: changed.error };
+  }
+  try {
+    writeSaved(file, changed.saved);
+  } catch (error) {
+    console.error("Iris couldn't save its settings:", error);
+    return { ok: false, error: SAVE_FAILED };
+  }
+  return { ok: true, settings: known(changed.saved) };
+};
+
+// The file's list at `key`, or undefined if what's there isn't a list. No
+// list yet is an empty one.
+const listAt = (saved: Saved, key: string): unknown[] | undefined => {
+  const list = saved[key] ?? [];
+  return Array.isArray(list) ? list : undefined;
+};
+
+// The change that replaces the file's list at `key` with what `update` makes
+// of it; refused if what's there isn't a list (hand-edited), which is left
+// for the user to fix rather than written over.
+const changingList =
+  (key: string, update: (entries: unknown[]) => unknown[]): Change =>
+  (saved) => {
+    const entries = listAt(saved, key);
+    return entries
+      ? { saved: { ...saved, [key]: update(entries) } }
+      : { error: notAList(key) };
+  };
+
+/** What a new project is made from. */
+export interface NewProject {
+  name: string;
+  folder: string;
+  command: string;
+}
+
+// An id for a project in `folder` that no entry in `entries` has, even one
+// this version can't use: `p-` and the folder's name in lower case, with
+// anything but letters and digits as `-` (`C:\AI\Mobile Novels` gives
+// `p-mobile-novels`), and `-2`, `-3`... if that's taken.
+const newId = (folder: string, entries: unknown[]) => {
+  const slug =
+    path.win32
+      .basename(path.win32.resolve(folder))
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'project';
+  const taken = new Set(
+    entries.map((entry) => (isObject(entry) ? entry.id : undefined)),
+  );
+  let id = `p-${slug}`;
+  for (let n = 2; taken.has(id); n++) {
+    id = `p-${slug}-${n}`;
+  }
+  return id;
+};
+
+/**
+ * The change that adds a project at the end of the file's list, with an id
+ * of its own, after every entry there now.
+ */
+export const addingProject = ({ name, folder, command }: NewProject): Change =>
+  changingList('projects', (entries) => {
+    const orders = readProjects(entries).projects.map(({ order }) => order);
+    // `...orders` spreads the list into separate arguments; `-1` makes the
+    // first project's order 0.
+    const order = Math.max(-1, ...orders) + 1;
+    const project = {
+      id: newId(folder, entries),
+      name,
+      folder,
+      command,
+      order,
+    };
+    return [...entries, project];
+  });
+
+/** The change that adds a folder at the end of the project folders. */
+export const addingProjectFolder = (folder: string): Change =>
+  changingList('projectFolders', (entries) => [...entries, folder]);
+
+/**
+ * The change that takes a folder out of the project folders, however it's
+ * written there; entries this version can't read stay.
+ */
+export const removingProjectFolder = (folder: string): Change =>
+  changingList('projectFolders', (entries) =>
+    entries.filter((entry) => !isText(entry) || !samePath(entry, folder)),
+  );

@@ -2,23 +2,32 @@ package io.github.stevenwright1243.iris.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -28,7 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 
-// The Settings screen: the PC's Tailscale name, kept on the phone.
+// The Settings screen: the PC's Tailscale name, kept on the phone; and the
+// PC app's project folders, kept on the PC.
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
@@ -36,6 +46,8 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val saved by viewModel.savedAddress.collectAsStateWithLifecycle()
+    val projectFolders by viewModel.projectFolders.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
     // The installed app's version name (app/build.gradle.kts's `versionName`),
     // asked of Android once; `remember` keeps the answer between redraws.
     val context = LocalContext.current
@@ -48,6 +60,11 @@ fun SettingsScreen(
             onDone()
         },
         modifier = modifier,
+        projectFolders = projectFolders,
+        message = message,
+        onAddProjectFolder = viewModel::addProjectFolder,
+        onRemoveProjectFolder = viewModel::removeProjectFolder,
+        onMessageShown = viewModel::messageShown,
     )
 }
 
@@ -58,16 +75,34 @@ internal fun SettingsScreen(
     version: String?,
     onSave: (String) -> Unit,
     modifier: Modifier = Modifier,
+    projectFolders: List<String>? = null,
+    message: String? = null,
+    onAddProjectFolder: (String) -> Unit = {},
+    onRemoveProjectFolder: (String) -> Unit = {},
+    onMessageShown: () -> Unit = {},
 ) {
     // What's typed; it starts as the saved address once that's been read.
     // `rememberSaveable` keeps it through a rotation.
     var address by rememberSaveable(savedAddress) { mutableStateOf(savedAddress.orEmpty()) }
+    val snackbars = remember { SnackbarHostState() }
+    LaunchedEffect(message) {
+        if (message != null) {
+            snackbars.showSnackbar(message)
+            onMessageShown()
+        }
+    }
     Scaffold(
         modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbars) },
         topBar = { TopAppBar(title = { Text(stringResource(R.string.settings)) }) },
     ) { innerPadding ->
+        // Scrolls, so it all fits in split screen or landscape.
         Column(
-            modifier = Modifier.padding(innerPadding).padding(16.dp),
+            modifier =
+                Modifier
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             OutlinedTextField(
@@ -83,6 +118,7 @@ internal fun SettingsScreen(
             Button(onClick = { onSave(address) }, enabled = address.isNotBlank()) {
                 Text(stringResource(R.string.save))
             }
+            ProjectFolders(projectFolders, onAddProjectFolder, onRemoveProjectFolder)
             if (version != null) {
                 Text(
                     stringResource(R.string.version, version),
@@ -91,5 +127,49 @@ internal fun SettingsScreen(
                 )
             }
         }
+    }
+}
+
+// The PC app's project folders, each with Remove, and a field to add one;
+// null (not connected) says to connect first.
+@Composable
+private fun ProjectFolders(
+    folders: List<String>?,
+    onAdd: (String) -> Unit,
+    onRemove: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(R.string.project_folders),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(stringResource(R.string.project_folders_help), style = MaterialTheme.typography.bodySmall)
+        if (folders == null) {
+            Text(stringResource(R.string.project_folders_offline), style = MaterialTheme.typography.bodyMedium)
+            // Leaves the `Column { }` block here (not the whole function).
+            return@Column
+        }
+        for (folder in folders) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(folder, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onRemove(folder) }) { Text(stringResource(R.string.remove)) }
+            }
+        }
+        var newFolder by rememberSaveable { mutableStateOf("") }
+        val add = {
+            onAdd(newFolder)
+            newFolder = ""
+        }
+        OutlinedTextField(
+            value = newFolder,
+            onValueChange = { newFolder = it },
+            label = { Text(stringResource(R.string.new_project_folder)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (newFolder.isNotBlank()) add() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedButton(onClick = add, enabled = newFolder.isNotBlank()) { Text(stringResource(R.string.add)) }
     }
 }

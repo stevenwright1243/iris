@@ -1,0 +1,6 @@
+{
+  "type": "addProject",
+  "name": "serplora",
+  "folder": "C:\\Iris-test\\projects\\serplora",
+  "command": "npm run dev"
+}

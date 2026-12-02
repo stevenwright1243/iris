@@ -59,6 +59,19 @@ sealed interface CommandAnswer {
     ) : CommandAnswer
 }
 
+/** What became of a scan for projects to add. */
+sealed interface ScanAnswer {
+    /** The folders the PC app found. */
+    data class Found(
+        val candidates: List<Candidate>,
+    ) : ScanAnswer
+
+    /** Not done: why, in the PC app's words, or why it couldn't be reached. */
+    data class NotDone(
+        val message: String,
+    ) : ScanAnswer
+}
+
 interface PcLink {
     /** The connection's state, and the PC's full state while connected. */
     val state: Flow<PcLinkState>
@@ -68,6 +81,22 @@ interface PcLink {
 
     /** Asks the PC app to stop a project. */
     suspend fun stop(projectId: String): CommandAnswer
+
+    /** Asks the PC app what projects it could add, from its project folders. */
+    suspend fun scan(): ScanAnswer
+
+    /** Asks the PC app to add a project. */
+    suspend fun addProject(
+        name: String,
+        folder: String,
+        command: String,
+    ): CommandAnswer
+
+    /** Asks the PC app to look in another folder for projects. */
+    suspend fun addProjectFolder(folder: String): CommandAnswer
+
+    /** Asks the PC app to stop looking in a project folder. */
+    suspend fun removeProjectFolder(folder: String): CommandAnswer
 }
 
 /**
@@ -87,24 +116,74 @@ class KtorPcLink(
 
     override suspend fun stop(projectId: String) = send(StopCommand(projectId))
 
+    override suspend fun addProject(
+        name: String,
+        folder: String,
+        command: String,
+    ) = send(AddProjectCommand(name, folder, command))
+
+    override suspend fun addProjectFolder(folder: String) = send(AddProjectFolderCommand(folder))
+
+    override suspend fun removeProjectFolder(folder: String) = send(RemoveProjectFolderCommand(folder))
+
+    override suspend fun scan(): ScanAnswer =
+        when (val posted = post(ScanCommand)) {
+            is Posted.Failed -> {
+                ScanAnswer.NotDone(posted.reason)
+            }
+
+            is Posted.Answered -> {
+                when (val message = posted.message) {
+                    is Candidates -> ScanAnswer.Found(message.candidates)
+                    is PcError -> ScanAnswer.NotDone(message.message)
+                    is FullState -> ScanAnswer.NotDone(UNEXPECTED)
+                }
+            }
+        }
+
+    // Sends a command that answers with the new full state.
+    private suspend fun send(command: PcCommand): CommandAnswer =
+        when (val posted = post(command)) {
+            is Posted.Failed -> {
+                CommandAnswer.NotDone(posted.reason)
+            }
+
+            is Posted.Answered -> {
+                when (val message = posted.message) {
+                    is FullState -> CommandAnswer.Done(message)
+                    is PcError -> CommandAnswer.NotDone(message.message)
+                    is Candidates -> CommandAnswer.NotDone(UNEXPECTED)
+                }
+            }
+        }
+
+    // What came of posting a command: the PC app's answer, or why there was
+    // none.
+    private sealed interface Posted {
+        data class Answered(
+            val message: PcMessage,
+        ) : Posted
+
+        data class Failed(
+            val reason: String,
+        ) : Posted
+    }
+
     // Sends a command (`POST /commands`) to the PC's address as saved now.
-    private suspend fun send(command: PcCommand): CommandAnswer {
+    private suspend fun post(command: PcCommand): Posted {
         val address = pcAddress.first()?.trim()
-        if (address.isNullOrBlank()) return CommandAnswer.NotDone("Set the PC's Tailscale name in Settings first.")
+        if (address.isNullOrBlank()) return Posted.Failed("Set the PC's Tailscale name in Settings first.")
         return try {
             val answer =
                 client.post("http://${withPort(address)}/commands") {
                     contentType(ContentType.Application.Json)
                     setBody(encodePcCommand(command))
                 }
-            when (val message = decodePcMessage(answer.bodyAsText())) {
-                is FullState -> CommandAnswer.Done(message)
-                is PcError -> CommandAnswer.NotDone(message.message)
-            }
+            Posted.Answered(decodePcMessage(answer.bodyAsText()))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            CommandAnswer.NotDone("Couldn't reach the PC: ${failure.message ?: failure.javaClass.simpleName}")
+            Posted.Failed("Couldn't reach the PC: ${failure.message ?: failure.javaClass.simpleName}")
         }
     }
 
@@ -133,6 +212,10 @@ class KtorPcLink(
                             )
                         }
 
+                        is Candidates -> {
+                            send(PcLinkState.Unreachable(UNEXPECTED))
+                        }
+
                         is FullState -> {
                             send(PcLinkState.Connected(message))
                             client.webSocket("ws://$host/live") {
@@ -158,6 +241,10 @@ class KtorPcLink(
 
     private companion object {
         const val RETRY_MS = 5_000L
+
+        // An answer of the wrong kind (a PC app that doesn't follow the
+        // contract).
+        const val UNEXPECTED = "The PC app's answer wasn't what was asked for."
 
         // `hyte.tailnet.ts.net` → `hyte.tailnet.ts.net:4870`; an address that
         // names its port keeps it.

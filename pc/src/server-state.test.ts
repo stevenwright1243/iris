@@ -59,6 +59,7 @@ describe('the full state', () => {
           state: 'running',
         },
       ],
+      projectFolders: ['C:\\Iris-test\\projects'],
       artemis: (example('full-state.json') as { artemis: unknown }).artemis,
     });
     live.socket.close();

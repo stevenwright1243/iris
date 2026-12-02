@@ -5,6 +5,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import io.github.stevenwright1243.iris.ui.addproject.AddProjectScreen
+import io.github.stevenwright1243.iris.ui.addproject.AddProjectViewModel
 import io.github.stevenwright1243.iris.ui.projects.ProjectsScreen
 import io.github.stevenwright1243.iris.ui.projects.ProjectsViewModel
 import io.github.stevenwright1243.iris.ui.settings.SettingsScreen
@@ -26,11 +28,18 @@ fun MainNavigation() {
                     ProjectsScreen(
                         viewModel = viewModel { ProjectsViewModel(app.pcLink, app.artemis) },
                         onOpenSettings = { backStack.add(Settings) },
+                        onAddProject = { backStack.add(AddProject) },
                     )
                 }
                 entry<Settings> {
                     SettingsScreen(
-                        viewModel = viewModel { SettingsViewModel(app.pcAddressStore) },
+                        viewModel = viewModel { SettingsViewModel(app.pcAddressStore, app.pcLink) },
+                        onDone = { backStack.removeLastOrNull() },
+                    )
+                }
+                entry<AddProject> {
+                    AddProjectScreen(
+                        viewModel = viewModel { AddProjectViewModel(app.pcLink) },
                         onDone = { backStack.removeLastOrNull() },
                     )
                 }

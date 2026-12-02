@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "code": "saveFailed",
+  "message": "The PC app couldn't save its settings (settings.json in its data folder), so nothing changed. Is the file read-only, or the disk full?"
+}
