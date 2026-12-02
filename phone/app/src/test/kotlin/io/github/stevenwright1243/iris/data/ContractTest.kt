@@ -2,6 +2,7 @@ package io.github.stevenwright1243.iris.data
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 // Seam 4: the phone app reads every example the PC app's tests check its
@@ -178,6 +179,22 @@ class ContractTest {
                 Json.parseToJsonElement(encodePcCommand(command)),
             )
         }
+    }
+
+    // Catches an example added to contract/ that this side can't read: each
+    // is a message from the PC app or a command to it. (`runCatching`: the
+    // decode's result, or the error it threw, as a value.)
+    @Test
+    fun `reads every example in the contract folder`() {
+        val names = ContractExamples.names()
+        assertTrue("no examples found", names.isNotEmpty())
+        val unreadable =
+            names.filter { name ->
+                val text = ContractExamples.text(name)
+                runCatching { decodePcMessage(text) }.isFailure &&
+                    runCatching { Json.decodeFromString(PcCommand.serializer(), text) }.isFailure
+            }
+        assertEquals(emptyList<String>(), unreadable)
     }
 
     @Test

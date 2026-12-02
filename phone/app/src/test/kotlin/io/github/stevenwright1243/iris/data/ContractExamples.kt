@@ -5,7 +5,17 @@ import java.io.File
 // The contract's example files (the repo's `contract/` folder), which the PC
 // app's tests read too. app/build.gradle.kts says where they are.
 object ContractExamples {
-    fun text(name: String): String = File(System.getProperty("iris.contract"), name).readText()
+    private val folder get() = File(System.getProperty("iris.contract"))
+
+    fun text(name: String): String = File(folder, name).readText()
+
+    /** Every example's file name. */
+    fun names(): List<String> =
+        folder
+            .listFiles { file -> file.extension == "json" }
+            .orEmpty()
+            .map { it.name }
+            .sorted()
 
     fun message(name: String): PcMessage = decodePcMessage(text(name))
 }
