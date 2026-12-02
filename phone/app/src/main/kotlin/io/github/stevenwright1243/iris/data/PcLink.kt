@@ -65,6 +65,9 @@ interface PcLink {
 
     /** Asks the PC app to start a project. */
     suspend fun start(projectId: String): CommandAnswer
+
+    /** Asks the PC app to stop a project. */
+    suspend fun stop(projectId: String): CommandAnswer
 }
 
 /**
@@ -81,6 +84,8 @@ class KtorPcLink(
     private val client: HttpClient = HttpClient(OkHttp) { install(WebSockets) },
 ) : PcLink {
     override suspend fun start(projectId: String) = send(StartCommand(projectId))
+
+    override suspend fun stop(projectId: String) = send(StopCommand(projectId))
 
     // Sends a command (`POST /commands`) to the PC's address as saved now.
     private suspend fun send(command: PcCommand): CommandAnswer {

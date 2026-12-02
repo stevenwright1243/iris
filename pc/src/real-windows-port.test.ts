@@ -6,10 +6,20 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { dataFolder, prepareFolder } from './app-data';
 import { createIrisCore, type IrisCore } from './iris-core';
 import { realWindowsPort } from './real-windows-port';
+import { shownWindowsOf } from './win32';
+import type { ProcessInfo } from './windows-port';
 
 const windows = realWindowsPort();
 const address = await windows.tailscaleAddress();
@@ -36,9 +46,12 @@ describe.skipIf(address === undefined)(
 // `timeoutMs`.
 // A new PowerShell's first answer can take up to a minute on a fresh
 // Windows (GitHub's runners), so the time limits here allow for it.
-const until = async (check: () => boolean, timeoutMs = 75_000) => {
+const until = async (
+  check: () => boolean | Promise<boolean>,
+  timeoutMs = 75_000,
+) => {
   const deadline = Date.now() + timeoutMs;
-  while (!check()) {
+  while (!(await check())) {
     if (Date.now() > deadline) {
       throw new Error('timed out');
     }
@@ -82,6 +95,44 @@ describe.runIf(process.platform === 'win32')(
       const after = await windows.listProcesses();
       expect(after.some((each) => each.id === process.pid)).toBe(true);
     }, 90_000);
+
+    it('ends a process by force only while it’s still the one listed', async () => {
+      const child = spawn(
+        process.execPath,
+        ['-e', 'setInterval(() => {}, 1000)'],
+        {
+          stdio: 'ignore',
+        },
+      );
+      try {
+        const isRunning = () => {
+          try {
+            process.kill(child.pid!, 0);
+            return true;
+          } catch {
+            return false;
+          }
+        };
+        let listed: ProcessInfo | undefined;
+        await until(async () => {
+          listed = (await windows.listProcesses()).find(
+            ({ id }) => id === child.pid,
+          );
+          return listed !== undefined;
+        });
+        // The same id with another creation time: an earlier owner of the
+        // id, as far as the port can tell. Left alone.
+        await windows.forceKill([
+          { ...listed!, created: listed!.created - 1000 },
+        ]);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        expect(isRunning()).toBe(true);
+        await windows.forceKill([listed!]);
+        await until(() => !isRunning());
+      } finally {
+        child.kill();
+      }
+    }, 90_000);
   },
 );
 
@@ -95,6 +146,12 @@ describe.runIf(process.platform === 'win32')(
     let dummy: ChildProcess | undefined;
     let core: IrisCore | undefined;
     let folder: string;
+
+    // The real port, with its force-kills counted.
+    const counted = {
+      ...windows,
+      forceKill: vi.fn(windows.forceKill),
+    };
 
     // Iris core over a fresh data folder holding one project: `command` run
     // in `projectFolder`.
@@ -117,7 +174,8 @@ describe.runIf(process.platform === 'win32')(
           ],
         }),
       );
-      core = createIrisCore(folder, windows, { pollMs: 200 });
+      counted.forceKill.mockClear();
+      core = createIrisCore(folder, counted, { pollMs: 200 });
       return core;
     };
     const dummyState = () => core!.fullState().projects[0];
@@ -192,6 +250,41 @@ describe.runIf(process.platform === 'win32')(
       expect(dummyState()?.failure).toMatch(
         /^It stopped straight away \(exit code 3\)/,
       );
+    }, 180_000);
+
+    it('stops a windowless project by force', async () => {
+      coreWith(`node ${scriptName}`);
+      await core!.start('p-dummy');
+      await until(() => dummyState()?.state === 'running');
+      expect((await core!.stop('p-dummy')).ok).toBe(true);
+      await until(() => dummyState()?.state === 'stopped');
+      expect(counted.forceKill).toHaveBeenCalled();
+      const left = (await windows.listProcesses()).filter((each) =>
+        each.commandLine?.includes(scriptName),
+      );
+      expect(left).toEqual([]);
+    }, 180_000);
+
+    it('stops a project with a window by asking it to close, without force', async () => {
+      // A small window (a PowerShell form) that closes when asked, titled
+      // with the script's name so the cleanup can find it.
+      coreWith(
+        'powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; ' +
+          `$form = New-Object System.Windows.Forms.Form; $form.Text = '${scriptName}'; ` +
+          '[System.Windows.Forms.Application]::Run($form)"',
+      );
+      await core!.start('p-dummy');
+      await until(() => dummyState()?.state === 'running');
+      // Waits until the form's window shows (PowerShell takes a moment).
+      await until(async () => {
+        const shell = (await windows.listProcesses()).filter((each) =>
+          each.commandLine?.includes(scriptName),
+        );
+        return shownWindowsOf(shell.map(({ id }) => id)).length > 0;
+      });
+      expect((await core!.stop('p-dummy')).ok).toBe(true);
+      await until(() => dummyState()?.state === 'stopped');
+      expect(counted.forceKill).not.toHaveBeenCalled();
     }, 180_000);
 
     it('fails, saying why, when its folder isn’t there', async () => {

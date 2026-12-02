@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "code": "notRunning",
+  "message": "That project isn't running, so there's nothing to stop."
+}

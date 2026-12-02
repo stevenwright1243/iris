@@ -9,6 +9,7 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { closeWindow, shownWindowsOf, terminateIfSame } from './win32';
 import type { ProcessInfo, TailnetDevice, WindowsPort } from './windows-port';
 
 /** The real port, plus ending the PowerShell it keeps (when the app quits). */
@@ -314,6 +315,21 @@ export const realWindowsPort = (): RealWindowsPort => {
       }));
     },
     startCommand,
+    closeWindowsOf: async (processIds) => {
+      const windows = shownWindowsOf(processIds);
+      for (const hwnd of windows) {
+        closeWindow(hwnd);
+      }
+      return windows.length;
+    },
+    // Not `taskkill`: it takes only ids, and its `/T` follows parent ids
+    // that may belong to an earlier owner; each process is checked as it's
+    // ended instead.
+    forceKill: async (processes) => {
+      for (const { id, created } of processes) {
+        terminateIfSame(id, created);
+      }
+    },
     close: powerShell.close,
     // `...`: the Tailscale half's two functions, copied in.
     ...tailscalePort,

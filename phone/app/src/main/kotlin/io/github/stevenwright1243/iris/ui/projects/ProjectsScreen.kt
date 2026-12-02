@@ -20,6 +20,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -61,6 +62,7 @@ fun ProjectsScreen(
         modifier,
         message = message,
         onStart = viewModel::start,
+        onStop = viewModel::stop,
         onMessageShown = viewModel::messageShown,
     )
 }
@@ -75,6 +77,7 @@ internal fun ProjectsScreen(
     modifier: Modifier = Modifier,
     message: String? = null,
     onStart: (projectId: String) -> Unit = {},
+    onStop: (projectId: String) -> Unit = {},
     onMessageShown: () -> Unit = {},
 ) {
     // A message (why a tap didn't work) shows once, at the bottom, then
@@ -137,7 +140,7 @@ internal fun ProjectsScreen(
                                         }
                                     }
                                 },
-                                trailingContent = { StartButton(project, onStart) },
+                                trailingContent = { ProjectButton(project, onStart, onStop) },
                             )
                             HorizontalDivider()
                         }
@@ -148,22 +151,29 @@ internal fun ProjectsScreen(
     }
 }
 
-// A project's Start button: tappable only when the project is stopped or
-// failed, and a small spinner in its place from the tap until the PC app
-// answers.
+// A project's button: Stop while it's running or stopping (tappable only
+// while running), Start otherwise (tappable only when stopped or failed);
+// a small spinner in its place from the tap until the result shows.
 @Composable
-private fun StartButton(
+private fun ProjectButton(
     project: ProjectRow,
     onStart: (projectId: String) -> Unit,
+    onStop: (projectId: String) -> Unit,
 ) {
+    val isStop = project.state == ProjectState.Running || project.state == ProjectState.Stopping
     Box(contentAlignment = Alignment.Center) {
         // Kept in the layout while the spinner shows, so the row doesn't
         // change size.
-        FilledTonalButton(
-            onClick = { onStart(project.id) },
-            enabled = project.canStart,
-            modifier = Modifier.alpha(if (project.pending) 0f else 1f),
-        ) { Text(stringResource(R.string.start)) }
+        val hidden = Modifier.alpha(if (project.pending) 0f else 1f)
+        if (isStop) {
+            OutlinedButton(onClick = { onStop(project.id) }, enabled = project.canStop, modifier = hidden) {
+                Text(stringResource(R.string.stop))
+            }
+        } else {
+            FilledTonalButton(onClick = { onStart(project.id) }, enabled = project.canStart, modifier = hidden) {
+                Text(stringResource(R.string.start))
+            }
+        }
         if (project.pending) {
             CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
         }
@@ -184,6 +194,7 @@ private fun StateBadge(state: ProjectState) {
             ProjectState.Starting -> stringResource(R.string.state_starting) to BadgeLook(false, colours.primary)
             ProjectState.Stopped -> stringResource(R.string.state_stopped) to BadgeLook.quiet(colours)
             ProjectState.Failed -> stringResource(R.string.state_failed) to BadgeLook(true, colours.error)
+            ProjectState.Stopping -> stringResource(R.string.state_stopping) to BadgeLook(false, colours.primary)
             ProjectState.Unknown -> stringResource(R.string.state_unknown) to BadgeLook.quiet(colours)
         }
     Row(
@@ -233,7 +244,7 @@ fun ProjectsScreenPreview() {
         ProjectsScreen(
             ProjectsUiState.Projects(
                 listOf(
-                    ProjectRow("1", "mobile novels", ProjectState.Running),
+                    ProjectRow("1", "mobile novels", ProjectState.Running, canStop = true),
                     ProjectRow("2", "Hermit Purple", ProjectState.Stopped, canStart = true),
                     ProjectRow("3", "serplora", ProjectState.Starting, pending = true),
                     ProjectRow(

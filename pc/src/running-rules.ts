@@ -38,19 +38,36 @@ const argumentsOf = (commandLine: string): string[] => {
 const isUnder = (candidate: string, folder: string) =>
   candidate.startsWith(`${folder}\\`);
 
+// The paths a process names (its program, and its arguments that are full
+// paths), spelled the one way. (The `filter` drops what isn't a path, and
+// TypeScript then knows every entry is text.)
+const pathsOf = (process: ProcessInfo) =>
+  [process.path ?? '', ...argumentsOf(process.commandLine ?? '')]
+    .map(spelled)
+    .filter((spelling) => spelling !== undefined);
+
+/** The processes that belong to `folder` by these rules. */
+export const processesUnder = (
+  folder: string,
+  processes: readonly ProcessInfo[],
+): ProcessInfo[] => {
+  const spelledFolder = spelled(folder);
+  if (!spelledFolder) {
+    return [];
+  }
+  return processes.filter((process) =>
+    pathsOf(process).some((candidate) => isUnder(candidate, spelledFolder)),
+  );
+};
+
 /** The ids of the projects that are running. */
 export const runningProjects = (
   projects: readonly { id: string; folder: string }[],
   processes: readonly ProcessInfo[],
 ): Set<string> => {
-  // Every path each process names, spelled the one way, worked out once.
-  // (`flatMap` joins each process's list into one; the `filter` drops what
-  // isn't a path, and TypeScript then knows every entry is text.)
-  const paths = processes.flatMap((process) =>
-    [process.path ?? '', ...argumentsOf(process.commandLine ?? '')]
-      .map(spelled)
-      .filter((spelling) => spelling !== undefined),
-  );
+  // Every path each process names, worked out once for all the projects.
+  // (`flatMap` joins each process's list into one.)
+  const paths = processes.flatMap(pathsOf);
   const running = new Set<string>();
   for (const project of projects) {
     const folder = spelled(project.folder);

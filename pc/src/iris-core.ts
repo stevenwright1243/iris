@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   ALREADY_RUNNING,
+  NOT_RUNNING,
   PROTOCOL_VERSION,
   UNKNOWN_PROJECT,
   type ErrorMessage,
@@ -19,6 +20,7 @@ import {
   readSettings,
   rereadSettings,
   unusableProjects,
+  type Project,
   type Settings,
 } from './settings';
 import type { ProcessInfo, WindowsPort } from './windows-port';
@@ -35,6 +37,12 @@ export interface IrisCore {
    * has had by then, or with why not.
    */
   start(projectId: string): Promise<Answer>;
+  /**
+   * Stops a running project: answers at once with it stopping (or with why
+   * not), then asks its windows to close, and ends what's left after a few
+   * seconds. It shows stopped once it's gone.
+   */
+  stop(projectId: string): Promise<Answer>;
   /** Stops watching the settings file and the process list. */
   close(): void;
 }
@@ -49,6 +57,8 @@ export interface IrisCoreOptions {
   pollMs?: number;
   /** How long a start may take to be seen running (tests make it short). */
   startWindowMs?: number;
+  /** How long a stop waits for windows to close (tests make it short). */
+  stopWaitMs?: number;
 }
 
 // How long to wait after the settings file changes before reading it, so
@@ -63,6 +73,43 @@ const POLL_MS = 2000;
 // How long a start may take to be seen running, and how soon its command
 // ending counts as the start failing.
 const START_WINDOW_MS = 15_000;
+
+// How long a stop waits for a project's windows to close before ending
+// what's left by force, and after that for the ended processes to leave the
+// process list.
+const STOP_WAIT_MS = 5000;
+
+// While a stop waits, how often it looks whether everything has gone.
+const STOP_LOOK_MS = 200;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// The PC app's own process and those above it (whatever started it), by id:
+// never closed or ended by a stop, even if a project's folder names them
+// (Iris itself added as a project, say). Each parent began before its child;
+// one that didn't has an earlier owner's id, and the line ends there.
+const ownLine = (processes: readonly ProcessInfo[]) => {
+  const byId = new Map(processes.map((each) => [each.id, each]));
+  const line = new Set<number>([process.pid]);
+  let current = byId.get(process.pid);
+  while (current) {
+    const parent = byId.get(current.parentId);
+    if (!parent || line.has(parent.id) || parent.created > current.created) {
+      break;
+    }
+    line.add(parent.id);
+    current = parent;
+  }
+  return line;
+};
+
+// Whether `process` (with its creation time) is still in `processes`: a
+// process id Windows has since given to another program doesn't count.
+// (`{ id, created }` pulls those two fields out of each listed process.)
+const isAlive = (process: ProcessInfo, processes: readonly ProcessInfo[]) =>
+  processes.some(
+    ({ id, created }) => id === process.id && created === process.created,
+  );
 
 // Where a project's output goes, in the data folder: `logs\<id>.log`, the
 // latest run only. The id is the user's to edit, so anything but letters,
@@ -100,14 +147,25 @@ const stateOf = (
 export const createIrisCore = (
   folder: string,
   windows: WindowsPort,
-  { pollMs = POLL_MS, startWindowMs = START_WINDOW_MS }: IrisCoreOptions = {},
+  {
+    pollMs = POLL_MS,
+    startWindowMs = START_WINDOW_MS,
+    stopWaitMs = STOP_WAIT_MS,
+  }: IrisCoreOptions = {},
 ): IrisCore => {
   let settings = readSettings(folder);
   // Until the first look, nothing counts as running.
   let processes: readonly ProcessInfo[] = [];
   const launches = createLaunches(startWindowMs, logName);
-  const statuses = () =>
-    launches.statuses(settings.projects, processes, Date.now());
+  // The projects being stopped: shown as stopping until the stop is over.
+  const stops = new Set<string>();
+  const statuses = () => {
+    const all = launches.statuses(settings.projects, processes, Date.now());
+    for (const id of stops) {
+      all.set(id, { state: 'stopping' });
+    }
+    return all;
+  };
   let state = stateOf(settings, statuses());
   const listeners = new Set<(state: FullState) => void>();
 
@@ -175,13 +233,28 @@ export const createIrisCore = (
   let closed = false;
   let poll: NodeJS.Timeout | undefined;
   let failing = false;
+
+  // Reads the process list and keeps it as the latest, unless a list asked
+  // for later has already come back: the regular look and a stop sequence
+  // both read it, and an older list must never replace a newer one.
+  let listsAskedFor = 0;
+  let latestKept = 0;
+  const readProcesses = async () => {
+    const number = ++listsAskedFor;
+    const list = await windows.listProcesses();
+    if (number > latestKept && !closed) {
+      latestKept = number;
+      processes = list;
+    }
+    return list;
+  };
+
   const look = async () => {
     try {
-      const latest = await windows.listProcesses();
+      await readProcesses();
       if (closed) {
         return;
       }
-      processes = latest;
       failing = false;
       publish();
     } catch (error) {
@@ -196,6 +269,81 @@ export const createIrisCore = (
   };
   void look();
 
+  // The stop sequence, once the project shows stopping: list its processes
+  // (before anything ends, as a parent ending loses the links to its
+  // children), ask their windows to close, wait for them, then end what's
+  // left by force: the tops of its trees first, then anything that survived
+  // or appeared meanwhile. A process is only ever ended if it's still the
+  // one listed (same id and creation time), and never the PC app itself or
+  // what started it. It shows stopped once gone, or running again if
+  // something couldn't be ended. It ends early if Iris core is closed.
+  const runStop = async (project: Project) => {
+    const processesOf = (list: readonly ProcessInfo[]) => {
+      const own = ownLine(list);
+      return launches
+        .processesOf(project, list, Date.now())
+        .filter(({ id }) => !own.has(id));
+    };
+    try {
+      let latest = await readProcesses();
+      const listed = processesOf(latest);
+      const asked = listed.length
+        ? await windows.closeWindowsOf(listed.map(({ id }) => id))
+        : 0;
+      // No windows (a dev server): straight to force.
+      const deadline = Date.now() + (asked > 0 ? stopWaitMs : 0);
+      while (
+        !closed &&
+        Date.now() < deadline &&
+        listed.some((process) => isAlive(process, latest))
+      ) {
+        await sleep(STOP_LOOK_MS);
+        latest = await readProcesses();
+      }
+      const left = listed.filter((process) => isAlive(process, latest));
+      if (!closed && left.length > 0) {
+        // The tops: those whose parent isn't left too.
+        const tops = left.filter(
+          (process) => !left.some(({ id }) => id === process.parentId),
+        );
+        await windows.forceKill(tops);
+        latest = await readProcesses();
+        // What's below them, which may have outlived them; and anything of
+        // the project that started meanwhile (a watcher restarting it).
+        const survivors = new Map(
+          [
+            ...listed.filter((process) => isAlive(process, latest)),
+            ...processesOf(latest),
+          ].map((process) => [process.id, process]),
+        );
+        if (survivors.size > 0) {
+          await windows.forceKill([...survivors.values()]);
+        }
+        // Ended processes take a moment to leave the list. `for (;;)`:
+        // looks until one of the `break`s.
+        const settled = Date.now() + stopWaitMs;
+        for (;;) {
+          latest = await readProcesses();
+          if (
+            closed ||
+            processesOf(latest).length === 0 ||
+            Date.now() >= settled
+          ) {
+            break;
+          }
+          await sleep(STOP_LOOK_MS);
+        }
+      }
+    } catch (error) {
+      console.error(`Iris couldn't stop ${project.name}:`, error);
+    } finally {
+      stops.delete(project.id);
+      if (!closed) {
+        publish();
+      }
+    }
+  };
+
   return {
     settings: () => settings,
     fullState: () => state,
@@ -209,7 +357,7 @@ export const createIrisCore = (
         return { ok: false, error: UNKNOWN_PROJECT };
       }
       const now = state.projects.find(({ id }) => id === projectId)?.state;
-      if (now === 'running' || now === 'starting') {
+      if (now === 'running' || now === 'starting' || now === 'stopping') {
         return { ok: false, error: ALREADY_RUNNING };
       }
       // Starting from this moment, before anything else can ask, so a second
@@ -235,6 +383,23 @@ export const createIrisCore = (
         );
         publish();
       }
+      return { ok: true, state };
+    },
+    stop: async (projectId) => {
+      const project = settings.projects.find(({ id }) => id === projectId);
+      if (!project) {
+        return { ok: false, error: UNKNOWN_PROJECT };
+      }
+      const now = state.projects.find(({ id }) => id === projectId)?.state;
+      if (now !== 'running') {
+        return { ok: false, error: NOT_RUNNING };
+      }
+      // Stopping from this moment, so a second Stop (or a Start) meanwhile
+      // is refused; the sequence runs on after the answer.
+      stops.add(projectId);
+      launches.stopping(projectId);
+      publish();
+      void runStop(project);
       return { ok: true, state };
     },
     close: () => {

@@ -63,10 +63,16 @@ class ContractTest {
     fun `reads a project in each state, with why the failed one failed`() {
         val projects = (ContractExamples.message("full-state-every-state.json") as FullState).projects
         assertEquals(
-            listOf(ProjectState.Running, ProjectState.Stopped, ProjectState.Starting, ProjectState.Failed),
+            listOf(
+                ProjectState.Running,
+                ProjectState.Stopped,
+                ProjectState.Starting,
+                ProjectState.Failed,
+                ProjectState.Stopping,
+            ),
             projects.map { it.state },
         )
-        assertEquals(listOf(null, null, null), projects.take(3).map { it.failure })
+        assertEquals(listOf(null, null, null, null), (projects.take(3) + projects[4]).map { it.failure })
         assertEquals(
             "It stopped straight away (exit code 1). " +
                 "What it printed is in logs\\p-basalt.log in the PC app's data folder.",
@@ -83,10 +89,18 @@ class ContractTest {
     }
 
     @Test
+    fun `writes the stop command as the example shows it`() {
+        assertEquals(
+            Json.parseToJsonElement(ContractExamples.text("stop.json")),
+            Json.parseToJsonElement(encodePcCommand(StopCommand("p-mobile-novels"))),
+        )
+    }
+
+    @Test
     fun `reads each error a command can be answered with`() {
         assertEquals(
-            listOf("badRequest", "unknownProject", "alreadyRunning"),
-            listOf("bad-request.json", "unknown-project.json", "already-running.json").map {
+            listOf("badRequest", "unknownProject", "alreadyRunning", "notRunning"),
+            listOf("bad-request.json", "unknown-project.json", "already-running.json", "not-running.json").map {
                 (ContractExamples.message(it) as PcError).code
             },
         )

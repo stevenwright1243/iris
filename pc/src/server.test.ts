@@ -85,9 +85,59 @@ let starts: Start[];
 // Set when the next start should fail to start at all, with this reason.
 let startFailure: string | undefined;
 
+// The processes with a shown window, by id: whether it closes when asked
+// (its process then ends) or is ignored.
+let windowed: Map<number, 'closes' | 'ignores'>;
+// Each request to close windows and to force-kill, with its process ids.
+let closeRequests: number[][];
+let kills: number[][];
+// Processes a force-kill can't end (an elevated program, say).
+let unkillable: Set<number>;
+// Run once after the next force-kill (something starting meanwhile).
+let afterKill: (() => void) | undefined;
+
+// Ends the given processes and those below them, as a program closing its
+// window ends its own helpers: by each process's parent id as listed now.
+const killTrees = (ids: readonly number[]) => {
+  const ending = new Set(ids);
+  let grown = true;
+  while (grown) {
+    grown = false;
+    for (const each of processes) {
+      if (!ending.has(each.id) && ending.has(each.parentId)) {
+        ending.add(each.id);
+        grown = true;
+      }
+    }
+  }
+  processes = processes.filter((each) => !ending.has(each.id));
+};
+
 // The fake Windows port: whoever the test says is calling, whatever
-// processes the test says are running, and starts it only records.
+// processes the test says are running, and starts, closes and kills it only
+// records (closing and killing take the processes out of the list).
 const windows: WindowsPort = {
+  closeWindowsOf: async (ids) => {
+    closeRequests.push([...ids]);
+    const asked = ids.filter((id) => windowed.has(id));
+    killTrees(asked.filter((id) => windowed.get(id) === 'closes'));
+    return asked.length;
+  },
+  // Ends just the given processes, each only if still listed with the same
+  // creation time, as the real port does.
+  forceKill: async (given) => {
+    kills.push(given.map(({ id }) => id));
+    processes = processes.filter(
+      (each) =>
+        unkillable.has(each.id) ||
+        !given.some(
+          ({ id, created }) => id === each.id && created === each.created,
+        ),
+    );
+    const then = afterKill;
+    afterKill = undefined;
+    then?.();
+  },
   tailscaleAddress: async () => '127.0.0.1',
   whoIs: async () => caller,
   startCommand: async (command, folder, logFile) => {
@@ -123,8 +173,14 @@ const polls = async (count = 1) => {
 // quick.
 const POLL_MS = 5;
 let startWindowMs: number;
+// How long a stop waits for windows to close: short, so tests are quick.
+let stopWaitMs: number;
 const startCore = () =>
-  createIrisCore(folder, windows, { pollMs: POLL_MS, startWindowMs });
+  createIrisCore(folder, windows, {
+    pollMs: POLL_MS,
+    startWindowMs,
+    stopWaitMs,
+  });
 
 const writeSettings = (settings: object) =>
   fs.writeFileSync(
@@ -139,6 +195,12 @@ beforeEach(async () => {
   caller = PHONE;
   processes = [NOVELS_SERVER, ...ELSEWHERE];
   unreadable = false;
+  windowed = new Map();
+  closeRequests = [];
+  kills = [];
+  unkillable = new Set();
+  afterKill = undefined;
+  stopWaitMs = 50;
   starts = [];
   startFailure = undefined;
   startWindowMs = 15_000;
@@ -775,17 +837,247 @@ describe('starting a project', () => {
           command: 'npm strat',
           order: 3,
         },
+        {
+          id: 'p-vid-edit',
+          name: 'vid-edit',
+          folder: 'C:\\AI\\vid-edit',
+          command: 'npm start',
+          order: 4,
+        },
       ],
     });
+    // vid-edit runs, with a window that won't close: it stays stopping
+    // while its stop waits.
+    const vidEdit = aProcess({ path: 'C:\\AI\\vid-edit\\app.exe' });
+    processes = [...processes, vidEdit];
+    windowed.set(vidEdit.id, 'ignores');
     await restart();
+    await polls();
     await send({ type: 'start', projectId: 'p-serplora' });
     await send({ type: 'start', projectId: 'p-basalt' });
     starts.at(-1)!.exit(1);
     await polls();
+    await send({ type: 'stop', projectId: 'p-vid-edit' });
     const response = await fetch(url('/state'));
     expect(await response.json()).toEqual(
       example('full-state-every-state.json'),
     );
+  });
+});
+
+describe('stopping a project', () => {
+  it('is refused for a project that isn’t running', async () => {
+    expect(await send({ type: 'stop', projectId: 'p-hermit-purple' })).toEqual({
+      status: 409,
+      body: example('not-running.json'),
+    });
+    expect(await send({ type: 'stop', projectId: 'p-gone' })).toEqual({
+      status: 404,
+      body: example('unknown-project.json'),
+    });
+    expect([closeRequests, kills]).toEqual([[], []]);
+  });
+
+  // mobile novels' state (by name) once Iris core has looked again.
+  const novels = async () => {
+    await polls();
+    const response = await fetch(url('/state'));
+    const state = (await response.json()) as {
+      projects: { name: string; state: string }[];
+    };
+    return state.projects.find((project) => project.name === 'mobile novels')
+      ?.state;
+  };
+
+  // Resolves once mobile novels shows `state`, looking at most 200 times.
+  const novelsBecomes = async (state: string) => {
+    for (let i = 0; i < 200; i++) {
+      if ((await novels()) === state) return;
+    }
+    throw new Error(`mobile novels never became ${state}`);
+  };
+
+  // An Electron app in mobile novels' folder, its window shown.
+  const novelsApp = () =>
+    aProcess({
+      path: 'C:\\AI\\mobile-novels\\node_modules\\electron\\dist\\electron.exe',
+    });
+
+  it('asks its windows to close, and is stopped once they have, with nothing killed', async () => {
+    const app = novelsApp();
+    processes = [app, ...ELSEWHERE];
+    windowed.set(app.id, 'closes');
+    expect(await novels()).toBe('running');
+    const live = await openLive();
+    if (live.status !== 'open') throw new Error(`refused: ${live.status}`);
+    await live.next();
+    const answer = await send(example('stop.json'));
+    expect(answer.body).toMatchObject({
+      projects: [{ name: 'mobile novels', state: 'stopping' }, {}],
+    });
+    // The push came first.
+    expect(await live.next()).toEqual(answer.body);
+    await novelsBecomes('stopped');
+    expect(closeRequests).toEqual([[app.id]]);
+    expect(kills).toEqual([]);
+    live.socket.close();
+  });
+
+  it('ends it by force after the wait when its window doesn’t close', async () => {
+    const app = novelsApp();
+    processes = [app, ...ELSEWHERE];
+    windowed.set(app.id, 'ignores');
+    expect(await novels()).toBe('running');
+    const asked = Date.now();
+    await send(example('stop.json'));
+    expect(await novels()).toBe('stopping');
+    await novelsBecomes('stopped');
+    expect(Date.now() - asked).toBeGreaterThanOrEqual(stopWaitMs);
+    expect([closeRequests, kills]).toEqual([[[app.id]], [[app.id]]]);
+  });
+
+  it('ends a windowless project by force at once', async () => {
+    // A wait long enough that the test would fail if it were waited out.
+    stopWaitMs = 60_000;
+    await restart();
+    expect(await novels()).toBe('running');
+    await send(example('stop.json'));
+    await novelsBecomes('stopped');
+    expect(kills).toEqual([[NOVELS_SERVER.id]]);
+  });
+
+  it('never ends a process whose id Windows gave to another program meanwhile', async () => {
+    const app = novelsApp();
+    processes = [app, ...ELSEWHERE];
+    windowed.set(app.id, 'ignores');
+    expect(await novels()).toBe('running');
+    await send(example('stop.json'));
+    // While the stop waits, the app ends by itself, and its id goes to a
+    // new, unrelated program.
+    processes = [
+      ...ELSEWHERE,
+      aProcess({
+        id: app.id,
+        created: Date.now(),
+        path: 'C:\\Games\\game.exe',
+      }),
+    ];
+    await novelsBecomes('stopped');
+    expect(kills).toEqual([]);
+  });
+
+  it('ends the tops of its trees first, then whatever survived or appeared', async () => {
+    const app = novelsApp();
+    const helper = aProcess({
+      parentId: app.id,
+      path: 'C:\\Windows\\helper.exe',
+    });
+    // A process of the folder whose parent has already gone.
+    const orphan = aProcess({
+      parentId: 99_999,
+      commandLine: 'node C:\\AI\\mobile-novels\\watch.js',
+    });
+    processes = [app, helper, orphan, ...ELSEWHERE];
+    expect(await novels()).toBe('running');
+    // As the first force ends, a watcher starts the server again.
+    const respawned = aProcess({
+      created: Date.now() + 1,
+      commandLine: 'node C:\\AI\\mobile-novels\\server.js',
+    });
+    afterKill = () => processes.push(respawned);
+    await send(example('stop.json'));
+    await novelsBecomes('stopped');
+    // The helper is below the app: it outlives the first pass.
+    expect(kills).toEqual([
+      [app.id, orphan.id],
+      [helper.id, respawned.id],
+    ]);
+  });
+
+  it('is stopped, not failed, when Iris started it moments ago', async () => {
+    const answer = await send({ type: 'start', projectId: 'p-hermit-purple' });
+    expect(answer.status).toBe(200);
+    const start = starts.at(-1)!;
+    const root = aProcess({ id: start.id, created: Date.now() });
+    const server = aProcess({
+      parentId: root.id,
+      created: Date.now(),
+      commandLine: 'node .\\server.js',
+    });
+    processes = [...processes, root, server];
+    await polls(2);
+    expect(
+      await send({ type: 'stop', projectId: 'p-hermit-purple' }),
+    ).toMatchObject({ status: 200 });
+    start.exit(1);
+    for (let i = 0; i < 200; i++) {
+      await polls();
+      const response = await fetch(url('/state'));
+      const state = (await response.json()) as {
+        projects: { name: string; state: string }[];
+      };
+      const hermit = state.projects.find(
+        (project) => project.name === 'Hermit Purple',
+      )!.state;
+      if (hermit !== 'stopping') {
+        expect(hermit).toBe('stopped');
+        expect(kills).toEqual([[root.id], [server.id]]);
+        return;
+      }
+    }
+    throw new Error('Hermit Purple stayed stopping');
+  });
+
+  it('shows running again when something of it can’t be ended', async () => {
+    unkillable.add(NOVELS_SERVER.id);
+    await send(example('stop.json'));
+    await novelsBecomes('running');
+    expect(kills).toEqual([[NOVELS_SERVER.id], [NOVELS_SERVER.id]]);
+  });
+
+  it('never closes or ends the PC app itself, or what started it', async () => {
+    // The PC app (here, this test's own process) and its parent both name
+    // mobile novels' folder, as Iris would if added as a project; a server
+    // of the project runs beside them.
+    const created = Date.now() - 60_000;
+    const parent = aProcess({
+      id: process.ppid,
+      created,
+      commandLine: 'node C:\\AI\\mobile-novels\\node_modules\\.bin\\forge.js',
+    });
+    const pcApp = aProcess({
+      id: process.pid,
+      parentId: process.ppid,
+      created: created + 1,
+      path: 'C:\\AI\\mobile-novels\\node_modules\\electron\\dist\\electron.exe',
+    });
+    processes = [parent, pcApp, NOVELS_SERVER, ...ELSEWHERE];
+    windowed.set(pcApp.id, 'closes');
+    expect(await novels()).toBe('running');
+    await send(example('stop.json'));
+    // The server is ended; the PC app and its parent are left, so the
+    // project still shows running.
+    await novelsBecomes('running');
+    expect(closeRequests).toEqual([[NOVELS_SERVER.id]]);
+    expect(kills.flat()).toEqual([NOVELS_SERVER.id]);
+  });
+
+  it('refuses a start or a second stop while stopping', async () => {
+    const app = novelsApp();
+    processes = [app, ...ELSEWHERE];
+    windowed.set(app.id, 'ignores');
+    expect(await novels()).toBe('running');
+    await send(example('stop.json'));
+    expect(await send({ type: 'start', projectId: 'p-mobile-novels' })).toEqual(
+      {
+        status: 409,
+        body: example('already-running.json'),
+      },
+    );
+    expect(await send(example('stop.json'))).toEqual({
+      status: 409,
+      body: example('not-running.json'),
+    });
   });
 });
 

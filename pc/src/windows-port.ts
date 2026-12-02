@@ -1,7 +1,6 @@
 // The Windows port: the one interface between Iris core (and the server) and
 // the operating system and Tailscale. Tests use a fake; the real one is in
-// real-windows-port.ts. The Tailscale parts, the process list and starting
-// so far; later tickets add windows and stopping.
+// real-windows-port.ts.
 
 /** A device on the tailnet, as Tailscale names it. */
 export interface TailnetDevice {
@@ -49,6 +48,20 @@ export interface WindowsPort {
     folder: string,
     logFile: string,
   ): Promise<StartedCommand>;
+  /**
+   * Asks every shown top-level window of the given processes to close (as
+   * its close button would), without waiting; resolves with how many it
+   * asked. A program may save first, ask the user, or ignore it.
+   */
+  closeWindowsOf(processIds: readonly number[]): Promise<number>;
+  /**
+   * Ends the given processes at once, with no chance to save; only those
+   * (not what's below them), and each only if it's still the process listed
+   * (same id and creation time), checked at the moment it's ended, so a
+   * process id Windows has given to another program is never ended. Those
+   * gone already, or that can't be ended (an elevated program), are skipped.
+   */
+  forceKill(processes: readonly ProcessInfo[]): Promise<void>;
   /** The PC's own Tailscale IPv4 address, or undefined while Tailscale is down. */
   tailscaleAddress(): Promise<string | undefined>;
   /** Which tailnet device owns an address, or undefined if none does. */

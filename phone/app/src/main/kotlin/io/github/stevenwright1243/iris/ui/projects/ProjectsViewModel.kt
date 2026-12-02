@@ -22,16 +22,16 @@ import kotlinx.coroutines.launch
 class ProjectsViewModel(
     private val pcLink: PcLink,
 ) : ViewModel() {
-    // A tap whose result isn't shown yet: the project's state when tapped,
-    // and whether the PC app has answered (its push with the new state can
-    // come before or after its answer).
-    private data class PendingStart(
+    // A tap (Start or Stop) whose result isn't shown yet: the project's state
+    // when tapped, and whether the PC app has answered (its push with the
+    // new state can come before or after its answer).
+    private data class PendingTap(
         val from: ProjectState?,
         val answered: Boolean = false,
     )
 
     // The projects tapped whose new state isn't shown yet, by id.
-    private val pending = MutableStateFlow(emptyMap<String, PendingStart>())
+    private val pending = MutableStateFlow(emptyMap<String, PendingTap>())
 
     // Each project's state as last shown, by id.
     private var shown = emptyMap<String, ProjectState>()
@@ -52,12 +52,23 @@ class ProjectsViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ProjectsUiState.Loading)
 
     /** Starts a project: the Start button. A second tap before the result shows does nothing. */
-    fun start(projectId: String) {
+    fun start(projectId: String) = send(projectId) { pcLink.start(projectId) }
+
+    /** Stops a project: the Stop button. A second tap before the result shows does nothing. */
+    fun stop(projectId: String) = send(projectId) { pcLink.stop(projectId) }
+
+    // Sends a command for a project, marking it pending until its result
+    // shows (or the PC app says why not). `command` is a function that sends
+    // it (`suspend`: it may wait on the network).
+    private fun send(
+        projectId: String,
+        command: suspend () -> CommandAnswer,
+    ) {
         if (projectId in pending.value) return
         val from = shown[projectId]
-        pending.update { it + (projectId to PendingStart(from)) }
+        pending.update { it + (projectId to PendingTap(from)) }
         viewModelScope.launch {
-            when (val answer = pcLink.start(projectId)) {
+            when (val answer = command()) {
                 is CommandAnswer.NotDone -> {
                     pending.update { it - projectId }
                     _message.value = answer.message
@@ -73,7 +84,7 @@ class ProjectsViewModel(
                     if (after == from || shown[projectId] != from) {
                         pending.update { it - projectId }
                     } else {
-                        pending.update { it + (projectId to PendingStart(from, answered = true)) }
+                        pending.update { it + (projectId to PendingTap(from, answered = true)) }
                     }
                 }
             }
@@ -95,7 +106,7 @@ class ProjectsViewModel(
 
     private fun uiStateOf(
         link: PcLinkState,
-        pending: Map<String, PendingStart>,
+        pending: Map<String, PendingTap>,
     ): ProjectsUiState =
         when (link) {
             PcLinkState.NoPcAddress -> {
@@ -118,6 +129,7 @@ class ProjectsViewModel(
                                 state = it.state,
                                 failure = it.failure,
                                 canStart = !isPending && it.state in STARTABLE,
+                                canStop = !isPending && it.state == ProjectState.Running,
                                 pending = isPending,
                             )
                         },
@@ -148,7 +160,9 @@ data class ProjectRow(
     val failure: String? = null,
     /** Whether its Start button can be tapped. */
     val canStart: Boolean = false,
-    /** Tapped, and not yet answered by the PC app. */
+    /** Whether its Stop button can be tapped. */
+    val canStop: Boolean = false,
+    /** Tapped (Start or Stop), and its result not shown yet. */
     val pending: Boolean = false,
 )
 

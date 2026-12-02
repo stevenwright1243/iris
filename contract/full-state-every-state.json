@@ -34,6 +34,14 @@
       "order": 3,
       "state": "failed",
       "failure": "It stopped straight away (exit code 1). What it printed is in logs\\p-basalt.log in the PC app's data folder."
+    },
+    {
+      "id": "p-vid-edit",
+      "name": "vid-edit",
+      "folder": "C:\\AI\\vid-edit",
+      "command": "npm start",
+      "order": 4,
+      "state": "stopping"
     }
   ]
 }

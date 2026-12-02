@@ -150,9 +150,68 @@ class ProjectsViewModelTest {
             val viewModel = watchedViewModel()
             link.state.value = PcLinkState.Connected(everyState)
             assertEquals(
-                mapOf("mobile novels" to false, "Hermit Purple" to true, "serplora" to false, "basalt" to true),
+                mapOf(
+                    "mobile novels" to false,
+                    "Hermit Purple" to true,
+                    "serplora" to false,
+                    "basalt" to true,
+                    "vid-edit" to false,
+                ),
                 viewModel.rows().mapValues { it.value.canStart },
             )
+        }
+
+    @Test
+    fun `offers Stop only for a running project`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(everyState)
+            assertEquals(
+                mapOf(
+                    "mobile novels" to true,
+                    "Hermit Purple" to false,
+                    "serplora" to false,
+                    "basalt" to false,
+                    "vid-edit" to false,
+                ),
+                viewModel.rows().mapValues { it.value.canStop },
+            )
+        }
+
+    @Test
+    fun `marks a project pending from Stop until it shows stopping`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(everyState)
+            viewModel.stop("p-mobile-novels")
+            assertEquals(listOf("p-mobile-novels"), link.stopped)
+            val tapped = viewModel.rows().getValue("mobile novels")
+            assertEquals(true to false, tapped.pending to tapped.canStop)
+            val stopping =
+                everyState.copy(
+                    projects =
+                        everyState.projects.map {
+                            if (it.id == "p-mobile-novels") it.copy(state = ProjectState.Stopping) else it
+                        },
+                )
+            link.answer(CommandAnswer.Done(stopping))
+            // Answered, but the list still says running: the marker stays.
+            assertEquals(true, viewModel.rows().getValue("mobile novels").pending)
+            link.state.value = PcLinkState.Connected(stopping)
+            val shown = viewModel.rows().getValue("mobile novels")
+            assertEquals(Triple(ProjectState.Stopping, false, false), Triple(shown.state, shown.pending, shown.canStop))
+        }
+
+    @Test
+    fun `says why when the PC app won't stop it`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(everyState)
+            viewModel.stop("p-mobile-novels")
+            val error = ContractExamples.message("not-running.json") as PcError
+            link.answer(CommandAnswer.NotDone(error.message))
+            assertEquals(error.message, viewModel.message.value)
+            assertEquals(true, viewModel.rows().getValue("mobile novels").canStop)
         }
 
     @Test
@@ -253,11 +312,12 @@ class ProjectsViewModelTest {
 private class FakePcLink : PcLink {
     override val state = MutableStateFlow<PcLinkState>(PcLinkState.Connecting)
 
-    /** The projects asked to start, in order. */
+    /** The projects asked to start, and to stop, in order. */
     val started = mutableListOf<String>()
+    val stopped = mutableListOf<String>()
     private var answer = CompletableDeferred<CommandAnswer>()
 
-    /** Answers the start waiting for one. */
+    /** Answers the command waiting for one. */
     fun answer(answer: CommandAnswer) {
         this.answer.complete(answer)
         this.answer = CompletableDeferred()
@@ -265,6 +325,11 @@ private class FakePcLink : PcLink {
 
     override suspend fun start(projectId: String): CommandAnswer {
         started += projectId
+        return answer.await()
+    }
+
+    override suspend fun stop(projectId: String): CommandAnswer {
+        stopped += projectId
         return answer.await()
     }
 }

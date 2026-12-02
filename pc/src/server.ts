@@ -40,6 +40,7 @@ const STATUS: Record<ErrorMessage['code'], number> = {
   badRequest: 400,
   unknownProject: 404,
   alreadyRunning: 409,
+  notRunning: 409,
 };
 
 // The most a command's body may be: commands are tiny.
@@ -74,7 +75,7 @@ const commandIn = (body: unknown): Command | undefined => {
     return undefined;
   }
   const { type, projectId } = body as Record<string, unknown>;
-  if (type === 'start' && typeof projectId === 'string') {
+  if ((type === 'start' || type === 'stop') && typeof projectId === 'string') {
     return { type, projectId };
   }
   return undefined;
@@ -136,7 +137,9 @@ export const startServer = async ({
       }
       // The answer: the new full state (which has already gone to every
       // open WebSocket), or why not.
-      const answer = await core.start(command.projectId);
+      const answer = await (command.type === 'start'
+        ? core.start(command.projectId)
+        : core.stop(command.projectId));
       if (answer.ok) {
         sendJson(response, 200, answer.state);
       } else {

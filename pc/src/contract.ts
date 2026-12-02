@@ -8,11 +8,16 @@ export const PROTOCOL_VERSION = 1;
 
 /**
  * Whether a project is running on the PC, however it was started: running
- * or stopped; starting from the start command until it's seen running; or
- * failed, when a start didn't work (with the reason). Ticket 07 adds
- * stopping.
+ * or stopped; starting from the start command until it's seen running;
+ * failed, when a start didn't work (with the reason); or stopping, from the
+ * stop command until it's gone.
  */
-export type ProjectState = 'running' | 'stopped' | 'starting' | 'failed';
+export type ProjectState =
+  | 'running'
+  | 'stopped'
+  | 'starting'
+  | 'failed'
+  | 'stopping';
 
 /** A project as the phone app sees it. */
 export interface ProjectInfo {
@@ -39,8 +44,18 @@ export interface StartCommand {
   projectId: string;
 }
 
+/**
+ * Stop a project (`POST /commands`): its windows are asked to close, and
+ * whatever's left after a few seconds is ended. Answered with the new full
+ * state, the project stopping.
+ */
+export interface StopCommand {
+  type: 'stop';
+  projectId: string;
+}
+
 /** What the phone app can ask the PC app to do. Later tickets add more. */
-export type Command = StartCommand;
+export type Command = StartCommand | StopCommand;
 
 /** An error, with a code for the phone app and words for the user. */
 export interface ErrorMessage {
@@ -50,7 +65,8 @@ export interface ErrorMessage {
     | 'notFound'
     | 'badRequest'
     | 'unknownProject'
-    | 'alreadyRunning';
+    | 'alreadyRunning'
+    | 'notRunning';
   message: string;
 }
 
@@ -77,4 +93,10 @@ export const ALREADY_RUNNING: ErrorMessage = {
   type: 'error',
   code: 'alreadyRunning',
   message: 'That project is already running or starting.',
+};
+
+export const NOT_RUNNING: ErrorMessage = {
+  type: 'error',
+  code: 'notRunning',
+  message: "That project isn't running, so there's nothing to stop.",
 };

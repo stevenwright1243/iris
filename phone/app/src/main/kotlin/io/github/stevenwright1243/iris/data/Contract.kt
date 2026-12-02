@@ -60,6 +60,10 @@ enum class ProjectState {
     @SerialName("failed")
     Failed,
 
+    /** Asked to stop, and not yet gone. */
+    @SerialName("stopping")
+    Stopping,
+
     /** Never sent by the PC app: what a state this version can't read becomes. */
     Unknown,
 }
@@ -93,6 +97,13 @@ sealed interface PcCommand
 @Serializable
 @SerialName("start")
 data class StartCommand(
+    val projectId: String,
+) : PcCommand
+
+/** Stop a project, by its id: its windows asked to close, then the rest ended. */
+@Serializable
+@SerialName("stop")
+data class StopCommand(
     val projectId: String,
 ) : PcCommand
 

@@ -11,7 +11,7 @@
 // before anything of it was seen running), or when nothing of it is seen
 // within that window.
 import type { ProjectState } from './contract';
-import { runningProjects } from './running-rules';
+import { processesUnder, runningProjects } from './running-rules';
 import type { ProcessInfo } from './windows-port';
 
 /** A project's state, and why it failed when it did. */
@@ -50,6 +50,9 @@ interface Launch {
   // Why the start didn't work: shown until the next start, or until the
   // project is seen running some other way.
   failure?: string;
+  // Set when the user stops the project: its command ending, however soon,
+  // is then the stop working, not the start failing.
+  stopping?: boolean;
 }
 
 // The processes of a start's tree running now (in `processes`), by id; it
@@ -123,6 +126,17 @@ export interface Launches {
   exited(projectId: string, id: number, code: number | null, now: number): void;
   /** The command couldn't be started at all, for `reason`. */
   couldNotStart(projectId: string, reason: string): void;
+  /** The user is stopping the project: its command ending isn't a failure. */
+  stopping(projectId: string): void;
+  /**
+   * The processes that make up a project now: those the running rules match,
+   * those of the tree its latest start began, and everything below them.
+   */
+  processesOf(
+    project: { id: string; folder: string },
+    processes: readonly ProcessInfo[],
+    now: number,
+  ): ProcessInfo[];
   /**
    * Each project's state, from what runs now (`processes`) and the starts
    * made; forgets the starts that are over.
@@ -172,6 +186,40 @@ export const createLaunches = (
         launch.failure = reason;
       }
     },
+    stopping: (projectId) => {
+      const launch = launches.get(projectId);
+      if (launch) {
+        launch.stopping = true;
+      }
+    },
+    processesOf: (project, processes, now) => {
+      const launch = launches.get(project.id);
+      const ids = new Set([
+        ...processesUnder(project.folder, processes).map(({ id }) => id),
+        ...(launch ? treeOf(launch, processes, now) : []),
+      ]);
+      // Then what's below them: each child began after its parent (an
+      // older process naming that id as parent belonged to an earlier
+      // owner of the id).
+      const byId = new Map(processes.map((process) => [process.id, process]));
+      let grown = true;
+      while (grown) {
+        grown = false;
+        for (const process of processes) {
+          const parent = byId.get(process.parentId);
+          if (
+            !ids.has(process.id) &&
+            parent &&
+            ids.has(parent.id) &&
+            process.created >= parent.created
+          ) {
+            ids.add(process.id);
+            grown = true;
+          }
+        }
+      }
+      return processes.filter(({ id }) => ids.has(id));
+    },
     statuses: (projects, processes, now) => {
       const byRules = runningProjects(projects, processes);
       const statuses = new Map<string, Status>();
@@ -192,7 +240,10 @@ export const createLaunches = (
         }
         const { exit, startedAt, seen } = launch;
         const exitedEarly =
-          exit && exit.at - startedAt <= windowMs && (exit.code !== 0 || !seen);
+          exit &&
+          !launch.stopping &&
+          exit.at - startedAt <= windowMs &&
+          (exit.code !== 0 || !seen);
         if (!launch.failure && exitedEarly) {
           launch.failure =
             exit.code === null
