@@ -10,8 +10,8 @@ A hub for managing the user's Windows PC (hyte) from their Android phone (Galaxy
 
 **Next steps:**
 
-1. The scaffolds and checks: `pc/` (Electron Forge + Vite + TypeScript, copied from Hermit Purple) and `phone/` (Kotlin + Compose, made with the Android CLI), each with a type check or lint, a formatter and one real test; a Check workflow on GitHub running both; CLAUDE.md naming the checks; the data folder in `Documents\Apps\Iris` (`app-data-safety`).
-2. ~~The user runs `/mattpocock-skills:setup-matt-pocock-skills`~~ (done 2026-12-02: local markdown under `.scratch/` as the tracker, see [CLAUDE.md](CLAUDE.md)), ~~then `/mattpocock-skills:to-spec`~~ (done: [the Milestone 1 spec](.scratch/m1-projects-from-the-phone/spec.md)) and `/mattpocock-skills:to-tickets` for Milestone 1.
+1. Milestone 1's tickets, in [.scratch/m1-projects-from-the-phone/issues/](.scratch/m1-projects-from-the-phone/issues/) (14, each naming what blocks it; start with 01 and 02, which can go in either order). The first two are the scaffolds and checks: `pc/` (Electron Forge + Vite + TypeScript, copied from Hermit Purple) and `phone/` (Kotlin + Compose, made with the Android CLI), each with a type check or lint, a formatter and one real test; a Check workflow on GitHub running both; CLAUDE.md naming the checks; the data folder in `Documents\Apps\Iris` (`app-data-safety`).
+2. ~~The user runs `/mattpocock-skills:setup-matt-pocock-skills`~~ (done 2026-12-02: local markdown under `.scratch/` as the tracker, see [CLAUDE.md](CLAUDE.md)), ~~then `/mattpocock-skills:to-spec`~~ (done: [the Milestone 1 spec](.scratch/m1-projects-from-the-phone/spec.md)) and ~~`/mattpocock-skills:to-tickets`~~ (done 2026-12-02) for Milestone 1.
 3. The switch to Vibepollo, as its own step with the user present (it replaces the host they connect through): back up `C:\Program Files\Apollo\config` outside the repo, install stable 2.18.9, try it with Hermit Purple, keep `Apollo-0.4.6.exe` for going back.
 
 **To try early in Milestone 1 (not answered by research):**

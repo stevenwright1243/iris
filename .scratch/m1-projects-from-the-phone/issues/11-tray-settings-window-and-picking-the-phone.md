@@ -1,0 +1,15 @@
+# 11: Tray, settings window, and picking the phone
+
+**What to build:** the PC app shows a tray icon that says whether it's listening, waiting for Tailscale, or has the phone connected, with a menu to open the settings window, open the data folder, and quit. In the settings window the user picks which device is their phone from the tailnet's devices, replacing the hand-edited setting. Only the PC can change that. If Tailscale isn't up when the PC app starts, it waits and starts listening once it is. Parent spec: [spec.md](../spec.md) (tray and settings window).
+
+**Blocked by:** 04 (Tracer: the phone app shows the project list).
+
+**Status:** ready-for-agent
+
+- [ ] The tray icon is drawn from pixels as in Hermit Purple; its tooltip shows listening / waiting for Tailscale / phone connected, and changes as that does.
+- [ ] The tray menu opens the settings window, opens the data folder, and quits.
+- [ ] The settings window reaches Iris core only through a preload bridge that exposes the same commands and change events as the API (no logic of its own in the window).
+- [ ] The real Windows port lists the tailnet's devices; the settings window shows them and saves the chosen phone's stable device id and name.
+- [ ] Any attempt to change the allowed phone through the PC app's server is refused; a server test covers it.
+- [ ] If Tailscale isn't up at start, the PC app retries binding until it can, and the tray says so; a test with the fake port covers the retry.
+- [ ] Tried for real: pick the phone in the settings window, and the phone app connects; quit Tailscale and the tray says waiting, start it and the phone app reconnects.
