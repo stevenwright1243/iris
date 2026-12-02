@@ -11,7 +11,7 @@ A hub for managing the user's Windows PC (hyte) from their Android phone (Galaxy
 **Next steps:**
 
 1. The scaffolds and checks: `pc/` (Electron Forge + Vite + TypeScript, copied from Hermit Purple) and `phone/` (Kotlin + Compose, made with the Android CLI), each with a type check or lint, a formatter and one real test; a Check workflow on GitHub running both; CLAUDE.md naming the checks; the data folder in `Documents\Apps\Iris` (`app-data-safety`).
-2. ~~The user runs `/mattpocock-skills:setup-matt-pocock-skills`~~ (done 2026-12-02: local markdown under `.scratch/` as the tracker, see [CLAUDE.md](CLAUDE.md)), then `/mattpocock-skills:to-spec` and `/mattpocock-skills:to-tickets` for Milestone 1.
+2. ~~The user runs `/mattpocock-skills:setup-matt-pocock-skills`~~ (done 2026-12-02: local markdown under `.scratch/` as the tracker, see [CLAUDE.md](CLAUDE.md)), ~~then `/mattpocock-skills:to-spec`~~ (done: [the Milestone 1 spec](.scratch/m1-projects-from-the-phone/spec.md)) and `/mattpocock-skills:to-tickets` for Milestone 1.
 3. The switch to Vibepollo, as its own step with the user present (it replaces the host they connect through): back up `C:\Program Files\Apollo\config` outside the repo, install stable 2.18.9, try it with Hermit Purple, keep `Apollo-0.4.6.exe` for going back.
 
 **To try early in Milestone 1 (not answered by research):**
@@ -61,7 +61,7 @@ A hub for managing the user's Windows PC (hyte) from their Android phone (Galaxy
 
 | #   | Milestone               | What it gives                                                                                                                                                                                                                                     |
 | --- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Projects from the phone | The phone app lists the projects, starts and stops them with live running state, and has an "Open Artemis" button as a risk test of the hand-off. The PC app starts at sign-in, with a tray icon and a settings window. Assumes the PC is awake. |
+| 1   | [Projects from the phone](.scratch/m1-projects-from-the-phone/spec.md) | The phone app lists the projects, starts and stops them with live running state, and has an "Open Artemis" button as a risk test of the hand-off. The PC app starts at sign-in, with a tray icon and a settings window. Assumes the PC is awake. |
 | 2   | Waking the PC           | By hand first: the Realtek driver and BIOS setting, then a wake from the router's own page; then the phone sending the wake packet through the router, falling back to the phone logging in to the router. Built into the phone app once a route works (automatic when the PC is unreachable, with a Wake button). |
 
 Later milestones (porting Hermit Purple's remote control, PC-level controls) are left to `/mattpocock-skills:wayfinder`. Each milestone gets a spec issue, linked here once it has one.
