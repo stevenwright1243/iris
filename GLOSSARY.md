@@ -21,3 +21,35 @@ _Avoid_: server, streamer
 **Project**:
 One of the user's own programs that Iris can start and stop: a folder and the command that starts it (e.g. mobile novels and its `npm start`).
 _Avoid_: app (on its own), repo, job, task
+
+## Inside the PC app
+
+**Iris core**:
+The part of the PC app that owns the settings, the project list and the full state, and tells the rest whenever the full state changes. Everything else in the PC app only calls it.
+_Avoid_: engine, manager, service
+
+**Windows port**:
+The one interface between Iris core and what's outside it on the PC: Windows (processes, windows) and Tailscale (who owns an address). Tests swap in a fake one.
+_Avoid_: adapter, OS layer, driver
+
+**PC app's server**:
+The part of the PC app the phone app connects to, on the PC's Tailscale address. "Server" names only this part, never the PC app as a whole.
+_Avoid_: backend, API
+
+**Allowed phone**:
+The one tailnet device the PC app lets in, known by its Tailscale stable device id. Every other device is refused.
+_Avoid_: paired device, trusted device, client
+
+## Between the halves
+
+**Contract**:
+What the two halves exchange: the messages, shown by the example files in `contract/` that both halves' tests read. Its protocol version is the number that changes when the halves can no longer understand each other.
+_Avoid_: API, schema
+
+**Full state**:
+Everything the phone app shows, sent whole by the PC app each time anything in it changes, never as differences.
+_Avoid_: snapshot, update, diff
+
+**PC link**:
+The phone app's connection to the PC app, and the one interface its screens reach it through.
+_Avoid_: client, repository, API client
