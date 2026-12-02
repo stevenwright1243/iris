@@ -36,7 +36,23 @@ data class Project(
     val folder: String,
     val command: String,
     val order: Int,
+    // A default, so a state this version doesn't know (from a newer PC app),
+    // or none at all (an older one), reads as Unknown; see `json` below.
+    val state: ProjectState = ProjectState.Unknown,
 )
+
+/** Whether a project is running on the PC, however it was started. */
+@Serializable
+enum class ProjectState {
+    @SerialName("running")
+    Running,
+
+    @SerialName("stopped")
+    Stopped,
+
+    /** Never sent by the PC app: what a state this version can't read becomes. */
+    Unknown,
+}
 
 /** An error, with a code to act on and words for the user. */
 @Serializable
@@ -46,8 +62,14 @@ data class PcError(
     val message: String,
 ) : PcMessage
 
-// Fields this version doesn't know (from a newer PC app) are skipped.
-private val json = Json { ignoreUnknownKeys = true }
+// Fields this version doesn't know (from a newer PC app) are skipped, and
+// (`coerceInputValues`) a value it doesn't know in a field with a default,
+// such as a new project state, becomes that default.
+private val json =
+    Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
 
 /** Reads one message from the PC app; throws if it isn't one. */
 fun decodePcMessage(text: String): PcMessage = json.decodeFromString(PcMessage.serializer(), text)

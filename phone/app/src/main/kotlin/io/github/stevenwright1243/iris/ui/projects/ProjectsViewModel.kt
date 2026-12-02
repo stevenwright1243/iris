@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
+import io.github.stevenwright1243.iris.data.ProjectState
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -37,7 +38,7 @@ class ProjectsViewModel(
                 ProjectsUiState.Projects(
                     link.state.projects
                         .sortedBy { it.order }
-                        .map { ProjectRow(it.id, it.name) },
+                        .map { ProjectRow(it.id, it.name, it.state) },
                 )
             }
 
@@ -55,6 +56,7 @@ class ProjectsViewModel(
 data class ProjectRow(
     val id: String,
     val name: String,
+    val state: ProjectState,
 )
 
 // What the projects screen can show. `sealed` means these are the only

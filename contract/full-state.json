@@ -7,14 +7,16 @@
       "name": "mobile novels",
       "folder": "C:\\AI\\mobile-novels",
       "command": "npm start",
-      "order": 0
+      "order": 0,
+      "state": "running"
     },
     {
       "id": "p-hermit-purple",
       "name": "Hermit Purple",
       "folder": "C:\\AI\\hermit-purple",
       "command": "npm run dev",
-      "order": 1
+      "order": 1,
+      "state": "stopped"
     }
   ]
 }

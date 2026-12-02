@@ -6,6 +6,12 @@
 /** Raise this when an older phone app could no longer understand the PC app. */
 export const PROTOCOL_VERSION = 1;
 
+/**
+ * Whether a project is running on the PC, however it was started. Later
+ * tickets add starting, stopping and failed.
+ */
+export type ProjectState = 'running' | 'stopped';
+
 /** A project as the phone app sees it. */
 export interface ProjectInfo {
   id: string;
@@ -13,6 +19,7 @@ export interface ProjectInfo {
   folder: string;
   command: string;
   order: number;
+  state: ProjectState;
 }
 
 /** Everything the phone app shows, sent whole on every change. */

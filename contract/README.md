@@ -25,5 +25,7 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
 
 ## The files
 
-- `full-state.json`: the full state.
+- `full-state.json`: the full state. Each project's `state` is `running` or
+  `stopped` (later tickets add `starting`, `stopping` and `failed`); a phone
+  app shows a state it doesn't know as unknown.
 - `refused.json`: the answer to any device other than the allowed phone.

@@ -10,7 +10,7 @@ import { WebSocket } from 'ws';
 import { dataFolder, prepareFolder } from './app-data';
 import { createIrisCore, type IrisCore } from './iris-core';
 import { startServer, type RunningServer } from './server';
-import type { TailnetDevice, WindowsPort } from './windows-port';
+import type { ProcessInfo, TailnetDevice, WindowsPort } from './windows-port';
 
 const CONTRACT = path.join(import.meta.dirname, '..', '..', 'contract');
 const example = (name: string): unknown =>
@@ -39,16 +39,67 @@ const PROJECTS = [
   },
 ];
 
+// A process running on the PC, with only the fields a test cares about.
+let nextId = 1000;
+const aProcess = (fields: Partial<ProcessInfo>): ProcessInfo => ({
+  id: nextId++,
+  parentId: 4,
+  created: 1_700_000_000_000,
+  ...fields,
+});
+
+// What runs on the PC unless a test says otherwise: mobile novels' dev
+// server (started by npm's shim, so its folder is in the command line), and
+// things that have nothing to do with any project.
+const NOVELS_SERVER = aProcess({
+  path: 'C:\\Program Files\\nodejs\\node.exe',
+  commandLine:
+    '"node" "C:\\AI\\mobile-novels\\node_modules\\.bin\\\\..\\vite\\bin\\vite.js"',
+});
+const ELSEWHERE = [
+  aProcess({ path: 'C:\\Windows\\explorer.exe', commandLine: 'explorer.exe' }),
+  aProcess({ commandLine: undefined }),
+];
+
 let folder: string;
 let caller: TailnetDevice | undefined;
+let processes: ProcessInfo[];
+// Whether the process list can't be read just now.
+let unreadable: boolean;
 let core: IrisCore;
 let server: RunningServer;
 
-// The fake Windows port: whoever the test says is calling.
+// Each wait for Iris core's next look at the process list.
+let pollWaiters: (() => void)[] = [];
+
+// The fake Windows port: whoever the test says is calling, and whatever
+// processes the test says are running.
 const windows: WindowsPort = {
   tailscaleAddress: async () => '127.0.0.1',
   whoIs: async () => caller,
+  listProcesses: async () => {
+    const waiters = pollWaiters;
+    pollWaiters = [];
+    // Once Iris core has had the list (a moment after it's handed over).
+    setTimeout(() => waiters.forEach((waiter) => waiter()), 0);
+    if (unreadable) {
+      throw new Error('PowerShell went away');
+    }
+    return processes;
+  },
 };
+
+// Resolves once Iris core has looked at the process list `count` more times.
+const polls = async (count = 1) => {
+  for (let i = 0; i < count; i++) {
+    await new Promise<void>((resolve) => pollWaiters.push(resolve));
+  }
+};
+
+// How often Iris core looks at the fake process list: often, so tests are
+// quick.
+const POLL_MS = 5;
+const startCore = () => createIrisCore(folder, windows, { pollMs: POLL_MS });
 
 const writeSettings = (settings: object) =>
   fs.writeFileSync(
@@ -61,7 +112,9 @@ beforeEach(async () => {
   prepareFolder(folder);
   writeSettings({ allowedPhone: PHONE, projects: PROJECTS });
   caller = PHONE;
-  core = createIrisCore(folder);
+  processes = [NOVELS_SERVER, ...ELSEWHERE];
+  unreadable = false;
+  core = startCore();
   server = await startServer({ core, windows, host: '127.0.0.1', port: 0 });
 });
 
@@ -77,7 +130,7 @@ afterEach(async () => {
 const restart = async () => {
   await server.close();
   core.close();
-  core = createIrisCore(folder);
+  core = startCore();
   server = await startServer({ core, windows, host: '127.0.0.1', port: 0 });
 };
 
@@ -153,6 +206,7 @@ describe('the full state', () => {
           folder: 'C:\\AI\\mobile-novels',
           command: 'npm start',
           order: 0,
+          state: 'running',
         },
       ],
     });
@@ -213,6 +267,192 @@ describe('the full state', () => {
     expect(state.projects.map((project) => project.name)).toEqual([
       'Hermit Purple',
     ]);
+  });
+});
+
+describe('a project’s running state', () => {
+  // Each project's state by name, once Iris core has seen `running` (plus
+  // the processes that belong to no project) as the PC's processes.
+  const statesWhile = async (...running: Partial<ProcessInfo>[]) => {
+    processes = [...running.map(aProcess), ...ELSEWHERE];
+    await polls();
+    const response = await fetch(url('/state'));
+    const state = (await response.json()) as {
+      projects: { name: string; state: string }[];
+    };
+    return Object.fromEntries(
+      state.projects.map((project) => [project.name, project.state]),
+    );
+  };
+
+  it('is stopped while no process belongs to its folder', async () => {
+    expect(await statesWhile()).toEqual({
+      'mobile novels': 'stopped',
+      'Hermit Purple': 'stopped',
+    });
+  });
+
+  it('is running while a program inside its folder runs', async () => {
+    expect(
+      await statesWhile({
+        path: 'C:\\AI\\hermit-purple\\node_modules\\electron\\dist\\electron.exe',
+        commandLine: 'electron.exe .',
+      }),
+    ).toEqual({ 'mobile novels': 'stopped', 'Hermit Purple': 'running' });
+  });
+
+  it('is running while a command line names a path inside its folder', async () => {
+    expect(
+      await statesWhile({
+        path: 'C:\\Program Files\\nodejs\\node.exe',
+        commandLine:
+          '"C:\\Program Files\\nodejs\\node.exe" C:\\AI\\hermit-purple\\node_modules\\@electron-forge\\cli\\dist\\electron-forge.js start',
+      }),
+    ).toEqual({ 'mobile novels': 'stopped', 'Hermit Purple': 'running' });
+  });
+
+  it('is running whether Windows says the program’s path or not', async () => {
+    // An elevated process's path is hidden; its command line still counts.
+    expect(
+      await statesWhile({
+        commandLine: '"C:\\AI\\hermit-purple\\out\\Hermit Purple.exe"',
+      }),
+    ).toEqual({ 'mobile novels': 'stopped', 'Hermit Purple': 'running' });
+  });
+
+  // The same path, written the ways Windows' process list can show it.
+  const spellings: [string, string][] = [
+    ['in another case', 'node C:\\ai\\HERMIT-PURPLE\\server.js'],
+    ['with doubled backslashes', 'node C:\\\\AI\\\\hermit-purple\\\\server.js'],
+    ['with forward slashes', 'node C:/AI/hermit-purple/server.js'],
+    ['in double quotes', 'node "C:\\AI\\hermit-purple\\server.js"'],
+    ['in single quotes', "node 'C:\\AI\\hermit-purple\\server.js'"],
+    ['as an option’s value', 'node --require=C:\\AI\\hermit-purple\\a.js'],
+    ['through ..', 'node C:\\AI\\x\\..\\hermit-purple\\server.js'],
+  ];
+  for (const [how, commandLine] of spellings) {
+    it(`matches a path written ${how}`, async () => {
+      expect(await statesWhile({ commandLine })).toEqual({
+        'mobile novels': 'stopped',
+        'Hermit Purple': 'running',
+      });
+    });
+  }
+
+  it('matches a folder saved with a slash at the end or forward slashes', async () => {
+    writeSettings({
+      allowedPhone: PHONE,
+      projects: [
+        { ...PROJECTS[0], folder: 'C:/AI/hermit-purple/' },
+        { ...PROJECTS[1], folder: 'C:\\AI\\mobile-novels\\' },
+      ],
+    });
+    await restart();
+    expect(
+      await statesWhile(
+        { commandLine: 'node C:\\AI\\hermit-purple\\server.js' },
+        { commandLine: 'node C:\\AI\\mobile-novels\\server.js' },
+      ),
+    ).toEqual({ 'mobile novels': 'running', 'Hermit Purple': 'running' });
+  });
+
+  it('matches a quoted path in a folder with a space in its name', async () => {
+    writeSettings({
+      allowedPhone: PHONE,
+      projects: [{ ...PROJECTS[1], folder: 'C:\\AI\\mobile novels' }],
+    });
+    await restart();
+    expect(
+      await statesWhile({
+        commandLine: 'node "C:\\AI\\mobile novels\\server.js" --port 3000',
+      }),
+    ).toEqual({ 'mobile novels': 'running' });
+    // Unquoted, the path is two arguments, neither inside the folder.
+    expect(
+      await statesWhile({
+        commandLine: 'node C:\\AI\\mobile novels\\server.js',
+      }),
+    ).toEqual({ 'mobile novels': 'stopped' });
+  });
+
+  const outside: [string, Partial<ProcessInfo>][] = [
+    [
+      'a folder whose name starts the same',
+      { commandLine: 'node C:\\AI\\hermit-purple-old\\server.js' },
+    ],
+    [
+      'a path that leaves the folder through ..',
+      { commandLine: 'node C:\\AI\\hermit-purple\\..\\other\\server.js' },
+    ],
+    [
+      'the folder itself (an editor opened on it)',
+      {
+        path: 'C:\\Users\\steve\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe',
+        commandLine: '"Code.exe" C:\\AI\\hermit-purple',
+      },
+    ],
+    ['a relative path', { commandLine: 'node .\\server.js' }],
+  ];
+  for (const [what, process] of outside) {
+    it(`isn’t running for ${what}`, async () => {
+      expect(await statesWhile(process)).toEqual({
+        'mobile novels': 'stopped',
+        'Hermit Purple': 'stopped',
+      });
+    });
+  }
+
+  it('is pushed on the WebSocket when it changes, and only then', async () => {
+    const live = await openLive();
+    if (live.status !== 'open') throw new Error(`refused: ${live.status}`);
+    const names = (message: unknown) =>
+      Object.fromEntries(
+        (
+          message as { projects: { name: string; state: string }[] }
+        ).projects.map((project) => [project.name, project.state]),
+      );
+    expect(names(await live.next())).toEqual({
+      'mobile novels': 'running',
+      'Hermit Purple': 'stopped',
+    });
+    // Hermit Purple started by hand on the PC.
+    const hermit = aProcess({
+      path: 'C:\\AI\\hermit-purple\\node_modules\\electron\\dist\\electron.exe',
+    });
+    processes = [NOVELS_SERVER, hermit, ...ELSEWHERE];
+    expect(names(await live.next())).toEqual({
+      'mobile novels': 'running',
+      'Hermit Purple': 'running',
+    });
+    // Unrelated processes come and go, and a second one starts in Hermit
+    // Purple's folder: no project's state changes, so nothing is pushed.
+    processes = [NOVELS_SERVER, hermit, { ...hermit, id: 2 }];
+    await polls(3);
+    processes = [NOVELS_SERVER, hermit, ...ELSEWHERE];
+    await polls(3);
+    // mobile novels closed on the PC: the next push is that, and only that.
+    processes = [hermit, ...ELSEWHERE];
+    expect(names(await live.next())).toEqual({
+      'mobile novels': 'stopped',
+      'Hermit Purple': 'running',
+    });
+    live.socket.close();
+  });
+
+  it('stays as it was while the process list can’t be read', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    unreadable = true;
+    processes = [...ELSEWHERE];
+    await polls(3);
+    const response = await fetch(url('/state'));
+    expect(await response.json()).toEqual(example('full-state.json'));
+    // Said once in the PC app's log, not on every look.
+    expect(log).toHaveBeenCalledTimes(1);
+    unreadable = false;
+    expect(await statesWhile()).toEqual({
+      'mobile novels': 'stopped',
+      'Hermit Purple': 'stopped',
+    });
   });
 });
 

@@ -2,10 +2,17 @@
 // documented `tailscale` commands (about 30 ms each). The local API's named
 // pipe would be quicker, but it refuses Node's connections (ticket 03).
 // Iris only reads from Tailscale; it never changes a Tailscale setting.
-import { execFile } from 'node:child_process';
+// The process list comes from Windows' `Win32_Process`, read by one hidden
+// PowerShell kept running (about 60 ms a look on this PC; a fresh
+// PowerShell each time would cost about 270 ms).
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { TailnetDevice, WindowsPort } from './windows-port';
+import type { ProcessInfo, TailnetDevice, WindowsPort } from './windows-port';
+
+/** The real port, plus ending the PowerShell it keeps (when the app quits). */
+export type RealWindowsPort = WindowsPort & { close(): void };
 
 // Where Tailscale's installer puts its command, or else whatever `tailscale`
 // is on the PATH.
@@ -30,7 +37,8 @@ const tailscale = (args: string[]) =>
     );
   });
 
-export const realWindowsPort = (): WindowsPort => ({
+// The Tailscale half of the real port.
+const tailscalePort: Pick<WindowsPort, 'tailscaleAddress' | 'whoIs'> = {
   tailscaleAddress: async () => {
     const output = await tailscale(['ip', '-4']);
     const address = output?.trim().split(/\s+/)[0];
@@ -61,4 +69,185 @@ export const realWindowsPort = (): WindowsPort => ({
       return undefined;
     }
   },
-});
+};
+
+// Windows PowerShell 5.1, which every Windows 10 and 11 has.
+const POWERSHELL = path.join(
+  process.env.SystemRoot ?? 'C:\\Windows',
+  'System32',
+  'WindowsPowerShell',
+  'v1.0',
+  'powershell.exe',
+);
+
+// How long one answer may take before the PowerShell counts as stuck.
+const ANSWER_MS = 10_000;
+
+// Every process, one line of JSON: an array of {i: id, p: parent id,
+// x: program path, c: command line, t: started, in ms since 1970}. Short
+// names keep the answer small. `-InputObject @(...)` keeps it an array even
+// for one process.
+const LIST_PROCESSES =
+  'ConvertTo-Json -Compress -InputObject @(' +
+  'Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,ExecutablePath,CommandLine,CreationDate | ' +
+  'ForEach-Object { [pscustomobject]@{ ' +
+  'i = $_.ProcessId; p = $_.ParentProcessId; x = $_.ExecutablePath; c = $_.CommandLine; ' +
+  't = if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { 0 } ' +
+  '} })';
+
+// The PowerShell ended (died, was killed, or couldn't start).
+class EndedError extends Error {}
+
+/**
+ * One hidden PowerShell, kept running and asked one command at a time on its
+ * input; each answer ends with a marker line. If it dies or gets stuck, the
+ * next command starts a new one. It also ends by itself when the PC app
+ * does (its input closes).
+ */
+const powerShellSession = () => {
+  let shell:
+    | {
+        child: ChildProcess;
+        // Everything read since the last answer.
+        output: string;
+        // The command waiting for its answer, if any.
+        waiting?: {
+          resolve: (answer: string) => void;
+          reject: (error: Error) => void;
+        };
+      }
+    | undefined;
+  // Ends every answer. Random, so no process's command line can fake it.
+  const marker = `<<iris-${randomUUID()}>>`;
+  // Commands go one after another: each waits for the one before.
+  let queue: Promise<unknown> = Promise.resolve();
+
+  const start = () => {
+    const child = spawn(
+      POWERSHELL,
+      ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', '-'],
+      { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] },
+    );
+    const started: NonNullable<typeof shell> = { child, output: '' };
+    child.stdout?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string) => {
+      started.output += chunk;
+      const end = started.output.indexOf(marker);
+      if (end >= 0) {
+        const answer = started.output.slice(0, end);
+        started.output = started.output.slice(end + marker.length);
+        const waiting = started.waiting;
+        started.waiting = undefined;
+        waiting?.resolve(answer);
+      }
+    });
+    // Read and dropped, so a full error pipe can't stall it.
+    child.stderr?.resume();
+    // Writing to a PowerShell that has just died: its exit says so.
+    child.stdin?.on('error', () => {});
+    const ended = (why: string) => {
+      if (shell === started) {
+        shell = undefined;
+      }
+      started.waiting?.reject(new EndedError(`PowerShell ${why}`));
+      started.waiting = undefined;
+    };
+    child.on('error', (error) => ended(`couldn't run: ${error.message}`));
+    child.on('exit', (code) => ended(`ended (exit code ${code})`));
+    // Answers in UTF-8, so command lines in any language come through, and
+    // no progress bars.
+    child.stdin?.write(
+      "[Console]::OutputEncoding = [Text.Encoding]::UTF8; $ProgressPreference = 'SilentlyContinue'\n",
+    );
+    return started;
+  };
+
+  // Set by `close`: no new PowerShell is started after it.
+  let closed = false;
+
+  const askNow = (command: string) =>
+    new Promise<string>((resolve, reject) => {
+      if (closed) {
+        reject(new Error('The Windows port is closed'));
+        return;
+      }
+      // `??=`: start one only if there's none (`shell` is undefined).
+      shell ??= start();
+      const current = shell;
+      const timer = setTimeout(() => {
+        // Stuck: forgotten and ended, so the next command starts afresh.
+        if (shell === current) {
+          shell = undefined;
+        }
+        current.child.kill();
+        reject(new Error(`PowerShell didn't answer in ${ANSWER_MS} ms`));
+      }, ANSWER_MS);
+      current.waiting = {
+        resolve: (answer) => {
+          clearTimeout(timer);
+          resolve(answer);
+        },
+        reject: (error) => {
+          clearTimeout(timer);
+          reject(error);
+        },
+      };
+      current.child.stdin?.write(`${command}; '${marker}'\n`);
+    });
+
+  // A PowerShell that died while asked (perhaps already dying when asked,
+  // before Node heard of it) gets one more try, in a fresh one. Only for
+  // commands that change nothing, which every command here is.
+  const askOnceMore = (command: string) =>
+    askNow(command).catch((error: Error) => {
+      if (error instanceof EndedError) {
+        return askNow(command);
+      }
+      throw error;
+    });
+
+  return {
+    /** Runs `command`; resolves with everything it printed. */
+    ask: (command: string): Promise<string> => {
+      const answer = queue.then(() => askOnceMore(command));
+      queue = answer.catch(() => {});
+      return answer;
+    },
+    close: () => {
+      closed = true;
+      shell?.child.stdin?.end();
+      shell?.child.kill();
+      shell = undefined;
+    },
+  };
+};
+
+// One process as LIST_PROCESSES prints it.
+interface Listed {
+  i: number;
+  p: number;
+  x: string | null;
+  c: string | null;
+  t: number;
+}
+
+export const realWindowsPort = (): RealWindowsPort => {
+  const powerShell = powerShellSession();
+  return {
+    listProcesses: async (): Promise<ProcessInfo[]> => {
+      const listed = JSON.parse(
+        await powerShell.ask(LIST_PROCESSES),
+      ) as Listed[];
+      return listed.map(({ i, p, x, c, t }) => ({
+        id: i,
+        parentId: p,
+        path: x ?? undefined,
+        commandLine: c ?? undefined,
+        created: t,
+      }));
+    },
+    close: powerShell.close,
+    // `...`: the Tailscale half's two functions, copied in.
+    ...tailscalePort,
+  };
+};

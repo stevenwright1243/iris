@@ -9,6 +9,7 @@ import { dataFolder, prepareFolder } from './app-data';
 import { createIrisCore, type IrisCore } from './iris-core';
 import { realWindowsPort } from './real-windows-port';
 import { startServer } from './server';
+import type { WindowsPort } from './windows-port';
 
 // The Squirrel installer starts the app with special flags while installing
 // and uninstalling (to make shortcuts); quit straight away when it does.
@@ -45,8 +46,7 @@ const RETRY_MS = 5000;
 // Listens on the PC's Tailscale address (never on every address), trying
 // again every few seconds until Tailscale is up and the port is free.
 // Ticket 11 shows this in the tray.
-const serve = async (core: IrisCore) => {
-  const windows = realWindowsPort();
+const serve = async (core: IrisCore, windows: WindowsPort) => {
   for (;;) {
     const host = await windows.tailscaleAddress();
     const { port } = core.settings();
@@ -75,7 +75,11 @@ app.whenReady().then(() => {
   } catch (error) {
     console.error(`The data folder ${folder} couldn't be prepared:`, error);
   }
-  void serve(createIrisCore(folder));
+  // One Windows port for the whole app: its PowerShell (for the process
+  // list) is ended when the app quits.
+  const windows = realWindowsPort();
+  app.on('will-quit', () => windows.close());
+  void serve(createIrisCore(folder, windows), windows);
   createWindow();
 });
 

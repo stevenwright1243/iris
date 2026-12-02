@@ -5,6 +5,7 @@ import io.github.stevenwright1243.iris.data.FullState
 import io.github.stevenwright1243.iris.data.PcError
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
+import io.github.stevenwright1243.iris.data.ProjectState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,6 +72,43 @@ class ProjectsViewModelTest {
             assertEquals(
                 listOf("Hermit Purple"),
                 (viewModel.uiState.value as ProjectsUiState.Projects).projects.map { it.name },
+            )
+        }
+
+    @Test
+    fun `shows whether each project is running, and follows it when it changes`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            val state = ContractExamples.message("full-state.json") as FullState
+
+            fun shown() =
+                (viewModel.uiState.value as ProjectsUiState.Projects).projects.associate { it.name to it.state }
+
+            link.state.value = PcLinkState.Connected(state)
+            assertEquals(
+                mapOf("mobile novels" to ProjectState.Running, "Hermit Purple" to ProjectState.Stopped),
+                shown(),
+            )
+            // Hermit Purple started on the PC, mobile novels closed there.
+            link.state.value =
+                PcLinkState.Connected(
+                    state.copy(
+                        projects =
+                            state.projects.map {
+                                it.copy(
+                                    state =
+                                        if (it.state == ProjectState.Running) {
+                                            ProjectState.Stopped
+                                        } else {
+                                            ProjectState.Running
+                                        },
+                                )
+                            },
+                    ),
+                )
+            assertEquals(
+                mapOf("mobile novels" to ProjectState.Stopped, "Hermit Purple" to ProjectState.Running),
+                shown(),
             )
         }
 
