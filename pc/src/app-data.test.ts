@@ -147,6 +147,14 @@ describe('settings', () => {
     expect(readRaw().projects).toEqual(projects);
   });
 
+  it('can’t save the whole project list in one go', () => {
+    // It would drop the entries above. `@ts-expect-error` makes the type
+    // check fail if the line under it ever stops being a type error.
+    // @ts-expect-error: `projects` isn't among the settings a save takes.
+    const changes: Parameters<typeof saveSettings>[1] = { projects: [] };
+    expect(changes).toBeDefined();
+  });
+
   it('read a file that starts with a byte order mark (Notepad, PowerShell)', () => {
     writeRaw('\uFEFF{ "hostConfigFolder": "D:\\\\config" }');
     expect(readSettings(folder).hostConfigFolder).toBe('D:\\config');

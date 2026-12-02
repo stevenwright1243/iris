@@ -6,7 +6,12 @@
 // it will need for them.
 import fs from 'node:fs';
 import { PROTOCOL_VERSION, type FullState } from './contract';
-import { readSettings, rereadSettings, type Settings } from './settings';
+import {
+  readSettings,
+  rereadSettings,
+  unusableProjects,
+  type Settings,
+} from './settings';
 
 export interface IrisCore {
   /** The settings as last read. */
@@ -43,6 +48,20 @@ export const createIrisCore = (folder: string): IrisCore => {
   let state = stateOf(settings);
   const listeners = new Set<(state: FullState) => void>();
 
+  // Says in the PC app's log which saved projects can't be used and why
+  // (they stay in the file, and aren't shown), once each time that changes.
+  let logged = '';
+  const logUnusableProjects = () => {
+    const unusable = unusableProjects(folder);
+    if (unusable.join('\n') !== logged) {
+      logged = unusable.join('\n');
+      for (const line of unusable) {
+        console.warn(`settings.json: ${line}`);
+      }
+    }
+  };
+  logUnusableProjects();
+
   // Re-reads the settings (e.g. after the user edits the file by hand) and
   // tells the listeners if the full state changed. A file caught mid-edit
   // changes nothing: the last good settings stay until it's whole.
@@ -52,6 +71,7 @@ export const createIrisCore = (folder: string): IrisCore => {
       return;
     }
     settings = latest;
+    logUnusableProjects();
     const next = stateOf(settings);
     if (JSON.stringify(next) !== JSON.stringify(state)) {
       state = next;

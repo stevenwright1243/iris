@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { dataFolder, prepareFolder } from './app-data';
 import { createIrisCore, type IrisCore } from './iris-core';
@@ -66,6 +66,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  // Puts back anything a test stood in for (`vi.spyOn`), e.g. the log.
+  vi.restoreAllMocks();
   await server.close();
   core.close();
 });
@@ -155,6 +157,30 @@ describe('the full state', () => {
       ],
     });
     live.socket.close();
+  });
+
+  it('leaves out entries Iris can’t use, and the PC app’s log names them', async () => {
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const novels = PROJECTS[1]!;
+    writeSettings({
+      allowedPhone: PHONE,
+      projects: [
+        novels,
+        { id: 'p-broken', name: 'typo', command: 'npm start' },
+        // Copied and pasted by hand: the same id as the first.
+        { ...PROJECTS[0], id: novels.id, name: 'a copy' },
+      ],
+    });
+    await restart();
+    const response = await fetch(url('/state'));
+    const state = (await response.json()) as { projects: { name: string }[] };
+    expect(state.projects.map((project) => project.name)).toEqual([
+      'mobile novels',
+    ]);
+    expect(log.mock.calls.map((call) => String(call[0]))).toEqual([
+      expect.stringMatching(/project 2 \("typo"\).*no folder/),
+      expect.stringMatching(/project 3 \("a copy"\).*same id/),
+    ]);
   });
 
   it('stays as it was while the settings file is half-written', async () => {

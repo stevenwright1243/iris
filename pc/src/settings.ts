@@ -56,25 +56,50 @@ const isObject = (value: unknown): value is Saved =>
 const isText = (value: unknown): value is string =>
   typeof value === 'string' && value !== '';
 
-// A project this version can use, or undefined. `order` falls back to its
-// place in the file.
-const readProject = (saved: unknown, index: number): Project | undefined => {
-  if (
-    !isObject(saved) ||
-    !isText(saved.id) ||
-    !isText(saved.name) ||
-    !isText(saved.folder) ||
-    !isText(saved.command)
-  ) {
-    return undefined;
+// A project this version can use, or (as text) what's wrong with the entry.
+// `order` falls back to its place in the file.
+const readProject = (saved: unknown, index: number): Project | string => {
+  if (!isObject(saved)) {
+    return 'not a project';
   }
+  // Pulls the five fields out of the entry into variables of the same names.
+  const { id, name, folder, command, order } = saved;
+  if (!isText(id)) return 'no id';
+  if (!isText(name)) return 'no name';
+  if (!isText(folder)) return 'no folder';
+  if (!isText(command)) return 'no command';
   return {
-    id: saved.id,
-    name: saved.name,
-    folder: saved.folder,
-    command: saved.command,
-    order: Number.isFinite(saved.order) ? (saved.order as number) : index,
+    id,
+    name,
+    folder,
+    command,
+    order: Number.isFinite(order) ? (order as number) : index,
   };
+};
+
+// The project list as saved: the projects this version can use, and a line
+// for each entry it can't (which one, and why). Those stay in the file,
+// untouched. Of two entries with the same id (a copy made by hand), the
+// first is the project.
+const readProjects = (saved: unknown) => {
+  const projects: Project[] = [];
+  const unusable: string[] = [];
+  const entries: unknown[] = Array.isArray(saved) ? saved : [];
+  entries.forEach((entry, index) => {
+    const read = readProject(entry, index);
+    const isCopy =
+      typeof read !== 'string' &&
+      projects.some((earlier) => earlier.id === read.id);
+    if (typeof read !== 'string' && !isCopy) {
+      projects.push(read);
+      return;
+    }
+    const problem = isCopy ? 'the same id as an earlier project' : read;
+    const name =
+      isObject(entry) && isText(entry.name) ? ` ("${entry.name}")` : '';
+    unusable.push(`project ${index + 1}${name} can't be used: ${problem}`);
+  });
+  return { projects, unusable };
 };
 
 // The settings this version knows, each read over its default on its own: a
@@ -85,9 +110,7 @@ const known = (saved: Saved): Settings => ({
   hostConfigFolder: isText(saved.hostConfigFolder)
     ? saved.hostConfigFolder
     : DEFAULTS.hostConfigFolder,
-  projects: Array.isArray(saved.projects)
-    ? saved.projects.map(readProject).filter((project) => project !== undefined)
-    : DEFAULTS.projects,
+  projects: readProjects(saved.projects).projects,
   allowedPhone:
     isObject(saved.allowedPhone) &&
     isText(saved.allowedPhone.id) &&
@@ -125,6 +148,24 @@ export const rereadSettings = (folder: string): Settings | undefined => {
   return saved ? known(saved) : undefined;
 };
 
+/**
+ * A line for each entry in the saved project list that can't be used: which
+ * one, and what's wrong with it. Empty while the file is missing or half
+ * written.
+ */
+export const unusableProjects = (folder: string): string[] => {
+  const saved = readSavedIfWhole(settingsFile(folder));
+  return saved ? readProjects(saved.projects).unusable : [];
+};
+
+/**
+ * What a save may change: any of the settings (`Partial`) but not the
+ * project list (`Omit`). Writing the list whole would drop the entries this
+ * version can't use and the fields of each project it doesn't know; ticket
+ * 09 adds saving one project at a time, onto the file's own entry.
+ */
+export type SettingsChanges = Partial<Omit<Settings, 'projects'>>;
+
 /** Saves changes to the settings, keeping every other field in the file. */
-export const saveSettings = (folder: string, changes: Partial<Settings>) =>
-  saveChanges(settingsFile(folder), knownToWrite, changes);
+export const saveSettings = (folder: string, changes: SettingsChanges) =>
+  saveChanges<Partial<Settings>>(settingsFile(folder), knownToWrite, changes);
