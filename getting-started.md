@@ -14,10 +14,11 @@ A hub for managing the user's Windows PC (hyte) from their Android phone (Galaxy
 - 04 (2026-12-02): the tracer. The phone app lists the projects read from the PC app over Tailscale; any other device is refused. The projects and the allowed phone are typed into `settings.json` by hand for now.
 - 05 (2026-12-02): live running state. Each project shows Running or Stopped on the phone within about 2 seconds, however it was started.
 - 06 (2026-12-02): Start from the phone. The project runs hidden, keeps running if the PC app quits, and shows Failed with the reason if its command dies at once.
+- 07 (2026-12-02): Stop from the phone. Windows asked to close first, the rest ended by force after about 5 s (at once with no window); a reused process id, and the PC app itself, are never ended.
 
 **Next steps:**
 
-1. Milestone 1's tickets, in [.scratch/m1-projects-from-the-phone/issues/](.scratch/m1-projects-from-the-phone/issues/), each naming what blocks it: 07 (stop a project from the phone) is next; 08, 09, 11 and 14 are also unblocked.
+1. Milestone 1's tickets, in [.scratch/m1-projects-from-the-phone/issues/](.scratch/m1-projects-from-the-phone/issues/), each naming what blocks it: 08 (Open Artemis), 09 (add projects; has an open question for the user first), 11 and 14 (each has an open question for the user first) are unblocked.
 2. The switch to Vibepollo, as its own step with the user present (it replaces the host they connect through): back up `C:\Program Files\Apollo\config` outside the repo, install stable 2.18.9, try it with Hermit Purple, keep `Apollo-0.4.6.exe` for going back.
 
 **To try early in Milestone 1 (not answered by research):**

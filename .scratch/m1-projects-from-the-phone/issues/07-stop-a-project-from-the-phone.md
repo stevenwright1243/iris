@@ -4,7 +4,7 @@
 
 **Blocked by:** 05 (Live running state).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] The real Windows port lists the top-level windows of given processes and asks them to close (Hermit Purple's koffi helpers, copied over), and force-kills processes and their trees (`taskkill /T /F`). *Changed in review: it ends each process by handle instead of `taskkill /T /F`; see Comments.*
 - [x] Iris core's stop sequence: snapshot the project's process trees first, ask their windows to close, wait about 5 seconds, snapshot again, force-kill the roots first and then any survivors by process id. Windowless projects go straight to the force step.
@@ -14,7 +14,7 @@
 - [x] Server tests with the fake port cover: a project that closes when asked (no force), one that doesn't (force after the wait), a windowless one (force at once), a reused process id (not killed), and the refusal.
 - [x] A real-Windows test stops a windowless dummy project and a dummy project with a window through the real port.
 - [x] The phone app's Stop button is enabled only for running projects, with a pending marker until the state confirms; state holder tests cover it.
-- [ ] Tried for real: stop mobile novels (a window) and a dev server (no window) from the phone, including one started by hand in a terminal.
+- [x] Tried for real: stop mobile novels (a window) and a dev server (no window) from the phone, including one started by hand in a terminal.
 
 ## Comments
 
@@ -22,7 +22,9 @@
 
 **2026-12-02, seen in ticket 06's trial.** mobile novels (started from the phone, `npm start` = `electron-forge start`) was closed by asking its window to close (`taskkill /PID <its Electron>` without `/F`): the window went, but 8 of its processes (npm, electron-forge's dev tooling) were still there 8 s later and had to be killed. So for an Electron project in development, closing the window isn't the whole stop: the force step after the wait is what ends the rest.
 
-**2026-12-02, built (not yet tried on the phone).**
+**2026-12-02, done.** Tried for real with phone app 0.5.0 on the S24+ (on 5G), against a PC app run on a scratch data folder: vid-edit's Vite dev server (`npm run dev`, no window), started by hand in a hidden terminal, and mobile novels (a window), started from the phone, both stopped from the phone and showed Stopped; afterwards nothing of either was left running, and the PC app logged no stop errors. GitHub's Check ran the real-Windows stop tests (koffi, a PowerShell form's window) on its Windows runner and passed.
+
+**2026-12-02, built.**
 
 - `POST /commands` with `{"type": "stop", ...}`. Iris core marks the project stopping and answers at once; the sequence (`runStop` in `pc/src/iris-core.ts`) runs after. A project's processes are those the running rules match, the tree Iris started, and everything below them (`processesOf` in `pc/src/launches.ts`). A stop that couldn't end everything (an elevated program) shows running again; only the PC app's log says why.
 - **Changed from the spec in review:** the force step doesn't use `taskkill /T /F`. The port ends each process itself (koffi: `OpenProcess`, its creation time checked through `GetProcessTimes` on the open handle, then `TerminateProcess`), so a reused id can't be ended even between the check and the kill; `/T` followed parent ids with no such check. The second pass ends whatever the first left below the tops. The spec and the planning doc's tool table say so now.
