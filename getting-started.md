@@ -16,10 +16,11 @@ A hub for managing the user's Windows PC (hyte) from their Android phone (Galaxy
 - 06 (2026-12-02): Start from the phone. The project runs hidden, keeps running if the PC app quits, and shows Failed with the reason if its command dies at once.
 - 07 (2026-12-02): Stop from the phone. Windows asked to close first, the rest ended by force after about 5 s (at once with no window); a reused process id, and the PC app itself, are never ended.
 - 08 (2026-12-02): Open Artemis. The PC app reads the host's id and its Desktop entry's from the host's config folder; the phone's button opens Artemis straight into the PC's desktop, resuming a running session (answer below).
+- 09 (2026-12-02): add projects from the phone. The phone's Add project screen offers what the PC app finds in the project folders (one level down, with each package.json's scripts as commands), or a typed command; project folders are added and removed in the phone's Settings. Iris core saves one change at a time onto `settings.json` as it is on disk, one project per folder.
 
 **Next steps:**
 
-1. Milestone 1's tickets, in [.scratch/m1-projects-from-the-phone/issues/](.scratch/m1-projects-from-the-phone/issues/), each naming what blocks it: 09 (add projects; has an open question for the user first), 11 and 14 (each has an open question for the user first) are unblocked.
+1. Milestone 1's tickets, in [.scratch/m1-projects-from-the-phone/issues/](.scratch/m1-projects-from-the-phone/issues/), each naming what blocks it: 10 (edit projects, now that 09 is done), 11 and 14 are unblocked (for 11 and 14 the user answered both tickets' questions, 2026-12-02: the server owns its listening and retry; the PC link's decisions sit behind a seam tested with a fake clock).
 2. The switch to Vibepollo, as its own step with the user present (it replaces the host they connect through): back up `C:\Program Files\Apollo\config` outside the repo, install stable 2.18.9, try it with Hermit Purple, keep `Apollo-0.4.6.exe` for going back.
 
 **To try early in Milestone 1 (not answered by research):**
