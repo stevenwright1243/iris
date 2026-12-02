@@ -19,7 +19,7 @@ Kotlin + Jetpack Compose (Material 3), one module (`:app`), made with Google's A
 - Installing on the phone: away from home (mobile data), send the APK with `tailscale file cp <apk> stevens-s24:` (Taildrop) and the user taps it to install; this is how 0.1.0 went on (2026-12-02). On the same Wi-Fi, `android run` in `phone/` should build, install and open it over wireless debugging (not tried yet); wireless debugging goes on only for the install and off after (CVE-2026-0073).
 - Checks: `./gradlew lintDebug` (Android lint), `./gradlew ktlintCheck` (ktlint; `./gradlew ktlintFormat` fixes it), `./gradlew testDebugUnitTest` (JUnit).
 
-Signing: the app's own key is `Documents\Keys\Iris\iris-phone.jks`, with its passwords in `keystore.properties` beside it (both outside the repo, backed up by the user). Without that file (GitHub's runners) builds use the standard debug key, which can't update the app on the phone.
+Signing: the app's own key is `Documents\Keys\Iris\iris-phone.jks`, with its passwords in `keystore.properties` beside it (both outside the repo; not backed up, by the user's choice, since losing them only means reinstalling the phone app). Without that file (GitHub's runners) builds use the standard debug key, which can't update the app on the phone.
 
 ## Git workflow
 
