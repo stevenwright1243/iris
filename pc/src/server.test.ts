@@ -70,6 +70,15 @@ afterEach(async () => {
   core.close();
 });
 
+// Quits and starts the PC app's core and server again, so a settings change
+// is read straight away, without waiting on the file watch.
+const restart = async () => {
+  await server.close();
+  core.close();
+  core = createIrisCore(folder);
+  server = await startServer({ core, windows, host: '127.0.0.1', port: 0 });
+};
+
 const url = (route: string) => `http://127.0.0.1:${server.port}${route}`;
 
 // Opens the live WebSocket. Resolves with the open socket and a way to wait
@@ -148,12 +157,31 @@ describe('the full state', () => {
     live.socket.close();
   });
 
-  it('is read from the settings file when the PC app starts again', async () => {
-    await server.close();
-    core.close();
+  it('stays as it was while the settings file is half-written', async () => {
+    const live = await openLive();
+    if (live.status !== 'open') throw new Error(`refused: ${live.status}`);
+    await live.next();
+    // Mid-edit, as an editor may leave it for a moment.
+    fs.writeFileSync(path.join(folder, 'settings.json'), '{ "allowedPhone": ');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const response = await fetch(url('/state'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(example('full-state.json'));
+    expect(
+      fs.readdirSync(folder).some((name) => name.includes('.broken-')),
+    ).toBe(false);
+    // The edit finished: the next push is the finished file, not defaults.
     writeSettings({ allowedPhone: PHONE, projects: [PROJECTS[0]] });
-    core = createIrisCore(folder);
-    server = await startServer({ core, windows, host: '127.0.0.1', port: 0 });
+    const next = (await live.next()) as { projects: { name: string }[] };
+    expect(next.projects.map((project) => project.name)).toEqual([
+      'Hermit Purple',
+    ]);
+    live.socket.close();
+  });
+
+  it('is read from the settings file when the PC app starts again', async () => {
+    writeSettings({ allowedPhone: PHONE, projects: [PROJECTS[0]] });
+    await restart();
     const response = await fetch(url('/state'));
     const state = (await response.json()) as { projects: { name: string }[] };
     expect(state.projects.map((project) => project.name)).toEqual([
@@ -175,11 +203,7 @@ describe('a device other than the phone', () => {
   for (const [who, arrange] of callers) {
     it(`is refused over HTTP when ${who}`, async () => {
       arrange();
-      // A restart, so a settings change is read without waiting on the watch.
-      core.close();
-      core = createIrisCore(folder);
-      await server.close();
-      server = await startServer({ core, windows, host: '127.0.0.1', port: 0 });
+      await restart();
       for (const route of ['/state', '/nowhere']) {
         const response = await fetch(url(route));
         expect(response.status).toBe(403);
@@ -189,10 +213,7 @@ describe('a device other than the phone', () => {
 
     it(`is refused the WebSocket when ${who}`, async () => {
       arrange();
-      core.close();
-      core = createIrisCore(folder);
-      await server.close();
-      server = await startServer({ core, windows, host: '127.0.0.1', port: 0 });
+      await restart();
       expect(await openLive()).toEqual({
         status: 403,
         body: example('refused.json'),

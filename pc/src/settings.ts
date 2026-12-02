@@ -4,7 +4,12 @@
 // each read the same way, and each named in the data folder's ABOUT.md (in
 // app-data.ts).
 import path from 'node:path';
-import { readSaved, saveChanges, type Saved } from './app-data';
+import {
+  readSaved,
+  readSavedIfWhole,
+  saveChanges,
+  type Saved,
+} from './app-data';
 
 /** One of the user's projects: a folder and the command that starts it. */
 export interface Project {
@@ -109,6 +114,16 @@ const knownToWrite = (saved: Saved): Partial<Settings> => {
 /** The saved settings, or their defaults. */
 export const readSettings = (folder: string): Settings =>
   known(readSaved(settingsFile(folder)));
+
+/**
+ * The saved settings, or undefined while the file is missing or half
+ * written (mid-edit), which is then left alone. For reading the file again
+ * after a change. (`a ? b : c` reads "if a, then b, else c".)
+ */
+export const rereadSettings = (folder: string): Settings | undefined => {
+  const saved = readSavedIfWhole(settingsFile(folder));
+  return saved ? known(saved) : undefined;
+};
 
 /** Saves changes to the settings, keeping every other field in the file. */
 export const saveSettings = (folder: string, changes: Partial<Settings>) =>

@@ -88,6 +88,10 @@ export const startServer = async ({
   // below, after the phone check.
   const live = new WebSocketServer({ noServer: true });
   server.on('upgrade', async (request, socket, head) => {
+    // Nothing else listens on the raw connection while Tailscale is asked,
+    // and an error with no listener (the caller hanging up meanwhile) would
+    // crash the PC app.
+    socket.on('error', () => socket.destroy());
     if (!(await isPhone(request.socket.remoteAddress))) {
       refuseUpgrade(socket);
     } else if (request.url !== '/live') {

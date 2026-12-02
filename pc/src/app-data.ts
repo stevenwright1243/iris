@@ -65,19 +65,12 @@ const writeSafely = (file: string, text: string) => {
   fs.renameSync(temporary, file);
 };
 
-/**
- * Everything in a JSON file, known to this version or not, or `{}` when
- * there's no file. A file that can't be read as an object is moved aside
- * (`<file>.broken-<date>`, never written over), and `{}` used.
- */
-export const readSaved = (file: string): Saved => {
-  if (!fs.existsSync(file)) {
-    return {};
-  }
-  // Less a byte order mark (an invisible U+FEFF some editors, like Notepad,
-  // put first), which JSON.parse won't take.
-  const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+// The file's object, or undefined if it isn't a JSON object (or is gone).
+const parse = (file: string): Saved | undefined => {
   try {
+    // Less a byte order mark (an invisible U+FEFF some editors, like
+    // Notepad, put first), which JSON.parse won't take.
+    const text = fs.readFileSync(file, 'utf8').replace(/^﻿/, '');
     const parsed: unknown = JSON.parse(text);
     if (
       typeof parsed === 'object' &&
@@ -87,7 +80,31 @@ export const readSaved = (file: string): Saved => {
       return parsed as Saved;
     }
   } catch {
-    // Not JSON: set aside below.
+    // Missing, or not JSON.
+  }
+  return undefined;
+};
+
+/**
+ * Everything in a JSON file, or undefined if it's missing or can't be read
+ * as an object, which is left as it is. For reading again a file that's
+ * being edited: a moment later it may be whole.
+ */
+export const readSavedIfWhole = (file: string): Saved | undefined =>
+  parse(file);
+
+/**
+ * Everything in a JSON file, known to this version or not, or `{}` when
+ * there's no file. A file that can't be read as an object is moved aside
+ * (`<file>.broken-<date>`, never written over), and `{}` used.
+ */
+export const readSaved = (file: string): Saved => {
+  if (!fs.existsSync(file)) {
+    return {};
+  }
+  const saved = parse(file);
+  if (saved) {
+    return saved;
   }
   // `:` isn't allowed in Windows file names, so the time's are swapped out.
   const stamp = new Date().toISOString().replaceAll(':', '-');

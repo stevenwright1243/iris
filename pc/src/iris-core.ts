@@ -6,7 +6,7 @@
 // it will need for them.
 import fs from 'node:fs';
 import { PROTOCOL_VERSION, type FullState } from './contract';
-import { readSettings, type Settings } from './settings';
+import { readSettings, rereadSettings, type Settings } from './settings';
 
 export interface IrisCore {
   /** The settings as last read. */
@@ -44,9 +44,14 @@ export const createIrisCore = (folder: string): IrisCore => {
   const listeners = new Set<(state: FullState) => void>();
 
   // Re-reads the settings (e.g. after the user edits the file by hand) and
-  // tells the listeners if the full state changed.
+  // tells the listeners if the full state changed. A file caught mid-edit
+  // changes nothing: the last good settings stay until it's whole.
   const reread = () => {
-    settings = readSettings(folder);
+    const latest = rereadSettings(folder);
+    if (!latest) {
+      return;
+    }
+    settings = latest;
     const next = stateOf(settings);
     if (JSON.stringify(next) !== JSON.stringify(state)) {
       state = next;

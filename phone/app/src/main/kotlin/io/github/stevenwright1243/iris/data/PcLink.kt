@@ -86,8 +86,11 @@ class KtorPcLink(
                         is FullState -> {
                             send(PcLinkState.Connected(message))
                             client.webSocket("ws://$host/live") {
+                                // A message this version can't read (from a
+                                // newer PC app) is skipped, not fatal.
                                 for (frame in incoming) {
-                                    val update = (frame as? Frame.Text)?.let { decodePcMessage(it.readText()) }
+                                    val text = (frame as? Frame.Text)?.readText() ?: continue
+                                    val update = runCatching { decodePcMessage(text) }.getOrNull()
                                     if (update is FullState) send(PcLinkState.Connected(update))
                                 }
                             }
