@@ -3,6 +3,7 @@
     <string name="settings">Settings</string>
     <string name="open_settings">Open Settings</string>
     <string name="save">Save</string>
+    <string name="version">Iris %1$s</string>
     <string name="needs_pc_address">Set the PC\'s Tailscale name in Settings to see its projects.</string>
     <string name="no_projects">No projects yet. For now they\'re added in the PC app\'s settings file.</string>
     <string name="unreachable">Can\'t reach the PC: %1$s</string>

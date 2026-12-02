@@ -32,9 +32,15 @@ android {
         applicationId = "io.github.stevenwright1243.iris"
         minSdk = 24
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0"
+        // Raise both before building an APK to send to the phone
+        // (docs/agents/phone-trial.md): the Settings screen shows the name.
+        versionCode = 3
+        versionName = "0.2.1"
     }
+
+    // Names the built APK after the version (`iris-0.2.1-debug.apk`), so
+    // it's clear on the phone which file is which.
+    base.archivesName = "iris-${defaultConfig.versionName}"
 
     signingConfigs {
         if (keystoreProperties.exists()) {
