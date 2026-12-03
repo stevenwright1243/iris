@@ -5,39 +5,15 @@
 import { Menu, nativeImage, shell, Tray } from 'electron';
 import type { ListenStatus } from './server';
 import { isReachable, statusText } from './status-text';
+// The icon: Iris's eye (made by tools/icon/make-icons.py), in colour while
+// listening and in grey while it can't be reached. `?inline` has Vite put
+// each picture into the code as a data URL, so no image file has to ship
+// beside it.
+import liveIcon from '../assets/tray-live.png?inline';
+import waitingIcon from '../assets/tray-waiting.png?inline';
 
-// The icon: a disc drawn here as raw pixels (Chromium's native order,
-// blue-green-red-alpha, each colour already multiplied by its alpha), so no
-// image file has to ship with the app. Its edge is softened over one pixel.
-// Iris's blue-violet while listening; grey while it can't be reached.
-const SIZE = 32;
-const LIVE = { red: 0x5b, green: 0x6b, blue: 0xf0 };
-const WAITING = { red: 0x8a, green: 0x8a, blue: 0x8a };
-
-const discPixels = (colour: typeof LIVE) => {
-  const pixels = Buffer.alloc(SIZE * SIZE * 4);
-  const middle = SIZE / 2;
-  const radius = SIZE / 2 - 2;
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
-      const distance = Math.hypot(x + 0.5 - middle, y + 0.5 - middle);
-      // 1 inside, 0 outside, in between across the edge's pixel.
-      const alpha = Math.min(1, Math.max(0, radius + 0.5 - distance));
-      const at = (y * SIZE + x) * 4;
-      pixels[at] = Math.round(colour.blue * alpha);
-      pixels[at + 1] = Math.round(colour.green * alpha);
-      pixels[at + 2] = Math.round(colour.red * alpha);
-      pixels[at + 3] = Math.round(255 * alpha);
-    }
-  }
-  return pixels;
-};
-
-const iconOf = (colour: typeof LIVE) =>
-  nativeImage.createFromBitmap(discPixels(colour), {
-    width: SIZE,
-    height: SIZE,
-  });
+const LIVE = nativeImage.createFromDataURL(liveIcon);
+const WAITING = nativeImage.createFromDataURL(waitingIcon);
 
 /**
  * Puts the app's icon in the tray. Answers `showStatus`, to call whenever
@@ -49,7 +25,7 @@ export const createTray = (actions: {
   openDataFolder: () => void;
   quit: () => void;
 }) => {
-  const tray = new Tray(iconOf(WAITING));
+  const tray = new Tray(WAITING);
   const menu = Menu.buildFromTemplate([
     { label: 'Settings', click: actions.openSettings },
     { label: 'Open data folder', click: actions.openDataFolder },
@@ -62,7 +38,7 @@ export const createTray = (actions: {
   return {
     tray,
     showStatus: (status: ListenStatus) => {
-      tray.setImage(iconOf(isReachable(status) ? LIVE : WAITING));
+      tray.setImage(isReachable(status) ? LIVE : WAITING);
       tray.setToolTip(`Iris\n${statusText(status)}`);
     },
   };

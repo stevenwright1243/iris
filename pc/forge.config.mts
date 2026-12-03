@@ -10,9 +10,11 @@ import { FuseV1Options, FuseVersion } from '@electron/fuses';
 const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
+    // The .exe's icon (Forge adds `.ico`); made by tools/icon/make-icons.py.
+    icon: 'assets/icon',
   },
   rebuildConfig: {},
-  makers: [new MakerSquirrel({})],
+  makers: [new MakerSquirrel({ setupIcon: 'assets/icon.ico' })],
   plugins: [
     new VitePlugin({
       // Each `build` entry is bundled on its own: the main process and the

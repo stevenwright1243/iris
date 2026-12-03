@@ -2,7 +2,7 @@
 // a page can't (files, other processes, the network). Each window's page runs
 // in its own renderer process and reaches main only through preload.ts.
 // See: https://www.electronjs.org/docs/latest/tutorial/process-model
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage } from 'electron';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { dataFolder, prepareFolder } from './app-data';
@@ -12,6 +12,9 @@ import { realWindowsPort } from './real-windows-port';
 import { startServer } from './server';
 import { settingsWindowCalls } from './settings-window-calls';
 import { createTray, openFolder } from './tray';
+// The window's icon (the packaged .exe has it too, from forge.config.mts;
+// this one also shows in development). `?inline`: see tray.ts.
+import windowIcon from '../assets/icon.png?inline';
 
 // The Squirrel installer starts the app with special flags while installing
 // and uninstalling (to make shortcuts); quit straight away when it does.
@@ -34,6 +37,7 @@ const openSettings = () => {
     width: 560,
     height: 520,
     title: 'Iris',
+    icon: nativeImage.createFromDataURL(windowIcon),
     autoHideMenuBar: true,
     webPreferences: {
       // Forge's Vite plugin builds it as `.cjs`, beside main.
