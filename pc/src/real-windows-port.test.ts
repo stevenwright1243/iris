@@ -242,6 +242,28 @@ describe.runIf(process.platform === 'win32')(
       );
     }, 180_000);
 
+    it('runs a launcher named on its own, even when the PC app was started where Windows skips the current folder', async () => {
+      // An agent's shell sets this, so a PC app started from one handed it
+      // to its projects, and `start-dummy.bat` alone was "not recognized".
+      vi.stubEnv('NoDefaultCurrentDirectoryInExePath', '1');
+      try {
+        fs.writeFileSync(
+          path.join(project, 'start-dummy.bat'),
+          `@node ${scriptName}\r\n`,
+        );
+        coreWith('start-dummy.bat');
+        expect((await core!.start('p-dummy')).ok).toBe(true);
+        const log = path.join(folder, 'logs', 'p-dummy.log');
+        await until(
+          () =>
+            fs.existsSync(log) &&
+            fs.readFileSync(log, 'utf8').includes('dummy started'),
+        );
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }, 180_000);
+
     it('fails with the exit code when its command fails straight away', async () => {
       // Quotes inside the command reach node as typed.
       coreWith('node -e "process.exit(3)"');

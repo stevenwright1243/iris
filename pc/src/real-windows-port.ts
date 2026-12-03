@@ -295,6 +295,18 @@ const CMD = path.join(
   'cmd.exe',
 );
 
+// The environment a project gets: the PC app's own, less the setting that
+// stops Windows looking in the current folder for a program named on its
+// own (`start-comfyui.bat`), which an agent's shell sets and a PC app
+// started from one would pass on. Windows' names ignore case, so this
+// copy's names are compared that way.
+const projectEnvironment = () =>
+  Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => name.toLowerCase() !== 'nodefaultcurrentdirectoryinexepath',
+    ),
+  );
+
 // Starts `command` in `folder` (see windows-port.ts). Not `detached`: that
 // makes the command's own children open console windows. Only the `cmd.exe`
 // is tied to the PC app (Node ends it when the PC app quits); what it starts
@@ -320,6 +332,7 @@ const startCommand: WindowsPort['startCommand'] = async (
       ['/d', '/s', '/c', `"${command}"`],
       {
         cwd: folder,
+        env: projectEnvironment(),
         windowsHide: true,
         // Passed as written: Node would otherwise escape the quotes for
         // programs that read their arguments the C way, which cmd.exe
