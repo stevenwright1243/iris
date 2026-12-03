@@ -205,6 +205,23 @@
         button.addEventListener('pointerdown', (e) => e.preventDefault());
       }
 
+      // WebRTC's Opus is mono, at 32 kbps a channel, unless the answer asks
+      // for stereo; and the answer's own words also set up this side's
+      // decoder, so asking only in the PC's copy still played mono (the
+      // user, 2026-12-03). So the answer is amended here, before it's used
+      // and sent (as Vibepollo does): stereo, up to 510 kbps.
+      const stereo = ({ type, sdp }) => {
+        const pt = /a=rtpmap:(\d+) opus\/48000\/2/i.exec(sdp)?.[1];
+        if (!pt) return { type, sdp };
+        const fmtp = new RegExp(`a=fmtp:${pt} ([^\\r\\n]*)`);
+        return {
+          type,
+          sdp: sdp.replace(fmtp, (line, params) =>
+            `a=fmtp:${pt} ${params};stereo=1;sprop-stereo=1;maxaveragebitrate=510000`,
+          ),
+        };
+      };
+
       const answerOffer = async (sdp) => {
         pc?.close();
         pc = new RTCPeerConnection({});
@@ -223,7 +240,7 @@
         pc.onicecandidate = ({ candidate }) => candidate && send({ type: 'candidate', candidate });
         await pc.setRemoteDescription(sdp);
         const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
+        await pc.setLocalDescription(stereo(answer));
         send({ type: 'answer', sdp: pc.localDescription });
         send({ type: 'view', name: current });
       };
@@ -255,19 +272,24 @@
       // time; capture and the screen's own refresh aren't in it.
       let last;
       let lastSound;
-      // The sound's line: its codec's channels and bitrate, how long its
-      // jitter buffer holds it, and how much was made up for lost packets.
+      // The sound's lines: stereo or mono as each end has it, the bitrate,
+      // how long its jitter buffer holds it, and how much was made up for
+      // late or lost packets (each stretch of that is a cut-out), this
+      // second and since the start, so a screenshot after a cut shows it.
       const soundLine = (s, prev, byId, seconds) => {
         if (!s) return 'Sound: none';
         if (!prev) return 'Sound: starting';
         const d = (k) => (s[k] ?? 0) - (prev[k] ?? 0);
         const codec = byId.get(s.codecId);
-        const channels = senderStats.sound ?? '?';
+        const phoneChannels = /stereo=1/.test(codec?.sdpFmtpLine ?? '') ? 'stereo' : 'mono';
         const emitted = d('jitterBufferEmittedCount');
         const bufferMs = emitted ? (d('jitterBufferDelay') / emitted) * 1000 : 0;
         const samples = d('totalSamplesReceived');
         const concealed = samples ? (d('concealedSamples') / samples) * 100 : 0;
-        return `Sound: ${codec?.mimeType ?? '?'} ${channels}, ${((d('bytesReceived') * 8) / seconds / 1000).toFixed(0)} kbps, buffer ${bufferMs.toFixed(0)} ms, made up ${concealed.toFixed(1)}%, lost ${d('packetsLost')}${audio.paused || audio.muted ? ' (off on the phone)' : ''}`;
+        return [
+          `Sound: PC sends ${senderStats.sound ?? '?'}, phone plays ${phoneChannels}, ${((d('bytesReceived') * 8) / seconds / 1000).toFixed(0)} kbps, buffer ${bufferMs.toFixed(0)} ms, jitter ${((s.jitter ?? 0) * 1000).toFixed(0)} ms${audio.paused || audio.muted ? ' (off on the phone)' : ''}`,
+          `Sound gaps: made up ${concealed.toFixed(1)}% this second, lost ${d('packetsLost')}; since the start ${s.concealmentEvents ?? '?'} gaps, ${s.packetsLost ?? '?'} packets lost`,
+        ].join('\n');
       };
       setInterval(async () => {
         if (!pc) return;

@@ -103,21 +103,6 @@
         return [...codecs].sort((a, b) => rank(a) - rank(b));
       };
 
-      // WebRTC sends Opus in mono unless the other side's answer asks for
-      // stereo, and at 32 kbps a channel; the phone's Chrome never asks, so
-      // its answer is amended here (as Vibepollo does): stereo, 510 kbps.
-      const stereo = ({ type, sdp }) => {
-        const pt = /a=rtpmap:(\d+) opus\/48000\/2/i.exec(sdp)?.[1];
-        if (!pt) return { type, sdp };
-        const fmtp = new RegExp(`a=fmtp:${pt} ([^\\r\\n]*)`);
-        return {
-          type,
-          sdp: sdp.replace(fmtp, (line, params) =>
-            `a=fmtp:${pt} ${params};stereo=1;sprop-stereo=1;maxaveragebitrate=510000`,
-          ),
-        };
-      };
-
       const applyView = async () => {
         if (!sender) return;
         const parameters = sender.getParameters();
@@ -188,7 +173,7 @@
         socket.onmessage = async ({ data }) => {
           const message = JSON.parse(data);
           if (message.type === 'viewerJoined') await startCall();
-          if (message.type === 'answer') await pc.setRemoteDescription(stereo(message.sdp));
+          if (message.type === 'answer') await pc.setRemoteDescription(message.sdp);
           if (message.type === 'candidate') await pc.addIceCandidate(message.candidate);
           if (message.type === 'view' && VIEWS[message.name]) {
             view = VIEWS[message.name];
