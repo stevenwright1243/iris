@@ -42,14 +42,16 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.ui.folderbrowser.BrowseButton
 import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowserDialog
 
-// The Settings screen: the PC's Tailscale name, kept on the phone; and the
-// PC app's project folders, kept on the PC.
+// The Settings screen: the PC's Tailscale name and how this phone notifies,
+// kept on the phone; and the PC app's thread watch and project folders,
+// kept on the PC.
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
@@ -98,6 +100,34 @@ fun SettingsScreen(
             viewModel.setWarnInNotification(enabled)
         }
     }
+    // The thread watch's news comes as notifications too, so turning it on
+    // asks the same way; and on any Android version the user may have
+    // turned Iris's notifications off, which is said instead of turning the
+    // watch on for nothing.
+    val threadWatch by viewModel.threadWatch.collectAsStateWithLifecycle()
+    val threadsRefusedText = stringResource(R.string.thread_notifications_refused)
+    val turnThreadsOnIfAllowed = {
+        if (NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            viewModel.setThreadWatch(true)
+        } else {
+            viewModel.notificationsRefused(threadsRefusedText)
+        }
+    }
+    // Whatever the user answers, `turnThreadsOnIfAllowed` looks again.
+    val askToNotifyOfThreads =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { turnThreadsOnIfAllowed() }
+    val onThreadWatchChange = { on: Boolean ->
+        val mustAsk =
+            on &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+        when {
+            mustAsk -> askToNotifyOfThreads.launch(Manifest.permission.POST_NOTIFICATIONS)
+            on -> turnThreadsOnIfAllowed()
+            else -> viewModel.setThreadWatch(false)
+        }
+    }
     SettingsScreen(
         savedAddress = saved,
         version = version,
@@ -114,6 +144,8 @@ fun SettingsScreen(
         onMessageShown = viewModel::messageShown,
         warnInNotification = warnInNotification,
         onWarnChange = onWarnChange,
+        threadWatch = threadWatch,
+        onThreadWatchChange = onThreadWatchChange,
         threadsSilent = threadsSilent,
         onThreadsSilentChange = viewModel::setThreadsSilent,
     )
@@ -134,6 +166,8 @@ internal fun SettingsScreen(
     onMessageShown: () -> Unit = {},
     warnInNotification: Boolean = false,
     onWarnChange: (Boolean) -> Unit = {},
+    threadWatch: ThreadWatchRow? = null,
+    onThreadWatchChange: (Boolean) -> Unit = {},
     threadsSilent: Boolean = false,
     onThreadsSilentChange: (Boolean) -> Unit = {},
 ) {
@@ -175,13 +209,7 @@ internal fun SettingsScreen(
                 Text(stringResource(R.string.save))
             }
             Warnings(warnInNotification, onWarnChange)
-            SwitchSetting(
-                heading = stringResource(R.string.threads_heading),
-                label = stringResource(R.string.threads_silent),
-                help = stringResource(R.string.threads_silent_help),
-                enabled = threadsSilent,
-                onChange = onThreadsSilentChange,
-            )
+            Threads(threadWatch, onThreadWatchChange, threadsSilent, onThreadsSilentChange)
             ProjectFolders(projectFolders, onAddProjectFolder, onRemoveProjectFolder, onBrowse)
             if (version != null) {
                 Text(
@@ -195,50 +223,89 @@ internal fun SettingsScreen(
 }
 
 // Whether a shortcut's warning (Voice's mic disconnected) comes as a
-// notification.
+// notification: one switch, with what it means under it.
 @Composable
 private fun Warnings(
     enabled: Boolean,
     onChange: (Boolean) -> Unit,
-) = SwitchSetting(
-    heading = stringResource(R.string.warnings_heading),
-    label = stringResource(R.string.warn_in_notification),
-    help = stringResource(R.string.warn_in_notification_help),
-    enabled = enabled,
-    onChange = onChange,
-)
-
-// One setting that's on or off, under its heading: one switch, the whole
-// row tappable, with what it means under it.
-@Composable
-private fun SwitchSetting(
-    heading: String,
-    label: String,
-    help: String,
-    enabled: Boolean,
-    onChange: (Boolean) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            heading,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        // `toggleable`: a tap anywhere on the row flips the switch, and a
-        // screen reader reads the row as one switch.
-        Row(
-            Modifier.fillMaxWidth().toggleable(value = enabled, role = Role.Switch, onValueChange = onChange),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                label,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f),
-            )
-            // `onCheckedChange = null`: the row handles the tap.
-            Switch(checked = enabled, onCheckedChange = null)
+        SettingHeading(stringResource(R.string.warnings_heading))
+        SwitchRow(stringResource(R.string.warn_in_notification), enabled, onChange)
+        Text(stringResource(R.string.warn_in_notification_help), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+// T3 Code's threads: the thread watch's switch (the PC app's, so only
+// while it's connected: [watch] is null otherwise, which says to connect
+// first), with what it does and, while it's on, how the threads stand or
+// why the PC app can't read them; then whether its news comes silently,
+// which is this phone's own setting.
+@Composable
+private fun Threads(
+    watch: ThreadWatchRow?,
+    onWatchChange: (Boolean) -> Unit,
+    silent: Boolean,
+    onSilentChange: (Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingHeading(stringResource(R.string.threads_heading))
+        if (watch == null) {
+            Text(stringResource(R.string.threads_offline), style = MaterialTheme.typography.bodyMedium)
+        } else {
+            SwitchRow(stringResource(R.string.threads_notify), watch.on, onWatchChange, canTap = watch.canTap)
+            Text(stringResource(R.string.threads_notify_help), style = MaterialTheme.typography.bodySmall)
+            // The problem, in the PC app's words, or else how the threads
+            // stand: only while the watch is on (`?:` takes the first that
+            // isn't null, and `?.let` shows nothing when both are).
+            (watch.problem ?: watch.summary)?.let { status ->
+                Text(
+                    status,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color =
+                        if (watch.problem != null) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                )
+            }
         }
-        Text(help, style = MaterialTheme.typography.bodySmall)
+        SwitchRow(stringResource(R.string.threads_silent), silent, onSilentChange)
+        Text(stringResource(R.string.threads_silent_help), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+// The name over a group of settings.
+@Composable
+private fun SettingHeading(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+}
+
+// One setting that's on or off: its name and a switch, the whole row
+// tappable unless [canTap] is false (the switch then shows greyed).
+@Composable
+private fun SwitchRow(
+    label: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    canTap: Boolean = true,
+) {
+    // `toggleable`: a tap anywhere on the row flips the switch, and a
+    // screen reader reads the row as one switch.
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, enabled = canTap, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        // `onCheckedChange = null`: the row handles the tap.
+        Switch(checked = checked, onCheckedChange = null, enabled = canTap)
     }
 }
 

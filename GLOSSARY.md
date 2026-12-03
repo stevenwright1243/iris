@@ -47,7 +47,7 @@ One conversation with a coding agent in T3 Code on the PC. Not part of Iris: Iri
 _Avoid_: chat, session, task, job
 
 **Thread watch**:
-The PC app reading T3 Code's threads every few seconds, while its switch on the phone app's main screen is on, so the phone app can notify the user. Off, Iris asks T3 Code nothing.
+The PC app reading T3 Code's threads every few seconds, while its switch in the phone app's Settings is on, so the phone app can notify the user; the phone app's main screen then says how the threads stand, beside its name. Off, Iris asks T3 Code nothing.
 _Avoid_: monitor, service, poller, listener
 
 **Thread news**:

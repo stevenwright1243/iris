@@ -88,10 +88,6 @@ class ProjectsViewModel(
     private val icons = MutableStateFlow(emptyMap<String, ByteArray>())
     private val iconsAsked = mutableSetOf<String>()
 
-    // What the T3 threads switch was last turned to, until the PC app's new
-    // state shows it; null when no tap is waiting.
-    private val pendingThreads = MutableStateFlow<Boolean?>(null)
-
     // Whether the thread watch was on in the full state last shown; false
     // while the PC is out of reach, so the background watch is asked for
     // again once it's back.
@@ -109,37 +105,8 @@ class ProjectsViewModel(
     // doesn't reconnect.
     // `onEach` notes each new state from the PC link as it passes, first.
     val uiState: StateFlow<ProjectsUiState> =
-        combine(pcLink.state.onEach(::noteShown), pending, pendingShortcuts, icons, pendingThreads, ::uiStateOf)
+        combine(pcLink.state.onEach(::noteShown), pending, pendingShortcuts, icons, ::uiStateOf)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ProjectsUiState.Loading)
-
-    /**
-     * Turns the PC app's thread watch on or off: the T3 threads switch. It
-     * shows as asked at once; a second tap before the PC app's new state
-     * shows does nothing.
-     */
-    fun setThreadWatch(on: Boolean) {
-        if (pendingThreads.value != null) return
-        pendingThreads.value = on
-        viewModelScope.launch {
-            when (val answer = pcLink.setThreadWatch(on)) {
-                is CommandAnswer.NotDone -> {
-                    pendingThreads.value = null
-                    _message.value = answer.message
-                }
-
-                // Shown already: done. Otherwise the marker stays until
-                // the PC app's push shows it (`noteShown`).
-                is CommandAnswer.Done -> {
-                    if (threadsOn == on) pendingThreads.value = null
-                }
-            }
-        }
-    }
-
-    /** Says why the thread watch can't be turned on ([text]: Android refused notifications). */
-    fun notificationsRefused(text: String) {
-        _message.value = text
-    }
 
     /**
      * Taps a shortcut: a switch turns to the other state (on, when it can't
@@ -309,17 +276,15 @@ class ProjectsViewModel(
         // known may not be this PC's.
         if (link is PcLinkState.NoPcAddress || link is PcLinkState.Connecting) lastKnown = null
         if (link !is PcLinkState.Connected) {
-            // A tap on the T3 threads switch can't be waited on any longer.
             threadsOn = false
-            pendingThreads.value = null
             return
         }
-        // The thread watch newly on (or the PC back in reach with it on):
-        // the background watch is asked for, to tell its news.
+        // The thread watch newly on (turned on in Settings, or the PC back
+        // in reach with it on): the background watch is asked for, to tell
+        // its news.
         val threads = link.state.threadWatch.on
         if (threads && !threadsOn) warningWatch.keepWatching(forThreads = true)
         threadsOn = threads
-        if (pendingThreads.value == threads) pendingThreads.value = null
         lastKnown = link.state
         shown = link.state.projects.associate { it.id to it.state }
         handOff = link.state.artemis
@@ -337,7 +302,6 @@ class ProjectsViewModel(
         pending: Map<String, PendingTap>,
         pendingShortcuts: Map<String, ShortcutTap>,
         icons: Map<String, ByteArray>,
-        pendingThreads: Boolean?,
     ): ProjectsUiState =
         when (link) {
             PcLinkState.NoPcAddress -> {
@@ -352,7 +316,7 @@ class ProjectsViewModel(
                 ProjectsUiState.Projects(
                     rowsOf(link.state, pending, live = true),
                     shortcuts = tilesOf(link.state, pendingShortcuts, icons, live = true),
-                    threads = threadsOf(link.state.threadWatch, pendingThreads, live = true),
+                    threads = threadsOf(link.state.threadWatch),
                 )
             }
 
@@ -372,7 +336,7 @@ class ProjectsViewModel(
                         rowsOf(it, pending, live = false),
                         offlineSince = link.since,
                         shortcuts = tilesOf(it, pendingShortcuts, icons, live = false),
-                        threads = threadsOf(it.threadWatch, pendingThreads, live = false),
+                        threads = threadsOf(it.threadWatch),
                     )
                 } ?: ProjectsUiState.Unreachable(link.reason, link.since)
             }
@@ -407,20 +371,16 @@ class ProjectsViewModel(
             )
         }
 
-    // The T3 threads row: on as the PC app says, or as just asked while a
-    // tap waits ([asked]); how the threads stand only once the PC app says
-    // it's on. While not [live], or while a tap waits, it can't be tapped.
-    private fun threadsOf(
-        watch: ThreadWatch,
-        asked: Boolean?,
-        live: Boolean,
-    ) = ThreadsRow(
-        // `?:` gives the right-hand side when no tap is waiting.
-        on = asked ?: watch.on,
-        summary = if (watch.on) threadSummary(watch) else null,
-        problem = watch.problem,
-        canTap = live && asked == null,
-    )
+    // What the top of the screen says of T3 Code's threads, beside the
+    // app's name: nothing while the thread watch is off; how they stand
+    // while it's on; or, while the PC app can't read them, that it can't
+    // (Settings says why: the PC app's own words are too long for there).
+    private fun threadsOf(watch: ThreadWatch) =
+        when {
+            !watch.on -> null
+            watch.problem != null -> ThreadsLine(CANT_READ_THREADS, problem = true)
+            else -> ThreadsLine(threadSummary(watch))
+        }
 
     // The shortcut grid's tiles, in the PC app's order. While not [live],
     // none can be tapped.
@@ -456,6 +416,7 @@ class ProjectsViewModel(
         const val NO_ARTEMIS =
             "Artemis isn't installed on this phone ($ARTEMIS_PACKAGE). Install it to see the PC's screen."
         const val NO_BROWSER = "There's no web browser on this phone to open the page in."
+        const val CANT_READ_THREADS = "Can't read T3 threads"
     }
 }
 
@@ -476,16 +437,11 @@ data class ProjectRow(
     val webAddress: String? = null,
 )
 
-/** The T3 threads row: the thread watch's switch, and how the threads stand. */
-data class ThreadsRow(
-    /** Whether the switch shows on. */
-    val on: Boolean = false,
-    /** How the threads stand, in a few words ("2 working"), while the watch is on; null while off. */
-    val summary: String? = null,
-    /** Why the PC app can't read T3 Code's threads, in its words; null when it can. */
-    val problem: String? = null,
-    /** Whether a tap does anything now. */
-    val canTap: Boolean = false,
+/** How T3 Code's threads stand, in a few words, for beside the app's name at the top of the screen. */
+data class ThreadsLine(
+    val text: String,
+    /** Whether [text] says something's wrong (the PC app can't read the threads), not how they stand. */
+    val problem: Boolean = false,
 )
 
 /** One tile of the shortcut grid. */
@@ -539,8 +495,8 @@ sealed interface ProjectsUiState {
         val offlineSince: Long? = null,
         /** The shortcut grid, in the PC app's order. */
         val shortcuts: List<ShortcutTile> = emptyList(),
-        /** The T3 threads row. */
-        val threads: ThreadsRow = ThreadsRow(),
+        /** How T3 Code's threads stand, while the thread watch is on; null while it's off. */
+        val threads: ThreadsLine? = null,
     ) : ProjectsUiState
 
     data class Refused(

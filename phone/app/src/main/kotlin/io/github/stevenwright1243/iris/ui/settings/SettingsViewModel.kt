@@ -11,18 +11,23 @@ import io.github.stevenwright1243.iris.data.ThreadNoticeStore
 import io.github.stevenwright1243.iris.data.WarningSettingStore
 import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowser
 import io.github.stevenwright1243.iris.watch.WarningWatch
+import io.github.stevenwright1243.iris.watch.threadSummary
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 // Holds the Settings screen's state: the saved PC address, and saving a new
-// one; whether warnings come as notifications, and whether thread news
-// comes silently; and the PC app's project folders, adding and removing
-// them.
+// one; whether warnings come as notifications; the PC app's thread watch
+// (its switch), and whether its news comes silently; and the PC app's
+// project folders, adding and removing them.
 class SettingsViewModel(
     private val store: PcAddressStore,
     private val pcLink: PcLink,
@@ -60,14 +65,85 @@ class SettingsViewModel(
     val savedAddress: StateFlow<String?> =
         store.address.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    // What the thread watch's switch was last turned to, until the PC app's
+    // new state shows it; null when no tap is waiting.
+    private val pendingThreads = MutableStateFlow<Boolean?>(null)
+
+    // Whether the thread watch is on in the full state last shown; null
+    // while the PC app isn't connected.
+    private var threadsOn: Boolean? = null
+
+    // The PC link's state, read once for everything here that shows it
+    // (each reader of `pcLink.state` would otherwise open a connection of
+    // its own), and only while the screen shows, plus 5 s so a rotation
+    // doesn't reconnect. `replay = 1`: a new reader gets the latest state
+    // at once. `onEach` notes each state as it passes, first.
+    private val link: SharedFlow<PcLinkState> =
+        pcLink.state
+            .onEach(::noteThreads)
+            .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
+
     /**
      * The PC app's project folders; null while it isn't connected. (`as?`
      * gives null when the state isn't Connected, and `?.` then stops there.)
      */
     val projectFolders: StateFlow<List<String>?> =
-        pcLink.state
+        link
             .map { (it as? PcLinkState.Connected)?.state?.projectFolders }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /**
+     * The thread watch's switch: on as the PC app says, or as just asked
+     * while a tap waits, with how T3 Code's threads stand once the PC app
+     * says it's on. Null while the PC app isn't connected. (`combine`: a new
+     * value whenever the PC link's state or the waiting tap changes.)
+     */
+    val threadWatch: StateFlow<ThreadWatchRow?> =
+        combine(link, pendingThreads) { state, asked ->
+            (state as? PcLinkState.Connected)?.state?.threadWatch?.let { watch ->
+                ThreadWatchRow(
+                    // `?:` gives the right-hand side when no tap is waiting.
+                    on = asked ?: watch.on,
+                    summary = if (watch.on) threadSummary(watch) else null,
+                    problem = watch.problem,
+                    canTap = asked == null,
+                )
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /**
+     * Turns the PC app's thread watch on or off. The switch shows as asked
+     * at once; a second tap before the PC app's new state shows does
+     * nothing. Turned on, the background watch is asked for straight away,
+     * so the news comes even if Iris is left from this screen.
+     */
+    fun setThreadWatch(on: Boolean) {
+        if (pendingThreads.value != null) return
+        pendingThreads.value = on
+        viewModelScope.launch {
+            when (val answer = pcLink.setThreadWatch(on)) {
+                is CommandAnswer.NotDone -> {
+                    pendingThreads.value = null
+                    _message.value = answer.message
+                }
+
+                is CommandAnswer.Done -> {
+                    if (answer.state.threadWatch.on) warningWatch.keepWatching(forThreads = true)
+                    // Shown already: done. Otherwise the marker stays until
+                    // the PC app's push shows it (`noteThreads`).
+                    if (threadsOn == on) pendingThreads.value = null
+                }
+            }
+        }
+    }
+
+    // Notes whether the thread watch is on as now shown, and drops the
+    // marker of a tap whose result shows (or can't be waited on any longer:
+    // the PC app is out of reach).
+    private fun noteThreads(state: PcLinkState) {
+        threadsOn = (state as? PcLinkState.Connected)?.state?.threadWatch?.on
+        if (threadsOn == null || pendingThreads.value == threadsOn) pendingThreads.value = null
+    }
 
     private val _message = MutableStateFlow<String?>(null)
 
@@ -111,3 +187,15 @@ class SettingsViewModel(
         _message.value = null
     }
 }
+
+/** The thread watch's switch in Settings, and how the threads stand. */
+data class ThreadWatchRow(
+    /** Whether the switch shows on. */
+    val on: Boolean = false,
+    /** How the threads stand, in a few words ("2 working"), while the watch is on; null while off. */
+    val summary: String? = null,
+    /** Why the PC app can't read T3 Code's threads, in its words; null when it can. */
+    val problem: String? = null,
+    /** Whether a tap does anything now. */
+    val canTap: Boolean = false,
+)

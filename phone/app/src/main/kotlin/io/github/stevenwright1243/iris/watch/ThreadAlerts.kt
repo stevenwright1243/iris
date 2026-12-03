@@ -58,8 +58,9 @@ class ThreadAlerts(
 }
 
 /**
- * The thread watch in a few words, for the main screen's row and the
- * background watch's own notification: how many threads are working and how
+ * The thread watch in a few words, for beside the app's name on the main
+ * screen, under its switch in Settings, and in the background watch's own
+ * notification: how many threads are working and how
  * many wait on the user ("2 working · 1 waiting on you"), or that none are.
  */
 fun threadSummary(watch: ThreadWatch): String =
