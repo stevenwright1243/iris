@@ -425,8 +425,9 @@ pub struct NVencConfigAV1 {
     tier: u32,
     min_part_size: NVencAV1PartSize,
     max_part_size: NVencAV1PartSize,
-    bitflags: u32,
-    idr_period: u32,
+    // Iris: public.
+    pub bitflags: u32,
+    pub idr_period: u32,
     intra_refresh_period: u32,
     intra_refresh_count: u32,
     max_num_ref_frames_in_dpb: u32,
@@ -471,7 +472,8 @@ pub union NVencCodecConfig {
     // Iris: public.
     pub h264: ManuallyDrop<NVencConfigH264>,
     hevc: ManuallyDrop<NVencConfigHEVC>,
-    av1: ManuallyDrop<NVencConfigAV1>,
+    // Iris: public.
+    pub av1: ManuallyDrop<NVencConfigAV1>,
     h264_meonly: ManuallyDrop<NVencConfigH264MeOnly>,
     hevc_meonly: ManuallyDrop<NVencConfigHEVCMeOnly>,
     rsvd: [u32; 320],

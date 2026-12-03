@@ -23,6 +23,7 @@ use anyhow::{Context, Result, anyhow};
 use serde::Deserialize;
 use serde_json::json;
 use str0m::change::{SdpAnswer, SdpPendingOffer};
+use str0m::format::Codec as RtcCodec;
 use str0m::media::{Direction, Frequency, MediaKind, MediaTime, Mid, Pt};
 use str0m::net::{Protocol, Receive};
 use str0m::rtp::Extension;
@@ -30,6 +31,7 @@ use str0m::stats::MediaEgressStats;
 use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc};
 
 use crate::capture::Tick;
+use crate::encode::Codec;
 use crate::picture::{self, Picture};
 
 /// The picture's bitrate, in bits a second: measured beside a game at 4K
@@ -45,8 +47,6 @@ const H264_HIGH_PROFILES: [u32; 2] = [0x640c1f, 0x64001f];
 /// The playout-delay extension's id in the offer: frames marked "show at
 /// once" (up to 100 ms of smoothing), as the Chromium sender did.
 const PLAYOUT_DELAY_ID: u8 = 6;
-/// What the phone app's readout shows as the encoder.
-const ENCODER_NAME: &str = "NVENC (helper)";
 
 /// From the PC app: the phone's answer and candidates.
 #[derive(Deserialize)]
@@ -85,7 +85,9 @@ enum Msg {
     Frame(Encoded),
     Second(Second),
     FromPc(FromPc),
-    /// The picture thread stopped, in words for the user.
+    /// The picture has started: its width, height and codec.
+    Started(u32, u32, Codec),
+    /// The picture couldn't go on, in words for the user.
     Failed(String),
     /// stdin closed: the PC app is done with us.
     Quit,
@@ -124,34 +126,10 @@ pub fn serve() -> Result<()> {
         let _ = to_net.send(Msg::Quit);
     });
 
-    // The picture, on its own thread (its capture lives there); it says
-    // once it's ready, with the size it sends, or why it couldn't start.
-    let (ready_tx, ready_rx) = mpsc::channel::<Result<(u32, u32), String>>();
-    {
-        let tx = tx.clone();
-        let quit = quit.clone();
-        let want_key = want_key.clone();
-        std::thread::spawn(move || {
-            if let Err(e) = run_picture(&tx, &ready_tx, &quit, &want_key) {
-                let _ = ready_tx.send(Err(format!("{e:#}")));
-                let _ = tx.send(Msg::Failed(format!("{e:#}")));
-            }
-        });
-    }
-    let size = match ready_rx.recv() {
-        Ok(Ok(size)) => size,
-        Ok(Err(reason)) => fail(&format!("it couldn't capture the LG ({reason}).")),
-        Err(_) => fail("its picture thread stopped."),
-    };
-    eprintln!(
-        "sending {}x{} at {} Mbps",
-        size.0,
-        size.1,
-        BITRATE / 1_000_000
-    );
-
-    let mut net = Net::start(tx, want_key)?;
+    let mut net = Net::start(tx.clone(), want_key.clone(), &crate::codecs_allowed()?)?;
     let mut sent = Sent::default();
+    // What's sent, once the picture has started: its size and codec.
+    let mut sending: Option<(u32, u32, Codec)> = None;
     let mut timeout = net.drain()?;
     loop {
         let wait = timeout.saturating_duration_since(Instant::now());
@@ -188,13 +166,30 @@ pub fn serve() -> Result<()> {
             }
             Msg::Frame(frame) => net.write(frame, &mut sent)?,
             Msg::Second(second) => {
-                if net.connected {
-                    sent.report(second, size, net.egress.as_ref());
+                if let (true, Some(sending)) = (net.connected, sending) {
+                    sent.report(second, sending, net.egress.as_ref());
                 }
             }
-            Msg::FromPc(FromPc::Answer { sdp }) => net.accept_answer(&sdp)?,
+            Msg::FromPc(FromPc::Answer { sdp }) => {
+                // The picture starts once the phone has said which codec
+                // it takes, on its own thread (its capture lives there).
+                if let Some(codec) = net.accept_answer(&sdp)? {
+                    let tx = tx.clone();
+                    let quit = quit.clone();
+                    let want_key = want_key.clone();
+                    std::thread::spawn(move || run_picture(codec, &tx, &quit, &want_key));
+                }
+            }
             Msg::FromPc(FromPc::Candidate { candidate }) => net.add_candidate(&candidate)?,
-            Msg::Failed(reason) => fail(&format!("its picture stopped ({reason}).")),
+            Msg::Started(width, height, codec) => {
+                eprintln!(
+                    "sending {width}x{height} in {} at {} Mbps",
+                    codec.name(),
+                    BITRATE / 1_000_000
+                );
+                sending = Some((width, height, codec));
+            }
+            Msg::Failed(reason) => fail(&reason),
             Msg::Quit => break,
         }
         timeout = net.drain()?;
@@ -204,17 +199,32 @@ pub fn serve() -> Result<()> {
     Ok(())
 }
 
-/// The picture thread: capture, encode, hand each frame to the network.
-fn run_picture(
+/// The picture thread: capture, encode in `codec`, hand each frame to the
+/// network. Says when it has started, or why it couldn't go on.
+fn run_picture(codec: Codec, tx: &Sender<Msg>, quit: &AtomicBool, want_key: &AtomicBool) {
+    let picture = match picture::start(codec, BITRATE) {
+        Ok(picture) => picture,
+        Err(e) => {
+            let _ = tx.send(Msg::Failed(format!("it couldn't capture the LG ({e:#}).")));
+            return;
+        }
+    };
+    let encoder = &picture.feed.encoder;
+    let _ = tx.send(Msg::Started(encoder.width, encoder.height, codec));
+    if let Err(e) = send_picture(picture, tx, quit, want_key) {
+        let _ = tx.send(Msg::Failed(format!("its picture stopped ({e:#}).")));
+    }
+}
+
+fn send_picture(
+    picture: Picture,
     tx: &Sender<Msg>,
-    ready: &Sender<Result<(u32, u32), String>>,
     quit: &AtomicBool,
     want_key: &AtomicBool,
 ) -> Result<()> {
     let Picture {
         capture, mut feed, ..
-    } = picture::start(BITRATE)?;
-    let _ = ready.send(Ok((feed.encoder.width, feed.encoder.height)));
+    } = picture;
     let mut second = Second::default();
     let mut second_started = Instant::now();
     let mut last_new: Option<Instant> = None;
@@ -271,8 +281,9 @@ struct Net {
 impl Net {
     /// Binds a UDP socket on each of this PC's IPv4 addresses (Tailscale's
     /// and the home network's), offers them with the picture, and says the
-    /// offer to the PC app.
-    fn start(tx: Sender<Msg>, want_key: Arc<AtomicBool>) -> Result<Self> {
+    /// offer to the PC app, in `codecs` (most wanted first: the first the
+    /// phone takes is sent).
+    fn start(tx: Sender<Msg>, want_key: Arc<AtomicBool>, codecs: &[Codec]) -> Result<Self> {
         let mut config = Rtc::builder()
             .clear_codecs()
             .set_extension(PLAYOUT_DELAY_ID, Extension::PlayoutDelay)
@@ -280,11 +291,21 @@ impl Net {
             // resends too (the default holds 1000).
             .set_send_buffer_video(4000)
             .set_stats_interval(Some(Duration::from_secs(1)));
-        for (i, profile) in H264_HIGH_PROFILES.into_iter().enumerate() {
-            let pt = 102 + 2 * i as u8;
-            config
-                .codec_config()
-                .add_h264(pt.into(), Some((pt + 1).into()), true, profile);
+        for codec in codecs {
+            match codec {
+                Codec::Av1 => config.codec_config().enable_av1(true),
+                Codec::H264 => {
+                    for (i, profile) in H264_HIGH_PROFILES.into_iter().enumerate() {
+                        let pt = 102 + 2 * i as u8;
+                        config.codec_config().add_h264(
+                            pt.into(),
+                            Some((pt + 1).into()),
+                            true,
+                            profile,
+                        );
+                    }
+                }
+            }
         }
         let mut rtc = config.build(Instant::now());
 
@@ -335,29 +356,35 @@ impl Net {
         })
     }
 
-    fn accept_answer(&mut self, sdp: &str) -> Result<()> {
+    /// Takes the phone's answer, and hands back the codec it took (the
+    /// first of ours it lists, in our order), or None for a second answer.
+    fn accept_answer(&mut self, sdp: &str) -> Result<Option<Codec>> {
         let Some(pending) = self.pending.take() else {
             eprintln!("a second answer, ignored");
-            return Ok(());
+            return Ok(None);
         };
         let answer = SdpAnswer::from_sdp_string(sdp).context("the phone's answer")?;
         self.rtc
             .sdp_api()
             .accept_answer(pending, answer)
             .context("the phone's answer")?;
-        self.pt = self
-            .rtc
-            .writer(self.mid)
-            .and_then(|w| w.payload_params().next().map(|p| p.pt()));
-        if self.pt.is_none() {
-            fail("the phone took none of the picture's formats (H.264 High).");
-        }
+        let taken = self.rtc.writer(self.mid).and_then(|w| {
+            w.payload_params().find_map(|p| match p.spec().codec {
+                RtcCodec::Av1 => Some((p.pt(), Codec::Av1)),
+                RtcCodec::H264 => Some((p.pt(), Codec::H264)),
+                _ => None,
+            })
+        });
+        let Some((pt, codec)) = taken else {
+            fail("the phone took none of the picture's formats (AV1, H.264 High).");
+        };
+        self.pt = Some(pt);
         // Each change to str0m is followed by a drain (its rule).
         for candidate in std::mem::take(&mut self.early) {
             self.drain()?;
             self.add_candidate(&candidate)?;
         }
-        Ok(())
+        Ok(Some(codec))
     }
 
     fn add_candidate(&mut self, line: &str) -> Result<()> {
@@ -474,14 +501,19 @@ struct Sent {
 }
 
 impl Sent {
-    fn report(&mut self, s: Second, size: (u32, u32), egress: Option<&MediaEgressStats>) {
+    fn report(
+        &mut self,
+        s: Second,
+        (width, height, codec): (u32, u32, Codec),
+        egress: Option<&MediaEgressStats>,
+    ) {
         let frames = s.new + s.repeated;
         let round = |n: f64| (n * 10.0).round() / 10.0;
         say(json!({
             "type": "senderStats",
-            "encoder": ENCODER_NAME,
-            "width": size.0,
-            "height": size.1,
+            "encoder": format!("NVENC {} (helper)", codec.name()),
+            "width": width,
+            "height": height,
             "fps": frames,
             "mbps": round(s.bytes as f64 * 8.0 / 1e6),
             "encodeMs": if frames > 0 { round(s.encode_ms / frames as f64) } else { 0.0 },

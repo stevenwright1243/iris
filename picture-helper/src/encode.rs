@@ -1,8 +1,8 @@
-//! NVIDIA's H.264 encoder, set up the way Apollo sets it up for streaming:
-//! the fastest preset tuned for the lowest delay, a steady bitrate with
-//! room for one frame (so no frame waits behind a big one), no B-frames,
-//! and a key frame only at the start and when asked for (after the phone
-//! loses one).
+//! NVIDIA's encoder, AV1 or H.264, set up the way Apollo sets it up for
+//! streaming: the fastest preset tuned for the lowest delay, a steady
+//! bitrate with room for one frame (so no frame waits behind a big one), no
+//! B-frames, and a key frame only at the start and when asked for (after
+//! the phone loses one).
 
 use anyhow::{Result, anyhow};
 use nvenc::bitstream::BitStream;
@@ -12,16 +12,45 @@ use nvenc::sys::enums::{
     NVencBufferFormat, NVencParamsRcMode, NVencPicFlags, NVencPicStruct, NVencPicType,
     NVencTuningInfo,
 };
-use nvenc::sys::guids::{NV_ENC_CODEC_H264_GUID, NV_ENC_PRESET_P1_GUID};
+use nvenc::sys::guids::{NV_ENC_CODEC_AV1_GUID, NV_ENC_CODEC_H264_GUID, NV_ENC_PRESET_P1_GUID};
 use windows::Win32::Graphics::Direct3D11::{ID3D11Device, ID3D11Texture2D};
 
 use crate::FRAME_RATE;
 use crate::gpu::texture;
 
+/// The kinds of video NVIDIA's encoder makes for the phone.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Codec {
+    /// About 30-50% fewer bits than H.264 for the same picture, and up to
+    /// 8192 pixels across.
+    Av1,
+    /// What every phone decodes; up to 4096 across.
+    H264,
+}
+
+impl Codec {
+    /// The widest picture NVIDIA's encoder takes in it: a 5K2K LG (5120
+    /// across) is shrunk for H.264.
+    pub fn most_width(self) -> u32 {
+        match self {
+            Codec::Av1 => 8192,
+            Codec::H264 => 4096,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Codec::Av1 => "AV1",
+            Codec::H264 => "H.264",
+        }
+    }
+}
+
 /// One encoder, encoding whatever is in its `input` texture.
 pub struct Encoder {
     /// What it encodes: copy (or scale) each frame here first.
     pub input: ID3D11Texture2D,
+    pub codec: Codec,
     pub width: u32,
     pub height: u32,
     // (Dropped in this order; each holds the encoder alive itself.)
@@ -32,13 +61,24 @@ pub struct Encoder {
 }
 
 impl Encoder {
-    /// An encoder for `width` x `height` at `bitrate` bits a second.
-    pub fn new(device: &ID3D11Device, width: u32, height: u32, bitrate: u32) -> Result<Self> {
+    /// A `codec` encoder for `width` x `height` at `bitrate` bits a second.
+    pub fn new(
+        device: &ID3D11Device,
+        codec: Codec,
+        width: u32,
+        height: u32,
+        bitrate: u32,
+    ) -> Result<Self> {
+        // (A Guid can't be copied: one made each time it's needed.)
+        let codec_guid = || match codec {
+            Codec::Av1 => NV_ENC_CODEC_AV1_GUID,
+            Codec::H264 => NV_ENC_CODEC_H264_GUID,
+        };
         let session =
             Session::open_dx(device).map_err(|e| anyhow!("NVENC wouldn't open: {e:?}"))?;
         let (session, mut config) = session
             .get_encode_preset_config_ex(
-                NV_ENC_CODEC_H264_GUID,
+                codec_guid(),
                 NV_ENC_PRESET_P1_GUID,
                 NVencTuningInfo::UltraLowLatency,
             )
@@ -53,11 +93,14 @@ impl Encoder {
         cfg.rc_params.vbv_initial_delay = bitrate / FRAME_RATE;
         cfg.gop_len = u32::MAX;
         cfg.frame_interval_p = 1;
-        // (`unsafe`: a union's field. The config is H.264's, as asked.)
-        unsafe { (*cfg.encode_codec_config.h264).idr_period = u32::MAX };
+        // (`unsafe`: a union's field, the one for the codec asked for.)
+        match codec {
+            Codec::Av1 => unsafe { (*cfg.encode_codec_config.av1).idr_period = u32::MAX },
+            Codec::H264 => unsafe { (*cfg.encode_codec_config.h264).idr_period = u32::MAX },
+        }
         let encoder = session
             .init_encoder(InitParams {
-                encode_guid: NV_ENC_CODEC_H264_GUID,
+                encode_guid: codec_guid(),
                 preset_guid: NV_ENC_PRESET_P1_GUID,
                 aspect_ratio: [width, height],
                 encode_config: cfg,
@@ -79,6 +122,7 @@ impl Encoder {
             .map_err(|e| anyhow!("NVENC's output: {e:?}"))?;
         Ok(Self {
             input,
+            codec,
             width,
             height,
             registered,
@@ -89,8 +133,9 @@ impl Encoder {
     }
 
     /// Encodes what's in `input` now, as a key frame (with the stream's
-    /// SPS and PPS before it, so the phone can start from it) if `key`.
-    /// Hands back the H.264 (Annex B: each NAL unit after a start code).
+    /// headers before it, so the phone can start from it: H.264's SPS and
+    /// PPS, AV1's sequence header) if `key`. Hands back the frame: H.264 as
+    /// Annex B (each NAL unit after a start code), AV1 as OBUs.
     pub fn encode(&mut self, key: bool) -> Result<Vec<u8>> {
         let flags = if key {
             NVencPicFlags::ForceIDR as u32 | NVencPicFlags::OutputSpspps as u32

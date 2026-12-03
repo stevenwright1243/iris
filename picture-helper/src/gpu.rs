@@ -32,10 +32,7 @@ use windows::Win32::UI::HiDpi::{
 use windows::core::{BOOL, Interface, s, w};
 
 use crate::FRAME_RATE;
-
-/// The widest picture NVIDIA's H.264 encoder takes: a 5K2K LG (5120 across)
-/// is shrunk to it.
-pub const MOST_WIDTH: u32 = 4096;
+use crate::encode::Codec;
 
 /// Settings for the whole process, first thing: the monitors' real sizes
 /// (without this Windows scales them: the 4K LG at 150% came out as
@@ -56,16 +53,17 @@ pub struct Lg {
 }
 
 impl Lg {
-    /// The size sent: the LG's own, or shrunk to MOST_WIDTH across, even
-    /// numbers both (video sizes must be even).
-    pub fn sent_size(&self) -> (u32, u32) {
+    /// The size sent in `codec`: the LG's own, or shrunk to the widest the
+    /// encoder takes, even numbers both (video sizes must be even).
+    pub fn sent_size(&self, codec: Codec) -> (u32, u32) {
         let even = |n: u32| n / 2 * 2;
-        if self.width <= MOST_WIDTH {
+        let most = codec.most_width();
+        if self.width <= most {
             (even(self.width), even(self.height))
         } else {
             (
-                MOST_WIDTH,
-                even((self.height as u64 * MOST_WIDTH as u64 / self.width as u64) as u32),
+                most,
+                even((self.height as u64 * most as u64 / self.width as u64) as u32),
             )
         }
     }

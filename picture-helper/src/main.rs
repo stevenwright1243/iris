@@ -5,10 +5,13 @@
 //!
 //! - `iris-picture serve`: sends the picture to the phone app by WebRTC,
 //!   for the PC app (serve.rs says how they talk).
-//! - `iris-picture measure [seconds] [file.h264]`: captures and encodes
-//!   without sending, and prints each second how many frames came and went
-//!   and how long encoding took. With a file, the first 10 seconds of H.264
-//!   go there, to check the picture with ffplay.
+//! - `iris-picture measure [seconds] [file]`: captures and encodes without
+//!   sending, and prints each second how many frames came and went and how
+//!   long encoding took. With a file, the first 10 seconds of video go
+//!   there (H.264 as Annex B, AV1 as OBUs), to check the picture with ffplay.
+//!
+//! AV1 is preferred, H.264 the fallback; `IRIS_PICTURE_CODEC=h264` (or
+//! `av1`) allows only that one, to compare them.
 
 mod capture;
 mod encode;
@@ -26,9 +29,21 @@ use windows::Win32::System::Threading::{
 };
 
 use crate::capture::Tick;
+use crate::encode::Codec;
 
 /// The picture's frames a second, at most.
 pub const FRAME_RATE: u32 = 60;
+
+/// The codecs allowed, most wanted first: `IRIS_PICTURE_CODEC` names one,
+/// or both, AV1 first.
+pub fn codecs_allowed() -> Result<Vec<Codec>> {
+    match std::env::var("IRIS_PICTURE_CODEC").ok().as_deref() {
+        None | Some("") => Ok(vec![Codec::Av1, Codec::H264]),
+        Some("av1") => Ok(vec![Codec::Av1]),
+        Some("h264") => Ok(vec![Codec::H264]),
+        Some(other) => bail!("IRIS_PICTURE_CODEC must be av1 or h264, not {other}"),
+    }
+}
 /// The encoder's bitrate while measuring, in bits a second.
 const MEASURE_BITRATE: u32 = 40_000_000;
 /// How many seconds of H.264 go to the file, when one is given.
@@ -46,7 +61,7 @@ fn main() -> Result<()> {
             };
             measure(seconds, args.get(3).map(String::as_str))
         }
-        _ => bail!("usage: iris-picture serve | iris-picture measure [seconds] [file.h264]"),
+        _ => bail!("usage: iris-picture serve | iris-picture measure [seconds] [file]"),
     }
 }
 
@@ -67,10 +82,14 @@ fn measure(seconds: u64, file: Option<&str>) -> Result<()> {
         lg,
         capture,
         mut feed,
-    } = picture::start(MEASURE_BITRATE)?;
+    } = picture::start(codecs_allowed()?[0], MEASURE_BITRATE)?;
     println!(
-        "LG: {}x{}, sent at {}x{}",
-        lg.width, lg.height, feed.encoder.width, feed.encoder.height
+        "LG: {}x{}, sent at {}x{} in {}",
+        lg.width,
+        lg.height,
+        feed.encoder.width,
+        feed.encoder.height,
+        feed.encoder.codec.name()
     );
     let mut saved = match file {
         Some(path) => Some(File::create(path).with_context(|| format!("can't write {path}"))?),

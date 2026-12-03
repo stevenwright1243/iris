@@ -6,7 +6,7 @@ use anyhow::Result;
 use windows::Win32::Graphics::Direct3D11::{ID3D11DeviceContext, ID3D11Texture2D};
 
 use crate::capture::Capture;
-use crate::encode::Encoder;
+use crate::encode::{Codec, Encoder};
 use crate::gpu::{self, Lg, Scaler};
 
 pub struct Picture {
@@ -41,13 +41,14 @@ impl Feed {
     }
 }
 
-/// Sets the picture up at `bitrate` bits a second, capturing from now on.
-pub fn start(bitrate: u32) -> Result<Picture> {
+/// Sets the picture up in `codec` at `bitrate` bits a second, capturing
+/// from now on.
+pub fn start(codec: Codec, bitrate: u32) -> Result<Picture> {
     let lg = gpu::find_lg()?;
     let (device, context) = gpu::device_on(&lg.adapter)?;
     gpu::raise_gpu_priority(&device);
-    let (width, height) = lg.sent_size();
-    let encoder = Encoder::new(&device, width, height, bitrate)?;
+    let (width, height) = lg.sent_size(codec);
+    let encoder = Encoder::new(&device, codec, width, height, bitrate)?;
     let shrink = if (width, height) == (lg.width, lg.height) {
         None
     } else {
