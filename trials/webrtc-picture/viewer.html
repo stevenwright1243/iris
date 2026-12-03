@@ -201,7 +201,14 @@
           if (message.type === 'candidate') await pc?.addIceCandidate(message.candidate);
           if (message.type === 'senderStats') senderStats = message;
         };
-        socket.onclose = () => {
+        socket.onclose = ({ code }) => {
+          // Another tab took over: stay off, or the two take turns forever.
+          if (code === 4000) {
+            pc?.close();
+            pc = null;
+            statsBox.textContent = 'Opened in another tab. Reload this one to use it here.';
+            return;
+          }
           statsBox.textContent = 'Lost the PC; reconnecting...';
           setTimeout(connect, 1000);
         };

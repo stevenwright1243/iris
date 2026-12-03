@@ -154,7 +154,9 @@ app.whenReady().then(async () => {
     }
     const role = new URL(request.url, 'http://x').searchParams.get('role');
     const other = role === 'sender' ? 'viewer' : 'sender';
-    sockets.get(role)?.close();
+    // One of each: an older one is told it's been replaced (code 4000), so
+    // a second tab on the phone doesn't rejoin and push this one off.
+    sockets.get(role)?.close(4000, 'replaced');
     sockets.set(role, socket);
     console.log(`${role} connected`);
     // Input (taps and typing) is taken only from the phone's own address.
