@@ -101,12 +101,23 @@ and the viewer's clicks and keys travel over the WebSocket.
     button comes up at the `end`. A drag holds the queue until its end; one
     that hears nothing for a minute, or whose viewer leaves, is let go
     where it is, so the button is never left held.
+- **The LG's resolution.** `picture-lg.json` tells the viewer the LG's
+  size in real pixels, first when it joins and again after a change, so
+  the zoom pad lights the button it's at. `picture-lg-resolution.json`
+  (from the viewer, in the clicks' queue) sets the LG to `4k` (3840 x 2160)
+  or `5k2k` (5120 x 2160), both at 165 Hz, as Windows' Display settings
+  would (saved); nothing happens if it's there already. Once the LG has
+  it, the PC app tells the new size and starts the picture afresh, captured
+  at that size (a new offer). If Windows won't, the viewer gets
+  `picture-lg-failed.json` (code `lgResolutionFailed`) and the picture goes
+  on as it was.
 - **The readout** (`picture-sender-stats.json`): once a second while
   connected, what the PC app's encoder is doing (see `SenderStats` in
   `pc/src/contract.ts`).
 - **Failure** (`picture-failed.json`): an error with the code
   `pictureFailed`, when the PC app can't capture or send the picture, in
-  words for the user.
+  words for the user. Any other error code on `/picture` is a notice; the
+  picture goes on.
 - Anything else the phone app sends on it is ignored.
 
 ## The files

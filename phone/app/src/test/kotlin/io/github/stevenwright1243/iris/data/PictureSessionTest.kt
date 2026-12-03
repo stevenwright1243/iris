@@ -310,6 +310,37 @@ class PictureSessionTest {
         }
 
     @Test
+    fun `knows the LG's resolution, and asks for the other`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            connection.toPhone.send(ContractExamples.text("picture-lg.json"))
+            connection.toPhone.send(offerText)
+            runCurrent()
+            assertEquals(LgMode.FiveKTwoK, session.lgMode.value)
+            session.setLgResolution(LgMode.FourK)
+            runCurrent()
+            assertEquals(example("picture-lg-resolution.json"), connection.sentMessages.last())
+            connection.toPhone.send("""{"type":"lg","width":2560,"height":1440}""")
+            runCurrent()
+            assertEquals(null, session.lgMode.value)
+        }
+
+    @Test
+    fun `tells why the LG's resolution wasn't changed, and the picture goes on`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            connection.toPhone.send(offerText)
+            connection.toPhone.send(ContractExamples.text("picture-lg-failed.json"))
+            runCurrent()
+            assertTrue(session.state.value is PictureState.Showing)
+            assertEquals("The LG's resolution wasn't changed: the LG doesn't take that mode.", session.notice.value)
+            session.noticeShown()
+            assertEquals(null, session.notice.value)
+        }
+
+    @Test
     fun `sends no clicks or keys before a call shows the picture`() =
         runTest {
             val session = session()

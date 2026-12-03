@@ -129,11 +129,15 @@ const RECT = koffi.struct('RECT', {
   right: 'long',
   bottom: 'long',
 });
-const MONITORINFO = koffi.struct('MONITORINFO', {
+// With the monitor's device name (e.g. `\\.\DISPLAY2`), which setting its
+// resolution needs. `koffi.array(..., 'String')`: a fixed-size C text field
+// read as a JS string.
+const MONITORINFOEXW = koffi.struct('MONITORINFOEXW', {
   cbSize: 'uint32_t',
   rcMonitor: RECT,
   rcWork: RECT,
   dwFlags: 'uint32_t',
+  szDevice: koffi.array('char16_t', 32, 'String'),
 });
 // Windows calls this once for each monitor (the rectangle is left as a plain
 // number: the monitor's handle is all that's used). Registered with koffi
@@ -147,14 +151,15 @@ const EnumDisplayMonitors = user32.func(
 // `_Inout_`: koffi passes the object in (with its size filled in) and
 // copies Windows' answer back into it.
 const GetMonitorInfo = user32.func(
-  'bool __stdcall GetMonitorInfoW(intptr_t hMonitor, _Inout_ MONITORINFO *lpmi)',
+  'bool __stdcall GetMonitorInfoW(intptr_t hMonitor, _Inout_ MONITORINFOEXW *lpmi)',
 );
 
 /**
  * Every monitor's place and size on the desktop, in real pixels when the
- * process is aware of each monitor's scaling (Electron's main process is).
+ * process is aware of each monitor's scaling (Electron's main process is),
+ * and its device name.
  */
-export const monitorRects = (): PixelRect[] => {
+export const monitors = (): (PixelRect & { device: string })[] => {
   const handles: number[] = [];
   // A plain function passed where Windows wants a callback: koffi makes it
   // one for the length of this call.
@@ -167,26 +172,103 @@ export const monitorRects = (): PixelRect[] => {
     },
     0,
   );
-  const rects: PixelRect[] = [];
+  const found: (PixelRect & { device: string })[] = [];
   for (const monitor of handles) {
     const info = {
-      cbSize: koffi.sizeof(MONITORINFO),
+      cbSize: koffi.sizeof(MONITORINFOEXW),
       rcMonitor: { left: 0, top: 0, right: 0, bottom: 0 },
       rcWork: { left: 0, top: 0, right: 0, bottom: 0 },
       dwFlags: 0,
+      szDevice: '',
     };
     if (GetMonitorInfo(monitor, info)) {
       const r = info.rcMonitor;
-      rects.push({
+      found.push({
         x: r.left,
         y: r.top,
         width: r.right - r.left,
         height: r.bottom - r.top,
+        device: info.szDevice,
       });
     }
   }
-  return rects;
+  return found;
 };
+
+// --- A display's resolution ---------------------------------------------------------
+
+// DEVMODEW, as Windows has it for displays (220 bytes; Hermit Purple's). In
+// C its middle is a union shared with printers' fields; only the display
+// side is written out here, which has the same layout.
+const DEVMODEW = koffi.struct('DEVMODEW', {
+  dmDeviceName: koffi.array('char16_t', 32, 'String'),
+  dmSpecVersion: 'uint16_t',
+  dmDriverVersion: 'uint16_t',
+  dmSize: 'uint16_t',
+  dmDriverExtra: 'uint16_t',
+  dmFields: 'uint32_t',
+  dmPosition: koffi.struct('POINTL', { x: 'long', y: 'long' }),
+  dmDisplayOrientation: 'uint32_t',
+  dmDisplayFixedOutput: 'uint32_t',
+  dmColor: 'int16_t',
+  dmDuplex: 'int16_t',
+  dmYResolution: 'int16_t',
+  dmTTOption: 'int16_t',
+  dmCollate: 'int16_t',
+  dmFormName: koffi.array('char16_t', 32, 'String'),
+  dmLogPixels: 'uint16_t',
+  dmBitsPerPel: 'uint32_t',
+  dmPelsWidth: 'uint32_t',
+  dmPelsHeight: 'uint32_t',
+  dmDisplayFlags: 'uint32_t',
+  dmDisplayFrequency: 'uint32_t',
+  dmICMMethod: 'uint32_t',
+  dmICMIntent: 'uint32_t',
+  dmMediaType: 'uint32_t',
+  dmDitherType: 'uint32_t',
+  dmReserved1: 'uint32_t',
+  dmReserved2: 'uint32_t',
+  dmPanningWidth: 'uint32_t',
+  dmPanningHeight: 'uint32_t',
+});
+// `DEVMODEW *` (not `const`): passed in, read by Windows. The last argument
+// is always null for displays.
+const ChangeDisplaySettingsEx = user32.func(
+  'int __stdcall ChangeDisplaySettingsExW(const char16_t *lpszDeviceName, DEVMODEW *lpDevMode, intptr_t hwnd, uint32_t dwflags, void *lParam)',
+);
+const DM_PELSWIDTH = 0x80000;
+const DM_PELSHEIGHT = 0x100000;
+const DM_DISPLAYFREQUENCY = 0x400000;
+// Saved, so the change lasts past a restart (as Windows' own Display
+// settings do).
+const CDS_UPDATEREGISTRY = 0x1;
+
+/**
+ * Sets a display's resolution and refresh rate, saved so it lasts past a
+ * restart. A fresh DEVMODEW with only those fields: one copied from the
+ * display carries fields that can make Windows refuse. Answers Windows'
+ * code: 0 done, 1 needs a restart, -2 a mode the display doesn't take,
+ * other negatives refused.
+ */
+export const setDisplayMode = (
+  device: string,
+  width: number,
+  height: number,
+  refreshRate: number,
+): number =>
+  ChangeDisplaySettingsEx(
+    device,
+    {
+      dmSize: koffi.sizeof(DEVMODEW),
+      dmFields: DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY,
+      dmPelsWidth: width,
+      dmPelsHeight: height,
+      dmDisplayFrequency: refreshRate,
+    },
+    0,
+    CDS_UPDATEREGISTRY,
+    null,
+  );
 
 // --- Real mouse and keyboard input ------------------------------------------------
 // Cut down from Hermit Purple's (its win32.ts and docs/input.md): Windows'

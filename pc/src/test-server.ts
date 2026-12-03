@@ -236,6 +236,8 @@ interface Fake {
   clickMs: number;
   // The program with keyboard focus, as Windows names its file.
   programInFront: string | undefined;
+  // Why Windows refuses to change the LG's resolution, if it does.
+  resolutionRefused: string | undefined;
 }
 
 /** One thing the fake Windows port was asked to do with the mouse or keys. */
@@ -246,7 +248,8 @@ export type FakeInput =
   | { scroll: number; x: number; y: number }
   | { press: 'left'; x: number; y: number }
   | { move: true; x: number; y: number }
-  | { release: 'left'; x: number; y: number };
+  | { release: 'left'; x: number; y: number }
+  | { resolution: [number, number, number] };
 
 // The fake PC as every test finds it. `Object.assign` below copies these
 // fields onto `fake` before each test.
@@ -282,6 +285,7 @@ const freshFake = (): Fake => ({
   input: [],
   clickMs: 0,
   programInFront: 'Discord',
+  resolutionRefused: undefined,
 });
 export const fake: Fake = freshFake();
 
@@ -378,6 +382,17 @@ const windows: WindowsPort = {
   moveCursor: (x, y) => void fake.input.push({ move: true, x, y }),
   releaseLeft: (x, y) => void fake.input.push({ release: 'left', x, y }),
   programInFront: () => fake.programInFront,
+  // Takes the new size at once, unless the test says Windows refuses.
+  setLgResolution: async (width, height, refreshRate) => {
+    fake.input.push({ resolution: [width, height, refreshRate] });
+    if (fake.resolutionRefused) {
+      return fake.resolutionRefused;
+    }
+    if (fake.lg) {
+      fake.lg = { ...fake.lg, width, height };
+    }
+    return undefined;
+  },
   listProcesses: async () => {
     const waiters = pollWaiters;
     pollWaiters = [];

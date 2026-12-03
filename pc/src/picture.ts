@@ -82,6 +82,7 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     times,
     notches,
     stage,
+    mode,
   } = body as Record<string, unknown>;
   if (type === 'answer' && typeof sdp === 'string') {
     return { type, sdp };
@@ -147,6 +148,9 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     isFraction(y)
   ) {
     return { type, stage, x, y };
+  }
+  if (type === 'lgResolution' && (mode === '4k' || mode === '5k2k')) {
+    return { type, mode };
   }
   return undefined;
 };

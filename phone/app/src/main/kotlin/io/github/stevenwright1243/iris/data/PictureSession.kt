@@ -100,6 +100,9 @@ fun interface PictureCalls {
 /** The PC app's close code for a viewer another has replaced. */
 const val REPLACED = 4000
 
+// The PC app's error code for a picture it can't send.
+private const val PICTURE_FAILED = "pictureFailed"
+
 // The most presses of a key, and notches of the wheel, one message may ask
 // for (the contract's limits).
 private const val MAX_PRESSES = 200
@@ -128,6 +131,23 @@ class PictureSession(
 
     private val mutableSoundOn = MutableStateFlow(true)
     val soundOn: StateFlow<Boolean> = mutableSoundOn.asStateFlow()
+
+    // The LG's resolution as the PC app last said (null: unknown, or
+    // neither of the two), for the zoom pad to light its button.
+    private val mutableLgMode = MutableStateFlow<LgMode?>(null)
+    val lgMode: StateFlow<LgMode?> = mutableLgMode.asStateFlow()
+
+    // Something to tell the user over the picture, until shown.
+    private val mutableNotice = MutableStateFlow<String?>(null)
+    val notice: StateFlow<String?> = mutableNotice.asStateFlow()
+
+    /** The notice has been shown. */
+    fun noticeShown() {
+        mutableNotice.value = null
+    }
+
+    /** The zoom pad's resolution buttons: the LG to [mode]; the picture then starts afresh. */
+    fun setLgResolution(mode: LgMode) = sendInput(PictureLgResolution(mode))
 
     // The call now, the way to the PC app now, the opening now, and the
     // PC's latest stats. (`CONFLATED`: a request waiting counts once.)
@@ -207,10 +227,33 @@ class PictureSession(
     ) {
         val message = runCatching { decodePictureFromPc(text) }.getOrNull() ?: return
         when (message) {
-            is PictureOffer -> answer(message, out)
-            is PictureCandidate -> call?.addCandidate(message)
-            is SenderStats -> senderStats = message
-            is PictureError -> mutableState.value = PictureState.Failed(message.message)
+            is PictureOffer -> {
+                answer(message, out)
+            }
+
+            is PictureCandidate -> {
+                call?.addCandidate(message)
+            }
+
+            is SenderStats -> {
+                senderStats = message
+            }
+
+            is PictureLg -> {
+                mutableLgMode.value =
+                    LgMode.entries.firstOrNull { it.width == message.width && it.height == message.height }
+            }
+
+            // Only `pictureFailed` stops the picture; any other error (the
+            // LG's resolution not changed) is a notice over a picture that
+            // goes on.
+            is PictureError -> {
+                if (message.code == PICTURE_FAILED) {
+                    mutableState.value = PictureState.Failed(message.message)
+                } else {
+                    mutableNotice.value = message.message
+                }
+            }
         }
     }
 

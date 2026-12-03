@@ -14,11 +14,12 @@ import path from 'node:path';
 import { t3Code } from './t3-code';
 import {
   closeWindow,
-  monitorRects,
+  monitors,
   mouseButton,
   moveCursorTo,
   pressVirtualKey,
   programInFront,
+  setDisplayMode,
   shownWindowsOf,
   terminateIfSame,
   turnWheel,
@@ -504,6 +505,23 @@ const warnIfBlocked = (
   }
 };
 
+// The LG: the monitor with the most pixels (as the picture sender picks
+// it), with its device name; undefined if Windows lists none.
+const lgMonitor = () =>
+  monitors().reduce<(PixelRect & { device: string }) | undefined>(
+    (best, each) =>
+      !best || each.width * each.height > best.width * best.height
+        ? each
+        : best,
+    undefined,
+  );
+
+// What Windows' codes from setting a display's mode mean, for the user.
+const MODE_REFUSALS: Record<number, string> = {
+  1: 'Windows needs a restart to change it.',
+  [-2]: "the LG doesn't take that mode.",
+};
+
 const inputPort: Pick<
   WindowsPort,
   | 'lgBounds'
@@ -515,15 +533,36 @@ const inputPort: Pick<
   | 'moveCursor'
   | 'releaseLeft'
   | 'programInFront'
+  | 'setLgResolution'
 > = {
-  lgBounds: () =>
-    monitorRects().reduce<PixelRect | undefined>(
-      (best, rect) =>
-        !best || rect.width * rect.height > best.width * best.height
-          ? rect
-          : best,
-      undefined,
-    ),
+  // Without its device name. (`...rest`: every field but those named.)
+  lgBounds: () => {
+    const lg = lgMonitor();
+    if (!lg) {
+      return undefined;
+    }
+    const { device: _device, ...bounds } = lg;
+    return bounds;
+  },
+  setLgResolution: async (width, height, refreshRate) => {
+    const lg = lgMonitor();
+    if (!lg) {
+      return "Windows doesn't list the LG.";
+    }
+    const code = setDisplayMode(lg.device, width, height, refreshRate);
+    if (code !== 0) {
+      return MODE_REFUSALS[code] ?? `Windows refused (code ${code}).`;
+    }
+    // The monitor can go dark for a moment while it changes.
+    for (let waited = 0; waited < 5000; waited += 100) {
+      const now = lgMonitor();
+      if (now?.width === width && now.height === height) {
+        return undefined;
+      }
+      await sleep(100);
+    }
+    return "the LG didn't show the new resolution within 5 seconds.";
+  },
   // The waits are the picture trial's (from Hermit Purple): long enough for
   // a program to see the hover before the press, and the press before the
   // release.

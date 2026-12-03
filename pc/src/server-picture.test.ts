@@ -18,12 +18,14 @@ import {
 
 useServerHarness();
 
-// Opens the picture's WebSocket, which these tests expect to be let in.
+// Opens the picture's WebSocket, which these tests expect to be let in, and
+// reads the LG's size, which comes first.
 const openViewer = async () => {
   const opened = await openPicture();
   if (opened.status !== 'open') {
     throw new Error(`the picture's WebSocket was refused (${opened.status})`);
   }
+  expect(await opened.next()).toEqual(example('picture-lg.json'));
   return opened;
 };
 
@@ -163,7 +165,11 @@ describe("the picture's WebSocket", () => {
 
   it('clicks nothing while Windows lists no monitor, and still types', async () => {
     fake.lg = undefined;
-    const viewer = await openViewer();
+    // Opened directly: with no LG, its size isn't told.
+    const viewer = await openPicture();
+    if (viewer.status !== 'open') {
+      throw new Error('refused');
+    }
     viewer.socket.send(JSON.stringify(example('picture-click.json')));
     viewer.socket.send(JSON.stringify(example('picture-text.json')));
     expect(await inputRecords(1)).toEqual([{ text: 'Héllo 👋' }]);
@@ -239,6 +245,39 @@ describe("the picture's WebSocket", () => {
     ]);
   });
 
+  it("sets the LG's resolution, tells the viewer, and starts the picture afresh", async () => {
+    const viewer = await openViewer();
+    await pictureRecords(1);
+    viewer.socket.send(JSON.stringify(example('picture-lg-resolution.json')));
+    expect(await inputRecords(1)).toEqual([{ resolution: [3840, 2160, 165] }]);
+    expect(await viewer.next()).toEqual({
+      type: 'lg',
+      width: 3840,
+      height: 2160,
+    });
+    expect(await pictureRecords(3)).toEqual(['start', 'stop', 'start']);
+    // The new sender's messages reach the viewer.
+    fake.toViewer!(example('picture-offer.json') as PictureFromPc);
+    expect(await viewer.next()).toEqual(example('picture-offer.json'));
+  });
+
+  it('changes nothing when the LG is at that resolution already', async () => {
+    const viewer = await openViewer();
+    viewer.socket.send(JSON.stringify({ type: 'lgResolution', mode: '5k2k' }));
+    // Then a key, which arrives after it.
+    viewer.socket.send(JSON.stringify(example('picture-key.json')));
+    expect(await inputRecords(1)).toEqual([{ key: 'backspace', times: 2 }]);
+    expect(fake.picture).toEqual(['start']);
+  });
+
+  it("says why when Windows won't change the LG's resolution", async () => {
+    fake.resolutionRefused = "the LG doesn't take that mode.";
+    const viewer = await openViewer();
+    viewer.socket.send(JSON.stringify(example('picture-lg-resolution.json')));
+    expect(await viewer.next()).toEqual(example('picture-lg-failed.json'));
+    expect(fake.picture).toEqual(['start']);
+  });
+
   it("does none of the clicks and keys it can't read", async () => {
     const viewer = await openViewer();
     for (const message of [
@@ -257,6 +296,7 @@ describe("the picture's WebSocket", () => {
       { type: 'scroll', x: 0.5, y: 0.5, notches: 1.5 },
       { type: 'drag', stage: 'hold', x: 0.5, y: 0.5 },
       { type: 'drag', stage: 'start', x: 2, y: 0.5 },
+      { type: 'lgResolution', mode: '8k' },
     ]) {
       viewer.socket.send(JSON.stringify(message));
     }

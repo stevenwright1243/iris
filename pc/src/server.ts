@@ -18,8 +18,8 @@ import http from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { commandIn, replyTo } from './commands';
-import type { ErrorMessage } from './contract';
-import { BAD_REQUEST, REFUSED } from './contract';
+import type { ErrorMessage, PictureFromPc } from './contract';
+import { BAD_REQUEST, lgResolutionFailed, REFUSED } from './contract';
 import type { IrisCore } from './iris-core';
 import { isForSender, pictureMessageIn, type PictureSender } from './picture';
 import { pictureInputs } from './picture-input';
@@ -80,8 +80,9 @@ const STATUS: Record<ErrorMessage['code'], number> = {
   saveFailed: 500,
   unknownShortcut: 404,
   shortcutBusy: 409,
-  // Sent only on `/picture`, never as an HTTP answer.
+  // Sent only on `/picture`, never as HTTP answers.
   pictureFailed: 500,
+  lgResolutionFailed: 500,
 };
 
 // The most a command's body may be: commands are tiny.
@@ -269,8 +270,44 @@ export const startServer = ({
 
   // The viewer on `/picture` now, if any: only one at a time.
   let viewer: WebSocket | undefined;
-  // Its clicks and keys, done on the PC in order.
-  const input = pictureInputs(windows, dragIdleMs);
+
+  // Sends a message to the viewer now, if there is one.
+  const toViewer = (message: PictureFromPc) => {
+    if (viewer && viewer.readyState === viewer.OPEN) {
+      viewer.send(JSON.stringify(message));
+    }
+  };
+  // Tells the viewer the LG's size now (when it joins, and after a change).
+  const tellLgSize = () => {
+    const lg = windows.lgBounds();
+    if (lg) {
+      toViewer({ type: 'lg', width: lg.width, height: lg.height });
+    }
+  };
+
+  // Its clicks and keys, done on the PC in order. After the LG's resolution
+  // changes, the picture starts afresh, captured at the new size.
+  const input = pictureInputs(windows, {
+    dragIdleMs,
+    onLgResolution: (problem) => {
+      if (problem) {
+        toViewer(lgResolutionFailed(problem));
+      } else if (viewer) {
+        tellLgSize();
+        picture.stop();
+        startPicture(viewer);
+      }
+    },
+  });
+
+  // Starts the picture sender for `client`, which hears from it only while
+  // it's the viewer.
+  const startPicture = (client: WebSocket) =>
+    picture.start((message) => {
+      if (viewer === client) {
+        toViewer(message);
+      }
+    });
 
   // Takes `client` as the viewer, in place of any other, and starts the
   // picture sender for it. Messages pass between the two while it's the
@@ -296,11 +333,8 @@ export const startServer = ({
         input.stop();
       }
     });
-    picture.start((message) => {
-      if (viewer === client && client.readyState === client.OPEN) {
-        client.send(JSON.stringify(message));
-      }
-    });
+    tellLgSize();
+    startPicture(client);
   };
 
   // `noServer`: each WebSocket server takes only the upgrades handed to it

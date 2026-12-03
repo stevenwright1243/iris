@@ -45,6 +45,11 @@ class PictureContractTest {
     }
 
     @Test
+    fun `reads the LG's size`() {
+        assertEquals(PictureLg(5120, 2160), decodePictureFromPc(ContractExamples.text("picture-lg.json")))
+    }
+
+    @Test
     fun `reads why the picture can't be sent`() {
         assertEquals(
             PictureError(
@@ -72,6 +77,7 @@ class PictureContractTest {
                 "picture-key.json" to PictureKey(PictureKeyName.Backspace, 2),
                 "picture-scroll.json" to PictureScroll(0.5, 0.5, -3),
                 "picture-drag.json" to PictureDrag(DragStage.Start, 0.25, 0.25),
+                "picture-lg-resolution.json" to PictureLgResolution(LgMode.FourK),
             )
         for ((file, message) in sent) {
             assertEquals(

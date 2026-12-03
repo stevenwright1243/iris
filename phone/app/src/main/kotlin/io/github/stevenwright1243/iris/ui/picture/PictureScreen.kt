@@ -23,11 +23,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -44,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.data.LgMode
 import io.github.stevenwright1243.iris.data.MouseButton
 import io.github.stevenwright1243.iris.data.PictureKeyName
 import io.github.stevenwright1243.iris.data.PictureState
@@ -74,10 +79,21 @@ fun PictureScreen(
     var typed by rememberSaveable { mutableStateOf("") }
     val dragMode by viewModel.dragMode.collectAsStateWithLifecycle()
     val scrollTaps = remember { ScrollTaps() }
+    val lgMode by viewModel.lgMode.collectAsStateWithLifecycle()
+    val notice by viewModel.notice.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    // A notice (the LG's resolution not changed) shows at the bottom.
+    LaunchedEffect(notice) {
+        notice?.let {
+            viewModel.noticeShown()
+            snackbar.showSnackbar(it)
+        }
+    }
     WhileShowing()
     Scaffold(
         modifier = modifier,
         topBar = { TopAppBar(title = { Text(stringResource(R.string.picture)) }) },
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { innerPadding ->
         Column(
             Modifier.padding(innerPadding).verticalScroll(rememberScrollState()),
@@ -111,7 +127,7 @@ fun PictureScreen(
                 view,
                 viewModel::chooseView,
                 Modifier.padding(horizontal = 16.dp),
-                left = leftGrid(viewModel, dragMode, scrollTaps),
+                left = leftGrid(viewModel, dragMode, scrollTaps, lgMode),
             )
             ViewButtons(view, viewModel::chooseView)
             ListItem(
@@ -194,13 +210,15 @@ private fun PictureView(
 }
 
 // The zoom pad's left grid, by row, beside its zoom buttons (the middle
-// column): scroll up, drag mode and full screen, scroll down. (The LG's
-// resolution buttons go in the left column.)
+// column): 4K and scroll up; drag mode and full screen; 5K2K and scroll
+// down. (Hermit Purple's mouse hold, middle left, is left out: it kept the
+// cursor off Apollo's virtual display, which Iris doesn't have.)
 @Composable
 private fun leftGrid(
     viewModel: PictureViewModel,
     dragMode: Boolean,
     scrollTaps: ScrollTaps,
+    lgMode: LgMode?,
 ): List<PadRow> {
     val dragLabel = stringResource(R.string.drag_mode)
     val fullScreenLabel = stringResource(R.string.full_screen)
@@ -213,10 +231,17 @@ private fun leftGrid(
     val fullScreen: @Composable RowScope.() -> Unit = {
         PadButton(ZoomPadIcons.FullScreen, fullScreenLabel) { viewModel.pressKey(PictureKeyName.FullScreen) }
     }
+    // Lit at the LG's resolution now; a tap on the other changes it.
+    val resolution = { mode: LgMode, icon: ImageVector, label: String ->
+        val cell: @Composable RowScope.() -> Unit = {
+            PadSwitch(icon, label, lgMode == mode) { viewModel.setLgResolution(mode) }
+        }
+        cell
+    }
     return listOf(
-        listOf(null, null, scrollUp),
+        listOf(resolution(LgMode.FourK, ZoomPadIcons.Res4k, stringResource(R.string.lg_4k)), null, scrollUp),
         listOf(null, drag, fullScreen),
-        listOf(null, null, scrollDown),
+        listOf(resolution(LgMode.FiveKTwoK, ZoomPadIcons.Res5k2k, stringResource(R.string.lg_5k2k)), null, scrollDown),
     )
 }
 

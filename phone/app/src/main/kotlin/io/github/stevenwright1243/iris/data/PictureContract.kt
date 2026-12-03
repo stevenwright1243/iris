@@ -130,6 +130,37 @@ enum class DragStage {
     End,
 }
 
+/** The LG's two resolutions, both at 165 Hz, with their sizes in real pixels. */
+@Serializable
+enum class LgMode(
+    val width: Int,
+    val height: Int,
+) {
+    @SerialName("4k")
+    FourK(3840, 2160),
+
+    @SerialName("5k2k")
+    FiveKTwoK(5120, 2160),
+}
+
+/** The zoom pad's resolution buttons: the LG to [mode]. */
+@Serializable
+@SerialName("lgResolution")
+data class PictureLgResolution(
+    val mode: LgMode,
+) : PictureFromPhone
+
+/**
+ * The LG's size now, from the PC app: when the picture opens and after its
+ * resolution changes.
+ */
+@Serializable
+@SerialName("lg")
+data class PictureLg(
+    val width: Int = 0,
+    val height: Int = 0,
+) : PictureFromPc
+
 /** A drag on the LG (drag mode) at [x], [y] (fractions of the LG). */
 @Serializable
 @SerialName("drag")

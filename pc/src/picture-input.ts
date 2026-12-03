@@ -1,11 +1,13 @@
 // What the viewer does on the PC through the picture: taps and long presses
 // on it click the LG, drags drag on it (drag mode), the zoom pad's scroll
-// buttons turn the wheel and its full-screen button presses F11, and the
+// buttons turn the wheel, its full-screen button presses F11 and its
+// resolution buttons set the LG's resolution, and the
 // phone's keyboard types into the program with keyboard focus. Points come
 // as fractions of the LG; the Windows port gives the LG's real pixels and
 // does the clicking and typing. The rules are Hermit Purple's
 // (`click-lg.ts`).
 import type { PictureInput } from './contract';
+import { LG_MODES } from './contract';
 import type { PixelRect, WindowsPort } from './windows-port';
 
 /** Takes the viewer's clicks and keys, one at a time, in order. */
@@ -48,10 +50,21 @@ interface Drag {
   idle?: ReturnType<typeof setTimeout>;
 }
 
+/**
+ * Makes the viewer's input. `onLgResolution` hears how each change of the
+ * LG's resolution went: undefined once done (the picture then needs
+ * starting afresh at the new size), or why not, in words for the user.
+ */
 export const pictureInputs = (
   windows: WindowsPort,
-  // `= ...`: the default when none (or undefined) is given.
-  dragIdleMs: number = DRAG_IDLE_MS,
+  {
+    // `= ...`: the default when none (or undefined) is given.
+    dragIdleMs = DRAG_IDLE_MS,
+    onLgResolution = () => {},
+  }: {
+    dragIdleMs?: number;
+    onLgResolution?: (problem: string | undefined) => void;
+  } = {},
 ): PictureInputs => {
   // Every action waits its turn, so a second tap can't move the cursor
   // while the first still holds the button (which would make it a drag),
@@ -164,6 +177,19 @@ export const pictureInputs = (
             if (at) {
               windows.scroll(at.x, at.y, input.notches);
             }
+          });
+          break;
+        case 'lgResolution':
+          // In the queue, so it can't change the LG under a click or drag.
+          enqueue("Changing the LG's resolution", async () => {
+            const { width, height, refreshRate } = LG_MODES[input.mode];
+            const lg = windows.lgBounds();
+            if (lg?.width === width && lg.height === height) {
+              return;
+            }
+            onLgResolution(
+              await windows.setLgResolution(width, height, refreshRate),
+            );
           });
           break;
         case 'drag':

@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "code": "lgResolutionFailed",
+  "message": "The LG's resolution wasn't changed: the LG doesn't take that mode."
+}

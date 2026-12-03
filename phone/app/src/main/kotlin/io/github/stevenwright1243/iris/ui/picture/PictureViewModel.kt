@@ -3,6 +3,7 @@ package io.github.stevenwright1243.iris.ui.picture
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.stevenwright1243.iris.data.DragStage
+import io.github.stevenwright1243.iris.data.LgMode
 import io.github.stevenwright1243.iris.data.MouseButton
 import io.github.stevenwright1243.iris.data.PictureKeyName
 import io.github.stevenwright1243.iris.data.PictureSession
@@ -86,6 +87,13 @@ class PictureViewModel(
 
     /** The zoom pad's scroll buttons: [notches] of the wheel, positive up. */
     fun scroll(notches: Int) = session.scroll(notches)
+
+    val lgMode = session.lgMode
+    val notice = session.notice
+
+    fun setLgResolution(mode: LgMode) = session.setLgResolution(mode)
+
+    fun noticeShown() = session.noticeShown()
 
     /** What a change to the typing box sends: Backspaces, then the new text. */
     fun typed(change: TypingChange) {

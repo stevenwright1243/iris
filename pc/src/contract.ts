@@ -342,7 +342,8 @@ export interface ErrorMessage {
     | 'saveFailed'
     | 'unknownShortcut'
     | 'shortcutBusy'
-    | 'pictureFailed';
+    | 'pictureFailed'
+    | 'lgResolutionFailed';
   message: string;
 }
 
@@ -444,13 +445,41 @@ export interface PictureDrag {
   y: number;
 }
 
+/**
+ * The zoom pad's resolution buttons: the LG to 4K (3840 x 2160) or 5K2K
+ * (5120 x 2160, its own), both at 165 Hz.
+ */
+export interface PictureLgResolution {
+  type: 'lgResolution';
+  mode: LgMode;
+}
+
+/** The LG's two resolutions, by name, with their sizes. */
+export const LG_MODES = {
+  '4k': { width: 3840, height: 2160, refreshRate: 165 },
+  '5k2k': { width: 5120, height: 2160, refreshRate: 165 },
+} as const;
+/** One of `LG_MODES`' names. (`keyof typeof`: its keys, as a type.) */
+export type LgMode = keyof typeof LG_MODES;
+
+/**
+ * The LG's size now in real pixels, to the viewer: when it joins and after
+ * its resolution changes, so the zoom pad lights the button it's at.
+ */
+export interface PictureLg {
+  type: 'lg';
+  width: number;
+  height: number;
+}
+
 /** What the phone app does on the PC through the picture: clicks and keys. */
 export type PictureInput =
   | PictureClick
   | PictureText
   | PictureKey
   | PictureScroll
-  | PictureDrag;
+  | PictureDrag
+  | PictureLgResolution;
 
 /**
  * What the PC app's encoder is doing, once a second while connected, for
@@ -482,6 +511,7 @@ export type PictureFromPc =
   | PictureOffer
   | PictureCandidate
   | SenderStats
+  | PictureLg
   | ErrorMessage;
 
 /** Why the picture can't be sent, in words for the user. */
@@ -489,6 +519,13 @@ export const pictureFailed = (reason: string): ErrorMessage => ({
   type: 'error',
   code: 'pictureFailed',
   message: `The PC app couldn't send the picture: ${reason}`,
+});
+
+/** Why the LG's resolution wasn't changed, in words for the user. */
+export const lgResolutionFailed = (reason: string): ErrorMessage => ({
+  type: 'error',
+  code: 'lgResolutionFailed',
+  message: `The LG's resolution wasn't changed: ${reason}`,
 });
 
 export const UNKNOWN_SHORTCUT: ErrorMessage = {

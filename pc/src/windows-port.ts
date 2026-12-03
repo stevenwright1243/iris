@@ -190,6 +190,16 @@ export interface WindowsPort {
    * without `.exe` (e.g. `chrome`); undefined if none, or Windows won't say.
    */
   programInFront(): string | undefined;
+  /**
+   * Sets the LG's resolution and refresh rate (saved, as Windows' Display
+   * settings do), and waits up to a few seconds for the LG to take it.
+   * Resolves undefined once it has, or why not, in words for the user.
+   */
+  setLgResolution(
+    width: number,
+    height: number,
+    refreshRate: number,
+  ): Promise<string | undefined>;
 }
 
 /** The keys the Windows port can press. */
