@@ -52,10 +52,13 @@ const rectOfView = () => {
     height,
   };
 };
-// How much the view is scaled down to send: never wider than half the LG,
-// so the whole LG goes at half size and a quarter or less at full size (a
-// zoomed picture stays sharp; the phone's screen shows no more anyway).
-const scaleOfView = () => Math.max(1, rectOfView().width / (LG.width / 2));
+// Every view is sent at one size, half the LG's: the whole LG scaled down,
+// a quarter at its own size, closer views scaled up. A size that changed
+// with the zoom made the encoder and the phone's decoder start afresh at
+// each step: a pinch sent 40 key frames in 25 s, and the phone's delay rose
+// from 54 ms to over 500 (the user's try, 2026-12-03). The scaling is the
+// frame's display size, which Chromium applies on the way to the encoder.
+const SENT = { width: even(LG.width / 2), height: even(LG.height / 2) };
 
 // The picture, cut to the view, and the PC's sound (none if Windows offers
 // none), once capturing.
@@ -98,18 +101,42 @@ const capture = async () => {
   sound = stream.getAudioTracks()[0];
   console.log(sound ? 'with the PC sound' : 'with no sound offered');
   // Each frame cut down to the view without copying its pixels: a new
-  // VideoFrame showing only `visibleRect` of the old one.
+  // VideoFrame showing only `visibleRect` of the old one. The latest
+  // captured frame is kept, so a new view can be sent at once, cut from it
+  // (`resend`): Windows hands over a new frame only when something on the
+  // LG changes, so on a still screen a new view would otherwise wait for
+  // the next change.
   const processor = new MediaStreamTrackProcessor({ track });
   const generator = new MediaStreamTrackGenerator({ kind: 'video' });
+  let latest: VideoFrame | undefined;
+  // Each frame sent must be later than the last (in microseconds).
+  let lastSent = 0;
+  const cut = (frame: VideoFrame, timestamp: number) => {
+    lastSent = timestamp;
+    return new VideoFrame(frame, {
+      visibleRect: rectOfView(),
+      displayWidth: SENT.width,
+      displayHeight: SENT.height,
+      timestamp,
+    });
+  };
   const crop = new TransformStream<VideoFrame, VideoFrame>({
+    start(controller) {
+      resend = () => {
+        if (latest) {
+          controller.enqueue(cut(latest, lastSent + 1));
+          resent++;
+        }
+      };
+    },
     transform(frame, controller) {
-      try {
-        controller.enqueue(
-          new VideoFrame(frame, { visibleRect: rectOfView() }),
-        );
-      } finally {
-        frame.close();
-      }
+      captured++;
+      const at = performance.now();
+      if (lastCaptured) longestGap = Math.max(longestGap, at - lastCaptured);
+      lastCaptured = at;
+      latest?.close();
+      latest = frame;
+      controller.enqueue(cut(frame, Math.max(frame.timestamp, lastSent + 1)));
     },
   });
   // `void`: the frames flow for as long as the window lives.
@@ -117,6 +144,19 @@ const capture = async () => {
   generator.contentHint = 'detail';
   picture = generator;
 };
+
+// Sends the view now, cut from the latest frame (set once capturing).
+let resend = () => {};
+
+// How many frames Windows handed over, and how many were sent again for a
+// new view, since the last count in the log.
+let captured = 0;
+let resent = 0;
+let views = 0;
+let logTick = 0;
+// The longest wait between two frames from Windows, in milliseconds.
+let longestGap = 0;
+let lastCaptured = 0;
 
 // H.264 first, its High profile before Main before the rest: Chromium skips
 // NVIDIA's encoder for H.264's Constrained Baseline profile.
@@ -133,13 +173,14 @@ const codecOrder = () => {
 let connection: RTCPeerConnection | undefined;
 let videoSender: RTCRtpSender | undefined;
 
-// The view's scale, and the limits Chromium would otherwise set low: up to
-// 20 Mbps (2.5 by default) and 60 fps, keeping sharpness over frame rate.
-const applyView = async () => {
+// The sender's limits, which Chromium would otherwise set low: up to 20
+// Mbps (2.5 by default) and 60 fps, at the frames' own size, keeping
+// sharpness over frame rate.
+const applyLimits = async () => {
   const parameters = videoSender?.getParameters();
   const encoding = parameters?.encodings[0];
   if (!videoSender || !parameters || !encoding) return;
-  encoding.scaleResolutionDownBy = scaleOfView();
+  encoding.scaleResolutionDownBy = 1;
   encoding.maxBitrate = 20_000_000;
   encoding.maxFramerate = 60;
   parameters.degradationPreference = 'maintain-resolution';
@@ -180,7 +221,7 @@ const startCall = async () => {
     console.log(`connection: ${call.connectionState}`);
   await call.setLocalDescription(await call.createOffer());
   window.picture.send({ type: 'offer', sdp: call.localDescription!.sdp });
-  await applyView();
+  await applyLimits();
 };
 
 const onMessage = async (message: ToPicturePage) => {
@@ -195,13 +236,9 @@ const onMessage = async (message: ToPicturePage) => {
     await connection?.addIceCandidate(message);
   } else if (message.type === 'view') {
     const { x, y, width, height } = message;
-    const scaleBefore = scaleOfView();
     view = { x, y, width, height };
-    // Only a new scale needs the sender told; a view moved at the same
-    // zoom is just another part of each frame.
-    if (scaleOfView() !== scaleBefore) {
-      await applyView();
-    }
+    views++;
+    resend();
   }
 };
 window.picture.onMessage((message) => {
@@ -242,6 +279,18 @@ setInterval(async () => {
   const seconds = (now.at - prev.at) / 1000;
   const frames = now.frames - prev.frames;
   const round = (n: number) => Math.round(n * 10) / 10;
+  // Every 5 s, for the PC app's log: how often Windows hands over frames
+  // (less often while the LG is still), how many were sent again for a new
+  // view, and the encoder's frames and key frames.
+  if (++logTick % 5 === 0) {
+    console.log(
+      `5 s: ${captured} captured (longest gap ${Math.round(longestGap)} ms), ${resent} resent for views, ${views} views, ${frames} encoded in the last second, ${String(out.keyFramesEncoded ?? '?')} key frames so far, ${out.frameWidth}x${out.frameHeight}`,
+    );
+    captured = 0;
+    resent = 0;
+    views = 0;
+    longestGap = 0;
+  }
   window.picture.send({
     type: 'senderStats',
     encoder: String(out.encoderImplementation ?? 'unknown'),
