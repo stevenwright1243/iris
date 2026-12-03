@@ -75,5 +75,18 @@
     "folder": "C:\\AI\\Iris\\tools\\shortcuts",
     "run": "powershell -NoProfile -ExecutionPolicy Bypass -File dump-vram.ps1",
     "icon": "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\CEF\\NVIDIA App.exe"
+  },
+  {
+    "id": "voice",
+    "name": "Voice",
+    "kind": "switch",
+    "folder": "C:\\AI\\Iris\\tools\\voice",
+    "on": "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File voice.ps1 -On",
+    "off": "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File voice.ps1 -Off",
+    "isOn": {
+      "processes": "C:\\AI\\Iris\\tools\\voice",
+      "commandLine": "voice-mic\\.ps1\"?\\s*$"
+    },
+    "icon": "C:\\Program Files (x86)\\AudioRelay\\AudioRelay.exe"
   }
 ]
