@@ -46,7 +46,7 @@
       }
       .views {
         display: grid;
-        grid-template-columns: repeat(5, 1fr);
+        grid-template-columns: repeat(6, 1fr);
         gap: 6px;
         padding: 8px;
       }
@@ -72,6 +72,7 @@
   </head>
   <body>
     <video id="video" autoplay playsinline muted></video>
+    <audio id="audio" autoplay></audio>
     <div class="views" id="views"></div>
     <form class="typing" id="typing">
       <input id="box" type="text" placeholder="Type to the PC" autocomplete="off" enterkeyhint="enter" />
@@ -99,11 +100,40 @@
         button.onclick = () => {
           current = name;
           send({ type: 'view', name });
-          for (const b of views.children) b.classList.toggle('on', b.dataset.view === name);
+          for (const b of views.querySelectorAll('[data-view]')) b.classList.toggle('on', b.dataset.view === name);
         };
         button.classList.toggle('on', name === current);
         views.append(button);
       }
+
+      // The PC's sound, in its own element (the picture stays muted, so it
+      // can start without a tap). Chrome plays sound only after a tap on
+      // the page, so any tap starts it; the button turns it off and on.
+      const audio = document.getElementById('audio');
+      const soundButton = document.createElement('button');
+      let soundWanted = true;
+      const showSound = () => {
+        const playing = !audio.paused && !audio.muted;
+        soundButton.textContent = playing ? '🔊' : '🔇';
+        soundButton.classList.toggle('on', playing);
+      };
+      const startSound = () => {
+        if (!soundWanted || !audio.srcObject) return;
+        audio.muted = false;
+        audio.play().then(showSound, showSound);
+      };
+      soundButton.onclick = () => {
+        soundWanted = audio.paused || audio.muted;
+        if (soundWanted) startSound();
+        else audio.muted = true;
+        showSound();
+      };
+      soundButton.setAttribute('aria-label', 'Sound');
+      views.append(soundButton);
+      document.addEventListener('pointerup', (e) => e.target !== soundButton && audio.paused && startSound());
+      audio.onplaying = showSound;
+      audio.onpause = showSound;
+      showSound();
 
       // Taps on the picture click the LG there. A tap: one finger down and
       // up within 500 ms, moving no more than 8 pixels (Hermit Purple's).
@@ -179,6 +209,11 @@
         pc?.close();
         pc = new RTCPeerConnection({});
         pc.ontrack = ({ track, streams }) => {
+          if (track.kind === 'audio') {
+            audio.srcObject = streams[0] ?? new MediaStream([track]);
+            startSound();
+            return;
+          }
           video.srcObject = streams[0] ?? new MediaStream([track]);
           // Ask the jitter buffer to hold as little as it may.
           try {
@@ -219,14 +254,31 @@
       // time, half the round trip, the phone's jitter buffer and its decode
       // time; capture and the screen's own refresh aren't in it.
       let last;
+      let lastSound;
+      // The sound's line: its codec's channels and bitrate, how long its
+      // jitter buffer holds it, and how much was made up for lost packets.
+      const soundLine = (s, prev, byId, seconds) => {
+        if (!s) return 'Sound: none';
+        if (!prev) return 'Sound: starting';
+        const d = (k) => (s[k] ?? 0) - (prev[k] ?? 0);
+        const codec = byId.get(s.codecId);
+        const channels = senderStats.sound ?? '?';
+        const emitted = d('jitterBufferEmittedCount');
+        const bufferMs = emitted ? (d('jitterBufferDelay') / emitted) * 1000 : 0;
+        const samples = d('totalSamplesReceived');
+        const concealed = samples ? (d('concealedSamples') / samples) * 100 : 0;
+        return `Sound: ${codec?.mimeType ?? '?'} ${channels}, ${((d('bytesReceived') * 8) / seconds / 1000).toFixed(0)} kbps, buffer ${bufferMs.toFixed(0)} ms, made up ${concealed.toFixed(1)}%, lost ${d('packetsLost')}${audio.paused || audio.muted ? ' (off on the phone)' : ''}`;
+      };
       setInterval(async () => {
         if (!pc) return;
         const stats = await pc.getStats();
         let inbound;
+        let sound;
         let pair;
         const byId = new Map([...stats.values()].map((s) => [s.id, s]));
         for (const s of stats.values()) {
           if (s.type === 'inbound-rtp' && s.kind === 'video') inbound = s;
+          if (s.type === 'inbound-rtp' && s.kind === 'audio') sound = s;
           if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') pair = s;
         }
         if (!inbound) {
@@ -235,6 +287,8 @@
         }
         const prev = last;
         last = inbound;
+        const prevSound = lastSound;
+        lastSound = sound;
         if (!prev) return;
         const d = (k) => (inbound[k] ?? 0) - (prev[k] ?? 0);
         const seconds = (inbound.timestamp - prev.timestamp) / 1000;
@@ -251,6 +305,7 @@
           `Picture: ${inbound.frameWidth}x${inbound.frameHeight} at ${Math.round(d('framesDecoded') / seconds)} fps, ${((d('bytesReceived') * 8) / seconds / 1e6).toFixed(1)} Mbps, lost ${d('packetsLost')}, dropped ${d('framesDropped')}`,
           `PC encoder: ${senderStats.encoder ?? '?'} (${senderStats.fps ?? '?'} fps sent, limited by ${senderStats.limited ?? '?'})`,
           `Phone decoder: ${inbound.decoderImplementation ?? '?'}`,
+          soundLine(sound, prevSound, byId, seconds),
           `Path: ${remote?.candidateType ?? '?'} ${remote?.protocol ?? ''}, round trip ${rttMs.toFixed(0)} ms`,
         ].join('\n');
       }, 1000);

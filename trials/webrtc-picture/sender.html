@@ -40,9 +40,22 @@
 
       const send = (message) => socket?.send(JSON.stringify(message));
 
+      // The PC's sound: everything Windows plays (its "loopback"), asked for
+      // with the picture, since Chromium takes desktop sound only beside a
+      // desktop picture. Kept as is, with voice processing (echo
+      // cancellation and the like) off.
+      let sound = null;
+
       const capture = async () => {
         const stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
+          audio: {
+            mandatory: {
+              chromeMediaSource: 'desktop',
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false,
+            },
+          },
           video: {
             mandatory: {
               chromeMediaSource: 'desktop',
@@ -58,6 +71,8 @@
         });
         const [track] = stream.getVideoTracks();
         console.log(`capturing ${JSON.stringify(track.getSettings())}`);
+        sound = stream.getAudioTracks()[0] ?? null;
+        console.log(sound ? `sound: ${JSON.stringify(sound.getSettings())}` : 'sound: none offered');
         // Each frame is cut down to the view without copying its pixels: a
         // new VideoFrame showing only `visibleRect` of the old one.
         const processor = new MediaStreamTrackProcessor({ track });
@@ -88,6 +103,21 @@
         return [...codecs].sort((a, b) => rank(a) - rank(b));
       };
 
+      // WebRTC sends Opus in mono unless the other side's answer asks for
+      // stereo, and at 32 kbps a channel; the phone's Chrome never asks, so
+      // its answer is amended here (as Vibepollo does): stereo, 510 kbps.
+      const stereo = ({ type, sdp }) => {
+        const pt = /a=rtpmap:(\d+) opus\/48000\/2/i.exec(sdp)?.[1];
+        if (!pt) return { type, sdp };
+        const fmtp = new RegExp(`a=fmtp:${pt} ([^\\r\\n]*)`);
+        return {
+          type,
+          sdp: sdp.replace(fmtp, (line, params) =>
+            `a=fmtp:${pt} ${params};stereo=1;sprop-stereo=1;maxaveragebitrate=510000`,
+          ),
+        };
+      };
+
       const applyView = async () => {
         if (!sender) return;
         const parameters = sender.getParameters();
@@ -108,6 +138,11 @@
         });
         transceiver.setCodecPreferences(codecOrder());
         sender = transceiver.sender;
+        // The sound in a stream of its own: audio and video in one stream
+        // are synced to each other, which can hold the picture back.
+        if (sound) {
+          pc.addTransceiver(sound, { direction: 'sendonly', streams: [new MediaStream([sound])] });
+        }
         pc.onicecandidate = ({ candidate }) => candidate && send({ type: 'candidate', candidate });
         // "failed" is said as "lost": a viewer leaving is normal here, and the
         // watchdog stops the job on the word "failed" in its log.
@@ -124,6 +159,9 @@
       setInterval(async () => {
         if (!pc || pc.connectionState !== 'connected') return;
         const stats = await pc.getStats();
+        // Whether the sound goes in stereo: the codec as it's sent.
+        const soundOut = [...stats.values()].find((s) => s.type === 'outbound-rtp' && s.kind === 'audio');
+        const soundStereo = /stereo=1/.test(stats.get(soundOut?.codecId)?.sdpFmtpLine ?? '');
         for (const s of stats.values()) {
           if (s.type !== 'outbound-rtp' || s.kind !== 'video') continue;
           const prev = last;
@@ -140,6 +178,7 @@
             mbps: (((s.bytesSent - prev.bytesSent) * 8) / seconds / 1e6).toFixed(1),
             encodeMs: frames ? (((s.totalEncodeTime - prev.totalEncodeTime) / frames) * 1000).toFixed(1) : '-',
             limited: s.qualityLimitationReason,
+            sound: soundOut ? (soundStereo ? 'stereo' : 'mono') : 'none',
           });
         }
       }, 1000);
@@ -149,7 +188,7 @@
         socket.onmessage = async ({ data }) => {
           const message = JSON.parse(data);
           if (message.type === 'viewerJoined') await startCall();
-          if (message.type === 'answer') await pc.setRemoteDescription(message.sdp);
+          if (message.type === 'answer') await pc.setRemoteDescription(stereo(message.sdp));
           if (message.type === 'candidate') await pc.addIceCandidate(message.candidate);
           if (message.type === 'view' && VIEWS[message.name]) {
             view = VIEWS[message.name];
