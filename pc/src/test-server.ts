@@ -234,13 +234,19 @@ interface Fake {
   input: FakeInput[];
   // How long each fake click takes (to show the next waits for it).
   clickMs: number;
+  // The program with keyboard focus, as Windows names its file.
+  programInFront: string | undefined;
 }
 
 /** One thing the fake Windows port was asked to do with the mouse or keys. */
 export type FakeInput =
   | { click: 'left' | 'right'; x: number; y: number }
   | { text: string }
-  | { key: string; times: number };
+  | { key: string; times: number }
+  | { scroll: number; x: number; y: number }
+  | { press: 'left'; x: number; y: number }
+  | { move: true; x: number; y: number }
+  | { release: 'left'; x: number; y: number };
 
 // The fake PC as every test finds it. `Object.assign` below copies these
 // fields onto `fake` before each test.
@@ -275,6 +281,7 @@ const freshFake = (): Fake => ({
   lg: { x: 2560, y: 0, width: 5120, height: 2160 },
   input: [],
   clickMs: 0,
+  programInFront: 'Discord',
 });
 export const fake: Fake = freshFake();
 
@@ -366,6 +373,11 @@ const windows: WindowsPort = {
   },
   typeText: (text) => void fake.input.push({ text }),
   pressKey: (key, times) => void fake.input.push({ key, times }),
+  scroll: (x, y, notches) => void fake.input.push({ scroll: notches, x, y }),
+  pressLeft: async (x, y) => void fake.input.push({ press: 'left', x, y }),
+  moveCursor: (x, y) => void fake.input.push({ move: true, x, y }),
+  releaseLeft: (x, y) => void fake.input.push({ release: 'left', x, y }),
+  programInFront: () => fake.programInFront,
   listProcesses: async () => {
     const waiters = pollWaiters;
     pollWaiters = [];
@@ -414,7 +426,15 @@ const POLL_MS = 5;
 // Starts the server on the fake Tailscale address (a free port, as tests
 // run side by side), without waiting for it to listen.
 const serverOnly = () =>
-  startServer({ core, windows, picture, port: 0, retryMs: POLL_MS });
+  startServer({
+    core,
+    windows,
+    picture,
+    port: 0,
+    retryMs: POLL_MS,
+    // A silent drag ends after this long (a minute in the real app).
+    dragIdleMs: 200,
+  });
 
 // Starts the server and resolves once it listens.
 const startListening = async () => {

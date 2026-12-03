@@ -11,7 +11,6 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { PictureKeyName } from './contract';
 import { t3Code } from './t3-code';
 import {
   closeWindow,
@@ -19,11 +18,14 @@ import {
   mouseButton,
   moveCursorTo,
   pressVirtualKey,
+  programInFront,
   shownWindowsOf,
   terminateIfSame,
+  turnWheel,
   typeUnicode,
 } from './win32';
 import type {
+  KeyName,
   PixelRect,
   ProcessInfo,
   TailnetDevice,
@@ -475,11 +477,16 @@ const iconPng: WindowsPort['iconPng'] = (file, index, size) =>
 
 // --- The picture's mouse and keyboard -------------------------------------------
 
-// Windows' virtual-key codes for the keys the phone app can press.
-const VIRTUAL_KEYS: Record<PictureKeyName, number> = {
+// Windows' virtual-key codes for the keys the port can press.
+const VIRTUAL_KEYS: Record<KeyName, number> = {
   enter: 0x0d,
   backspace: 0x08,
+  f11: 0x7a,
+  f: 0x46,
 };
+
+// One notch of the mouse wheel, in Windows' wheel units.
+const NOTCH = 120;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -499,7 +506,15 @@ const warnIfBlocked = (
 
 const inputPort: Pick<
   WindowsPort,
-  'lgBounds' | 'click' | 'typeText' | 'pressKey'
+  | 'lgBounds'
+  | 'click'
+  | 'typeText'
+  | 'pressKey'
+  | 'scroll'
+  | 'pressLeft'
+  | 'moveCursor'
+  | 'releaseLeft'
+  | 'programInFront'
 > = {
   lgBounds: () =>
     monitorRects().reduce<PixelRect | undefined>(
@@ -522,6 +537,26 @@ const inputPort: Pick<
   typeText: (text) => warnIfBlocked('typing', typeUnicode(text)),
   pressKey: (key, times) =>
     warnIfBlocked(key, pressVirtualKey(VIRTUAL_KEYS[key], times)),
+  scroll: (x, y, notches) => {
+    moveCursorTo(x, y);
+    turnWheel(notches * NOTCH);
+  },
+  pressLeft: async (x, y) => {
+    moveCursorTo(x, y);
+    await sleep(30);
+    mouseButton('left', true);
+  },
+  moveCursor: (x, y) => moveCursorTo(x, y),
+  releaseLeft: (x, y) => {
+    moveCursorTo(x, y);
+    mouseButton('left', false);
+  },
+  // The file's name, without its folder or `.exe`.
+  programInFront: () =>
+    programInFront()
+      ?.split('\\')
+      .pop()
+      ?.replace(/\.exe$/i, ''),
 };
 
 // One process as LIST_PROCESSES prints it.

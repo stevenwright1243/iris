@@ -24,8 +24,10 @@ export interface PictureSender {
   stop(): void;
 }
 
-// The most presses of a key one message may ask for.
+// The most presses of a key, and notches of the wheel, one message may ask
+// for.
 const MAX_PRESSES = 200;
+const MAX_NOTCHES = 10;
 
 // A number from 0 to 1. (`value is number`: once it says yes, TypeScript
 // lets the value be used as a number.)
@@ -78,6 +80,8 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     text,
     key,
     times,
+    notches,
+    stage,
   } = body as Record<string, unknown>;
   if (type === 'answer' && typeof sdp === 'string') {
     return { type, sdp };
@@ -125,6 +129,24 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     (times as number) <= MAX_PRESSES
   ) {
     return { type, key: key as PictureKeyName, times: times as number };
+  }
+  if (
+    type === 'scroll' &&
+    isFraction(x) &&
+    isFraction(y) &&
+    Number.isInteger(notches) &&
+    notches !== 0 &&
+    Math.abs(notches as number) <= MAX_NOTCHES
+  ) {
+    return { type, x, y, notches: notches as number };
+  }
+  if (
+    type === 'drag' &&
+    (stage === 'start' || stage === 'move' || stage === 'end') &&
+    isFraction(x) &&
+    isFraction(y)
+  ) {
+    return { type, stage, x, y };
   }
   return undefined;
 };

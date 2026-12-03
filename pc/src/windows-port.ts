@@ -1,7 +1,6 @@
 // The Windows port: the one interface between Iris core (and the server) and
 // the operating system, Tailscale and T3 Code. Tests use a fake; the real
 // one is in real-windows-port.ts (its T3 Code part in t3-code.ts).
-import type { PictureKeyName } from './contract';
 
 /** A rectangle on the desktop, in real pixels (Windows' own, not scaled). */
 export interface PixelRect {
@@ -171,5 +170,27 @@ export interface WindowsPort {
   /** Types text into the program with keyboard focus. */
   typeText(text: string): void;
   /** Presses a key `times` times, for the program with keyboard focus. */
-  pressKey(key: PictureKeyName, times: number): void;
+  pressKey(key: KeyName, times: number): void;
+  /**
+   * Turns the mouse wheel at a point on the desktop (real pixels) by
+   * `notches` (positive is up); the cursor is left there.
+   */
+  scroll(x: number, y: number, notches: number): void;
+  /**
+   * Moves the cursor to a point (real pixels), waits a moment, and presses
+   * the left button there, holding it: a drag's start. Resolves once down.
+   */
+  pressLeft(x: number, y: number): Promise<void>;
+  /** Moves the cursor to a point (real pixels): a drag's move. */
+  moveCursor(x: number, y: number): void;
+  /** Moves the cursor to a point (real pixels) and lets go of the left button: a drag's end. */
+  releaseLeft(x: number, y: number): void;
+  /**
+   * The name of the program with keyboard focus, as its file is called
+   * without `.exe` (e.g. `chrome`); undefined if none, or Windows won't say.
+   */
+  programInFront(): string | undefined;
 }
+
+/** The keys the Windows port can press. */
+export type KeyName = 'enter' | 'backspace' | 'f11' | 'f';

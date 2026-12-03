@@ -239,10 +239,10 @@ const send = (events: InputEvent[]): number =>
     ? 0
     : SendInput(events.length, events, koffi.sizeof(INPUT));
 
-const mouseEvent = (flags: number): InputEvent => ({
+const mouseEvent = (flags: number, mouseData = 0): InputEvent => ({
   type: INPUT_MOUSE,
   u: {
-    mi: { dx: 0, dy: 0, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 },
+    mi: { dx: 0, dy: 0, mouseData, dwFlags: flags, time: 0, dwExtraInfo: 0 },
   },
 });
 const keyEvent = (vk: number, scan: number, flags: number): InputEvent => ({
@@ -256,6 +256,62 @@ export const moveCursorTo = (x: number, y: number) => SetCursorPos(x, y);
 /** Presses (`down`) or lets go of a mouse button where the cursor is. */
 export const mouseButton = (button: 'left' | 'right', down: boolean) =>
   send([mouseEvent(MOUSE_FLAGS[button][down ? 'down' : 'up'])]);
+
+const MOUSEEVENTF_WHEEL = 0x0800;
+
+/**
+ * Turns the mouse wheel where the cursor is, by `amount` wheel units (120
+ * is one notch; positive is up, away from the user).
+ */
+export const turnWheel = (amount: number) =>
+  // `>>> 0`: Windows takes the amount as an unsigned number, so a negative
+  // one (down) is passed as its 32-bit two's complement.
+  send([mouseEvent(MOUSEEVENTF_WHEEL, amount >>> 0)]);
+
+// --- The program in front ---------------------------------------------------------
+
+const GetForegroundWindow = user32.func(
+  'intptr_t __stdcall GetForegroundWindow()',
+);
+const GetAncestor = user32.func(
+  'intptr_t __stdcall GetAncestor(intptr_t hwnd, uint32_t gaFlags)',
+);
+const GA_ROOTOWNER = 3;
+// `_Inout_`: Windows fills the text and says how long it is.
+const QueryFullProcessImageName = kernel32.func(
+  'bool __stdcall QueryFullProcessImageNameW(intptr_t hProcess, uint32_t dwFlags, _Out_ uint16_t *lpExeName, _Inout_ uint32_t *lpdwSize)',
+);
+
+/**
+ * The program file of whatever has keyboard focus (the window in front, or
+ * the window that owns it, a dialog's say), e.g. `C:\...\chrome.exe`; null
+ * if none, or Windows won't say (a program running as administrator).
+ */
+export const programInFront = (): string | null => {
+  const front = Number(GetForegroundWindow());
+  if (front === 0) {
+    return null;
+  }
+  const root = Number(GetAncestor(front, GA_ROOTOWNER)) || front;
+  const owner = [0];
+  GetWindowThreadProcessId(root, owner);
+  const handle = Number(
+    OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, owner[0]!),
+  );
+  if (handle === 0) {
+    return null;
+  }
+  try {
+    const name = new Uint16Array(1024);
+    const size = [name.length];
+    if (!QueryFullProcessImageName(handle, 0, name, size)) {
+      return null;
+    }
+    return String.fromCharCode(...name.subarray(0, size[0]));
+  } finally {
+    CloseHandle(handle);
+  }
+};
 
 /**
  * Types text into the program with keyboard focus, as Unicode characters

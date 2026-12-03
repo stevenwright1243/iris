@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -44,6 +45,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.MouseButton
+import io.github.stevenwright1243.iris.data.PictureKeyName
 import io.github.stevenwright1243.iris.data.PictureState
 import io.github.stevenwright1243.iris.data.View
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
@@ -70,6 +72,8 @@ fun PictureScreen(
     // The typing box's text since the last tap or Enter. (`rememberSaveable`:
     // kept when the phone turns.)
     var typed by rememberSaveable { mutableStateOf("") }
+    val dragMode by viewModel.dragMode.collectAsStateWithLifecycle()
+    val scrollTaps = remember { ScrollTaps() }
     WhileShowing()
     Scaffold(
         modifier = modifier,
@@ -95,7 +99,7 @@ fun PictureScreen(
                         }
                     }
                 }
-            PictureView(picture, state, viewModel::showHere, touch)
+            PictureView(picture, state, viewModel::showHere, touch, dragMode)
             TypingRow(
                 text = typed,
                 onTextChange = { typed = it },
@@ -103,7 +107,12 @@ fun PictureScreen(
                 onKey = viewModel::pressKey,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
-            ZoomPad(view, viewModel::chooseView, Modifier.padding(horizontal = 16.dp))
+            ZoomPad(
+                view,
+                viewModel::chooseView,
+                Modifier.padding(horizontal = 16.dp),
+                left = leftGrid(viewModel, dragMode, scrollTaps),
+            )
             ViewButtons(view, viewModel::chooseView)
             ListItem(
                 headlineContent = { Text(stringResource(R.string.picture_sound)) },
@@ -182,6 +191,33 @@ private fun PictureView(
         }
         StateOverPicture(state, onShowHere)
     }
+}
+
+// The zoom pad's left grid, by row, beside its zoom buttons (the middle
+// column): scroll up, drag mode and full screen, scroll down. (The LG's
+// resolution buttons go in the left column.)
+@Composable
+private fun leftGrid(
+    viewModel: PictureViewModel,
+    dragMode: Boolean,
+    scrollTaps: ScrollTaps,
+): List<PadRow> {
+    val dragLabel = stringResource(R.string.drag_mode)
+    val fullScreenLabel = stringResource(R.string.full_screen)
+    // Each cell's type written out, so Kotlin knows these lambdas run in a row.
+    val scrollUp: @Composable RowScope.() -> Unit = { ScrollButton(up = true, scrollTaps, viewModel::scroll) }
+    val scrollDown: @Composable RowScope.() -> Unit = { ScrollButton(up = false, scrollTaps, viewModel::scroll) }
+    val drag: @Composable RowScope.() -> Unit = {
+        PadSwitch(ZoomPadIcons.DragMode, dragLabel, dragMode, viewModel::setDragMode)
+    }
+    val fullScreen: @Composable RowScope.() -> Unit = {
+        PadButton(ZoomPadIcons.FullScreen, fullScreenLabel) { viewModel.pressKey(PictureKeyName.FullScreen) }
+    }
+    return listOf(
+        listOf(null, null, scrollUp),
+        listOf(null, drag, fullScreen),
+        listOf(null, null, scrollDown),
+    )
 }
 
 // What's happening, over the picture, while it isn't showing.

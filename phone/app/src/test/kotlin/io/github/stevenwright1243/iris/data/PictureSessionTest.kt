@@ -265,6 +265,51 @@ class PictureSessionTest {
         }
 
     @Test
+    fun `scrolls where the user last aimed if it's in view, else the view's middle`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            connection.toPhone.send(offerText)
+            runCurrent()
+            // Nowhere aimed yet: the middle of the top-left quarter.
+            session.scroll(3)
+            // A tap a fifth of the way into it aims there.
+            session.click(0.2, 0.2, MouseButton.Left)
+            session.scroll(-1)
+            // Out of view once the bottom-right quarter shows; at most 10.
+            session.chooseView(View.quarter(right = true, bottom = true))
+            session.scroll(20)
+            runCurrent()
+            assertEquals(
+                listOf(
+                    encodePictureFromPhone(PictureScroll(0.25, 0.25, 3)).asJson(),
+                    encodePictureFromPhone(PictureScroll(0.1, 0.1, -1)).asJson(),
+                    encodePictureFromPhone(PictureScroll(0.75, 0.75, 10)).asJson(),
+                ),
+                connection.sentMessages.filter { it.toString().contains("\"scroll\"") },
+            )
+        }
+
+    @Test
+    fun `drags on the LG by the view shown`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            connection.toPhone.send(offerText)
+            runCurrent()
+            session.drag(DragStage.Start, 0.5, 0.5)
+            session.drag(DragStage.End, 1.0, 0.5)
+            runCurrent()
+            assertEquals(
+                listOf(
+                    example("picture-drag.json"),
+                    encodePictureFromPhone(PictureDrag(DragStage.End, 0.5, 0.25)).asJson(),
+                ),
+                connection.sentMessages.drop(2),
+            )
+        }
+
+    @Test
     fun `sends no clicks or keys before a call shows the picture`() =
         runTest {
             val session = session()

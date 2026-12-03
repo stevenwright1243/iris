@@ -52,6 +52,8 @@ interface ServerOptions {
   port?: number;
   /** How long between looks at the Tailscale address (tests make it short). */
   retryMs?: number;
+  /** How long a silent drag lasts before it's ended (tests make it short). */
+  dragIdleMs?: number;
 }
 
 // How long between looks at the PC's Tailscale address, both while waiting
@@ -154,6 +156,7 @@ export const startServer = ({
   picture,
   port: givenPort,
   retryMs = RETRY_MS,
+  dragIdleMs,
 }: ServerOptions): RunningServer => {
   // The caller at `address`, if it's the allowed phone. A lookup that fails
   // counts as no.
@@ -267,7 +270,7 @@ export const startServer = ({
   // The viewer on `/picture` now, if any: only one at a time.
   let viewer: WebSocket | undefined;
   // Its clicks and keys, done on the PC in order.
-  const input = pictureInputs(windows);
+  const input = pictureInputs(windows, dragIdleMs);
 
   // Takes `client` as the viewer, in place of any other, and starts the
   // picture sender for it. Messages pass between the two while it's the
@@ -290,6 +293,7 @@ export const startServer = ({
       if (viewer === client) {
         viewer = undefined;
         picture.stop();
+        input.stop();
       }
     });
     picture.start((message) => {
@@ -441,6 +445,7 @@ export const startServer = ({
         viewer = undefined;
         picture.stop();
       }
+      input.stop();
       live.close();
       pictureViewers.close();
       if (bound) {

@@ -183,6 +183,15 @@ describe.runIf(process.platform === 'win32')(
       expect(lg!.width).toBeGreaterThan(0);
       expect(lg!.height).toBeGreaterThan(0);
     });
+
+    it('names the program in front, without its folder or .exe', () => {
+      const name = windows.programInFront();
+      // Whatever has focus while the tests run, or none.
+      if (name !== undefined) {
+        expect(name).toMatch(/^[^\\]+$/);
+        expect(name).not.toMatch(/\.exe$/i);
+      }
+    });
   },
 );
 

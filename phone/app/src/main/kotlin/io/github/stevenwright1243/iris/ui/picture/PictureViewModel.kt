@@ -2,6 +2,7 @@ package io.github.stevenwright1243.iris.ui.picture
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.stevenwright1243.iris.data.DragStage
 import io.github.stevenwright1243.iris.data.MouseButton
 import io.github.stevenwright1243.iris.data.PictureKeyName
 import io.github.stevenwright1243.iris.data.PictureSession
@@ -68,12 +69,23 @@ class PictureViewModel(
         byY: Double,
     ) = session.chooseView(view.value.pan(byX, byY).zoomAround(factor, atX, atY))
 
-    // Drag mode comes with the zoom pad's left grid.
     override fun drag(
         stage: DragStage,
         x: Double,
         y: Double,
-    ) {}
+    ) = session.drag(stage, x, y)
+
+    // Drag mode: a one-finger slide on the picture drags on the LG instead
+    // of moving the view. Off each time the page opens, as in Hermit Purple.
+    private val mutableDragMode = MutableStateFlow(false)
+    val dragMode = mutableDragMode.asStateFlow()
+
+    fun setDragMode(on: Boolean) {
+        mutableDragMode.value = on
+    }
+
+    /** The zoom pad's scroll buttons: [notches] of the wheel, positive up. */
+    fun scroll(notches: Int) = session.scroll(notches)
 
     /** What a change to the typing box sends: Backspaces, then the new text. */
     fun typed(change: TypingChange) {

@@ -88,7 +88,11 @@ data class PictureText(
     val text: String,
 ) : PictureFromPhone
 
-/** The keys the phone app can press on the PC, beside typed text. */
+/**
+ * The keys the phone app can press on the PC, beside typed text.
+ * [FullScreen] is the zoom pad's: the PC app presses F11, or F in programs
+ * whose full-screen key is F (Chrome's video players, VLC).
+ */
 @Serializable
 enum class PictureKeyName {
     @SerialName("enter")
@@ -96,7 +100,44 @@ enum class PictureKeyName {
 
     @SerialName("backspace")
     Backspace,
+
+    @SerialName("fullScreen")
+    FullScreen,
 }
+
+/**
+ * The zoom pad's scroll buttons: the mouse wheel turned [notches] notches
+ * (1 to 10 either way; positive is up) at [x], [y] on the LG (fractions).
+ */
+@Serializable
+@SerialName("scroll")
+data class PictureScroll(
+    val x: Double,
+    val y: Double,
+    val notches: Int,
+) : PictureFromPhone
+
+/** Where a drag is: going down, moving, or lifting. */
+@Serializable
+enum class DragStage {
+    @SerialName("start")
+    Start,
+
+    @SerialName("move")
+    Move,
+
+    @SerialName("end")
+    End,
+}
+
+/** A drag on the LG (drag mode) at [x], [y] (fractions of the LG). */
+@Serializable
+@SerialName("drag")
+data class PictureDrag(
+    val stage: DragStage,
+    val x: Double,
+    val y: Double,
+) : PictureFromPhone
 
 /** A key pressed [times] times (1 to 200) on the PC. */
 @Serializable

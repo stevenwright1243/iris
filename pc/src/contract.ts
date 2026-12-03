@@ -406,8 +406,12 @@ export interface PictureText {
   text: string;
 }
 
-/** The keys the phone app can press on the PC, beside typed text. */
-export const PICTURE_KEYS = ['enter', 'backspace'] as const;
+/**
+ * The keys the phone app can press on the PC, beside typed text.
+ * `fullScreen` is the zoom pad's: F11, or F in programs whose full-screen
+ * key is F (Chrome's video players, VLC).
+ */
+export const PICTURE_KEYS = ['enter', 'backspace', 'fullScreen'] as const;
 export type PictureKeyName = (typeof PICTURE_KEYS)[number];
 
 /** A key pressed `times` times (1 to 200) on the PC. */
@@ -417,8 +421,36 @@ export interface PictureKey {
   times: number;
 }
 
+/**
+ * The zoom pad's scroll buttons: the mouse wheel turned `notches` notches
+ * (1 to 10 either way; positive is up) at `x`, `y` on the LG (fractions).
+ */
+export interface PictureScroll {
+  type: 'scroll';
+  x: number;
+  y: number;
+  notches: number;
+}
+
+/**
+ * A drag on the LG (drag mode): the left button goes down at the `start`,
+ * the cursor follows each `move`, and the button comes up at the `end`.
+ * `x` and `y` are fractions of the LG.
+ */
+export interface PictureDrag {
+  type: 'drag';
+  stage: 'start' | 'move' | 'end';
+  x: number;
+  y: number;
+}
+
 /** What the phone app does on the PC through the picture: clicks and keys. */
-export type PictureInput = PictureClick | PictureText | PictureKey;
+export type PictureInput =
+  | PictureClick
+  | PictureText
+  | PictureKey
+  | PictureScroll
+  | PictureDrag;
 
 /**
  * What the PC app's encoder is doing, once a second while connected, for

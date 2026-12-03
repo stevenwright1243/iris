@@ -70,6 +70,8 @@ class PictureContractTest {
                 "picture-click.json" to PictureClick(0.25, 0.75, MouseButton.Left),
                 "picture-text.json" to PictureText("Héllo 👋"),
                 "picture-key.json" to PictureKey(PictureKeyName.Backspace, 2),
+                "picture-scroll.json" to PictureScroll(0.5, 0.5, -3),
+                "picture-drag.json" to PictureDrag(DragStage.Start, 0.25, 0.25),
             )
         for ((file, message) in sent) {
             assertEquals(

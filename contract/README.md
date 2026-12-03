@@ -88,8 +88,19 @@ and the viewer's clicks and keys travel over the WebSocket.
     that moment.
   - `picture-text.json`: text for the program with keyboard focus (any
     language, emoji too).
-  - `picture-key.json`: `enter` or `backspace`, pressed `times` times (1 to
-    200).
+  - `picture-key.json`: `enter`, `backspace` or `fullScreen`, pressed
+    `times` times (1 to 200). `fullScreen` is the zoom pad's button: F11,
+    or F when the program with keyboard focus is Chrome or VLC (their video
+    players' full-screen key).
+  - `picture-scroll.json`: the zoom pad's scroll buttons: the mouse wheel
+    turned `notches` notches (1 to 10 either way, positive up) at `x`, `y`
+    on the LG (fractions), where the phone app says (the user's last aim if
+    in view, else the view's middle).
+  - `picture-drag.json`: drag mode: the left button goes down at the
+    `start`, the cursor follows each `move` (which skip the queue), and the
+    button comes up at the `end`. A drag holds the queue until its end; one
+    that hears nothing for a minute, or whose viewer leaves, is let go
+    where it is, so the button is never left held.
 - **The readout** (`picture-sender-stats.json`): once a second while
   connected, what the PC app's encoder is doing (see `SenderStats` in
   `pc/src/contract.ts`).

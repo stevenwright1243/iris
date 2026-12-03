@@ -1,5 +1,6 @@
 package io.github.stevenwright1243.iris.ui.picture
 
+import io.github.stevenwright1243.iris.data.DragStage
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

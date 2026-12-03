@@ -169,6 +169,76 @@ describe("the picture's WebSocket", () => {
     expect(await inputRecords(1)).toEqual([{ text: 'Héllo 👋' }]);
   });
 
+  it('turns the wheel where the scroll buttons say', async () => {
+    const viewer = await openViewer();
+    viewer.socket.send(JSON.stringify(example('picture-scroll.json')));
+    expect(await inputRecords(1)).toEqual([{ scroll: -3, x: 5120, y: 1080 }]);
+  });
+
+  it('presses F11 for full screen, or F in Chrome and VLC', async () => {
+    const viewer = await openViewer();
+    const fullScreen = JSON.stringify({
+      type: 'key',
+      key: 'fullScreen',
+      times: 1,
+    });
+    viewer.socket.send(fullScreen);
+    await inputRecords(1);
+    fake.programInFront = 'chrome';
+    viewer.socket.send(fullScreen);
+    await inputRecords(2);
+    fake.programInFront = 'VLC';
+    viewer.socket.send(fullScreen);
+    await inputRecords(3);
+    fake.programInFront = undefined;
+    viewer.socket.send(fullScreen);
+    expect(await inputRecords(4)).toEqual([
+      { key: 'f11', times: 1 },
+      { key: 'f', times: 1 },
+      { key: 'f', times: 1 },
+      { key: 'f11', times: 1 },
+    ]);
+  });
+
+  it('drags on the LG: presses at the start, follows, lets go at the end', async () => {
+    const viewer = await openViewer();
+    const drag = (stage: string, x: number, y: number) =>
+      viewer.socket.send(JSON.stringify({ type: 'drag', stage, x, y }));
+    viewer.socket.send(JSON.stringify(example('picture-drag.json')));
+    // (Moves sent before the press are caught up with in one move.)
+    await inputRecords(1);
+    drag('move', 0.5, 0.5);
+    // A click sent mid-drag waits for the drag to end.
+    viewer.socket.send(JSON.stringify(example('picture-click.json')));
+    drag('end', 0.75, 0.5);
+    expect(await inputRecords(4)).toEqual([
+      { press: 'left', x: 3840, y: 540 },
+      { move: true, x: 5120, y: 1080 },
+      { release: 'left', x: 6400, y: 1080 },
+      { click: 'left', x: 3840, y: 1620 },
+    ]);
+  });
+
+  it('lets go of a drag when the viewer leaves, or after it goes silent', async () => {
+    const viewer = await openViewer();
+    viewer.socket.send(JSON.stringify(example('picture-drag.json')));
+    await inputRecords(1);
+    viewer.socket.close();
+    expect(await inputRecords(2)).toEqual([
+      { press: 'left', x: 3840, y: 540 },
+      { release: 'left', x: 3840, y: 540 },
+    ]);
+    const next = await openViewer();
+    next.socket.send(JSON.stringify(example('picture-drag.json')));
+    // No end comes: it's let go after the (shortened) idle time.
+    expect(await inputRecords(4)).toEqual([
+      { press: 'left', x: 3840, y: 540 },
+      { release: 'left', x: 3840, y: 540 },
+      { press: 'left', x: 3840, y: 540 },
+      { release: 'left', x: 3840, y: 540 },
+    ]);
+  });
+
   it("does none of the clicks and keys it can't read", async () => {
     const viewer = await openViewer();
     for (const message of [
@@ -182,6 +252,11 @@ describe("the picture's WebSocket", () => {
       { type: 'key', key: 'enter', times: 0 },
       { type: 'key', key: 'enter', times: 201 },
       { type: 'key', key: 'enter', times: 1.5 },
+      { type: 'scroll', x: 0.5, y: 0.5, notches: 0 },
+      { type: 'scroll', x: 0.5, y: 0.5, notches: 11 },
+      { type: 'scroll', x: 0.5, y: 0.5, notches: 1.5 },
+      { type: 'drag', stage: 'hold', x: 0.5, y: 0.5 },
+      { type: 'drag', stage: 'start', x: 2, y: 0.5 },
     ]) {
       viewer.socket.send(JSON.stringify(message));
     }

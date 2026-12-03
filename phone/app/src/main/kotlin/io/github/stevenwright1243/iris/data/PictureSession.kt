@@ -100,8 +100,10 @@ fun interface PictureCalls {
 /** The PC app's close code for a viewer another has replaced. */
 const val REPLACED = 4000
 
-// The most presses of a key one message may ask for (the contract's limit).
+// The most presses of a key, and notches of the wheel, one message may ask
+// for (the contract's limits).
 private const val MAX_PRESSES = 200
+private const val MAX_NOTCHES = 10
 
 /**
  * The picture for as long as [run] runs: connects to the PC app at
@@ -288,9 +290,46 @@ class PictureSession(
         y: Double,
         button: MouseButton,
     ) {
-        val (lgX, lgY) = mutableView.value.onLg(x.coerceIn(0.0, 1.0), y.coerceIn(0.0, 1.0))
+        val (lgX, lgY) = aimAt(x, y)
         sendInput(PictureClick(lgX, lgY, button))
     }
+
+    /**
+     * A drag in drag mode at [x], [y] on the picture (fractions of it): the
+     * LG's left button goes down at its start, follows it, and comes up at
+     * its end.
+     */
+    fun drag(
+        stage: DragStage,
+        x: Double,
+        y: Double,
+    ) {
+        val (lgX, lgY) = aimAt(x, y)
+        sendInput(PictureDrag(stage, lgX, lgY))
+    }
+
+    /**
+     * The zoom pad's scroll buttons: the wheel turned [notches] (positive is
+     * up) where the user last aimed (tapped or dragged) if that's in view,
+     * else in the middle of the view, so the scroll is always where the user
+     * can see. (Hermit Purple's rule; the PC's cursor can't be asked, since
+     * Iris moves it.)
+     */
+    fun scroll(notches: Int) {
+        val view = mutableView.value
+        val (x, y) = aim?.takeIf { view.shows(it) } ?: view.middle
+        sendInput(PictureScroll(x, y, notches.coerceIn(-MAX_NOTCHES, MAX_NOTCHES)))
+    }
+
+    // Where the user last aimed on the LG (fractions), if anywhere yet.
+    private var aim: Pair<Double, Double>? = null
+
+    // A point on the picture as a point on the LG, by the view shown, kept
+    // as the aim.
+    private fun aimAt(
+        x: Double,
+        y: Double,
+    ): Pair<Double, Double> = mutableView.value.onLg(x.coerceIn(0.0, 1.0), y.coerceIn(0.0, 1.0)).also { aim = it }
 
     /** Types [text] into the program with keyboard focus on the PC. */
     fun type(text: String) {

@@ -120,6 +120,10 @@
     <string name="zoom_in">Zoom in</string>
     <string name="zoom_out">Zoom out</string>
     <string name="show_whole_lg">Show the whole LG</string>
+    <string name="scroll_up">Scroll up</string>
+    <string name="scroll_down">Scroll down</string>
+    <string name="full_screen">Full screen (F11)</string>
+    <string name="drag_mode">Drag mode</string>
     <!-- (Move up and Move down are the edit screen's, above.) -->
     <string name="move_up_left">Move up and left</string>
     <string name="move_up_right">Move up and right</string>

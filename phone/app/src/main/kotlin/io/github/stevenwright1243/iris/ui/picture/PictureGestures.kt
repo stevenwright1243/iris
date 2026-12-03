@@ -1,5 +1,6 @@
 package io.github.stevenwright1243.iris.ui.picture
 
+import io.github.stevenwright1243.iris.data.DragStage
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -15,9 +16,6 @@ data class Point(
     val x: Float,
     val y: Float,
 )
-
-/** Where a drag is: going down, moving, or lifting. */
-enum class DragStage { Start, Move, End }
 
 /**
  * What the fingers did. A long press is reported when the hold is reached

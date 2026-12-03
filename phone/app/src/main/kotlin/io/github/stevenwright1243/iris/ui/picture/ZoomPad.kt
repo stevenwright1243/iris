@@ -1,6 +1,9 @@
 package io.github.stevenwright1243.iris.ui.picture
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,9 +21,14 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -28,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.Direction
 import io.github.stevenwright1243.iris.data.View
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 // Hermit Purple's zoom pad, as two 3x3 grids side by side. The right one is
@@ -170,6 +180,51 @@ fun RowScope.PadSwitch(
                 )
             }
         }
+    }
+}
+
+/**
+ * A scroll button: turns the wheel as soon as it's pressed (more for quick
+ * taps, [taps]), then a notch at a time while held. [onScroll] gets the
+ * notches, positive up.
+ */
+@Composable
+fun RowScope.ScrollButton(
+    up: Boolean,
+    taps: ScrollTaps,
+    onScroll: (Int) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val scroll by rememberUpdatedState(onScroll)
+    FilledTonalIconButton(
+        // The press, not the click, scrolls (below); the button only shows it.
+        onClick = {},
+        shape = PAD_SHAPE,
+        modifier =
+            Modifier.weight(1f).aspectRatio(1f).pointerInput(up) {
+                // `Initial`: seen before the button's own click handling uses it.
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    scroll(taps.press(up, down.uptimeMillis))
+                    val held =
+                        scope.launch {
+                            delay(FIRST_REPEAT_MS)
+                            while (true) {
+                                scroll(if (up) 1 else -1)
+                                delay(REPEAT_MS)
+                            }
+                        }
+                    // Lifted, or slid off the button: either stops it.
+                    waitForUpOrCancellation(PointerEventPass.Initial)
+                    held.cancel()
+                }
+            },
+    ) {
+        Icon(
+            if (up) ZoomPadIcons.ScrollUp else ZoomPadIcons.ScrollDown,
+            stringResource(if (up) R.string.scroll_up else R.string.scroll_down),
+            Modifier.size(28.dp),
+        )
     }
 }
 
