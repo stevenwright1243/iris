@@ -9,6 +9,8 @@ Electron Forge + Vite + TypeScript, set up like Hermit Purple's (`C:\AI\hermit-p
 - `npm start`: run the PC app in development. For a run made by an agent, set `IRIS_DATA_DIR` to a new empty folder in the scratchpad first, and delete it after.
 - Checks: `npm run typecheck` (`tsc --noEmit`), `npm run lint` (oxlint, then an oxfmt format check; `npm run lint:fix` fixes both), `npm test` (Vitest, once).
 
+`tools/`'s PowerShell is checked too: `Invoke-ScriptAnalyzer -Path tools -Recurse -Settings tools/PSScriptAnalyzerSettings.psd1` (no findings), from the repo root; `npm test` also checks `tools/shortcuts/shortcuts.json`.
+
 Data: `Documents\Apps\Iris` (`pc/src/app-data.ts`, the `app-data-safety` way). `IRIS_DATA_DIR` points a run elsewhere; every test gets a fresh temporary folder through it (`pc/src/test-data-folder.ts`).
 
 ## The contract: `contract/`
@@ -27,7 +29,7 @@ Signing: the app's own key is `Documents\Keys\Iris\iris-phone.jks`, with its pas
 
 ## Git workflow
 
-Follows the user's git workflow in ~/.claude/CLAUDE.md. The checks are the PC app's three and the phone app's three above; two Check workflows run them on GitHub, each only when its own folder changes: `.github/workflows/check-pc.yml` (on Windows) and `check-phone.yml` (on Linux). Nobody waits on them: before each commit, look at the latest run of each (`gh run list -L 4`) and fix a red one first.
+Follows the user's git workflow in ~/.claude/CLAUDE.md. The checks are the PC app's three (and the `tools/` lint) and the phone app's three above; two Check workflows run them on GitHub, each only when its own folders change: `.github/workflows/check-pc.yml` (on Windows; `pc/`, `contract/`, `tools/`) and `check-phone.yml` (on Linux). Nobody waits on them: before each commit, look at the latest run of each (`gh run list -L 4`) and fix a red one first.
 
 ## Reviews
 

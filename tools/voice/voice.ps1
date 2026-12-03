@@ -17,7 +17,7 @@ $watcher = Join-Path $PSScriptRoot 'voice-mic.ps1'
 
 # The running watchers: PowerShell with voice-mic.ps1 and no other argument
 # (the same pattern as the switch's isOn check).
-function Get-Watchers {
+function Get-VoiceWatcher {
     Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe' OR Name = 'pwsh.exe'" |
         Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match 'voice-mic\.ps1"?\s*$' }
 }
@@ -29,7 +29,7 @@ if ($On) {
         Start-Process -FilePath $AudioRelayExe
         Write-Output 'Started AudioRelay.'
     }
-    if (-not (Get-Watchers)) {
+    if (-not (Get-VoiceWatcher)) {
         # Start-Process: a process of its own, so this script (and the PC app's
         # wait on it) ends while the watcher keeps running.
         Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @(
@@ -38,7 +38,7 @@ if ($On) {
     }
     Write-Output 'Voice on: the PC uses the phone''s mic while AudioRelay''s mic stream runs.'
 } else {
-    $found = @(Get-Watchers)
+    $found = @(Get-VoiceWatcher)
     foreach ($w in $found) { Stop-Process -Id $w.ProcessId -Force -ErrorAction SilentlyContinue }
     # Ended by force, the watcher can't take back its warning itself.
     Remove-Item (Join-Path $PSScriptRoot 'voice-warning.txt') -ErrorAction SilentlyContinue

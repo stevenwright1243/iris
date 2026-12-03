@@ -1,13 +1,14 @@
-# The PC app's checks. Runs only when something under pc/ or contract/ (the
-# examples both halves' tests read), or this file, changes, on pushes and
-# pull requests; the phone app has its own workflow, check-phone.yml.
+# The PC app's checks. Runs only when something under pc/, contract/ (the
+# examples both halves' tests read) or tools/ (the shortcuts' scripts and
+# list, which the PC app runs and reads), or this file, changes, on pushes
+# and pull requests; the phone app has its own workflow, check-phone.yml.
 name: Check PC app
 
 on:
   push:
-    paths: ['pc/**', 'contract/**', '.github/workflows/check-pc.yml']
+    paths: ['pc/**', 'contract/**', 'tools/**', '.github/workflows/check-pc.yml']
   pull_request:
-    paths: ['pc/**', 'contract/**', '.github/workflows/check-pc.yml']
+    paths: ['pc/**', 'contract/**', 'tools/**', '.github/workflows/check-pc.yml']
 
 jobs:
   pc:
@@ -27,4 +28,15 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      # Includes user-shortcuts.test.ts, which reads tools/shortcuts/shortcuts.json.
       - run: npm test
+      # The PowerShell under tools/, with PSScriptAnalyzer (installed if the
+      # runner doesn't have it).
+      - name: Lint tools/ PowerShell
+        working-directory: .
+        shell: pwsh
+        run: |
+          if (-not (Get-Module -ListAvailable PSScriptAnalyzer)) { Install-Module PSScriptAnalyzer -Scope CurrentUser -Force }
+          $found = Invoke-ScriptAnalyzer -Path tools -Recurse -Settings tools/PSScriptAnalyzerSettings.psd1
+          $found | Format-Table -AutoSize ScriptName, Line, RuleName, Message
+          if ($found) { exit 1 }

@@ -103,7 +103,7 @@ function Start-PcApp($projectList, [string]$apkPath) {
 
   # This PC isn't the phone, so it must be refused.
   try {
-    Invoke-WebRequest -UseBasicParsing "http://$listening/state" | Out-Null
+    Invoke-WebRequest -UseBasicParsing -Uri "http://$listening/state" | Out-Null
     throw 'This PC was let in: the phone check is broken.'
   } catch [System.Net.WebException] {
     $code = [int]$_.Exception.Response.StatusCode
