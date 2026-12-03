@@ -50,11 +50,27 @@ written by its PC app.
     it looking there; nothing in it is touched.
   - \`hiddenFolders\`: folders hidden from that list on the phone (shown
     apart, under Hidden, to show again). Nothing in them is touched.
+  - \`shortcuts\`: the phone's one-tap buttons, written by hand. Each has an
+    \`id\`, a \`name\`, the \`folder\` its commands run in, an optional \`icon\`
+    (an .ico, .exe, .dll with \`,<index>\`, or .png) and a \`kind\`:
+    - \`switch\`: \`on\` and \`off\` commands, and \`isOn\`, how the PC app
+      tells which it is: \`{ "file": <path> }\` (on while it exists),
+      \`{ "processes": <folder>, "commandLine": <pattern> }\` (on while a
+      process under that folder, or whose command line matches that
+      regular expression, runs; either or both), or \`{ "command": <check> }\`
+      (on while it exits with 0; run every 10 seconds).
+    - \`app\`: an \`open\` command; running while a process is under its
+      folder, or under \`processes\` if given (a \`*\` in it stands for any
+      part of one folder's name). Closed by its \`close\` command if it has
+      one, otherwise as a project is stopped.
+    - \`action\`: a \`run\` command; the phone shows its last line of output.
 - \`settings.json.broken-<date>\`: a settings file the app couldn't read, set
   aside instead of written over (if there is one).
 - \`logs\\<project id>.log\`: what a project printed the last time the PC app
   started it (each start replaces it), for finding out why it didn't work.
   Safe to delete.
+- \`logs\\shortcut-<shortcut id>.log\`: what a shortcut's command printed the
+  last time it was tapped. Safe to delete.
 
 To move Iris to another PC, copy this folder with the PC app closed.
 `;

@@ -11,7 +11,11 @@
 // before anything of it was seen running), or when nothing of it is seen
 // within that window.
 import type { ProjectState } from './contract';
-import { processesUnder, runningProjects } from './running-rules';
+import {
+  processesUnder,
+  runningProjects,
+  withWhatsBelow,
+} from './running-rules';
 import type { ProcessInfo } from './windows-port';
 
 /** A project's state, and why it failed when it did. */
@@ -194,31 +198,13 @@ export const createLaunches = (
     },
     processesOf: (project, processes, now) => {
       const launch = launches.get(project.id);
-      const ids = new Set([
-        ...processesUnder(project.folder, processes).map(({ id }) => id),
-        ...(launch ? treeOf(launch, processes, now) : []),
-      ]);
-      // Then what's below them: each child began after its parent (an
-      // older process naming that id as parent belonged to an earlier
-      // owner of the id).
-      const byId = new Map(processes.map((process) => [process.id, process]));
-      let grown = true;
-      while (grown) {
-        grown = false;
-        for (const process of processes) {
-          const parent = byId.get(process.parentId);
-          if (
-            !ids.has(process.id) &&
-            parent &&
-            ids.has(parent.id) &&
-            process.created >= parent.created
-          ) {
-            ids.add(process.id);
-            grown = true;
-          }
-        }
-      }
-      return processes.filter(({ id }) => ids.has(id));
+      return withWhatsBelow(
+        [
+          ...processesUnder(project.folder, processes).map(({ id }) => id),
+          ...(launch ? treeOf(launch, processes, now) : []),
+        ],
+        processes,
+      );
     },
     statuses: (projects, processes, now) => {
       const byRules = runningProjects(projects, processes);

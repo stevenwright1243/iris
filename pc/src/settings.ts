@@ -32,6 +32,44 @@ export interface Project {
   webAddress?: string;
 }
 
+/**
+ * How Iris tells whether a switch is on: a file exists (`file`); a process
+ * is running (`processes`: under that folder, as the running rules match,
+ * where `*` in the path stands for any part of one folder's name; and/or
+ * `commandLine`: a pattern its command line matches, a regular expression,
+ * ignoring case); or a check command exits with 0 (`command`, run in the
+ * shortcut's folder every few seconds).
+ */
+export type ShortcutCheck =
+  | { file: string }
+  | { processes?: string; commandLine?: string }
+  | { command: string };
+
+/** What every shortcut has, whatever its kind. */
+interface ShortcutBase {
+  /** Written by hand; tells the shortcut apart in commands and its log. */
+  id: string;
+  name: string;
+  /** Where its commands run. */
+  folder: string;
+  /** Its icon: an `.ico`, `.exe` or `.dll` (`,<index>` picks one), or `.png`. */
+  icon?: string;
+}
+
+/**
+ * One of the user's shortcuts, by kind (`&`: the base's fields as well).
+ * A switch runs `on` or `off` and is on while `isOn` says so; an app runs
+ * `open`, is running while a process is under `processes` (its folder unless
+ * given), and is closed by `close` if given, otherwise the way a project is
+ * stopped; an action runs `run`.
+ */
+export type Shortcut = ShortcutBase &
+  (
+    | { kind: 'switch'; on: string; off: string; isOn: ShortcutCheck }
+    | { kind: 'app'; open: string; close?: string; processes: string }
+    | { kind: 'action'; run: string }
+  );
+
 /** The one device let in: the user's phone, as Tailscale names it. */
 export interface AllowedPhone {
   /** Tailscale's stable device id. */
@@ -54,6 +92,9 @@ export interface Settings {
   // Folders the user hid from what the project finder offers (the phone's
   // Add project list shows them apart, to show again).
   hiddenFolders: string[];
+  // The phone's shortcut buttons, in the file's order. Written by hand for
+  // now: no command changes them.
+  shortcuts: Shortcut[];
 }
 
 // What a setting is when nothing (or nothing usable) has been saved.
@@ -61,6 +102,7 @@ export const DEFAULTS: Settings = {
   hostConfigFolder: 'C:\\Program Files\\Apollo\\config',
   projectFolders: [],
   hiddenFolders: [],
+  shortcuts: [],
   projects: [],
   allowedPhone: null,
   port: 4870,
@@ -130,6 +172,89 @@ const readProjects = (saved: unknown) => {
   return { projects, places, unusable };
 };
 
+// How a switch's check reads, or (as text) what's wrong with it.
+const readCheck = (saved: unknown): ShortcutCheck | string => {
+  if (!isObject(saved)) {
+    return 'no isOn (how Iris tells whether it is on)';
+  }
+  const { file, processes, commandLine, command } = saved;
+  if (isText(file)) return { file };
+  if (isText(command)) return { command };
+  if (isText(commandLine)) {
+    try {
+      new RegExp(commandLine, 'i');
+    } catch {
+      return 'an isOn commandLine that is not a valid pattern';
+    }
+  }
+  if (isText(processes) || isText(commandLine)) {
+    return {
+      ...(isText(processes) && { processes }),
+      ...(isText(commandLine) && { commandLine }),
+    };
+  }
+  return 'an isOn with none of file, processes, commandLine or command';
+};
+
+// A shortcut this version can use, or (as text) what's wrong with the entry.
+const readShortcut = (saved: unknown): Shortcut | string => {
+  if (!isObject(saved)) {
+    return 'not a shortcut';
+  }
+  const { id, name, folder, icon, kind } = saved;
+  if (!isText(id)) return 'no id';
+  if (!isText(name)) return 'no name';
+  if (!isText(folder)) return 'no folder';
+  const base = { id, name, folder, ...(isText(icon) && { icon }) };
+  if (kind === 'switch') {
+    const { on, off } = saved;
+    if (!isText(on)) return 'no on command';
+    if (!isText(off)) return 'no off command';
+    const isOn = readCheck(saved.isOn);
+    if (typeof isOn === 'string') return isOn;
+    return { ...base, kind, on, off, isOn };
+  }
+  if (kind === 'app') {
+    const { open, close, processes } = saved;
+    if (!isText(open)) return 'no open command';
+    return {
+      ...base,
+      kind,
+      open,
+      ...(isText(close) && { close }),
+      processes: isText(processes) ? processes : folder,
+    };
+  }
+  if (kind === 'action') {
+    const { run } = saved;
+    if (!isText(run)) return 'no run command';
+    return { ...base, kind, run };
+  }
+  return 'a kind other than switch, app or action';
+};
+
+// The shortcuts this version can use, and a line for each entry it can't
+// (which one, and why). Of two with the same id, the first is the shortcut.
+const readShortcuts = (saved: unknown) => {
+  const shortcuts: Shortcut[] = [];
+  const unusable: string[] = [];
+  const entries: unknown[] = Array.isArray(saved) ? saved : [];
+  entries.forEach((entry, index) => {
+    const read = readShortcut(entry);
+    const isCopy =
+      typeof read !== 'string' && shortcuts.some(({ id }) => id === read.id);
+    if (typeof read !== 'string' && !isCopy) {
+      shortcuts.push(read);
+      return;
+    }
+    const problem = isCopy ? 'the same id as an earlier shortcut' : read;
+    const name =
+      isObject(entry) && isText(entry.name) ? ` ("${entry.name}")` : '';
+    unusable.push(`shortcut ${index + 1}${name} can't be used: ${problem}`);
+  });
+  return { shortcuts, unusable };
+};
+
 // The settings this version knows, each read over its default on its own: a
 // missing setting (one a newer version added) or one of the wrong kind gets
 // its default, and the rest keep their saved values. One broken project
@@ -158,6 +283,7 @@ const known = (saved: Saved): Settings => ({
   hiddenFolders: Array.isArray(saved.hiddenFolders)
     ? saved.hiddenFolders.filter(isText)
     : DEFAULTS.hiddenFolders,
+  shortcuts: readShortcuts(saved.shortcuts).shortcuts,
 });
 
 // What a save writes back of the known settings. Not the lists (projects,
@@ -169,6 +295,7 @@ const knownToWrite = (saved: Saved): Partial<Settings> => {
   delete settings.projects;
   delete settings.projectFolders;
   delete settings.hiddenFolders;
+  delete settings.shortcuts;
   return settings;
 };
 
@@ -194,13 +321,18 @@ export const rereadSettings = (folder: string): Settings | undefined => {
 };
 
 /**
- * A line for each entry in the saved project list that can't be used: which
- * one, and what's wrong with it. Empty while the file is missing or half
- * written.
+ * A line for each entry in the saved project and shortcut lists that can't
+ * be used: which one, and what's wrong with it. Empty while the file is
+ * missing or half written.
  */
-export const unusableProjects = (folder: string): string[] => {
+export const unusableEntries = (folder: string): string[] => {
   const saved = readSavedIfWhole(settingsFile(folder));
-  return saved ? readProjects(saved.projects).unusable : [];
+  return saved
+    ? [
+        ...readProjects(saved.projects).unusable,
+        ...readShortcuts(saved.shortcuts).unusable,
+      ]
+    : [];
 };
 
 /**
@@ -210,7 +342,7 @@ export const unusableProjects = (folder: string): string[] => {
  * one entry at a time, onto the file's own list.
  */
 export type SettingsChanges = Partial<
-  Omit<Settings, 'projects' | 'projectFolders' | 'hiddenFolders'>
+  Omit<Settings, 'projects' | 'projectFolders' | 'hiddenFolders' | 'shortcuts'>
 >;
 
 /** Saves changes to the settings, keeping every other field in the file. */

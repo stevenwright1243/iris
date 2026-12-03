@@ -70,6 +70,8 @@ const STATUS: Record<ErrorMessage['code'], number> = {
   badCommand: 400,
   settingsBusy: 409,
   saveFailed: 500,
+  unknownShortcut: 404,
+  shortcutBusy: 409,
 };
 
 // The most a command's body may be: commands are tiny.

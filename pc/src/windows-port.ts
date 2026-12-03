@@ -59,6 +59,16 @@ export interface WindowsPort {
     logFile: string,
   ): Promise<StartedCommand>;
   /**
+   * Runs a shortcut's check command in `folder` through `cmd.exe`, hidden,
+   * and resolves with its exit code; null if it's still running after
+   * `timeoutMs` (its `cmd.exe` is then ended) or couldn't be started at all.
+   */
+  runCheck(
+    command: string,
+    folder: string,
+    timeoutMs: number,
+  ): Promise<number | null>;
+  /**
    * Asks every shown top-level window of the given processes to close (as
    * its close button would), without waiting; resolves with how many it
    * asked. A program may save first, ask the user, or ignore it.

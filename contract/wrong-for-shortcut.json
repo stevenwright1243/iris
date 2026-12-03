@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "code": "badCommand",
+  "message": "That shortcut can't do that: a switch turns on and off, an app opens and closes, an action runs."
+}

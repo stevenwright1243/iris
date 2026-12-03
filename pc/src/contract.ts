@@ -43,6 +43,39 @@ export type ArtemisHandOff =
   | { hostUuid: string; desktopUuid: string }
   | { problem: string };
 
+/**
+ * What a shortcut is: a switch (on and off), an app (opened and closed,
+ * running however it was started) or an action (one command, no state).
+ */
+export type ShortcutKind = 'switch' | 'app' | 'action';
+
+/**
+ * A shortcut's state: on (a switch on, an app running), off (a switch off,
+ * an app closed, an action waiting), busy (from a tap until it's done), or
+ * unknown (a switch whose check couldn't run).
+ */
+export type ShortcutState = 'on' | 'off' | 'busy' | 'unknown';
+
+/** A shortcut as the phone app sees it: one button in its grid. */
+export interface ShortcutInfo {
+  id: string;
+  name: string;
+  kind: ShortcutKind;
+  state: ShortcutState;
+  /**
+   * Whether it has an icon (`GET /shortcuts/<id>/icon`, a PNG): a tag that
+   * changes when the icon does, so the phone app knows to fetch it again.
+   * None without one.
+   */
+  icon?: string;
+  /**
+   * What the last tap came to, when that's worth saying: why it didn't
+   * work (`ok` false), or what an action said at the end. Kept until the
+   * next tap; the phone app shows it when the shortcut stops being busy.
+   */
+  outcome?: { ok: boolean; text: string };
+}
+
 /** Everything the phone app shows, sent whole on every change. */
 export interface FullState {
   type: 'fullState';
@@ -51,6 +84,8 @@ export interface FullState {
   /** Where the project finder looks for projects (scan). */
   projectFolders: string[];
   artemis: ArtemisHandOff;
+  /** The shortcuts, in the order of the settings file. */
+  shortcuts: ShortcutInfo[];
 }
 
 /** A folder the project finder offers as a project. */
@@ -191,8 +226,24 @@ export interface RemoveProjectCommand {
   projectId: string;
 }
 
+/**
+ * What a tap on a shortcut asks for: a switch `on` or `off`, an app
+ * `open`ed or `close`d, an action `run`. Asking for what already is (on
+ * when it's on) changes nothing. Answered with the new full state, the
+ * shortcut busy until it's done.
+ */
+export type ShortcutDo = 'on' | 'off' | 'open' | 'close' | 'run';
+
+/** Tap a shortcut (`POST /commands`). */
+export interface ShortcutCommand {
+  type: 'shortcut';
+  shortcutId: string;
+  do: ShortcutDo;
+}
+
 /** What the phone app can ask the PC app to do. */
 export type Command =
+  | ShortcutCommand
   | StartCommand
   | StopCommand
   | ScanCommand
@@ -217,9 +268,31 @@ export interface ErrorMessage {
     | 'notRunning'
     | 'badCommand'
     | 'settingsBusy'
-    | 'saveFailed';
+    | 'saveFailed'
+    | 'unknownShortcut'
+    | 'shortcutBusy';
   message: string;
 }
+
+export const UNKNOWN_SHORTCUT: ErrorMessage = {
+  type: 'error',
+  code: 'unknownShortcut',
+  message: "The PC app doesn't have that shortcut any more.",
+};
+
+export const SHORTCUT_BUSY: ErrorMessage = {
+  type: 'error',
+  code: 'shortcutBusy',
+  message:
+    'That shortcut is still busy with the last tap. Try again once it has finished.',
+};
+
+export const WRONG_FOR_SHORTCUT: ErrorMessage = {
+  type: 'error',
+  code: 'badCommand',
+  message:
+    "That shortcut can't do that: a switch turns on and off, an app opens and closes, an action runs.",
+};
 
 // A `badCommand` error with these words: a project or project folder that
 // can't be added or removed as asked.

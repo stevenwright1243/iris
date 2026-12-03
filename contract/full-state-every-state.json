@@ -49,5 +49,26 @@
   "artemis": {
     "hostUuid": "6F9E3C1A-2B4D-4E8F-9A0B-1C2D3E4F5A6B",
     "desktopUuid": "D35C70D0-1A2B-4C3D-8E9F-0A1B2C3D4E5F"
-  }
+  },
+  "shortcuts": [
+    { "id": "rgb", "name": "Quick RGB", "kind": "switch", "state": "busy" },
+    { "id": "lg", "name": "LG monitor", "kind": "switch", "state": "unknown" },
+    {
+      "id": "comfyui",
+      "name": "ComfyUI",
+      "kind": "app",
+      "state": "off",
+      "outcome": {
+        "ok": false,
+        "text": "ComfyUI didn't work (exit code 1). What it printed is in logs\\shortcut-comfyui.log in the PC app's data folder."
+      }
+    },
+    {
+      "id": "vram",
+      "name": "Dump VRAM",
+      "kind": "action",
+      "state": "off",
+      "outcome": { "ok": true, "text": "Freed 18.4 GB of VRAM." }
+    }
+  ]
 }

@@ -34,6 +34,12 @@ _Avoid_: suggestion, match
 The phone app's picker for a folder on the PC: it taps from the drives through the folders (listed by the PC app, never files) to the one wanted, instead of typing its path. Add project uses it for a project's folder, Settings for a project folder.
 _Avoid_: file picker, explorer
 
+## Shortcuts
+
+**Shortcut**:
+One button in the phone app's shortcut grid: one tap does one thing on the PC. A **switch** turns something on and off (Autopilot, the RGB lights), an **app** shortcut opens and closes a program, found running however it was started (Basalt, T3 Code), and an **action** runs one command (Dump VRAM). Written in the PC app's settings by hand for now. Not a project: an app shortcut's open command may end at once.
+_Avoid_: button (on its own), macro, quick action, tile
+
 ## Inside the PC app
 
 **Iris core**:

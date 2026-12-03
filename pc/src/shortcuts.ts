@@ -1,0 +1,353 @@
+// The shortcuts (part of Iris core): each shortcut's state, worked out from
+// what runs on the PC, a file, or a check command; and the taps the phone
+// app sends, carried out through the Windows port. Iris core owns the
+// settings and the process list and hands them in; this owns only what the
+// taps have started and how they came out.
+import fs from 'node:fs';
+import {
+  SHORTCUT_BUSY,
+  WRONG_FOR_SHORTCUT,
+  type ErrorMessage,
+  type ShortcutDo,
+  type ShortcutInfo,
+  type ShortcutState,
+} from './contract';
+import { processesUnder, withWhatsBelow } from './running-rules';
+import type { Shortcut, ShortcutCheck } from './settings';
+import type { ProcessInfo, WindowsPort } from './windows-port';
+
+/** What the shortcuts need from the rest of Iris core. */
+export interface ShortcutHelpers {
+  windows: WindowsPort;
+  /** Works out the full state again and tells the listeners if it's new. */
+  publish(): void;
+  /** Reads the process list now, so a change shows without waiting. */
+  lookNow(): Promise<unknown>;
+  /** The latest process list. */
+  processes(): readonly ProcessInfo[];
+  /**
+   * Closes the processes `processesOf` picks from a process list, the way a
+   * project is stopped; resolves once they're gone (or couldn't be ended).
+   */
+  closeProcesses(
+    name: string,
+    processesOf: (list: readonly ProcessInfo[]) => ProcessInfo[],
+  ): Promise<void>;
+  /** The full path of a shortcut's log file in the data folder. */
+  logFile(shortcutId: string): string;
+  /** The same as the user sees it: where it is in the data folder. */
+  logName(shortcutId: string): string;
+}
+
+export interface ShortcutTimings {
+  /** How long an app may take to be seen running after Open. */
+  openWindowMs: number;
+  /** How often the check commands run. */
+  checkMs: number;
+  /** How long a check command may take before it counts as unknown. */
+  checkTimeoutMs: number;
+}
+
+export interface Shortcuts {
+  /** Each shortcut as the phone app sees it, from the latest process list. */
+  infos(shortcuts: readonly Shortcut[]): ShortcutInfo[];
+  /**
+   * Carries out a tap: starts what it asks for, or says why not. Asking for
+   * what already is changes nothing. The shortcut shows busy until done.
+   */
+  tap(shortcut: Shortcut, what: ShortcutDo): ErrorMessage | undefined;
+  /** Runs the check commands now, then every `checkMs` until closed. */
+  watch(shortcuts: () => readonly Shortcut[]): void;
+  close(): void;
+}
+
+// What a tap may ask of each kind.
+const FITS: Record<Shortcut['kind'], readonly ShortcutDo[]> = {
+  switch: ['on', 'off'],
+  app: ['open', 'close'],
+  action: ['run'],
+};
+
+// The processes a check or an app names: under its folder pattern (as the
+// running rules match) and/or with a command line its pattern matches.
+const matching = (
+  { processes, commandLine }: { processes?: string; commandLine?: string },
+  list: readonly ProcessInfo[],
+) => {
+  const under =
+    processes === undefined ? list : processesUnder(processes, list);
+  if (commandLine === undefined) {
+    return under;
+  }
+  const pattern = new RegExp(commandLine, 'i');
+  return under.filter((process) => pattern.test(process.commandLine ?? ''));
+};
+
+// The last line a command printed (its log's last line with text), for an
+// action's outcome; undefined if it printed nothing or the log can't be read.
+const lastLine = (logFile: string) => {
+  try {
+    const lines = fs
+      .readFileSync(logFile, 'utf8')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== '');
+    return lines.at(-1)?.slice(0, 200);
+  } catch {
+    return undefined;
+  }
+};
+
+export const createShortcuts = (
+  helpers: ShortcutHelpers,
+  { openWindowMs, checkMs, checkTimeoutMs }: ShortcutTimings,
+): Shortcuts => {
+  const { windows, publish, lookNow, processes, logFile, logName } = helpers;
+  // The shortcuts a tap is still busy with.
+  const busy = new Set<string>();
+  // The apps opened and not yet seen running: when Open was tapped.
+  const opening = new Map<string, number>();
+  // What each shortcut's last tap came to, when worth saying.
+  const outcomes = new Map<string, NonNullable<ShortcutInfo['outcome']>>();
+  // What each check command last said: on, off, or unknown (undefined).
+  const checked = new Map<string, boolean | undefined>();
+  let closed = false;
+  let timer: NodeJS.Timeout | undefined;
+
+  const say = (shortcutId: string, ok: boolean, text: string) =>
+    outcomes.set(shortcutId, { ok, text });
+  const seeLog = (shortcutId: string) =>
+    `What it printed is in ${logName(shortcutId)} in the PC app's data folder.`;
+
+  // Whether a switch is on now, by its check; undefined if it can't tell.
+  const isOn = (id: string, check: ShortcutCheck) => {
+    if ('file' in check) {
+      return fs.existsSync(check.file);
+    }
+    if ('command' in check) {
+      return checked.get(id);
+    }
+    return matching(check, processes()).length > 0;
+  };
+
+  // Runs one switch's check command and keeps what it says.
+  const runCheck = async (shortcut: Shortcut) => {
+    if (shortcut.kind !== 'switch' || !('command' in shortcut.isOn)) {
+      return;
+    }
+    const code = await windows.runCheck(
+      shortcut.isOn.command,
+      shortcut.folder,
+      checkTimeoutMs,
+    );
+    checked.set(shortcut.id, code === null ? undefined : code === 0);
+  };
+
+  const stateOf = (shortcut: Shortcut): ShortcutState => {
+    if (busy.has(shortcut.id)) {
+      return 'busy';
+    }
+    switch (shortcut.kind) {
+      case 'switch': {
+        const on = isOn(shortcut.id, shortcut.isOn);
+        return on === undefined ? 'unknown' : on ? 'on' : 'off';
+      }
+      case 'app': {
+        const running = matching(shortcut, processes()).length > 0;
+        const since = opening.get(shortcut.id);
+        if (since === undefined) {
+          return running ? 'on' : 'off';
+        }
+        if (running) {
+          opening.delete(shortcut.id);
+          return 'on';
+        }
+        if (Date.now() - since > openWindowMs) {
+          opening.delete(shortcut.id);
+          say(
+            shortcut.id,
+            false,
+            `${shortcut.name} wasn't seen running within ${Math.round(openWindowMs / 1000)} seconds. ${seeLog(shortcut.id)}`,
+          );
+          return 'off';
+        }
+        return 'busy';
+      }
+      case 'action':
+        return 'off';
+    }
+  };
+
+  // Runs `command` for a tap on `shortcut`, busy until it ends, then
+  // `after(code)` (what came of it); a command that can't be started at all
+  // is said at once.
+  const runForTap = (
+    shortcut: Shortcut,
+    command: string,
+    after: (code: number | null) => Promise<void> | void,
+  ) => {
+    busy.add(shortcut.id);
+    // `void`: not waited for; the tap answers at once with the shortcut busy.
+    void (async () => {
+      try {
+        const started = await windows.startCommand(
+          command,
+          shortcut.folder,
+          logFile(shortcut.id),
+        );
+        await after(await started.exited);
+      } catch (error) {
+        say(
+          shortcut.id,
+          false,
+          `${shortcut.name} couldn't be started: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      } finally {
+        busy.delete(shortcut.id);
+        if (!closed) {
+          publish();
+        }
+      }
+    })();
+  };
+
+  // The outcome of a command that ended with `code`, if it didn't work.
+  const failedIf = (shortcut: Shortcut, code: number | null) => {
+    if (code !== 0) {
+      say(
+        shortcut.id,
+        false,
+        `${shortcut.name} didn't work (${code === null ? 'it was ended' : `exit code ${code}`}). ${seeLog(shortcut.id)}`,
+      );
+    }
+  };
+
+  const tap = (
+    shortcut: Shortcut,
+    what: ShortcutDo,
+  ): ErrorMessage | undefined => {
+    if (!FITS[shortcut.kind].includes(what)) {
+      return WRONG_FOR_SHORTCUT;
+    }
+    const now = stateOf(shortcut);
+    if (now === 'busy') {
+      return SHORTCUT_BUSY;
+    }
+    if (
+      (now === 'on' && (what === 'on' || what === 'open')) ||
+      (now === 'off' && (what === 'off' || what === 'close'))
+    ) {
+      return undefined;
+    }
+    outcomes.delete(shortcut.id);
+    switch (shortcut.kind) {
+      case 'switch':
+        runForTap(
+          shortcut,
+          what === 'on' ? shortcut.on : shortcut.off,
+          async (code) => {
+            failedIf(shortcut, code);
+            // Its state as it is now, before it stops showing busy.
+            await Promise.all([runCheck(shortcut), lookNow()]);
+          },
+        );
+        break;
+      case 'app':
+        if (what === 'open') {
+          // Busy until it's seen running (stateOf), not until its command
+          // ends: an app's open command is often a launcher that ends at once.
+          opening.set(shortcut.id, Date.now());
+          void windows
+            .startCommand(shortcut.open, shortcut.folder, logFile(shortcut.id))
+            .then(async (started) => {
+              const code = await started.exited;
+              if (code !== 0 && opening.has(shortcut.id)) {
+                opening.delete(shortcut.id);
+                failedIf(shortcut, code);
+                publish();
+              }
+            })
+            .catch((error: unknown) => {
+              opening.delete(shortcut.id);
+              say(
+                shortcut.id,
+                false,
+                `${shortcut.name} couldn't be opened: ${error instanceof Error ? error.message : String(error)}`,
+              );
+              publish();
+            });
+        } else if (shortcut.close !== undefined) {
+          runForTap(shortcut, shortcut.close, async (code) => {
+            failedIf(shortcut, code);
+            await lookNow();
+          });
+        } else {
+          busy.add(shortcut.id);
+          void helpers
+            .closeProcesses(shortcut.name, (list) =>
+              withWhatsBelow(
+                matching(shortcut, list).map(({ id }) => id),
+                list,
+              ),
+            )
+            .finally(() => {
+              busy.delete(shortcut.id);
+              if (!closed) {
+                publish();
+              }
+            });
+        }
+        break;
+      case 'action':
+        runForTap(shortcut, shortcut.run, (code) => {
+          if (code === 0) {
+            say(shortcut.id, true, lastLine(logFile(shortcut.id)) ?? 'Done.');
+          } else {
+            failedIf(shortcut, code);
+          }
+        });
+        break;
+    }
+    publish();
+    return undefined;
+  };
+
+  return {
+    infos: (shortcuts) =>
+      shortcuts.map((shortcut) => {
+        // The state first: working it out can give an outcome (an app not
+        // seen running in time).
+        const state = stateOf(shortcut);
+        const outcome = outcomes.get(shortcut.id);
+        return {
+          id: shortcut.id,
+          name: shortcut.name,
+          kind: shortcut.kind,
+          state,
+          ...(outcome && { outcome }),
+        };
+      }),
+    tap,
+    watch: (shortcuts) => {
+      // Runs every check command (one after another), shows what they
+      // said, then waits `checkMs` and does it again, until closed.
+      const round = async () => {
+        for (const shortcut of shortcuts()) {
+          if (closed) return;
+          if (!busy.has(shortcut.id)) {
+            await runCheck(shortcut);
+          }
+        }
+        if (!closed) {
+          publish();
+          timer = setTimeout(() => void round(), checkMs);
+        }
+      };
+      void round();
+    },
+    close: () => {
+      closed = true;
+      clearTimeout(timer);
+    },
+  };
+};

@@ -1,5 +1,6 @@
 // Seam 1: the PC app's server, driven the way the phone app drives it. These
 // tests start a project from the phone. The setup is in test-server.ts.
+import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProcessInfo } from './windows-port';
@@ -299,7 +300,44 @@ describe('starting a project', () => {
           order: 4,
         },
       ],
+      // A shortcut in each state, made below: busy, unknown (its check
+      // hangs), and two whose taps have outcomes.
+      shortcuts: [
+        {
+          id: 'rgb',
+          name: 'Quick RGB',
+          kind: 'switch',
+          folder: fake.folder,
+          on: 'rgb fast-on',
+          off: 'rgb fast-off',
+          isOn: { commandLine: 'rgb\\.pyw"?\\s+run' },
+        },
+        {
+          id: 'lg',
+          name: 'LG monitor',
+          kind: 'switch',
+          folder: fake.folder,
+          on: 'rgb lg',
+          off: 'rgb lg',
+          isOn: { command: 'lg-is-on' },
+        },
+        {
+          id: 'comfyui',
+          name: 'ComfyUI',
+          kind: 'app',
+          folder: 'C:\\Iris-test\\comfyui',
+          open: 'start-comfyui.bat',
+        },
+        {
+          id: 'vram',
+          name: 'Dump VRAM',
+          kind: 'action',
+          folder: fake.folder,
+          run: 'dump-vram',
+        },
+      ],
     });
+    fake.checks.set('lg-is-on', null);
     // vid-edit runs, with a window that won't close: it stays stopping
     // while its stop waits.
     const vidEdit = aProcess({ path: 'C:\\AI\\vid-edit\\app.exe' });
@@ -312,6 +350,21 @@ describe('starting a project', () => {
     fake.starts.at(-1)!.exit(1);
     await polls();
     await send({ type: 'stop', projectId: 'p-vid-edit' });
+    // Quick RGB's command still runs; ComfyUI's launcher fails; Dump VRAM's
+    // script ends saying what it freed.
+    await send({ type: 'shortcut', shortcutId: 'rgb', do: 'on' });
+    await send({ type: 'shortcut', shortcutId: 'comfyui', do: 'open' });
+    fake.starts.at(-1)!.exit(1);
+    await send({ type: 'shortcut', shortcutId: 'vram', do: 'run' });
+    const vram = fake.starts.at(-1)!;
+    // What the real port would have made, and the script printed.
+    fs.mkdirSync(path.dirname(vram.logFile), { recursive: true });
+    fs.writeFileSync(
+      vram.logFile,
+      'Unloading...\r\nFreed 18.4 GB of VRAM.\r\n',
+    );
+    vram.exit(0);
+    await polls(2);
     const response = await fetch(url('/state'));
     expect(await response.json()).toEqual(
       example('full-state-every-state.json'),

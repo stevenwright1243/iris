@@ -355,6 +355,31 @@ const startCommand: WindowsPort['startCommand'] = async (
   }
 };
 
+// Runs a shortcut's check command (see windows-port.ts): the same `cmd.exe`
+// as a start, but its output is dropped, and it's ended if it hangs.
+const runCheck: WindowsPort['runCheck'] = (command, folder, timeoutMs) =>
+  new Promise((resolve) => {
+    const child = spawn(CMD, ['/d', '/s', '/c', `"${command}"`], {
+      cwd: folder,
+      env: projectEnvironment(),
+      windowsHide: true,
+      windowsVerbatimArguments: true,
+      stdio: 'ignore',
+    });
+    const timer = setTimeout(() => {
+      child.kill();
+      resolve(null);
+    }, timeoutMs);
+    child.once('error', () => {
+      clearTimeout(timer);
+      resolve(null);
+    });
+    child.once('exit', (code) => {
+      clearTimeout(timer);
+      resolve(code);
+    });
+  });
+
 // One process as LIST_PROCESSES prints it.
 interface Listed {
   i: number;
@@ -380,6 +405,7 @@ export const realWindowsPort = (): RealWindowsPort => {
       }));
     },
     startCommand,
+    runCheck,
     closeWindowsOf: async (processIds) => {
       const windows = shownWindowsOf(processIds);
       for (const hwnd of windows) {

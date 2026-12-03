@@ -15,11 +15,33 @@ export const commandIn = (body: unknown): Command | undefined => {
   if (typeof body !== 'object' || body === null) {
     return undefined;
   }
-  const { type, projectId, projectIds, name, folder, command, webAddress } =
-    body as Record<string, unknown>;
+  // (`do: what`: the field `do` into a variable named `what`, as `do` is
+  // one of JavaScript's own words.)
+  const {
+    type,
+    projectId,
+    projectIds,
+    name,
+    folder,
+    command,
+    webAddress,
+    shortcutId,
+    do: what,
+  } = body as Record<string, unknown>;
   // `value is string`: where this check passes, TypeScript treats the value
   // as text.
   const isText = (value: unknown): value is string => typeof value === 'string';
+  if (
+    type === 'shortcut' &&
+    isText(shortcutId) &&
+    (what === 'on' ||
+      what === 'off' ||
+      what === 'open' ||
+      what === 'close' ||
+      what === 'run')
+  ) {
+    return { type, shortcutId, do: what };
+  }
   if (
     (type === 'start' || type === 'stop' || type === 'removeProject') &&
     isText(projectId)
@@ -84,6 +106,8 @@ export const replyTo = async (
   const fromAnswer = (answer: Answer): Reply =>
     answer.ok ? { ok: true, body: answer.state } : answer;
   switch (command.type) {
+    case 'shortcut':
+      return fromAnswer(core.shortcut(command.shortcutId, command.do));
     case 'start':
       return fromAnswer(await core.start(command.projectId));
     case 'stop':

@@ -73,6 +73,21 @@ describe.runIf(process.platform === 'win32')(
       expect(me?.created).toBeGreaterThan(Date.now() - 10 * 60_000);
     }, 90_000);
 
+    it('runs a shortcut’s check command: its exit code, or null once it hangs', async () => {
+      const folder = os.tmpdir();
+      expect(await windows.runCheck('exit 0', folder, 10_000)).toBe(0);
+      expect(
+        await windows.runCheck('node -e "process.exit(3)"', folder, 10_000),
+      ).toBe(3);
+      expect(
+        await windows.runCheck(
+          'node -e "setTimeout(() => {}, 1000)"',
+          folder,
+          100,
+        ),
+      ).toBeNull();
+    }, 30_000);
+
     it('keeps answering after its PowerShell dies', async () => {
       const before = await windows.listProcesses();
       // The port's PowerShell: the one this test's process started. Killed

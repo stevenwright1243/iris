@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "code": "unknownShortcut",
+  "message": "The PC app doesn't have that shortcut any more."
+}

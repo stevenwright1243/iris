@@ -34,7 +34,62 @@ data class FullState(
     val projectFolders: List<String> = emptyList(),
     /** What Open Artemis needs; null from an older PC app, which doesn't send it. */
     val artemis: ArtemisHandOff? = null,
+    /** The shortcut buttons, in the PC app's order; none from an older PC app. */
+    val shortcuts: List<Shortcut> = emptyList(),
 ) : PcMessage
+
+/** One button in the shortcut grid: one tap does one thing on the PC. */
+@Serializable
+data class Shortcut(
+    val id: String,
+    val name: String,
+    val kind: ShortcutKind = ShortcutKind.Unknown,
+    val state: ShortcutState = ShortcutState.Unknown,
+    /** A tag that changes with its icon (`GET /shortcuts/<id>/icon`); null if it has none. */
+    val icon: String? = null,
+    /** What its last tap came to, when that's worth saying; shown once it stops being busy. */
+    val outcome: ShortcutOutcome? = null,
+)
+
+/** A switch (on and off), an app (opened and closed) or an action (one command). */
+@Serializable
+enum class ShortcutKind {
+    @SerialName("switch")
+    Switch,
+
+    @SerialName("app")
+    App,
+
+    @SerialName("action")
+    Action,
+
+    /** Never sent: what a kind this version can't read becomes. */
+    Unknown,
+}
+
+/** On (a switch on, an app running), off, busy with a tap, or unknown. */
+@Serializable
+enum class ShortcutState {
+    @SerialName("on")
+    On,
+
+    @SerialName("off")
+    Off,
+
+    @SerialName("busy")
+    Busy,
+
+    /** Sent for a switch the PC app can't tell; also what a state this version can't read becomes. */
+    @SerialName("unknown")
+    Unknown,
+}
+
+/** What a tap came to: why it didn't work ([ok] false), or what an action said. */
+@Serializable
+data class ShortcutOutcome(
+    val ok: Boolean,
+    val text: String,
+)
 
 /**
  * What Open Artemis needs, read by the PC app from the host's config folder:
@@ -170,6 +225,17 @@ fun protocolVersionOf(text: String): Int? {
 // with its `type`, as the messages are.
 @Serializable
 sealed interface PcCommand
+
+/**
+ * Tap a shortcut: [doing] is `on` or `off` for a switch, `open` or `close` for
+ * an app, `run` for an action. Asking for what already is changes nothing.
+ */
+@Serializable
+@SerialName("shortcut")
+data class ShortcutCommand(
+    val shortcutId: String,
+    @SerialName("do") val doing: String,
+) : PcCommand
 
 /** Start a project, by its id. */
 @Serializable

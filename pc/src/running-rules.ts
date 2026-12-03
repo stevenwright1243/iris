@@ -34,9 +34,21 @@ const argumentsOf = (commandLine: string): string[] => {
 
 // Whether `candidate` is inside `folder` (both spelled), not the folder
 // itself: an editor opened on the folder (`Code.exe C:\AI\mobile-novels`)
-// isn't the project running.
-const isUnder = (candidate: string, folder: string) =>
-  candidate.startsWith(`${folder}\\`);
+// isn't the project running. A `*` in the folder (which no real folder name
+// has) stands for any part of one folder's name, so a shortcut can name an
+// app whose folder changes with each version
+// (`C:\Program Files\WindowsApps\Claude_*_x64__pzs8sxrjxfjjc`).
+const isUnder = (candidate: string, folder: string) => {
+  if (!folder.includes('*')) {
+    return candidate.startsWith(`${folder}\\`);
+  }
+  // Every character as itself, except `*`: anything but a `\`.
+  const pattern = folder
+    .split('*')
+    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+    .join('[^\\\\]*');
+  return new RegExp(`^${pattern}\\\\`).test(candidate);
+};
 
 // The paths a process names (its program, and its arguments that are full
 // paths), spelled the one way. (The `filter` drops what isn't a path, and
@@ -58,6 +70,36 @@ export const processesUnder = (
   return processes.filter((process) =>
     pathsOf(process).some((candidate) => isUnder(candidate, spelledFolder)),
   );
+};
+
+/**
+ * The processes with the given ids, and everything below them: each child
+ * began after its parent (an older process naming that id as parent
+ * belonged to an earlier owner of the id).
+ */
+export const withWhatsBelow = (
+  given: Iterable<number>,
+  processes: readonly ProcessInfo[],
+): ProcessInfo[] => {
+  const ids = new Set(given);
+  const byId = new Map(processes.map((process) => [process.id, process]));
+  let grown = true;
+  while (grown) {
+    grown = false;
+    for (const process of processes) {
+      const parent = byId.get(process.parentId);
+      if (
+        !ids.has(process.id) &&
+        parent &&
+        ids.has(parent.id) &&
+        process.created >= parent.created
+      ) {
+        ids.add(process.id);
+        grown = true;
+      }
+    }
+  }
+  return processes.filter(({ id }) => ids.has(id));
 };
 
 /** The ids of the projects that are running. */

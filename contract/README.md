@@ -26,7 +26,7 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
 - `GET /state`: the full state (`full-state.json`).
 - `/live` (WebSocket): sends the full state as soon as it opens, and again
   every time it changes. Whole states, not differences.
-- `POST /commands`: a command as JSON (`start.json`, `stop.json`,
+- `POST /commands`: a command as JSON (`shortcut.json`, `start.json`, `stop.json`,
   `add-project.json`, `add-project-folder.json`, `remove-project-folder.json`,
   `edit-project.json`, `reorder-projects.json`, `remove-project.json`,
   `hide-folder.json`, `show-folder.json`, `scan.json`, `list-folder.json`). Answered with the new full state (HTTP 200), which every open
@@ -41,8 +41,9 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
   folder that can't be listed),
   409 `settingsBusy` (the settings file is mid-edit on the PC), 500
   `saveFailed` (the settings couldn't be saved, or a list in them was
-  edited into something else). Stop answers at once with the project
-  stopping; it shows stopped once it's gone.
+  edited into something else), 404 `unknownShortcut`, 409 `shortcutBusy`
+  (a tap on a shortcut still busy with the last one). Stop answers at once
+  with the project stopping; it shows stopped once it's gone.
 
 ## The files
 
@@ -59,9 +60,24 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
   project's `webAddress`, only when it has one, is the page it serves
   (always `http://` or `https://`), which the phone app's Open button opens
   in the browser while it's running.
+  `shortcuts` are the phone app's one-tap buttons, in the settings file's
+  order: each with its `kind` (`switch`, `app` or `action`) and `state`:
+  `on` (a switch on, an app running), `off` (a switch off, an app closed,
+  an action waiting), `busy` (from a tap until it's done: an app opening
+  until it's seen running) or `unknown` (a switch whose check couldn't
+  run). `outcome`, kept until the next tap, is what the last one came to
+  when worth saying: why it didn't work (`ok` false), or an action's last
+  line of output; the phone app shows it when the shortcut stops being
+  busy. A phone app shows a kind or state it doesn't know as unknown.
 - `full-state-no-host.json`: a full state whose host config folder is
   missing, so `artemis` has only a `problem`.
-- `full-state-every-state.json`: a full state with a project in each state.
+- `full-state-every-state.json`: a full state with a project in each state,
+  and shortcuts busy, unknown, and with a failed and a good outcome.
+- `shortcut.json`: a tap on a shortcut: `do` is `on` or `off` for a switch,
+  `open` or `close` for an app, `run` for an action (anything else, for
+  that kind, is refused with `wrong-for-shortcut.json`). Asking for what
+  already is (on when it's on) changes nothing. Answered at once with the
+  full state, the shortcut busy.
 - `full-state-newer-version.json`: a full state from a PC app with a newer
   protocol version (`2`), which a phone app built for `1` answers with
   "update needed".
@@ -103,5 +119,6 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
   takes a project off the list; nothing is stopped or deleted on the PC.
 - `bad-request.json`, `unknown-project.json`, `already-running.json`,
   `not-running.json`, `bad-command.json`, `bad-web-address.json`, `settings-busy.json`,
-  `save-failed.json`: the errors a command can be answered with.
+  `save-failed.json`, `unknown-shortcut.json`, `shortcut-busy.json`,
+  `wrong-for-shortcut.json`: the errors a command can be answered with.
 - `refused.json`: the answer to any device other than the allowed phone.

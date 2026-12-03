@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "code": "shortcutBusy",
+  "message": "That shortcut is still busy with the last tap. Try again once it has finished."
+}

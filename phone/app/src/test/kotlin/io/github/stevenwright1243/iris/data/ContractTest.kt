@@ -39,8 +39,55 @@ class ContractTest {
                         hostUuid = "6F9E3C1A-2B4D-4E8F-9A0B-1C2D3E4F5A6B",
                         desktopUuid = "D35C70D0-1A2B-4C3D-8E9F-0A1B2C3D4E5F",
                     ),
+                shortcuts =
+                    listOf(
+                        Shortcut("autopilot", "Autopilot", ShortcutKind.Switch, ShortcutState.On),
+                        Shortcut("basalt", "Basalt", ShortcutKind.App, ShortcutState.Off),
+                        Shortcut("vram", "Dump VRAM", ShortcutKind.Action, ShortcutState.Off),
+                    ),
             ),
             ContractExamples.message("full-state.json"),
+        )
+    }
+
+    @Test
+    fun `reads a shortcut in each state, with what the last taps came to`() {
+        val shortcuts = (ContractExamples.message("full-state-every-state.json") as FullState).shortcuts
+        assertEquals(
+            listOf(ShortcutState.Busy, ShortcutState.Unknown, ShortcutState.Off, ShortcutState.Off),
+            shortcuts.map { it.state },
+        )
+        assertEquals(
+            listOf(
+                null,
+                null,
+                ShortcutOutcome(
+                    false,
+                    "ComfyUI didn't work (exit code 1). " +
+                        "What it printed is in logs\\shortcut-comfyui.log in the PC app's data folder.",
+                ),
+                ShortcutOutcome(true, "Freed 18.4 GB of VRAM."),
+            ),
+            shortcuts.map { it.outcome },
+        )
+    }
+
+    @Test
+    fun `reads a shortcut kind or state it doesn't know, from a newer PC app, as unknown`() {
+        val newer =
+            ContractExamples
+                .text("full-state.json")
+                .replace("\"kind\": \"switch\", \"state\": \"on\"", "\"kind\": \"dial\", \"state\": \"half\"")
+        val autopilot = (decodePcMessage(newer) as FullState).shortcuts.first()
+        assertEquals(ShortcutKind.Unknown, autopilot.kind)
+        assertEquals(ShortcutState.Unknown, autopilot.state)
+    }
+
+    @Test
+    fun `writes the shortcut command as the example shows it`() {
+        assertEquals(
+            Json.parseToJsonElement(ContractExamples.text("shortcut.json")),
+            Json.parseToJsonElement(encodePcCommand(ShortcutCommand("basalt", "open"))),
         )
     }
 
@@ -123,6 +170,9 @@ class ContractTest {
                 "badCommand",
                 "settingsBusy",
                 "saveFailed",
+                "unknownShortcut",
+                "shortcutBusy",
+                "badCommand",
             ),
             listOf(
                 "bad-request.json",
@@ -132,6 +182,9 @@ class ContractTest {
                 "bad-command.json",
                 "settings-busy.json",
                 "save-failed.json",
+                "unknown-shortcut.json",
+                "shortcut-busy.json",
+                "wrong-for-shortcut.json",
             ).map {
                 (ContractExamples.message(it) as PcError).code
             },

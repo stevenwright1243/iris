@@ -19,10 +19,14 @@ import {
   NOT_RUNNING,
   PROTOCOL_VERSION,
   UNKNOWN_PROJECT,
+  UNKNOWN_SHORTCUT,
   type Candidates,
   type ErrorMessage,
   type FullState,
+  type ShortcutDo,
+  type ShortcutInfo,
 } from './contract';
+import { createShortcuts } from './shortcuts';
 import { readHandOff } from './artemis-hand-off';
 import { listFolder, type ListingAnswer } from './folder-browser';
 import { createLaunches, type Status } from './launches';
@@ -42,7 +46,7 @@ import {
   saveOneChange,
   settingAllowedPhone,
   showingFolder,
-  unusableProjects,
+  unusableEntries,
   type AllowedPhone,
   type Change,
   type Project,
@@ -119,6 +123,11 @@ export interface IrisCore {
    * the settings window, or the file edited by hand); returns a way to stop.
    */
   onPhoneChange(listener: (phone: AllowedPhone | null) => void): () => void;
+  /**
+   * Carries out a tap on a shortcut: answers at once with the new full
+   * state (the shortcut busy until it's done), or with why not.
+   */
+  shortcut(shortcutId: string, what: ShortcutDo): Answer;
   /** Stops watching the settings file and the process list. */
   close(): void;
 }
@@ -135,6 +144,10 @@ export interface IrisCoreOptions {
   startWindowMs?: number;
   /** How long a stop waits for windows to close (tests make it short). */
   stopWaitMs?: number;
+  /** How long an app shortcut may take to be seen running after Open. */
+  openWindowMs?: number;
+  /** How often shortcuts' check commands run (tests make it short). */
+  checkMs?: number;
 }
 
 // How long to wait after the settings file changes before reading it, so
@@ -157,6 +170,16 @@ const STOP_WAIT_MS = 5000;
 
 // While a stop waits, how often it looks whether everything has gone.
 const STOP_LOOK_MS = 200;
+
+// How long an app shortcut may take to be seen running after Open: Basalt
+// loading its model, say, has its process up within seconds, but a launcher
+// may wait on something first.
+const OPEN_WINDOW_MS = 60_000;
+
+// How often the shortcuts' check commands run (the LG monitor's: a Python
+// script of about a fifth of a second), and how long one may take.
+const CHECK_MS = 10_000;
+const CHECK_TIMEOUT_MS = 10_000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -198,12 +221,18 @@ const logName = (projectId: string) => {
   return `logs\\${reserved ? `_${safe}` : safe}.log`;
 };
 
+// Where a shortcut's commands' output goes: `logs\shortcut-<id>.log`, the
+// latest tap only, its id made safe as a project's is.
+const shortcutLogName = (shortcutId: string) =>
+  `logs\\shortcut-${shortcutId.replace(/[^\w.-]/g, '_')}.log`;
+
 // The full state, worked out afresh. What Open Artemis needs is read from the
 // host's files each time (two small files, at most every couple of seconds),
 // so installing or setting up the host shows without restarting Iris.
 const stateOf = (
   settings: Settings,
   statuses: ReadonlyMap<string, Status>,
+  shortcuts: ShortcutInfo[],
 ): FullState => ({
   type: 'fullState',
   protocolVersion: PROTOCOL_VERSION,
@@ -220,6 +249,7 @@ const stateOf = (
     })),
   projectFolders: settings.projectFolders,
   artemis: readHandOff(settings.hostConfigFolder),
+  shortcuts,
 });
 
 // Whether `folder` is a folder on the PC (`?.`: a missing one gives
@@ -285,6 +315,8 @@ export const createIrisCore = (
     pollMs = POLL_MS,
     startWindowMs = START_WINDOW_MS,
     stopWaitMs = STOP_WAIT_MS,
+    openWindowMs = OPEN_WINDOW_MS,
+    checkMs = CHECK_MS,
   }: IrisCoreOptions = {},
 ): IrisCore => {
   let settings = readSettings(folder);
@@ -300,7 +332,23 @@ export const createIrisCore = (
     }
     return all;
   };
-  let state = stateOf(settings, statuses());
+  // The shortcuts' states and taps. (The helpers are arrows, as what they
+  // call is set up further down.)
+  const shortcuts = createShortcuts(
+    {
+      windows,
+      publish: () => publish(),
+      lookNow: () => readProcesses(),
+      processes: () => processes,
+      closeProcesses: (name, processesOf) => closeProcesses(name, processesOf),
+      logFile: (shortcutId) => path.join(folder, shortcutLogName(shortcutId)),
+      logName: shortcutLogName,
+    },
+    { openWindowMs, checkMs, checkTimeoutMs: CHECK_TIMEOUT_MS },
+  );
+  const fullStateNow = () =>
+    stateOf(settings, statuses(), shortcuts.infos(settings.shortcuts));
+  let state = fullStateNow();
   const listeners = new Set<(state: FullState) => void>();
   const phoneListeners = new Set<(phone: AllowedPhone | null) => void>();
 
@@ -321,7 +369,7 @@ export const createIrisCore = (
   // and the listeners hear of it only if it differs from the last. No
   // change, no push.
   const publish = () => {
-    const next = stateOf(settings, statuses());
+    const next = fullStateNow();
     if (JSON.stringify(next) !== JSON.stringify(state)) {
       state = next;
       for (const listener of listeners) {
@@ -330,11 +378,11 @@ export const createIrisCore = (
     }
   };
 
-  // Says in the PC app's log which saved projects can't be used and why
+  // Says in the PC app's log which saved projects and shortcuts can't be used and why
   // (they stay in the file, and aren't shown), once each time that changes.
   let logged = '';
-  const logUnusableProjects = () => {
-    const unusable = unusableProjects(folder);
+  const logUnusableEntries = () => {
+    const unusable = unusableEntries(folder);
     if (unusable.join('\n') !== logged) {
       logged = unusable.join('\n');
       for (const line of unusable) {
@@ -342,7 +390,7 @@ export const createIrisCore = (
       }
     }
   };
-  logUnusableProjects();
+  logUnusableEntries();
 
   // Re-reads the settings (e.g. after the user edits the file by hand). A
   // file caught mid-edit changes nothing: the last good settings stay until
@@ -353,7 +401,7 @@ export const createIrisCore = (
       return;
     }
     adopt(latest);
-    logUnusableProjects();
+    logUnusableEntries();
     publish();
   };
 
@@ -366,7 +414,7 @@ export const createIrisCore = (
       return outcome;
     }
     adopt(outcome.settings);
-    logUnusableProjects();
+    logUnusableEntries();
     publish();
     return { ok: true, state };
   };
@@ -430,20 +478,21 @@ export const createIrisCore = (
   };
   void look();
 
-  // The stop sequence, once the project shows stopping: list its processes
-  // (before anything ends, as a parent ending loses the links to its
-  // children), ask their windows to close, wait for them, then end what's
+  // The stop sequence, for a project once it shows stopping (and an app
+  // shortcut closed): list its processes (picked from a list by `pick`),
+  // before anything ends, as a parent ending loses the links to its
+  // children; ask their windows to close, wait for them, then end what's
   // left by force: the tops of its trees first, then anything that survived
   // or appeared meanwhile. A process is only ever ended if it's still the
   // one listed (same id and creation time), and never the PC app itself or
-  // what started it. It shows stopped once gone, or running again if
-  // something couldn't be ended. It ends early if Iris core is closed.
-  const runStop = async (project: Project) => {
+  // what started it. It ends early if Iris core is closed.
+  const closeProcesses = async (
+    name: string,
+    pick: (list: readonly ProcessInfo[]) => ProcessInfo[],
+  ) => {
     const processesOf = (list: readonly ProcessInfo[]) => {
       const own = ownLine(list);
-      return launches
-        .processesOf(project, list, Date.now())
-        .filter(({ id }) => !own.has(id));
+      return pick(list).filter(({ id }) => !own.has(id));
     };
     try {
       let latest = await readProcesses();
@@ -496,14 +545,23 @@ export const createIrisCore = (
         }
       }
     } catch (error) {
-      console.error(`Iris couldn't stop ${project.name}:`, error);
-    } finally {
-      stops.delete(project.id);
-      if (!closed) {
-        publish();
-      }
+      console.error(`Iris couldn't stop ${name}:`, error);
     }
   };
+
+  // A project's stop: shows stopped once gone, or running again if
+  // something couldn't be ended.
+  const runStop = async (project: Project) => {
+    await closeProcesses(project.name, (list) =>
+      launches.processesOf(project, list, Date.now()),
+    );
+    stops.delete(project.id);
+    if (!closed) {
+      publish();
+    }
+  };
+
+  shortcuts.watch(() => settings.shortcuts);
 
   return {
     settings: () => settings,
@@ -671,8 +729,17 @@ export const createIrisCore = (
       phoneListeners.add(listener);
       return () => phoneListeners.delete(listener);
     },
+    shortcut: (shortcutId, what) => {
+      const shortcut = settings.shortcuts.find(({ id }) => id === shortcutId);
+      if (!shortcut) {
+        return { ok: false, error: UNKNOWN_SHORTCUT };
+      }
+      const error = shortcuts.tap(shortcut, what);
+      return error ? { ok: false, error } : { ok: true, state };
+    },
     close: () => {
       closed = true;
+      shortcuts.close();
       clearTimeout(settle);
       clearTimeout(poll);
       watcher?.close();

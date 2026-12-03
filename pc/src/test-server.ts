@@ -56,6 +56,36 @@ export const PROJECTS = [
   },
 ];
 
+// The shortcuts behind the contract's full-state example, in the test's data
+// folder `folder`: Autopilot on (its file is there: the harness makes it),
+// Basalt closed (nothing runs under its folder), and an action. Every
+// command is made up: the fake Windows port only records them.
+export const shortcutsIn = (folder: string) => [
+  {
+    id: 'autopilot',
+    name: 'Autopilot',
+    kind: 'switch',
+    folder,
+    on: 'autopilot on',
+    off: 'autopilot off',
+    isOn: { file: path.join(folder, 'autopilot.on') },
+  },
+  {
+    id: 'basalt',
+    name: 'Basalt',
+    kind: 'app',
+    folder: 'C:\\Iris-test\\basalt',
+    open: 'open-basalt',
+  },
+  {
+    id: 'vram',
+    name: 'Dump VRAM',
+    kind: 'action',
+    folder,
+    run: 'dump-vram',
+  },
+];
+
 // The host's config folder as Apollo keeps it, with made-up values: the
 // state file's secrets (which must never reach the phone) and the apps file,
 // whose Desktop entry comes second so the right one has to be picked.
@@ -174,6 +204,12 @@ interface Fake {
   startWindowMs: number;
   // How long a stop waits for windows to close: short, so tests are quick.
   stopWaitMs: number;
+  // What each shortcut check command exits with (by command); one not
+  // listed exits with 1 (off). Null: it hung, or couldn't be started.
+  checks: Map<string, number | null>;
+  // How long an app shortcut may go unseen after Open; read when Iris core
+  // starts, so a test that changes it calls `restart()`.
+  openWindowMs: number;
 }
 
 // The fake PC as every test finds it. `Object.assign` below copies these
@@ -198,6 +234,8 @@ const freshFake = (): Fake => ({
   afterKill: undefined,
   startWindowMs: 15_000,
   stopWaitMs: 50,
+  checks: new Map(),
+  openWindowMs: 15_000,
 });
 export const fake: Fake = freshFake();
 
@@ -249,6 +287,10 @@ const windows: WindowsPort = {
     fake.afterKill = undefined;
     then?.();
   },
+  // `??`: 1 (off) for a command the test didn't list; `has` tells a listed
+  // null (hung) from one not listed.
+  runCheck: async (command) =>
+    fake.checks.has(command) ? fake.checks.get(command)! : 1,
   tailscaleAddress: async () => fake.address,
   whoIs: async () => fake.caller,
   tailnetDevices: async () => (fake.address ? fake.devices : undefined),
@@ -300,6 +342,8 @@ const startCore = () =>
     pollMs: POLL_MS,
     startWindowMs: fake.startWindowMs,
     stopWaitMs: fake.stopWaitMs,
+    openWindowMs: fake.openWindowMs,
+    checkMs: POLL_MS,
   });
 
 // The project folders in the contract's full-state examples: a path no PC
@@ -337,7 +381,12 @@ export const useServerHarness = () => {
     fs.mkdirSync(hostFolder);
     writeHostFile('sunshine_state.json', HOST_FILES['sunshine_state.json']);
     writeHostFile('apps.json', HOST_FILES['apps.json']);
-    writeSettings({ allowedPhone: PHONE, projects: PROJECTS });
+    fs.writeFileSync(path.join(folder, 'autopilot.on'), '');
+    writeSettings({
+      allowedPhone: PHONE,
+      projects: PROJECTS,
+      shortcuts: shortcutsIn(folder),
+    });
     core = startCore();
     await startListening();
   });
