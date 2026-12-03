@@ -348,9 +348,9 @@ export interface ErrorMessage {
 }
 
 // The picture: the `/picture` WebSocket, which carries WebRTC's set-up
-// messages between the phone app and the PC app's picture sender, the view
-// the phone app asks for, and its clicks and keys. The picture and sound
-// themselves go by WebRTC, not over the WebSocket.
+// messages between the phone app and the PC app's picture sender, and the
+// phone app's clicks and keys. The picture (the whole LG; the phone app
+// zooms it) and sound themselves go by WebRTC, not over the WebSocket.
 
 /** The PC app's offer: what it will send (WebRTC's session description). */
 export interface PictureOffer {
@@ -373,20 +373,6 @@ export interface PictureCandidate {
   candidate: string;
   sdpMid: string | null;
   sdpMLineIndex: number | null;
-}
-
-/**
- * The phone app asks for a view; the picture switches to it. The view is the
- * part of the LG shown: its left and top edges, width and height, as
- * fractions (0 to 1) of the LG (Hermit Purple's zoom pad: the whole LG is 0,
- * 0, 1, 1; its top-left quarter 0, 0, 0.5, 0.5).
- */
-export interface PictureView {
-  type: 'view';
-  x: number;
-  y: number;
-  width: number;
-  height: number;
 }
 
 /**
@@ -501,7 +487,7 @@ export interface SenderStats {
 }
 
 /** What the phone app sends on `/picture` for the picture sender. */
-export type PictureToSender = PictureAnswer | PictureCandidate | PictureView;
+export type PictureToSender = PictureAnswer | PictureCandidate;
 
 /** What the phone app sends on `/picture`. */
 export type PictureFromPhone = PictureToSender | PictureInput;

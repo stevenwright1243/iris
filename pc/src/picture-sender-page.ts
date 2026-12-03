@@ -1,7 +1,8 @@
 // The picture sender's page, in a hidden window (picture-sender.ts opens it
 // while a viewer is on `/picture`). It captures the LG at full size with
-// the PC's sound, cuts each frame down to the view the viewer asked for,
-// and sends both by WebRTC. Its set-up messages go to and from the viewer
+// the PC's sound and sends both by WebRTC, the whole LG at a steady 60
+// frames a second (the phone app zooms it). Its set-up messages go to and
+// from the viewer
 // through the main process (`window.picture`, from picture-preload.ts).
 // Moved from the picture trial (trials/webrtc-picture/sender.html), which
 // the user tried from the phone; the research note
@@ -35,33 +36,35 @@ const LG = {
   height: Number(params.get('height')),
 };
 
-// The view: the part of the LG shown, as fractions of it (as Hermit Purple
-// keeps them), the top-left quarter until the viewer asks for another.
-let view = { x: 0, y: 0, width: 0.5, height: 0.5 };
-
-// An even number of pixels: video sizes and places must be even.
+// An even number of pixels: video sizes must be even.
 const even = (n: number) => Math.floor(n / 2) * 2;
-// The view in the LG's real pixels, kept inside the frame.
-const rectOfView = () => {
-  const width = Math.max(2, even(view.width * LG.width));
-  const height = Math.max(2, even(view.height * LG.height));
-  return {
-    x: Math.min(even(view.x * LG.width), LG.width - width),
-    y: Math.min(even(view.y * LG.height), LG.height - height),
-    width,
-    height,
-  };
-};
-// Every view is sent at one size, half the LG's: the whole LG scaled down,
-// a quarter at its own size, closer views scaled up. A size that changed
-// with the zoom made the encoder and the phone's decoder start afresh at
-// each step: a pinch sent 40 key frames in 25 s, and the phone's delay rose
-// from 54 ms to over 500 (the user's try, 2026-12-03). The scaling is the
-// frame's display size, which Chromium applies on the way to the encoder.
-const SENT = { width: even(LG.width / 2), height: even(LG.height / 2) };
 
-// The picture, cut to the view, and the PC's sound (none if Windows offers
-// none), once capturing.
+// The whole LG is sent, always at one size, and the phone app zooms and
+// moves its view of it itself, as Hermit Purple's page did: so moving the
+// view never waits on the network. (Cut to the view on the PC, each move
+// went to the PC and back, and each new zoom changed the frame's size,
+// making the encoder and the phone's decoder start afresh: a pinch sent 40
+// key frames in 25 s and the phone's delay rose from 54 ms to over 500;
+// the user's tries, 2026-12-03.) At most 4096 pixels across, the widest
+// NVIDIA's H.264 encoder takes: a 4K LG goes at its own size, a 5K2K one
+// scaled to 4096 x 1728. The scaling is the frame's display size, which
+// Chromium applies on the way to the encoder.
+const MOST_WIDTH = 4096;
+const SENT =
+  LG.width <= MOST_WIDTH
+    ? { width: even(LG.width), height: even(LG.height) }
+    : {
+        width: MOST_WIDTH,
+        height: even((LG.height * MOST_WIDTH) / LG.width),
+      };
+
+// Windows hands over a frame only when something on the LG changes; while
+// it's still, the latest is sent again this often, so the phone's view of
+// it moves smoothly (it can't keep a frame to draw again itself).
+const REPEAT_MS = 1000 / 60;
+
+// The picture and the PC's sound (none if Windows offers none), once
+// capturing.
 let picture: MediaStreamTrack | undefined;
 let sound: MediaStreamTrack | undefined;
 
@@ -100,34 +103,30 @@ const capture = async () => {
   console.log(`capturing ${JSON.stringify(track.getSettings())}`);
   sound = stream.getAudioTracks()[0];
   console.log(sound ? 'with the PC sound' : 'with no sound offered');
-  // Each frame cut down to the view without copying its pixels: a new
-  // VideoFrame showing only `visibleRect` of the old one. The latest
-  // captured frame is kept, so a new view can be sent at once, cut from it
-  // (`resend`): Windows hands over a new frame only when something on the
-  // LG changes, so on a still screen a new view would otherwise wait for
-  // the next change.
+  // Each frame passed on at the size sent (a new VideoFrame over the same
+  // pixels, no copy), timed by one clock so each is later than the last;
+  // the latest is kept, to send again while the LG is still.
   const processor = new MediaStreamTrackProcessor({ track });
   const generator = new MediaStreamTrackGenerator({ kind: 'video' });
   let latest: VideoFrame | undefined;
-  // Each frame sent must be later than the last (in microseconds).
-  let lastSent = 0;
-  const cut = (frame: VideoFrame, timestamp: number) => {
-    lastSent = timestamp;
+  let lastSentAt = 0;
+  const sized = (frame: VideoFrame) => {
+    lastSentAt = performance.now();
     return new VideoFrame(frame, {
-      visibleRect: rectOfView(),
       displayWidth: SENT.width,
       displayHeight: SENT.height,
-      timestamp,
+      // In microseconds.
+      timestamp: Math.round(lastSentAt * 1000),
     });
   };
-  const crop = new TransformStream<VideoFrame, VideoFrame>({
+  const pass = new TransformStream<VideoFrame, VideoFrame>({
     start(controller) {
-      resend = () => {
-        if (latest) {
-          controller.enqueue(cut(latest, lastSent + 1));
-          resent++;
+      setInterval(() => {
+        if (latest && performance.now() - lastSentAt >= REPEAT_MS) {
+          controller.enqueue(sized(latest));
+          repeated++;
         }
-      };
+      }, REPEAT_MS);
     },
     transform(frame, controller) {
       captured++;
@@ -136,23 +135,19 @@ const capture = async () => {
       lastCaptured = at;
       latest?.close();
       latest = frame;
-      controller.enqueue(cut(frame, Math.max(frame.timestamp, lastSent + 1)));
+      controller.enqueue(sized(frame));
     },
   });
   // `void`: the frames flow for as long as the window lives.
-  void processor.readable.pipeThrough(crop).pipeTo(generator.writable);
+  void processor.readable.pipeThrough(pass).pipeTo(generator.writable);
   generator.contentHint = 'detail';
   picture = generator;
 };
 
-// Sends the view now, cut from the latest frame (set once capturing).
-let resend = () => {};
-
-// How many frames Windows handed over, and how many were sent again for a
-// new view, since the last count in the log.
+// How many frames Windows handed over, and how many were sent again while
+// the LG was still, since the last count in the log.
 let captured = 0;
-let resent = 0;
-let views = 0;
+let repeated = 0;
 let logTick = 0;
 // The longest wait between two frames from Windows, in milliseconds.
 let longestGap = 0;
@@ -234,11 +229,6 @@ const onMessage = async (message: ToPicturePage) => {
     });
   } else if (message.type === 'candidate') {
     await connection?.addIceCandidate(message);
-  } else if (message.type === 'view') {
-    const { x, y, width, height } = message;
-    view = { x, y, width, height };
-    views++;
-    resend();
   }
 };
 window.picture.onMessage((message) => {
@@ -280,15 +270,14 @@ setInterval(async () => {
   const frames = now.frames - prev.frames;
   const round = (n: number) => Math.round(n * 10) / 10;
   // Every 5 s, for the PC app's log: how often Windows hands over frames
-  // (less often while the LG is still), how many were sent again for a new
-  // view, and the encoder's frames and key frames.
+  // (less often while the LG is still), how many were sent again meanwhile,
+  // and the encoder's frames, key frames and size.
   if (++logTick % 5 === 0) {
     console.log(
-      `5 s: ${captured} captured (longest gap ${Math.round(longestGap)} ms), ${resent} resent for views, ${views} views, ${frames} encoded in the last second, ${String(out.keyFramesEncoded ?? '?')} key frames so far, ${out.frameWidth}x${out.frameHeight}`,
+      `5 s: ${captured} captured (longest gap ${Math.round(longestGap)} ms), ${repeated} repeated, ${frames} encoded in the last second, ${String(out.keyFramesEncoded ?? '?')} key frames so far, ${out.frameWidth}x${out.frameHeight}`,
     );
     captured = 0;
-    resent = 0;
-    views = 0;
+    repeated = 0;
     longestGap = 0;
   }
   window.picture.send({

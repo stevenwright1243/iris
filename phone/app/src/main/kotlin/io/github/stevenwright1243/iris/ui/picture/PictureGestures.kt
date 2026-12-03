@@ -146,7 +146,7 @@ class PictureGestures(
     ) {
         val last = lastTap
         val double = last != null && time - last.second <= DOUBLE_TAP_MS && distance(at, last.first) <= doubleTapReach
-        val point = if (double) last!!.first else at
+        val point = if (double && last != null) last.first else at
         lastTap = point to time
         report(Gesture.Tap(point))
     }

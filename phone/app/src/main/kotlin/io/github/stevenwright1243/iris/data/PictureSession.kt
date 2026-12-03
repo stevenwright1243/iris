@@ -111,8 +111,9 @@ private const val MAX_NOTCHES = 10
 /**
  * The picture for as long as [run] runs: connects to the PC app at
  * [pcAddress], answers each offer with a fresh call, passes candidates
- * both ways, and asks for the [view] chosen. A lost PC is tried again after
- * [retryMs]; a viewer replaced by another stays off until [showHere].
+ * both ways, and keeps the [view] shown (which the page cuts from the
+ * whole LG). A lost PC is tried again after [retryMs]; a viewer replaced
+ * by another stays off until [showHere].
  */
 class PictureSession(
     private val pcAddress: Flow<String?>,
@@ -120,7 +121,6 @@ class PictureSession(
     private val calls: PictureCalls,
     private val retryMs: Long = 1000,
     private val statsMs: Long = 1000,
-    private val viewGapMs: Long = 50,
 ) {
     private val mutableState = MutableStateFlow<PictureState>(PictureState.Connecting)
     val state: StateFlow<PictureState> = mutableState.asStateFlow()
@@ -166,7 +166,6 @@ class PictureSession(
                 awaitCancellation()
             }
             launch { readStats() }
-            launch { sendViews() }
             val host = withPort(address.trim())
             // `try ... finally`: the call ends however the run does,
             // including the page closing (which cancels it).
@@ -260,8 +259,8 @@ class PictureSession(
     }
 
     // A fresh call for the PC's offer: its answer, asking for stereo sound
-    // (the phone's own answer must ask, the picture trial found), then the
-    // view chosen. Its candidates go out as WebRTC finds them.
+    // (the phone's own answer must ask, the picture trial found). Its
+    // candidates go out as WebRTC finds them.
     private suspend fun answer(
         offer: PictureOffer,
         out: Channel<String>,
@@ -273,7 +272,6 @@ class PictureSession(
         val sdp = withStereoSound(fresh.answer(offer.sdp))
         fresh.useAnswer(sdp)
         out.send(encodePictureFromPhone(PictureAnswer(sdp)))
-        out.send(encodePictureFromPhone(PictureViewRequest(mutableView.value)))
         mutableState.value = PictureState.Showing()
     }
 
@@ -301,21 +299,11 @@ class PictureSession(
         }
     }
 
-    // Each new view goes to the PC app, at most one every [viewGapMs]: a
-    // pinch or a slide changes it at every finger move, and each change of
-    // zoom makes the PC's encoder start afresh at a new size. The latest
-    // waiting is sent, those in between skipped (a StateFlow keeps only its
-    // newest value). Without a call, the answer sends the view instead.
-    private suspend fun sendViews() {
-        mutableView.collect { view ->
-            if (call != null) {
-                outgoing?.trySend(encodePictureFromPhone(PictureViewRequest(view)))
-                delay(viewGapMs)
-            }
-        }
-    }
-
-    /** Shows [view] instead. */
+    /**
+     * Shows [view] instead. The PC app sends the whole LG and the page shows
+     * this part of it, so a new view needs nothing from the PC: it shows at
+     * once.
+     */
     fun chooseView(view: View) {
         mutableView.value = view
     }

@@ -61,7 +61,7 @@ class PictureContractTest {
     }
 
     @Test
-    fun `writes its answer, candidates, views, clicks and keys as the examples show`() {
+    fun `writes its answer, candidates, clicks and keys as the examples show`() {
         val sent =
             mapOf(
                 "picture-answer.json" to PictureAnswer(sdpOf("picture-answer.json")),
@@ -71,7 +71,6 @@ class PictureContractTest {
                         "0",
                         0,
                     ),
-                "picture-view.json" to PictureViewRequest(View(0.25, 0.5, 0.5)),
                 "picture-click.json" to PictureClick(0.25, 0.75, MouseButton.Left),
                 "picture-text.json" to PictureText("Héllo 👋"),
                 "picture-key.json" to PictureKey(PictureKeyName.Backspace, 2),

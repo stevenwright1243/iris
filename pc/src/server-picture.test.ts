@@ -60,17 +60,13 @@ describe("the picture's WebSocket", () => {
     }
   });
 
-  it("passes the viewer's answer, candidates and views to the sender", async () => {
+  it("passes the viewer's answer and candidates to the sender", async () => {
     const viewer = await openViewer();
-    const sent = [
-      'picture-answer.json',
-      'picture-candidate.json',
-      'picture-view.json',
-    ];
+    const sent = ['picture-answer.json', 'picture-candidate.json'];
     for (const name of sent) {
       viewer.socket.send(JSON.stringify(example(name)));
     }
-    expect(await pictureRecords(4)).toEqual([
+    expect(await pictureRecords(3)).toEqual([
       'start',
       ...sent.map((name) => example(name)),
     ]);
@@ -81,10 +77,9 @@ describe("the picture's WebSocket", () => {
     for (const text of [
       'not JSON',
       '"a string"',
+      // Views are the phone app's own now; older ones' are ignored.
       JSON.stringify({ type: 'view', view: 'q1' }),
-      // Past the LG's right edge, and too small.
-      JSON.stringify({ type: 'view', x: 0.6, y: 0, width: 0.5, height: 0.5 }),
-      JSON.stringify({ type: 'view', x: 0, y: 0, width: 0.01, height: 0.01 }),
+      JSON.stringify({ type: 'view', x: 0, y: 0, width: 0.5, height: 0.5 }),
       JSON.stringify({ type: 'answer' }),
       JSON.stringify({ type: 'candidate', candidate: 'c', sdpMLineIndex: 0.5 }),
       JSON.stringify({ type: 'offer', sdp: 'v=0' }),
@@ -92,10 +87,10 @@ describe("the picture's WebSocket", () => {
       viewer.socket.send(text);
     }
     // Then one it can, which arrives after them.
-    viewer.socket.send(JSON.stringify(example('picture-view.json')));
+    viewer.socket.send(JSON.stringify(example('picture-answer.json')));
     expect(await pictureRecords(2)).toEqual([
       'start',
-      example('picture-view.json'),
+      example('picture-answer.json'),
     ]);
   });
 

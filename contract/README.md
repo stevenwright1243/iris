@@ -54,8 +54,8 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
 
 A WebSocket, let in only for the allowed phone like `/live`, that sets up
 the picture: the LG's screen and the PC's sound, which the PC app sends by
-WebRTC straight to the phone app (ADR 0002). Only WebRTC's set-up, the view,
-and the viewer's clicks and keys travel over the WebSocket.
+WebRTC straight to the phone app (ADR 0002). Only WebRTC's set-up, the LG's
+size, and the viewer's clicks and keys travel over the WebSocket.
 
 - **One viewer at a time.** Opening `/picture` makes the phone app the
   viewer, in place of any other, which is closed with code `4000`
@@ -70,15 +70,11 @@ and the viewer's clicks and keys travel over the WebSocket.
   (asking only in the PC's copy plays mono). The picture is H.264; the sound
   Opus, in a stream of its own, so the picture isn't held back to keep the
   sound in step.
-- **The view** (`picture-view.json`): the part of the LG shown, as its left
-  (`x`) and top (`y`) edges, `width` and `height`, fractions (0 to 1) of the
-  LG; at least a sixteenth across and down, and inside the LG. The whole LG
-  is `0, 0, 1, 1` and its top-left quarter `0, 0, 0.5, 0.5` (Hermit Purple's
-  zoom pad goes to an eighth). The PC app sends it cut to that part, scaled
-  down to no wider than half the LG (the whole LG at half size, a quarter or
-  less at full size). The phone app may ask at any time, and does at most
-  every 50 ms while a pinch or slide moves it; until it does, it gets the
-  top-left quarter.
+- **The picture is the whole LG**, at its own size up to 4096 pixels
+  across (the widest NVIDIA's H.264 encoder takes; a 5K2K LG goes at 4096 x
+  1728), at a steady 60 frames a second (the last frame again while the LG
+  is still). The phone app zooms and moves its own view of it, so the view
+  never travels; an older phone app's `view` message is ignored.
 - **Clicks and keys**, from the viewer, done on the PC as the real mouse
   and keyboard would, one at a time in the order sent:
   - `picture-click.json`: a click on the LG, `left` (a tap on the picture)

@@ -61,7 +61,7 @@ The PC's screen (the LG, or part of it) and the PC's sound, as the phone app sho
 _Avoid_: stream (on its own), video, cast
 
 **View**:
-The part of the LG the picture shows, always the LG's own shape: the whole LG, one of its quarters (Q1 top left to Q4 bottom right), or any part between 1× and 8× in, as Hermit Purple's zoom pad, slides and pinches set it. The PC app cuts the picture to it, so a zoomed picture stays sharp.
+The part of the LG the picture shows, always the LG's own shape: the whole LG, one of its quarters (Q1 top left to Q4 bottom right), or any part between 1× and 8× in, as Hermit Purple's zoom pad, slides and pinches set it. The PC app sends the whole LG and the phone app cuts its view from it, so moving the view never waits on the network.
 _Avoid_: region, crop
 
 **Zoom pad**:

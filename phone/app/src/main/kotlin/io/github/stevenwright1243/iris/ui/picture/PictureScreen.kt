@@ -31,6 +31,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,7 @@ import io.github.stevenwright1243.iris.data.View
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
+import kotlin.math.abs
 
 /**
  * The picture page: the PC's picture (the part of the LG in view) and
@@ -130,7 +132,7 @@ fun PictureScreen(
                         }
                     }
                 }
-            PictureView(picture, state, viewModel::showHere, touch, dragMode)
+            PictureView(picture, state, view, viewModel::showHere, touch, dragMode)
             if (floating) return@Column
             TypingRow(
                 text = typed,
@@ -168,22 +170,26 @@ fun PictureScreen(
     }
 }
 
-// The picture, as wide as the page and as tall as its shape needs (a
-// quarter of the LG until the first frame says otherwise), with what's
-// happening written over it while it isn't showing, and taps on it clicking
-// the LG while it is. The renderer is libwebrtc's SurfaceView (a SurfaceView
-// draws video with the least work for the phone, and keeps drawing in
-// picture-in-picture later). Its box has the frame's shape, so a point's
-// fractions of the box are its fractions of the picture.
+// The picture: the [view] of the LG (cut from each frame of the whole LG
+// by the sink), as wide as the page and as tall as its shape needs (5K2K's
+// until the first frame says otherwise), with what's happening written over
+// it while it isn't showing, and taps on it clicking the LG while it is.
+// The renderer is libwebrtc's SurfaceView (a SurfaceView draws video with
+// the least work for the phone, and keeps drawing in picture-in-picture).
+// Its box has the view's shape, so a point's fractions of the box are its
+// fractions of the view.
 @Composable
 private fun PictureView(
     picture: WebRtcPicture,
     state: PictureState,
+    view: View,
     onShowHere: () -> Unit,
     touch: PictureTouchActions,
     dragMode: Boolean = false,
 ) {
     var shape by remember { mutableFloatStateOf(2560f / 1080f) }
+    // The part of the LG shown, cut from each frame as it comes.
+    SideEffect { picture.sink.view = view }
     Box(
         Modifier
             .fillMaxWidth()
@@ -202,18 +208,26 @@ private fun PictureView(
                             override fun onFirstFrameRendered() {}
 
                             // On the renderer's own thread: the new shape is
-                            // handed to the page's thread (`post`).
+                            // handed to the page's thread (`post`). Each cut
+                            // of the view is the LG's shape give or take a
+                            // pixel, so only a real change (the LG's
+                            // resolution) reshapes the page.
                             override fun onFrameResolutionChanged(
                                 width: Int,
                                 height: Int,
                                 rotation: Int,
                             ) {
-                                if (width > 0 && height > 0) post { shape = width.toFloat() / height }
+                                if (width <= 0 || height <= 0) return
+                                val now = width.toFloat() / height
+                                post { if (abs(now - shape) > shape * 0.02f) shape = now }
                             }
                         },
                     )
                     setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
-                    setEnableHardwareScaler(true)
+                    // Not Android's hardware scaler: it resizes the surface
+                    // to each frame, and the view's cuts change size at every
+                    // step of a pinch. The renderer scales them as it draws.
+                    setEnableHardwareScaler(false)
                     picture.sink.target = this
                 }
             },

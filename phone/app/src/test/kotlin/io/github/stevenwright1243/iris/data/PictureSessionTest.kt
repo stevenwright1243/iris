@@ -136,7 +136,7 @@ class PictureSessionTest {
         }
 
     @Test
-    fun `answers the PC's offer asking for stereo, then asks for its view`() =
+    fun `answers the PC's offer asking for stereo`() =
         runTest {
             val session = session()
             val connection = transport.connections.single()
@@ -146,11 +146,7 @@ class PictureSessionTest {
             assertEquals((decodePictureFromPc(offerText) as PictureOffer).sdp, call.offer)
             assertEquals(stereoAnswer, call.used)
             assertEquals(
-                listOf(
-                    encodePictureFromPhone(PictureAnswer(stereoAnswer)).asJson(),
-                    // The top-left quarter, until another is chosen.
-                    encodePictureFromPhone(PictureViewRequest(0.0, 0.0, 0.5, 0.5)).asJson(),
-                ),
+                listOf(encodePictureFromPhone(PictureAnswer(stereoAnswer)).asJson()),
                 connection.sentMessages,
             )
             assertEquals(true, call.soundOn)
@@ -173,46 +169,19 @@ class PictureSessionTest {
         }
 
     @Test
-    fun `asks for another view, and keeps it for the next call`() =
+    fun `keeps the view chosen, from the top-left quarter, telling the PC nothing`() =
         runTest {
             val session = session()
             val connection = transport.connections.single()
             connection.toPhone.send(offerText)
             runCurrent()
+            assertEquals(View.quarter(right = false, bottom = false), session.view.value)
             session.chooseView(View.WHOLE)
-            runCurrent()
-            assertEquals(
-                encodePictureFromPhone(PictureViewRequest(0.0, 0.0, 1.0, 1.0)).asJson(),
-                connection.sentMessages.last(),
-            )
             connection.toPhone.send(offerText)
             runCurrent()
-            assertEquals(true, calls[0].closed)
-            assertEquals(
-                encodePictureFromPhone(PictureViewRequest(0.0, 0.0, 1.0, 1.0)).asJson(),
-                connection.sentMessages.last(),
-            )
-        }
-
-    @Test
-    fun `sends a quickly changing view at most every 50 ms, the latest last`() =
-        runTest {
-            val session = session()
-            val connection = transport.connections.single()
-            connection.toPhone.send(offerText)
-            runCurrent()
-            val sentBefore = connection.sent.size
-            // A pinch: a new view at every finger move, 10 ms apart.
-            val views = (1..10).map { View(0.0, 0.0, 1.0 - it * 0.05) }
-            for (view in views) {
-                session.chooseView(view)
-                advanceTimeBy(10)
-            }
-            advanceTimeBy(100)
-            val sent = connection.sentMessages.drop(sentBefore)
-            assertEquals(encodePictureFromPhone(PictureViewRequest(views.first())).asJson(), sent.first())
-            assertEquals(encodePictureFromPhone(PictureViewRequest(views.last())).asJson(), sent.last())
-            assertTrue("sent ${sent.size}", sent.size in 2..3)
+            assertEquals(View.WHOLE, session.view.value)
+            // Only the two answers: the PC sends the whole LG whatever the view.
+            assertEquals(2, connection.sent.size)
         }
 
     @Test
@@ -231,12 +200,9 @@ class PictureSessionTest {
             assertEquals(
                 listOf(
                     encodePictureFromPhone(PictureClick(0.25, 0.25, MouseButton.Left)).asJson(),
-                    // Put on the LG by the new view at once, wherever its
-                    // own message goes: a click carries its place on the LG.
                     encodePictureFromPhone(PictureClick(1.0, 0.5, MouseButton.Right)).asJson(),
-                    encodePictureFromPhone(PictureViewRequest(0.5, 0.5, 0.5, 0.5)).asJson(),
                 ),
-                connection.sentMessages.drop(2),
+                connection.sentMessages.drop(1),
             )
         }
 
@@ -260,7 +226,7 @@ class PictureSessionTest {
                     encodePictureFromPhone(PictureKey(PictureKeyName.Enter, 200)).asJson(),
                     encodePictureFromPhone(PictureKey(PictureKeyName.Enter, 50)).asJson(),
                 ),
-                connection.sentMessages.drop(2),
+                connection.sentMessages.drop(1),
             )
         }
 
@@ -305,7 +271,7 @@ class PictureSessionTest {
                     example("picture-drag.json"),
                     encodePictureFromPhone(PictureDrag(DragStage.End, 0.5, 0.25)).asJson(),
                 ),
-                connection.sentMessages.drop(2),
+                connection.sentMessages.drop(1),
             )
         }
 

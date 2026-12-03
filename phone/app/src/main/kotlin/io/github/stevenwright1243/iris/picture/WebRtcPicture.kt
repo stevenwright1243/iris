@@ -6,6 +6,7 @@ import io.github.stevenwright1243.iris.data.PictureCall
 import io.github.stevenwright1243.iris.data.PictureCalls
 import io.github.stevenwright1243.iris.data.PictureCandidate
 import io.github.stevenwright1243.iris.data.StatsEntry
+import io.github.stevenwright1243.iris.data.View
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.webrtc.AudioTrack
 import org.webrtc.DataChannel
@@ -26,6 +27,7 @@ import org.webrtc.VideoTrack
 import org.webrtc.audio.JavaAudioDeviceModule
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.roundToInt
 
 /**
  * The picture's WebRTC, made once for the app (IrisApp): the engine every
@@ -91,16 +93,48 @@ class WebRtcPicture(
 }
 
 /**
- * Hands each frame on to [target] (the page's renderer), or drops it while
- * there's none. The call's picture keeps this one sink however often the
- * page comes and goes.
+ * Hands each frame on to [target] (the page's renderer), cut to the [view]
+ * shown, or drops it while there's none. The call's picture keeps this one
+ * sink however often the page comes and goes.
+ *
+ * The PC app sends the whole LG, and the view is cut from each frame here,
+ * as Hermit Purple's page zoomed its picture: a new view shows with the next
+ * frame (the PC sends 60 a second), never waiting on the network. Cutting a
+ * frame the hardware decoder made copies nothing: libwebrtc only changes
+ * how it's drawn. (A frame can't be kept to draw again at a new view: the
+ * decoder waits for each to be let go before making the next.)
  */
 class PictureSink : VideoSink {
     @Volatile
     var target: VideoSink? = null
 
+    @Volatile
+    var view: View = View.WHOLE
+
     override fun onFrame(frame: VideoFrame) {
-        target?.onFrame(frame)
+        val to = target ?: return
+        val shown = view
+        if (shown.same(View.WHOLE)) {
+            to.onFrame(frame)
+            return
+        }
+        val buffer = frame.buffer
+        val width = buffer.width
+        val height = buffer.height
+        // The view in the frame's pixels, kept inside it.
+        val cutWidth = (shown.size * width).roundToInt().coerceIn(2, width)
+        val cutHeight = (shown.size * height).roundToInt().coerceIn(2, height)
+        val left = (shown.x * width).roundToInt().coerceIn(0, width - cutWidth)
+        val top = (shown.y * height).roundToInt().coerceIn(0, height - cutHeight)
+        val cut =
+            VideoFrame(
+                buffer.cropAndScale(left, top, cutWidth, cutHeight, cutWidth, cutHeight),
+                frame.rotation,
+                frame.timestampNs,
+            )
+        // The renderer keeps what it needs; this cut is let go after.
+        to.onFrame(cut)
+        cut.release()
     }
 }
 

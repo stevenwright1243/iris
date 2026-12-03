@@ -6,7 +6,7 @@ import kotlinx.serialization.json.Json
 
 // The picture's messages: the Kotlin side of the contract's `/picture`
 // WebSocket (contract/README.md). They carry WebRTC's set-up between the
-// phone app and the PC app's picture sender, the view asked for, and the
+// phone app and the PC app's picture sender, the LG's size, and the
 // viewer's clicks and keys; the picture and sound themselves go by WebRTC.
 
 /** What the PC app sends on `/picture`. */
@@ -43,21 +43,6 @@ data class PictureCandidate(
     val sdpMLineIndex: Int?,
 ) : PictureFromPc,
     PictureFromPhone
-
-/**
- * The phone app asks for a view (the part of the LG shown, in fractions of
- * it); the picture switches to it.
- */
-@Serializable
-@SerialName("view")
-data class PictureViewRequest(
-    val x: Double,
-    val y: Double,
-    val width: Double,
-    val height: Double,
-) : PictureFromPhone {
-    constructor(view: View) : this(view.x, view.y, view.size, view.size)
-}
 
 /** The mouse button a click uses: left for a tap, right for a long press. */
 @Serializable
