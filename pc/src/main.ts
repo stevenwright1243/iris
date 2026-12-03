@@ -3,10 +3,13 @@
 // in its own renderer process and reaches main only through preload.ts.
 // See: https://www.electronjs.org/docs/latest/tutorial/process-model
 import { app, BrowserWindow, ipcMain, nativeImage } from 'electron';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { dataFolder, prepareFolder } from './app-data';
 import type { SettingsWindowEvents } from './bridge';
+import { helperPictureSender } from './helper-picture-sender';
 import { createIrisCore } from './iris-core';
 import { PICTURE_SWITCHES, realPictureSender } from './picture-sender';
 import { realWindowsPort } from './real-windows-port';
@@ -93,10 +96,30 @@ app.whenReady().then(() => {
   const windows = realWindowsPort();
   const core = createIrisCore(folder, windows);
   // Listens on the PC's Tailscale address once there is one.
+  // The GPU trial's picture helper sends the picture when it's been built
+  // (`cargo build --release` in picture-helper/, beside pc/); otherwise
+  // Chromium does. IRIS_PICTURE_HELPER names another helper, or `off`
+  // keeps Chromium.
+  const helper =
+    process.env.IRIS_PICTURE_HELPER ??
+    path.join(
+      app.getAppPath(),
+      '../picture-helper/target/release/iris-picture.exe',
+    );
+  const useHelper = helper !== 'off' && fs.existsSync(helper);
+  console.log(
+    useHelper
+      ? `The picture: sent by the helper, ${helper}`
+      : 'The picture: sent by Chromium',
+  );
   const server = startServer({
     core,
     windows,
-    picture: realPictureSender(windows.lgBounds),
+    picture: useHelper
+      ? helperPictureSender(() =>
+          spawn(helper, ['serve'], { windowsHide: true }),
+        )
+      : realPictureSender(windows.lgBounds),
     lgWhileViewing: { putBackMs: LG_PUT_BACK_MS },
   });
 

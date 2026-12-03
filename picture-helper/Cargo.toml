@@ -7,7 +7,15 @@ publish = false
 
 [dependencies]
 anyhow = "1"
-nvenc = "0.1.0"
+# Our copy of the nvenc crate, a few settings opened up (vendor/nvenc).
+nvenc = { path = "vendor/nvenc" }
+# WebRTC, without its default OpenSSL (which needs NASM to build): Windows'
+# own crypto instead.
+str0m = { version = "0.26", default-features = false, features = ["wincrypto"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# This PC's addresses, offered to the phone.
+if-addrs = "0.13"
 
 [dependencies.windows]
 version = "0.62"
