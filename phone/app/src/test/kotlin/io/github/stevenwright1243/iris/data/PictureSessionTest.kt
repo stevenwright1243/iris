@@ -148,7 +148,8 @@ class PictureSessionTest {
             assertEquals(
                 listOf(
                     encodePictureFromPhone(PictureAnswer(stereoAnswer)).asJson(),
-                    example("picture-view.json"),
+                    // The top-left quarter, until another is chosen.
+                    encodePictureFromPhone(PictureViewRequest(0.0, 0.0, 0.5, 0.5)).asJson(),
                 ),
                 connection.sentMessages,
             )
@@ -178,19 +179,40 @@ class PictureSessionTest {
             val connection = transport.connections.single()
             connection.toPhone.send(offerText)
             runCurrent()
-            session.chooseView(View.Whole)
+            session.chooseView(View.WHOLE)
             runCurrent()
             assertEquals(
-                encodePictureFromPhone(PictureViewRequest(View.Whole)).asJson(),
+                encodePictureFromPhone(PictureViewRequest(0.0, 0.0, 1.0, 1.0)).asJson(),
                 connection.sentMessages.last(),
             )
             connection.toPhone.send(offerText)
             runCurrent()
             assertEquals(true, calls[0].closed)
             assertEquals(
-                encodePictureFromPhone(PictureViewRequest(View.Whole)).asJson(),
+                encodePictureFromPhone(PictureViewRequest(0.0, 0.0, 1.0, 1.0)).asJson(),
                 connection.sentMessages.last(),
             )
+        }
+
+    @Test
+    fun `sends a quickly changing view at most every 50 ms, the latest last`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            connection.toPhone.send(offerText)
+            runCurrent()
+            val sentBefore = connection.sent.size
+            // A pinch: a new view at every finger move, 10 ms apart.
+            val views = (1..10).map { View(0.0, 0.0, 1.0 - it * 0.05) }
+            for (view in views) {
+                session.chooseView(view)
+                advanceTimeBy(10)
+            }
+            advanceTimeBy(100)
+            val sent = connection.sentMessages.drop(sentBefore)
+            assertEquals(encodePictureFromPhone(PictureViewRequest(views.first())).asJson(), sent.first())
+            assertEquals(encodePictureFromPhone(PictureViewRequest(views.last())).asJson(), sent.last())
+            assertTrue("sent ${sent.size}", sent.size in 2..3)
         }
 
     @Test
@@ -202,15 +224,17 @@ class PictureSessionTest {
             runCurrent()
             // Half across and half down the first quarter: a quarter of the LG.
             session.click(0.5, 0.5, MouseButton.Left)
-            session.chooseView(View.Q4)
+            session.chooseView(View.quarter(right = true, bottom = true))
             // Past the corner (a finger slid off the picture): kept to it.
             session.click(1.2, -0.1, MouseButton.Right)
             runCurrent()
             assertEquals(
                 listOf(
                     encodePictureFromPhone(PictureClick(0.25, 0.25, MouseButton.Left)).asJson(),
-                    encodePictureFromPhone(PictureViewRequest(View.Q4)).asJson(),
+                    // Put on the LG by the new view at once, wherever its
+                    // own message goes: a click carries its place on the LG.
                     encodePictureFromPhone(PictureClick(1.0, 0.5, MouseButton.Right)).asJson(),
+                    encodePictureFromPhone(PictureViewRequest(0.5, 0.5, 0.5, 0.5)).asJson(),
                 ),
                 connection.sentMessages.drop(2),
             )

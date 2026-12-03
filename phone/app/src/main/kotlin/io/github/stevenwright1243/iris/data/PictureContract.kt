@@ -9,43 +9,6 @@ import kotlinx.serialization.json.Json
 // phone app and the PC app's picture sender, the view asked for, and the
 // viewer's clicks and keys; the picture and sound themselves go by WebRTC.
 
-/**
- * The parts of the LG the picture can show: the whole LG or a quarter, each
- * starting at [left], [top] and [size] across and down, in fractions of the
- * LG.
- */
-@Serializable
-enum class View(
-    val left: Double,
-    val top: Double,
-    val size: Double,
-) {
-    @SerialName("whole")
-    Whole(0.0, 0.0, 1.0),
-
-    @SerialName("q1")
-    Q1(0.0, 0.0, 0.5),
-
-    @SerialName("q2")
-    Q2(0.5, 0.0, 0.5),
-
-    @SerialName("q3")
-    Q3(0.0, 0.5, 0.5),
-
-    @SerialName("q4")
-    Q4(0.5, 0.5, 0.5),
-    ;
-
-    /**
-     * A point on the picture ([x], [y]: fractions of it, 0 to 1) as a
-     * point on the whole LG.
-     */
-    fun onLg(
-        x: Double,
-        y: Double,
-    ): Pair<Double, Double> = (left + x * size) to (top + y * size)
-}
-
 /** What the PC app sends on `/picture`. */
 @Serializable
 sealed interface PictureFromPc
@@ -81,12 +44,20 @@ data class PictureCandidate(
 ) : PictureFromPc,
     PictureFromPhone
 
-/** The phone app asks for a view; the picture switches to it. */
+/**
+ * The phone app asks for a view (the part of the LG shown, in fractions of
+ * it); the picture switches to it.
+ */
 @Serializable
 @SerialName("view")
 data class PictureViewRequest(
-    val view: View,
-) : PictureFromPhone
+    val x: Double,
+    val y: Double,
+    val width: Double,
+    val height: Double,
+) : PictureFromPhone {
+    constructor(view: View) : this(view.x, view.y, view.size, view.size)
+}
 
 /** The mouse button a click uses: left for a tap, right for a long press. */
 @Serializable

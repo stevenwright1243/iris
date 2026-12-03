@@ -79,7 +79,10 @@ describe("the picture's WebSocket", () => {
     for (const text of [
       'not JSON',
       '"a string"',
-      JSON.stringify({ type: 'view', view: 'q9' }),
+      JSON.stringify({ type: 'view', view: 'q1' }),
+      // Past the LG's right edge, and too small.
+      JSON.stringify({ type: 'view', x: 0.6, y: 0, width: 0.5, height: 0.5 }),
+      JSON.stringify({ type: 'view', x: 0, y: 0, width: 0.01, height: 0.01 }),
       JSON.stringify({ type: 'answer' }),
       JSON.stringify({ type: 'candidate', candidate: 'c', sdpMLineIndex: 0.5 }),
       JSON.stringify({ type: 'offer', sdp: 'v=0' }),

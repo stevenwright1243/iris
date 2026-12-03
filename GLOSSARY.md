@@ -61,8 +61,12 @@ The PC's screen (the LG, or part of it) and the PC's sound, as the phone app sho
 _Avoid_: stream (on its own), video, cast
 
 **View**:
-The part of the LG the picture shows: the whole LG, or one of its quarters (Q1 top left to Q4 bottom right), as Hermit Purple's are.
-_Avoid_: region, crop, zoom
+The part of the LG the picture shows, always the LG's own shape: the whole LG, one of its quarters (Q1 top left to Q4 bottom right), or any part between 1× and 8× in, as Hermit Purple's zoom pad, slides and pinches set it. The PC app cuts the picture to it, so a zoomed picture stays sharp.
+_Avoid_: region, crop
+
+**Zoom pad**:
+Hermit Purple's two 3×3 grids of buttons under the picture: on the right a D-pad moving the view by half of what's shown, with the zoom level in the middle (a tap shows the whole LG); on the left zoom in and out and the buttons that act on the PC.
+_Avoid_: controls (on their own), toolbar
 
 **Viewer**:
 The one phone app showing the picture now. A newer one takes over, and the older stays off.

@@ -347,14 +347,9 @@ export interface ErrorMessage {
 }
 
 // The picture: the `/picture` WebSocket, which carries WebRTC's set-up
-// messages between the phone app and the PC app's picture sender, and the
-// view the phone app asks for. The picture and sound themselves go by
-// WebRTC, not over the WebSocket.
-
-/** The parts of the LG a picture can show: the whole LG or a quarter. */
-export const VIEWS = ['whole', 'q1', 'q2', 'q3', 'q4'] as const;
-/** One of `VIEWS`. (`typeof VIEWS[number]`: any one of the list's values.) */
-export type View = (typeof VIEWS)[number];
+// messages between the phone app and the PC app's picture sender, the view
+// the phone app asks for, and its clicks and keys. The picture and sound
+// themselves go by WebRTC, not over the WebSocket.
 
 /** The PC app's offer: what it will send (WebRTC's session description). */
 export interface PictureOffer {
@@ -379,10 +374,18 @@ export interface PictureCandidate {
   sdpMLineIndex: number | null;
 }
 
-/** The phone app asks for a view; the picture switches to it. */
+/**
+ * The phone app asks for a view; the picture switches to it. The view is the
+ * part of the LG shown: its left and top edges, width and height, as
+ * fractions (0 to 1) of the LG (Hermit Purple's zoom pad: the whole LG is 0,
+ * 0, 1, 1; its top-left quarter 0, 0, 0.5, 0.5).
+ */
 export interface PictureView {
   type: 'view';
-  view: View;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 /**

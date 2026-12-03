@@ -51,9 +51,10 @@ import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
 
 /**
- * The picture page: the PC's picture (the LG or a quarter of it) and sound,
- * where a tap clicks the LG and a long press right-clicks; the typing row;
- * the views to choose from; and the readout under them.
+ * The picture page: the PC's picture (the part of the LG in view) and
+ * sound, where a tap clicks the LG, a long press right-clicks, and slides
+ * and pinches move the view; the typing row; Hermit Purple's zoom pad; the
+ * quick views; and the readout under them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,11 +79,23 @@ fun PictureScreen(
             Modifier.padding(innerPadding).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            PictureView(picture, state, viewModel::showHere) { x, y, button ->
-                viewModel.click(x, y, button)
-                // Typing after a tap goes somewhere new: the box starts afresh.
-                typed = ""
-            }
+            // Fingers on the picture go to the page's state holder, but a
+            // tap also starts the typing box afresh: typing after it goes
+            // somewhere new. (`by viewModel`: everything else is passed on.)
+            val touch =
+                remember(viewModel) {
+                    object : PictureTouchActions by viewModel {
+                        override fun click(
+                            x: Double,
+                            y: Double,
+                            button: MouseButton,
+                        ) {
+                            viewModel.click(x, y, button)
+                            typed = ""
+                        }
+                    }
+                }
+            PictureView(picture, state, viewModel::showHere, touch)
             TypingRow(
                 text = typed,
                 onTextChange = { typed = it },
@@ -90,6 +103,7 @@ fun PictureScreen(
                 onKey = viewModel::pressKey,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
+            ZoomPad(view, viewModel::chooseView, Modifier.padding(horizontal = 16.dp))
             ViewButtons(view, viewModel::chooseView)
             ListItem(
                 headlineContent = { Text(stringResource(R.string.picture_sound)) },
@@ -125,7 +139,8 @@ private fun PictureView(
     picture: WebRtcPicture,
     state: PictureState,
     onShowHere: () -> Unit,
-    onClick: (x: Double, y: Double, button: MouseButton) -> Unit,
+    touch: PictureTouchActions,
+    dragMode: Boolean = false,
 ) {
     var shape by remember { mutableFloatStateOf(2560f / 1080f) }
     Box(
@@ -163,7 +178,7 @@ private fun PictureView(
             },
         )
         if (state is PictureState.Showing) {
-            PictureTouch(onClick, Modifier.matchParentSize())
+            PictureTouch(touch, dragMode, Modifier.matchParentSize())
         }
         StateOverPicture(state, onShowHere)
     }
@@ -196,7 +211,8 @@ private fun StateOverPicture(
     }
 }
 
-// The views: the whole LG and its four quarters.
+// Quick views: the whole LG and its four quarters, the one shown selected
+// (none, once zoomed or moved elsewhere).
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ViewButtons(
@@ -205,16 +221,16 @@ private fun ViewButtons(
 ) {
     val labels =
         listOf(
-            View.Whole to R.string.view_whole,
-            View.Q1 to R.string.view_q1,
-            View.Q2 to R.string.view_q2,
-            View.Q3 to R.string.view_q3,
-            View.Q4 to R.string.view_q4,
+            View.WHOLE to R.string.view_whole,
+            View.quarter(right = false, bottom = false) to R.string.view_q1,
+            View.quarter(right = true, bottom = false) to R.string.view_q2,
+            View.quarter(right = false, bottom = true) to R.string.view_q3,
+            View.quarter(right = true, bottom = true) to R.string.view_q4,
         )
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         labels.forEachIndexed { index, (view, label) ->
             SegmentedButton(
-                selected = view == chosen,
+                selected = view.same(chosen),
                 onClick = { onChoose(view) },
                 shape = SegmentedButtonDefaults.itemShape(index, labels.size),
                 label = { Text(stringResource(label)) },

@@ -115,11 +115,13 @@ class PictureSession(
     private val calls: PictureCalls,
     private val retryMs: Long = 1000,
     private val statsMs: Long = 1000,
+    private val viewGapMs: Long = 50,
 ) {
     private val mutableState = MutableStateFlow<PictureState>(PictureState.Connecting)
     val state: StateFlow<PictureState> = mutableState.asStateFlow()
 
-    private val mutableView = MutableStateFlow(View.Q1)
+    // The top-left quarter until the user picks another.
+    private val mutableView = MutableStateFlow(View.quarter(right = false, bottom = false))
     val view: StateFlow<View> = mutableView.asStateFlow()
 
     private val mutableSoundOn = MutableStateFlow(true)
@@ -142,6 +144,7 @@ class PictureSession(
                 awaitCancellation()
             }
             launch { readStats() }
+            launch { sendViews() }
             val host = withPort(address.trim())
             // `try ... finally`: the call ends however the run does,
             // including the page closing (which cancels it).
@@ -251,12 +254,23 @@ class PictureSession(
         }
     }
 
+    // Each new view goes to the PC app, at most one every [viewGapMs]: a
+    // pinch or a slide changes it at every finger move, and each change of
+    // zoom makes the PC's encoder start afresh at a new size. The latest
+    // waiting is sent, those in between skipped (a StateFlow keeps only its
+    // newest value). Without a call, the answer sends the view instead.
+    private suspend fun sendViews() {
+        mutableView.collect { view ->
+            if (call != null) {
+                outgoing?.trySend(encodePictureFromPhone(PictureViewRequest(view)))
+                delay(viewGapMs)
+            }
+        }
+    }
+
     /** Shows [view] instead. */
     fun chooseView(view: View) {
         mutableView.value = view
-        if (call != null) {
-            outgoing?.trySend(encodePictureFromPhone(PictureViewRequest(view)))
-        }
     }
 
     fun setSoundOn(on: Boolean) {

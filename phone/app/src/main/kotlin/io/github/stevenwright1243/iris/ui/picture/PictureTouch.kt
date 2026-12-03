@@ -33,24 +33,61 @@ import kotlin.math.roundToInt
 private val RING_SIZE = 48.dp
 
 /**
- * Lies over the picture and turns fingers on it into clicks on the LG: a
- * tap clicks there, and a finger held still for half a second (a ring shows
- * under it, with a buzz) right-clicks there on lifting. [onClick] gets the
- * point as fractions (0 to 1) of the picture. It takes every finger on the
- * picture, so the page doesn't scroll from there.
+ * What fingers on the picture do. Points and distances are fractions (0 to
+ * 1) of the picture.
+ */
+interface PictureTouchActions {
+    /** A tap (left) or a long press lifting (right) at [x], [y]. */
+    fun click(
+        x: Double,
+        y: Double,
+        button: MouseButton,
+    )
+
+    /** One finger sliding the picture by [byX], [byY]: moves the view. */
+    fun pan(
+        byX: Double,
+        byY: Double,
+    )
+
+    /** Two fingers spreading by [factor] around [atX], [atY], having slid by [byX], [byY]: zooms the view. */
+    fun pinch(
+        factor: Double,
+        atX: Double,
+        atY: Double,
+        byX: Double,
+        byY: Double,
+    )
+
+    /** One finger dragging on the LG in drag mode, at [x], [y]. */
+    fun drag(
+        stage: DragStage,
+        x: Double,
+        y: Double,
+    )
+}
+
+/**
+ * Lies over the picture and turns fingers on it into [actions]: a tap
+ * clicks there, and a finger held still for half a second (a ring shows
+ * under it, with a buzz) right-clicks there on lifting; one finger sliding
+ * moves the view (or, in [dragMode], drags on the LG), and two pinch it. It
+ * takes every finger on the picture, so the page doesn't scroll from there.
  */
 @Composable
 fun PictureTouch(
-    onClick: (x: Double, y: Double, button: MouseButton) -> Unit,
+    actions: PictureTouchActions,
+    dragMode: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current.density
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     // `rememberUpdatedState`: the watcher below lives as long as the layer,
-    // so it reads the newest `onClick` through this rather than keeping the
+    // so it reads the newest values through these rather than keeping the
     // first.
-    val click by rememberUpdatedState(onClick)
+    val act by rememberUpdatedState(actions)
+    val dragModeNow by rememberUpdatedState(dragMode)
     // Where the ring is, in the picture's pixels, while a finger is held.
     var ring by remember { mutableStateOf<Point?>(null) }
     Box(
@@ -61,7 +98,7 @@ fun PictureTouch(
                 PictureGestures(density) { gesture ->
                     when (gesture) {
                         is Gesture.Tap -> {
-                            fractions(gesture.at).let { (x, y) -> click(x, y, MouseButton.Left) }
+                            fractions(gesture.at).let { (x, y) -> act.click(x, y, MouseButton.Left) }
                         }
 
                         is Gesture.LongPress -> {
@@ -75,11 +112,24 @@ fun PictureTouch(
 
                         is Gesture.RightClick -> {
                             ring = null
-                            fractions(gesture.at).let { (x, y) -> click(x, y, MouseButton.Right) }
+                            fractions(gesture.at).let { (x, y) -> act.click(x, y, MouseButton.Right) }
                         }
 
-                        // Moving the view and dragging come with the zoom pad.
-                        is Gesture.Pan, is Gesture.Pinch, is Gesture.Drag -> {}
+                        is Gesture.Pan -> {
+                            fractions(gesture.by).let { (x, y) -> act.pan(x, y) }
+                        }
+
+                        is Gesture.Pinch -> {
+                            val (atX, atY) = fractions(gesture.at)
+                            val (byX, byY) = fractions(gesture.by)
+                            act.pinch(gesture.scale.toDouble(), atX, atY, byX, byY)
+                        }
+
+                        is Gesture.Drag -> {
+                            fractions(gesture.at).let { (x, y) ->
+                                act.drag(gesture.stage, x.coerceIn(0.0, 1.0), y.coerceIn(0.0, 1.0))
+                            }
+                        }
                     }
                 }
             // Each finger's events in turn. A finger the system takes over
@@ -94,6 +144,7 @@ fun PictureTouch(
                         val time = change.uptimeMillis
                         when {
                             change.changedToDownIgnoreConsumed() -> {
+                                gestures.dragMode = dragModeNow
                                 gestures.down(id, at, time)
                                 // Wakes the watcher when a held finger
                                 // becomes a long press, so its ring shows

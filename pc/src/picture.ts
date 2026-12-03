@@ -8,9 +8,8 @@ import type {
   PictureFromPhone,
   PictureKeyName,
   PictureToSender,
-  View,
 } from './contract';
-import { PICTURE_KEYS, VIEWS } from './contract';
+import { PICTURE_KEYS } from './contract';
 
 /** What sends the picture: the real one captures the LG; tests' only record. */
 export interface PictureSender {
@@ -32,6 +31,16 @@ const MAX_PRESSES = 200;
 // lets the value be used as a number.)
 const isFraction = (value: unknown): value is number =>
   typeof value === 'number' && value >= 0 && value <= 1;
+
+// The smallest view: a sixteenth of the LG across (the zoom pad goes to an
+// eighth). Give or take rounding at the LG's right and bottom edges.
+const SMALLEST_VIEW = 1 / 16;
+const NEARLY = 1e-9;
+const isSpan = (start: unknown, size: unknown) =>
+  isFraction(start) &&
+  isFraction(size) &&
+  size >= SMALLEST_VIEW &&
+  start + size <= 1 + NEARLY;
 
 /** Whether a viewer's message is for the picture sender, not a click or key. */
 export const isForSender = (
@@ -61,9 +70,10 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     candidate,
     sdpMid,
     sdpMLineIndex,
-    view,
     x,
     y,
+    width,
+    height,
     button,
     text,
     key,
@@ -86,10 +96,15 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
       sdpMLineIndex: sdpMLineIndex as number | null,
     };
   }
-  // `view as View`: the list holds only views, so TypeScript wants the
-  // unknown value called one before asking whether it's in the list.
-  if (type === 'view' && VIEWS.includes(view as View)) {
-    return { type, view: view as View };
+  // `as number`: `isSpan` has checked they're numbers.
+  if (type === 'view' && isSpan(x, width) && isSpan(y, height)) {
+    return {
+      type,
+      x: x as number,
+      y: y as number,
+      width: width as number,
+      height: height as number,
+    };
   }
   if (
     type === 'click' &&

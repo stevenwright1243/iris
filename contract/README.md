@@ -70,10 +70,15 @@ and the viewer's clicks and keys travel over the WebSocket.
   (asking only in the PC's copy plays mono). The picture is H.264; the sound
   Opus, in a stream of its own, so the picture isn't held back to keep the
   sound in step.
-- **The view** (`picture-view.json`): `whole` (the LG, sent at half size)
-  or a quarter, `q1` to `q4` (top left, top right, bottom left, bottom
-  right, at full size). The phone app may ask at any time; until it does,
-  it gets `q1`.
+- **The view** (`picture-view.json`): the part of the LG shown, as its left
+  (`x`) and top (`y`) edges, `width` and `height`, fractions (0 to 1) of the
+  LG; at least a sixteenth across and down, and inside the LG. The whole LG
+  is `0, 0, 1, 1` and its top-left quarter `0, 0, 0.5, 0.5` (Hermit Purple's
+  zoom pad goes to an eighth). The PC app sends it cut to that part, scaled
+  down to no wider than half the LG (the whole LG at half size, a quarter or
+  less at full size). The phone app may ask at any time, and does at most
+  every 50 ms while a pinch or slide moves it; until it does, it gets the
+  top-left quarter.
 - **Clicks and keys**, from the viewer, done on the PC as the real mouse
   and keyboard would, one at a time in the order sent:
   - `picture-click.json`: a click on the LG, `left` (a tap on the picture)

@@ -16,13 +16,16 @@ import kotlinx.coroutines.launch
 /**
  * The picture page's state holder: the picture session (PictureSession
  * decides everything) for as long as the page is open, plus the decoder
- * switch, which takes effect with a fresh call.
+ * switch, which takes effect with a fresh call. Fingers on the picture come
+ * here (`PictureTouchActions`): taps click, slides and pinches move the
+ * view by its rules (View.kt).
  */
 class PictureViewModel(
     pcAddress: Flow<String?>,
     transport: PictureTransport,
     private val picture: WebRtcPicture,
-) : ViewModel() {
+) : ViewModel(),
+    PictureTouchActions {
     private val session = PictureSession(pcAddress, transport, picture)
 
     val state = session.state
@@ -43,12 +46,34 @@ class PictureViewModel(
 
     fun showHere() = session.showHere()
 
-    /** A tap or long press at [x], [y] on the picture (fractions of it). */
-    fun click(
+    // What fingers on the picture do (PictureTouch).
+    override fun click(
         x: Double,
         y: Double,
         button: MouseButton,
     ) = session.click(x, y, button)
+
+    override fun pan(
+        byX: Double,
+        byY: Double,
+    ) = session.chooseView(view.value.pan(byX, byY))
+
+    // Hermit Purple's pinch: the slide moves the view, then the spread
+    // zooms it around the fingers.
+    override fun pinch(
+        factor: Double,
+        atX: Double,
+        atY: Double,
+        byX: Double,
+        byY: Double,
+    ) = session.chooseView(view.value.pan(byX, byY).zoomAround(factor, atX, atY))
+
+    // Drag mode comes with the zoom pad's left grid.
+    override fun drag(
+        stage: DragStage,
+        x: Double,
+        y: Double,
+    ) {}
 
     /** What a change to the typing box sends: Backspaces, then the new text. */
     fun typed(change: TypingChange) {

@@ -6,7 +6,6 @@
 // Moved from the picture trial (trials/webrtc-picture/sender.html), which
 // the user tried from the phone; the research note
 // (research/own-picture-pipeline.md) says why each setting is what it is.
-import type { View } from './contract';
 import { pictureFailed } from './contract';
 import type { PictureBridge, ToPicturePage } from './picture-bridge';
 
@@ -36,29 +35,27 @@ const LG = {
   height: Number(params.get('height')),
 };
 
-// Each view as fractions of the LG (as Hermit Purple keeps them), and how
-// much it's scaled down to send: the whole LG at half size, a quarter at
-// full size. `Record<View, ...>`: one entry for every view, no more.
-const VIEW_RECTS: Record<
-  View,
-  { x: number; y: number; w: number; h: number; scale: number }
-> = {
-  whole: { x: 0, y: 0, w: 1, h: 1, scale: 2 },
-  q1: { x: 0, y: 0, w: 0.5, h: 0.5, scale: 1 },
-  q2: { x: 0.5, y: 0, w: 0.5, h: 0.5, scale: 1 },
-  q3: { x: 0, y: 0.5, w: 0.5, h: 0.5, scale: 1 },
-  q4: { x: 0.5, y: 0.5, w: 0.5, h: 0.5, scale: 1 },
-};
-let view = VIEW_RECTS.q1;
+// The view: the part of the LG shown, as fractions of it (as Hermit Purple
+// keeps them), the top-left quarter until the viewer asks for another.
+let view = { x: 0, y: 0, width: 0.5, height: 0.5 };
 
 // An even number of pixels: video sizes and places must be even.
 const even = (n: number) => Math.floor(n / 2) * 2;
-const rectOfView = () => ({
-  x: even(view.x * LG.width),
-  y: even(view.y * LG.height),
-  width: even(view.w * LG.width),
-  height: even(view.h * LG.height),
-});
+// The view in the LG's real pixels, kept inside the frame.
+const rectOfView = () => {
+  const width = Math.max(2, even(view.width * LG.width));
+  const height = Math.max(2, even(view.height * LG.height));
+  return {
+    x: Math.min(even(view.x * LG.width), LG.width - width),
+    y: Math.min(even(view.y * LG.height), LG.height - height),
+    width,
+    height,
+  };
+};
+// How much the view is scaled down to send: never wider than half the LG,
+// so the whole LG goes at half size and a quarter or less at full size (a
+// zoomed picture stays sharp; the phone's screen shows no more anyway).
+const scaleOfView = () => Math.max(1, rectOfView().width / (LG.width / 2));
 
 // The picture, cut to the view, and the PC's sound (none if Windows offers
 // none), once capturing.
@@ -142,7 +139,7 @@ const applyView = async () => {
   const parameters = videoSender?.getParameters();
   const encoding = parameters?.encodings[0];
   if (!videoSender || !parameters || !encoding) return;
-  encoding.scaleResolutionDownBy = view.scale;
+  encoding.scaleResolutionDownBy = scaleOfView();
   encoding.maxBitrate = 20_000_000;
   encoding.maxFramerate = 60;
   parameters.degradationPreference = 'maintain-resolution';
@@ -197,9 +194,14 @@ const onMessage = async (message: ToPicturePage) => {
   } else if (message.type === 'candidate') {
     await connection?.addIceCandidate(message);
   } else if (message.type === 'view') {
-    view = VIEW_RECTS[message.view];
-    await applyView();
-    console.log(`view: ${message.view}`);
+    const { x, y, width, height } = message;
+    const scaleBefore = scaleOfView();
+    view = { x, y, width, height };
+    // Only a new scale needs the sender told; a view moved at the same
+    // zoom is just another part of each frame.
+    if (scaleOfView() !== scaleBefore) {
+      await applyView();
+    }
   }
 };
 window.picture.onMessage((message) => {
