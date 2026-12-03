@@ -1,0 +1,304 @@
+package io.github.stevenwright1243.iris.data
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+
+// The picture's state holder at its seam: a fake `/picture` WebSocket that
+// the test speaks for the PC app (with the contract's examples), and fake
+// WebRTC calls that only record.
+@OptIn(ExperimentalCoroutinesApi::class)
+class PictureSessionTest {
+    // One opening of `/picture`: what the PC app (the test) sends, what the
+    // phone app sent, and how it ends (a close code, or an error).
+    private class Connection(
+        val host: String,
+    ) {
+        val toPhone = Channel<String>(Channel.UNLIMITED)
+        val sent = mutableListOf<String>()
+        val end = CompletableDeferred<Int?>()
+    }
+
+    private class FakeTransport : PictureTransport {
+        val connections = mutableListOf<Connection>()
+
+        override suspend fun followPicture(
+            host: String,
+            outgoing: ReceiveChannel<String>,
+            onMessage: suspend (String) -> Unit,
+        ): Int? {
+            val connection = Connection(host)
+            connections += connection
+            return coroutineScope {
+                val sending = launch { for (text in outgoing) connection.sent += text }
+                val reading = launch { for (text in connection.toPhone) onMessage(text) }
+                val code = connection.end.await()
+                sending.cancel()
+                reading.cancel()
+                code
+            }
+        }
+    }
+
+    // The phone's answer as WebRTC first makes it: mono, as WebRTC's is.
+    private val rawAnswer = "v=0\r\na=rtpmap:111 opus/48000/2\r\na=fmtp:111 minptime=10\r\n"
+    private val stereoAnswer =
+        "v=0\r\na=rtpmap:111 opus/48000/2\r\na=fmtp:111 minptime=10;stereo=1;sprop-stereo=1;maxaveragebitrate=510000\r\n"
+
+    private inner class FakeCall(
+        val onCandidate: (PictureCandidate) -> Unit,
+    ) : PictureCall {
+        var offer: String? = null
+        var used: String? = null
+        val candidates = mutableListOf<PictureCandidate>()
+        var soundOn: Boolean? = null
+        var closed = false
+        val samples = ArrayDeque<List<StatsEntry>>()
+
+        override val decoderMode = "low-latency mode asked for"
+
+        override suspend fun answer(offerSdp: String): String {
+            offer = offerSdp
+            return rawAnswer
+        }
+
+        override suspend fun useAnswer(sdp: String) {
+            used = sdp
+        }
+
+        override fun addCandidate(candidate: PictureCandidate) {
+            candidates += candidate
+        }
+
+        override fun setSoundOn(on: Boolean) {
+            soundOn = on
+        }
+
+        override suspend fun stats() = samples.removeFirstOrNull() ?: emptyList()
+
+        override fun close() {
+            closed = true
+        }
+    }
+
+    private val transport = FakeTransport()
+    private val calls = mutableListOf<FakeCall>()
+    private val offerText = ContractExamples.text("picture-offer.json")
+
+    private fun TestScope.session(address: String? = "hyte.tailnet.ts.net"): PictureSession {
+        val session =
+            PictureSession(
+                flowOf(address),
+                transport,
+                { onCandidate -> FakeCall(onCandidate).also { calls += it } },
+                retryMs = 1000,
+                statsMs = 1000,
+            )
+        backgroundScope.launch { session.run() }
+        runCurrent()
+        return session
+    }
+
+    private val Connection.sentMessages get() = sent.map { it.asJson() }
+
+    private fun String.asJson() =
+        kotlinx.serialization.json.Json
+            .parseToJsonElement(this)
+
+    private fun example(name: String) = ContractExamples.text(name).asJson()
+
+    @Test
+    fun `waits for a PC address`() =
+        runTest {
+            val session = session(address = null)
+            assertEquals(PictureState.NoPcAddress, session.state.value)
+            assertEquals(emptyList<Connection>(), transport.connections)
+        }
+
+    @Test
+    fun `opens the picture on the PC app's port`() =
+        runTest {
+            val session = session()
+            assertEquals(listOf("hyte.tailnet.ts.net:4870"), transport.connections.map { it.host })
+            assertEquals(PictureState.Connecting, session.state.value)
+        }
+
+    @Test
+    fun `answers the PC's offer asking for stereo, then asks for its view`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            connection.toPhone.send(offerText)
+            runCurrent()
+            val call = calls.single()
+            assertEquals((decodePictureFromPc(offerText) as PictureOffer).sdp, call.offer)
+            assertEquals(stereoAnswer, call.used)
+            assertEquals(
+                listOf(
+                    encodePictureFromPhone(PictureAnswer(stereoAnswer)).asJson(),
+                    example("picture-view.json"),
+                ),
+                connection.sentMessages,
+            )
+            assertEquals(true, call.soundOn)
+            assertTrue(session.state.value is PictureState.Showing)
+        }
+
+    @Test
+    fun `passes candidates both ways`() =
+        runTest {
+            session()
+            val connection = transport.connections.single()
+            connection.toPhone.send(offerText)
+            connection.toPhone.send(ContractExamples.text("picture-candidate.json"))
+            runCurrent()
+            val call = calls.single()
+            assertEquals(listOf(decodePictureFromPc(ContractExamples.text("picture-candidate.json"))), call.candidates)
+            call.onCandidate(decodePictureFromPc(ContractExamples.text("picture-candidate.json")) as PictureCandidate)
+            runCurrent()
+            assertEquals(example("picture-candidate.json"), connection.sentMessages.last())
+        }
+
+    @Test
+    fun `asks for another view, and keeps it for the next call`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            connection.toPhone.send(offerText)
+            runCurrent()
+            session.chooseView(View.Whole)
+            runCurrent()
+            assertEquals(
+                encodePictureFromPhone(PictureViewRequest(View.Whole)).asJson(),
+                connection.sentMessages.last(),
+            )
+            connection.toPhone.send(offerText)
+            runCurrent()
+            assertEquals(true, calls[0].closed)
+            assertEquals(
+                encodePictureFromPhone(PictureViewRequest(View.Whole)).asJson(),
+                connection.sentMessages.last(),
+            )
+        }
+
+    @Test
+    fun `turns the sound off and on`() =
+        runTest {
+            val session = session()
+            transport.connections
+                .single()
+                .toPhone
+                .send(offerText)
+            runCurrent()
+            session.setSoundOn(false)
+            assertEquals(false, calls.single().soundOn)
+            assertEquals(false, session.soundOn.value)
+        }
+
+    @Test
+    fun `says why when the PC app can't send the picture`() =
+        runTest {
+            val session = session()
+            transport.connections
+                .single()
+                .toPhone
+                .send(ContractExamples.text("picture-failed.json"))
+            runCurrent()
+            assertEquals(
+                PictureState.Failed("The PC app couldn't send the picture: Windows doesn't offer the LG for capture."),
+                session.state.value,
+            )
+        }
+
+    @Test
+    fun `stays off when another viewer takes over, until asked to show here`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            connection.toPhone.send(offerText)
+            runCurrent()
+            connection.end.complete(4000)
+            runCurrent()
+            assertEquals(PictureState.Replaced, session.state.value)
+            assertEquals(true, calls.single().closed)
+            advanceTimeBy(60_000)
+            assertEquals(1, transport.connections.size)
+            session.showHere()
+            runCurrent()
+            assertEquals(2, transport.connections.size)
+        }
+
+    @Test
+    fun `tries again a second after losing the PC`() =
+        runTest {
+            val session = session()
+            transport.connections
+                .single()
+                .end
+                .completeExceptionally(IOException("Software caused connection abort"))
+            runCurrent()
+            assertEquals(PictureState.Lost("Software caused connection abort"), session.state.value)
+            advanceTimeBy(999)
+            assertEquals(1, transport.connections.size)
+            advanceTimeBy(2)
+            assertEquals(2, transport.connections.size)
+        }
+
+    @Test
+    fun `starts afresh when asked, for a new decoder setting`() =
+        runTest {
+            val session = session()
+            transport.connections
+                .single()
+                .toPhone
+                .send(offerText)
+            runCurrent()
+            session.reconnect()
+            runCurrent()
+            assertEquals(true, calls.single().closed)
+            assertEquals(2, transport.connections.size)
+        }
+
+    @Test
+    fun `shows the readout once a second`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            connection.toPhone.send(offerText)
+            connection.toPhone.send(ContractExamples.text("picture-sender-stats.json"))
+            runCurrent()
+            val video = { at: Double ->
+                listOf(
+                    StatsEntry(
+                        "v",
+                        "inbound-rtp",
+                        at,
+                        mapOf(
+                            "kind" to "video",
+                            "decoderImplementation" to "c2.qti.avc.decoder",
+                        ),
+                    ),
+                )
+            }
+            calls.single().samples.addAll(listOf(video(1e6), video(2e6)))
+            advanceTimeBy(2001)
+            val readout = (session.state.value as PictureState.Showing).readout
+            assertEquals(
+                "PC encoder: MediaFoundationVideoEncodeAccelerator (NVIDIA H.264 Encoder MFT) (37 fps sent, limited by none)",
+                readout[2],
+            )
+            assertEquals("Phone decoder: c2.qti.avc.decoder (low-latency mode asked for)", readout[3])
+        }
+}

@@ -1,0 +1,231 @@
+package io.github.stevenwright1243.iris.ui.picture
+
+import android.app.Activity
+import android.media.AudioManager
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.view.WindowManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.data.PictureState
+import io.github.stevenwright1243.iris.data.View
+import io.github.stevenwright1243.iris.picture.WebRtcPicture
+import org.webrtc.RendererCommon
+import org.webrtc.SurfaceViewRenderer
+
+/**
+ * The picture page: the PC's picture (the LG or a quarter of it) and sound,
+ * the views to choose from, and the readout under them. Taps on the picture
+ * come in a later step.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PictureScreen(
+    viewModel: PictureViewModel,
+    picture: WebRtcPicture,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val view by viewModel.view.collectAsStateWithLifecycle()
+    val soundOn by viewModel.soundOn.collectAsStateWithLifecycle()
+    val lowLatency by viewModel.lowLatency.collectAsStateWithLifecycle()
+    WhileShowing()
+    Scaffold(
+        modifier = modifier,
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.picture)) }) },
+    ) { innerPadding ->
+        Column(
+            Modifier.padding(innerPadding).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PictureView(picture, state, viewModel::showHere)
+            ViewButtons(view, viewModel::chooseView)
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.picture_sound)) },
+                trailingContent = { Switch(checked = soundOn, onCheckedChange = viewModel::setSoundOn) },
+            )
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.picture_low_latency)) },
+                supportingContent = { Text(stringResource(R.string.picture_low_latency_detail)) },
+                trailingContent = { Switch(checked = lowLatency, onCheckedChange = viewModel::setLowLatency) },
+            )
+            // The readout, in fixed-width type so its numbers line up.
+            (state as? PictureState.Showing)?.readout?.let { lines ->
+                Text(
+                    lines.joinToString("\n"),
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
+        }
+    }
+}
+
+// The picture, as wide as the page and as tall as its shape needs (a
+// quarter of the LG until the first frame says otherwise), with what's
+// happening written over it while it isn't showing. The renderer is
+// libwebrtc's SurfaceView (a SurfaceView draws video with the least work
+// for the phone, and keeps drawing in picture-in-picture later).
+@Composable
+private fun PictureView(
+    picture: WebRtcPicture,
+    state: PictureState,
+    onShowHere: () -> Unit,
+) {
+    var shape by remember { mutableFloatStateOf(2560f / 1080f) }
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(shape).background(Color.Black),
+        contentAlignment = Alignment.Center,
+    ) {
+        AndroidView(
+            factory = { context ->
+                SurfaceViewRenderer(context).apply {
+                    init(
+                        picture.eglBase.eglBaseContext,
+                        object : RendererCommon.RendererEvents {
+                            override fun onFirstFrameRendered() {}
+
+                            // On the renderer's own thread: the new shape is
+                            // handed to the page's thread (`post`).
+                            override fun onFrameResolutionChanged(
+                                width: Int,
+                                height: Int,
+                                rotation: Int,
+                            ) {
+                                if (width > 0 && height > 0) post { shape = width.toFloat() / height }
+                            }
+                        },
+                    )
+                    setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+                    setEnableHardwareScaler(true)
+                    picture.sink.target = this
+                }
+            },
+            modifier = Modifier.fillMaxWidth().aspectRatio(shape),
+            onRelease = { renderer ->
+                if (picture.sink.target === renderer) picture.sink.target = null
+                renderer.release()
+            },
+        )
+        StateOverPicture(state, onShowHere)
+    }
+}
+
+// What's happening, over the picture, while it isn't showing.
+@Composable
+private fun StateOverPicture(
+    state: PictureState,
+    onShowHere: () -> Unit,
+) {
+    val words =
+        when (state) {
+            PictureState.NoPcAddress -> stringResource(R.string.needs_pc_address)
+            PictureState.Connecting -> stringResource(R.string.picture_connecting)
+            is PictureState.Showing -> return
+            PictureState.Replaced -> stringResource(R.string.picture_replaced)
+            is PictureState.Failed -> state.message
+            is PictureState.Lost -> stringResource(R.string.picture_lost, state.reason)
+        }
+    Column(
+        Modifier.padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(words, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+        if (state == PictureState.Replaced) {
+            Button(onClick = onShowHere) { Text(stringResource(R.string.picture_show_here)) }
+        }
+    }
+}
+
+// The views: the whole LG and its four quarters.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ViewButtons(
+    chosen: View,
+    onChoose: (View) -> Unit,
+) {
+    val labels =
+        listOf(
+            View.Whole to R.string.view_whole,
+            View.Q1 to R.string.view_q1,
+            View.Q2 to R.string.view_q2,
+            View.Q3 to R.string.view_q3,
+            View.Q4 to R.string.view_q4,
+        )
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        labels.forEachIndexed { index, (view, label) ->
+            SegmentedButton(
+                selected = view == chosen,
+                onClick = { onChoose(view) },
+                shape = SegmentedButtonDefaults.itemShape(index, labels.size),
+                label = { Text(stringResource(label)) },
+            )
+        }
+    }
+}
+
+// While the page shows: the screen stays on, the volume keys set the
+// media volume (the PC's sound), and Wi-Fi stays in its low-latency mode
+// (its power saving held packets back, bunching them, which made one
+// developer's jitter buffer grow to 85-150 ms; the research note, 4.2).
+@Composable
+private fun WhileShowing() {
+    val context = LocalContext.current
+    DisposableEffect(Unit) {
+        val activity = context as? Activity
+        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val volumeBefore = activity?.volumeControlStream
+        activity?.volumeControlStream = AudioManager.STREAM_MUSIC
+        val wifi =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                context.applicationContext
+                    .getSystemService(WifiManager::class.java)
+                    ?.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "Iris picture")
+                    ?.apply { acquire() }
+            } else {
+                null
+            }
+        // `onDispose`: when the page goes, all three are put back.
+        onDispose {
+            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            volumeBefore?.let { activity.volumeControlStream = it }
+            wifi?.release()
+        }
+    }
+}

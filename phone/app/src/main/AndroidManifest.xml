@@ -13,6 +13,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
 
+    <!-- The picture page: Wi-Fi held in its low-latency mode while it shows
+         (a Wi-Fi lock), and WebRTC's look at the networks it can use. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- To open the app that goes with a shortcut (AudioRelay for Voice) from
          its warning: Android shows an app only the apps it says it looks for.
          Any app with a start screen, since which one comes from the PC app. -->

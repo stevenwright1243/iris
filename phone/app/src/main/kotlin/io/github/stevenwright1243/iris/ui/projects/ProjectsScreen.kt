@@ -65,6 +65,7 @@ fun ProjectsScreen(
     onAddProject: () -> Unit,
     onEditProject: (projectId: String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPicture: () -> Unit = {},
 ) {
     // `by` reads the state's current value; the screen redraws when it
     // changes, and stops collecting (closing the connection) while the app
@@ -83,6 +84,7 @@ fun ProjectsScreen(
         onStart = viewModel::start,
         onStop = viewModel::stop,
         onOpenArtemis = viewModel::openArtemis,
+        onOpenPicture = onOpenPicture,
         onOpenWebPage = viewModel::openWebPage,
         onAddProject = onAddProject,
         onEditProject = onEditProject,
@@ -103,6 +105,7 @@ internal fun ProjectsScreen(
     onStart: (projectId: String) -> Unit = {},
     onStop: (projectId: String) -> Unit = {},
     onOpenArtemis: () -> Unit = {},
+    onOpenPicture: () -> Unit = {},
     onOpenWebPage: (address: String) -> Unit = {},
     onAddProject: () -> Unit = {},
     onEditProject: (projectId: String) -> Unit = {},
@@ -141,9 +144,19 @@ internal fun ProjectsScreen(
                                 Modifier.alpha(if (connected) 1f else 0.5f),
                             )
                         }
+                        // Side by side while the picture page is tried
+                        // beside Artemis, which it is to take over from.
                         if (connected) {
-                            Button(onClick = onOpenArtemis, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                                Text(stringResource(R.string.open_artemis))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilledTonalButton(
+                                    onClick = onOpenPicture,
+                                    modifier = Modifier.weight(1f).height(52.dp),
+                                ) {
+                                    Text(stringResource(R.string.picture))
+                                }
+                                Button(onClick = onOpenArtemis, modifier = Modifier.weight(1f).height(52.dp)) {
+                                    Text(stringResource(R.string.open_artemis))
+                                }
                             }
                         }
                     }

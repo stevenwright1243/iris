@@ -292,10 +292,10 @@ class RealPcLink(
                 pcConnection(withPort(address.trim()), transport)
             }
         }
-
-    private companion object {
-        // `hyte.tailnet.ts.net` → `hyte.tailnet.ts.net:4870`; an address that
-        // names its port keeps it.
-        fun withPort(address: String) = if (':' in address) address else "$address:$DEFAULT_PC_PORT"
-    }
 }
+
+/**
+ * The PC app's `name:port`: `hyte.tailnet.ts.net` → `hyte.tailnet.ts.net:4870`;
+ * an address that names its port keeps it.
+ */
+fun withPort(address: String) = if (':' in address) address else "$address:$DEFAULT_PC_PORT"

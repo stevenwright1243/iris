@@ -17,6 +17,8 @@ import io.github.stevenwright1243.iris.ui.addproject.AddProjectScreen
 import io.github.stevenwright1243.iris.ui.addproject.AddProjectViewModel
 import io.github.stevenwright1243.iris.ui.editproject.EditProjectScreen
 import io.github.stevenwright1243.iris.ui.editproject.EditProjectViewModel
+import io.github.stevenwright1243.iris.ui.picture.PictureScreen
+import io.github.stevenwright1243.iris.ui.picture.PictureViewModel
 import io.github.stevenwright1243.iris.ui.projects.ProjectsScreen
 import io.github.stevenwright1243.iris.ui.projects.ProjectsViewModel
 import io.github.stevenwright1243.iris.ui.settings.SettingsScreen
@@ -63,6 +65,7 @@ fun MainNavigation() {
                                 )
                             },
                         onOpenSettings = { backStack.add(Settings) },
+                        onOpenPicture = { backStack.add(Picture) },
                         onAddProject = { backStack.add(AddProject) },
                         onEditProject = { projectId -> backStack.add(EditProject(projectId)) },
                     )
@@ -87,6 +90,19 @@ fun MainNavigation() {
                                 )
                             },
                         onDone = { backStack.removeLastOrNull() },
+                    )
+                }
+                entry<Picture> {
+                    PictureScreen(
+                        viewModel =
+                            viewModel {
+                                PictureViewModel(
+                                    app.pcAddressStore.address,
+                                    app.pictureTransport,
+                                    app.picture,
+                                )
+                            },
+                        picture = app.picture,
                     )
                 }
                 entry<AddProject> {
