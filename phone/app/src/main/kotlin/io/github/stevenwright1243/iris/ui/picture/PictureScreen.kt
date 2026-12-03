@@ -41,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -245,9 +244,11 @@ private fun PictureView(
 }
 
 // The zoom pad's left grid, by row, beside its zoom buttons (the middle
-// column): 4K and scroll up; drag mode and full screen; 5K2K and scroll
-// down. (Hermit Purple's mouse hold, middle left, is left out: it kept the
-// cursor off Apollo's virtual display, which Iris doesn't have.)
+// column): the LG's resolution and scroll up; drag mode and full screen;
+// scroll down. (Hermit Purple's mouse hold, middle left, is left out: it
+// kept the cursor off Apollo's virtual display, which Iris doesn't have.
+// Its 4K and 5K2K buttons are one, by the user's choice, 2026-12-03, to
+// leave room.)
 @Composable
 private fun leftGrid(
     viewModel: PictureViewModel,
@@ -266,17 +267,19 @@ private fun leftGrid(
     val fullScreen: @Composable RowScope.() -> Unit = {
         PadButton(ZoomPadIcons.FullScreen, fullScreenLabel) { viewModel.pressKey(PictureKeyName.FullScreen) }
     }
-    // Lit at the LG's resolution now; a tap on the other changes it.
-    val resolution = { mode: LgMode, icon: ImageVector, label: String ->
-        val cell: @Composable RowScope.() -> Unit = {
-            PadSwitch(icon, label, lgMode == mode) { viewModel.setLgResolution(mode) }
+    // One button for the LG's resolution, showing what a tap does: at 4K it
+    // widens the LG to 5K2K, at 5K2K (or any other size) it narrows it to 4K.
+    val toFiveKTwoK = lgMode == LgMode.FourK
+    val resolutionLabel = stringResource(if (toFiveKTwoK) R.string.lg_5k2k else R.string.lg_4k)
+    val resolution: @Composable RowScope.() -> Unit = {
+        PadButton(if (toFiveKTwoK) ZoomPadIcons.Res5k2k else ZoomPadIcons.Res4k, resolutionLabel) {
+            viewModel.setLgResolution(if (toFiveKTwoK) LgMode.FiveKTwoK else LgMode.FourK)
         }
-        cell
     }
     return listOf(
-        listOf(resolution(LgMode.FourK, ZoomPadIcons.Res4k, stringResource(R.string.lg_4k)), null, scrollUp),
+        listOf(resolution, null, scrollUp),
         listOf(null, drag, fullScreen),
-        listOf(resolution(LgMode.FiveKTwoK, ZoomPadIcons.Res5k2k, stringResource(R.string.lg_5k2k)), null, scrollDown),
+        listOf(null, null, scrollDown),
     )
 }
 
