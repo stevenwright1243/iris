@@ -5,13 +5,14 @@ folder, the phone app's APK built and sent over Taildrop. How a trial goes is
 in docs/agents/phone-trial.md.
 
 .DESCRIPTION
-  phone-trial.ps1 start -DataDir <new folder> -Projects <projects.json> [-Phone <name>] [-NoBuild] [-NoSend]
+  phone-trial.ps1 start -DataDir <new folder> -Projects <projects.json> [-Shortcuts <shortcuts.json>] [-Phone <name>] [-NoBuild] [-NoSend]
   phone-trial.ps1 restart -DataDir <same folder>
   phone-trial.ps1 stop  -DataDir <same folder> [-EndProjects]
 
 start: builds the APK (unless -NoBuild), looks up the phone's Tailscale id,
 writes <DataDir>\settings.json (the projects from -Projects, a JSON array of
-{id, name, folder, command, order}, and the phone as allowedPhone), starts the
+{id, name, folder, command, order}, the shortcuts from -Shortcuts if given, and
+the phone as allowedPhone), starts the
 PC app hidden with IRIS_DATA_DIR=<DataDir>, waits until it listens, checks
 that this PC is refused (403), and sends the APK to the phone (unless
 -NoSend). It takes a few minutes with the build: run it under the watchdog.
@@ -33,6 +34,7 @@ param(
   [Parameter(Mandatory = $true)]
   [string]$DataDir,
   [string]$Projects,
+  [string]$Shortcuts,
   [string]$Phone = 'stevens-s24',
   [switch]$NoBuild,
   [switch]$NoSend,
@@ -150,6 +152,11 @@ if ($Action -eq 'start') {
   $settings = @{
     allowedPhone = @{ id = $whois.Node.StableID; name = $whois.Node.ComputedName }
     projects     = [object[]]$projectList
+  }
+  # The shortcuts as given (tools\shortcuts\shortcuts.json: the user's real
+  # ones, which act on this PC when tapped).
+  if ($Shortcuts) {
+    $settings.shortcuts = [object[]]@((Get-Content $Shortcuts -Raw | ConvertFrom-Json) | ForEach-Object { $_ })
   }
   # Without a byte-order mark, which PowerShell 5.1's own UTF-8 writers add.
   [IO.File]::WriteAllText((Join-Path $DataDir 'settings.json'), (ConvertTo-Json -InputObject $settings -Depth 5))

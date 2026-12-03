@@ -1,0 +1,79 @@
+[
+  {
+    "id": "autopilot",
+    "name": "Autopilot",
+    "kind": "switch",
+    "folder": "C:\\Users\\steve\\.claude\\tools\\autopilot",
+    "on": "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File toggle.ps1",
+    "off": "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File toggle.ps1",
+    "isOn": { "file": "C:\\Users\\steve\\.claude\\autopilot.on" },
+    "icon": "C:\\Users\\steve\\.claude\\tools\\autopilot\\icon-on.ico"
+  },
+  {
+    "id": "rgb",
+    "name": "Quick RGB",
+    "kind": "switch",
+    "folder": "C:\\AI\\Personal\\rgb-toggle",
+    "on": "C:\\Users\\steve\\AppData\\Local\\Python\\pythoncore-3.14-64\\pythonw.exe rgb.pyw fast-on",
+    "off": "C:\\Users\\steve\\AppData\\Local\\Python\\pythoncore-3.14-64\\pythonw.exe rgb.pyw fast-off",
+    "isOn": {
+      "processes": "C:\\AI\\Personal\\rgb-toggle",
+      "commandLine": "rgb\\.pyw\"?\\s+\"?run\"?\\s*$"
+    },
+    "icon": "C:\\Program Files\\OpenRGB\\OpenRGB.exe"
+  },
+  {
+    "id": "lg",
+    "name": "LG monitor",
+    "kind": "switch",
+    "folder": "C:\\AI\\Personal\\rgb-toggle",
+    "on": "C:\\Users\\steve\\AppData\\Local\\Python\\pythoncore-3.14-64\\pythonw.exe rgb.pyw lg",
+    "off": "C:\\Users\\steve\\AppData\\Local\\Python\\pythoncore-3.14-64\\pythonw.exe rgb.pyw lg",
+    "isOn": {
+      "command": "C:\\Users\\steve\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe -c \"import lg_screen, sys; sys.exit(0 if lg_screen.is_on() else 1)\""
+    },
+    "icon": "C:\\Windows\\System32\\imageres.dll,104"
+  },
+  {
+    "id": "basalt",
+    "name": "Basalt",
+    "kind": "app",
+    "folder": "C:\\AI\\basalt",
+    "open": "powershell -NoProfile -ExecutionPolicy Bypass -File start-basalt.ps1",
+    "close": "powershell -NoProfile -ExecutionPolicy Bypass -File stop-basalt.ps1",
+    "icon": "C:\\AI\\basalt\\basalt.ico"
+  },
+  {
+    "id": "t3",
+    "name": "T3 Code",
+    "kind": "app",
+    "folder": "C:\\Users\\steve\\AppData\\Local\\Programs\\t3code",
+    "open": "start \"\" \"C:\\Users\\steve\\AppData\\Local\\Programs\\t3code\\T3 Code (Beta).exe\"",
+    "icon": "C:\\Users\\steve\\AppData\\Local\\Programs\\t3code\\T3 Code (Beta).exe"
+  },
+  {
+    "id": "claude",
+    "name": "Claude",
+    "kind": "app",
+    "folder": "C:\\Users\\steve",
+    "open": "start \"\" shell:AppsFolder\\Claude_pzs8sxrjxfjjc!Claude",
+    "processes": "C:\\Program Files\\WindowsApps\\Claude_*_x64__pzs8sxrjxfjjc",
+    "icon": "C:\\AI\\Iris\\tools\\shortcuts\\icons\\claude.png"
+  },
+  {
+    "id": "comfyui",
+    "name": "ComfyUI",
+    "kind": "app",
+    "folder": "C:\\AI\\comfyui",
+    "open": "start-comfyui.bat",
+    "icon": "C:\\AI\\Iris\\tools\\shortcuts\\icons\\comfyui.png"
+  },
+  {
+    "id": "vram",
+    "name": "Dump VRAM",
+    "kind": "action",
+    "folder": "C:\\AI\\Iris\\tools\\shortcuts",
+    "run": "powershell -NoProfile -ExecutionPolicy Bypass -File dump-vram.ps1",
+    "icon": "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\CEF\\NVIDIA App.exe"
+  }
+]

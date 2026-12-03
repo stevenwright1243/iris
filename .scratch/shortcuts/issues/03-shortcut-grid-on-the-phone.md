@@ -4,4 +4,4 @@
 
 **Blocked by:** 01, 02.
 
-**Status:** ready-for-agent
+**Status:** built (2026-12-03), waiting on the user's trial with phone app 0.10.0
