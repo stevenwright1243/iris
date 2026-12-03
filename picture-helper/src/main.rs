@@ -53,6 +53,8 @@ use windows::core::{IInspectable, Interface, s, w};
 
 /// The most frames a second asked of Windows' capture: the picture's rate.
 const FRAME_RATE: u32 = 60;
+/// How many frames' credit can build up (see the loop in `measure`).
+const CREDIT_CAP: f64 = 1.5;
 /// The encoder's bitrate while measuring, in bits a second.
 const BITRATE: u32 = 40_000_000;
 /// How many seconds of H.264 go to the file, when one is given.
@@ -203,6 +205,7 @@ struct Second {
     bytes: usize,
     encode_ms: f64,
     longest_encode_ms: f64,
+    longest_gap_ms: f64,
 }
 
 fn measure(seconds: u64, file: Option<&str>) -> Result<()> {
@@ -299,18 +302,30 @@ fn measure(seconds: u64, file: Option<&str>) -> Result<()> {
     let mut second_started = Instant::now();
     let mut frame_index = 0usize;
     let mut skipped_sizes = 0u32;
-    // The picture's ticks, FRAME_RATE a second; at each, the newest frame
-    // from Windows (if a new one came) is encoded.
-    let period = Duration::from_secs_f64(1.0 / FRAME_RATE as f64);
-    let mut due = Instant::now() + period;
+    // Each new frame is encoded as it comes, up to FRAME_RATE a second on
+    // average: a credit that grows by one frame each 1/FRAME_RATE s, up to
+    // CREDIT_CAP, and pays for each frame. A game at 60 a second gets all
+    // its frames even when one comes up to half a tick early; the desktop at
+    // the LG's 165 gets 60 evenly spread. (A fixed 60 Hz timer of our own
+    // beat against a game's 60: some ticks found two frames and dropped one,
+    // others none, 41 to 61 a second.)
+    let mut credit = 1.0f64;
+    let mut credited = Instant::now();
+    let mut last_encoded: Option<Instant> = None;
     let mut newest = None;
     while started.elapsed() < Duration::from_secs(seconds) {
         {
             let (flag, signal) = &*arrived;
             let mut has = flag.lock().unwrap();
-            let now = Instant::now();
-            if !*has && now < due {
-                has = signal.wait_timeout(has, due - now).unwrap().0;
+            // With a frame waiting, until the credit pays for it; otherwise
+            // until a frame comes (or the second's report is due).
+            let wait = if newest.is_some() {
+                Duration::from_secs_f64(((1.0 - credit) / FRAME_RATE as f64).max(0.0))
+            } else {
+                Duration::from_millis(100)
+            };
+            if !*has && !wait.is_zero() {
+                has = signal.wait_timeout(has, wait).unwrap().0;
             }
             *has = false;
         }
@@ -319,15 +334,19 @@ fn measure(seconds: u64, file: Option<&str>) -> Result<()> {
             second.from_windows += 1;
             newest = Some(frame);
         }
-        if Instant::now() < due {
+        let now = Instant::now();
+        credit = (credit + (now - credited).as_secs_f64() * FRAME_RATE as f64).min(CREDIT_CAP);
+        credited = now;
+        if credit < 1.0 {
             continue;
         }
-        // The next tick; after a stall, from now rather than catching up.
-        due += period;
-        if due < Instant::now() {
-            due = Instant::now() + period;
-        }
         if let Some(frame) = newest.take() {
+            credit -= 1.0;
+            if let Some(last) = last_encoded {
+                let gap = (now - last).as_secs_f64() * 1000.0;
+                second.longest_gap_ms = second.longest_gap_ms.max(gap);
+            }
+            last_encoded = Some(now);
             let begun = Instant::now();
             let texture: ID3D11Texture2D = unsafe {
                 frame
@@ -375,10 +394,11 @@ fn measure(seconds: u64, file: Option<&str>) -> Result<()> {
         if second_started.elapsed() >= Duration::from_secs(1) {
             let n = second.frames.max(1) as f64;
             println!(
-                "{:>3} s: {} from Windows, {} encoded, copy+encode {:.1} ms (longest {:.1}), {:.1} Mbps{}",
+                "{:>3} s: {} from Windows, {} encoded (longest gap {:.1} ms), copy+encode {:.1} ms (longest {:.1}), {:.1} Mbps{}",
                 started.elapsed().as_secs(),
                 second.from_windows,
                 second.frames,
+                second.longest_gap_ms,
                 second.encode_ms / n,
                 second.longest_encode_ms,
                 second.bytes as f64 * 8.0 / 1e6,
