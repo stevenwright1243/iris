@@ -25,6 +25,7 @@ import type {
   ProcessInfo,
   TailnetDevice,
   TailnetPeer,
+  ThreadsRead,
   WindowsPort,
 } from './windows-port';
 
@@ -213,6 +214,11 @@ interface Fake {
   // Each icon the fake port was asked to make: its file, number and size.
   // It answers with made-up bytes naming them.
   iconRequests: { file: string; index: number; size: number }[];
+  // What T3 Code's threads read as: the threads, or why they can't be read;
+  // or a function that says so afresh at each read.
+  threads: ThreadsRead | (() => ThreadsRead);
+  // The T3 Code folder each read of the threads was asked for.
+  threadReads: string[];
 }
 
 // The fake PC as every test finds it. `Object.assign` below copies these
@@ -240,14 +246,18 @@ const freshFake = (): Fake => ({
   checks: new Map(),
   openWindowMs: 15_000,
   iconRequests: [],
+  threads: { ok: true, threads: [] },
+  threadReads: [],
 });
 export const fake: Fake = freshFake();
 
 let core: IrisCore;
 let server: RunningServer;
 
-// Each wait for Iris core's next look at the process list.
+// Each wait for Iris core's next look at the process list, and for its
+// next read of T3 Code's threads.
 let pollWaiters: (() => void)[] = [];
+let threadWaiters: (() => void)[] = [];
 
 // Ends the given processes and those below them, as a program closing its
 // window ends its own helpers: by each process's parent id as listed now.
@@ -299,6 +309,15 @@ const windows: WindowsPort = {
     fake.iconRequests.push({ file, index, size });
     return Buffer.from(`icon ${index} of ${file}`);
   },
+  readThreads: async (t3Folder) => {
+    fake.threadReads.push(t3Folder);
+    const waiters = threadWaiters;
+    threadWaiters = [];
+    // Once the thread watch has taken the threads in and the full state
+    // has been worked out again (a moment after they're handed over).
+    setTimeout(() => waiters.forEach((waiter) => waiter()), 0);
+    return typeof fake.threads === 'function' ? fake.threads() : fake.threads;
+  },
   tailscaleAddress: async () => fake.address,
   whoIs: async () => fake.caller,
   tailnetDevices: async () => (fake.address ? fake.devices : undefined),
@@ -331,6 +350,14 @@ export const polls = async (count = 1) => {
   }
 };
 
+// Resolves once the thread watch has read T3 Code's threads `count` more
+// times (each read begun after this was called).
+export const threadLooks = async (count = 1) => {
+  for (let i = 0; i < count; i++) {
+    await new Promise<void>((resolve) => threadWaiters.push(resolve));
+  }
+};
+
 // How often Iris core looks at the fake process list, and the server at the
 // fake Tailscale address: often, so tests are quick.
 const POLL_MS = 5;
@@ -352,6 +379,7 @@ const startCore = () =>
     stopWaitMs: fake.stopWaitMs,
     openWindowMs: fake.openWindowMs,
     checkMs: POLL_MS,
+    threadsMs: POLL_MS,
   });
 
 // The project folders in the contract's full-state examples: a path no PC

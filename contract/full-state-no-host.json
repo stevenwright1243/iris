@@ -24,5 +24,6 @@
   "artemis": {
     "problem": "Iris can't find the host's config folder, C:\\Iris-test\\no-host\\config. Is Apollo (or Vibepollo) installed? Another folder can be set as hostConfigFolder in the PC app's settings.json."
   },
-  "shortcuts": []
+  "shortcuts": [],
+  "threadWatch": { "on": false }
 }

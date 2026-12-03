@@ -70,5 +70,6 @@
       "state": "off",
       "outcome": { "ok": true, "text": "Freed 18.4 GB of VRAM." }
     }
-  ]
+  ],
+  "threadWatch": { "on": false }
 }

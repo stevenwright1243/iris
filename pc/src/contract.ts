@@ -89,6 +89,51 @@ export interface ShortcutInfo {
   phoneApp?: string;
 }
 
+/**
+ * Why a thread is in the news: its run finished, it failed, or it's waiting
+ * on the user (a question to answer, something to approve).
+ */
+export type ThreadNewsKind = 'finished' | 'failed' | 'waiting';
+
+/**
+ * One piece of thread news: a T3 Code thread that has stopped since the
+ * thread watch was turned on, and why. At most one per thread; it goes when
+ * the thread works again.
+ */
+export interface ThreadNews {
+  /** Tells this piece of news from any other, so a phone app says it once. */
+  id: string;
+  threadId: string;
+  /** The thread's title in T3 Code. */
+  title: string;
+  /** The title of its project in T3 Code; `''` if T3 Code names none. */
+  project: string;
+  what: ThreadNewsKind;
+  /** When it stopped, as T3 Code says it (an ISO time); `''` if it doesn't. */
+  at: string;
+  /** Why it failed, in T3 Code's words (its first line); only when failed. */
+  detail?: string;
+  /** The thread's own page (https), which a phone app opens; none if unknown. */
+  link?: string;
+}
+
+/**
+ * The thread watch: off, or on with how many threads are working and how
+ * many wait on the user now, and the news. While T3 Code's threads can't be
+ * read, `problem` says why, in words for the user, beside what was last read.
+ * (`|`: one or the other.)
+ */
+export type ThreadWatchInfo =
+  | { on: false }
+  | {
+      on: true;
+      working: number;
+      waiting: number;
+      /** Newest first; the latest few. */
+      news: ThreadNews[];
+      problem?: string;
+    };
+
 /** Everything the phone app shows, sent whole on every change. */
 export interface FullState {
   type: 'fullState';
@@ -99,6 +144,8 @@ export interface FullState {
   artemis: ArtemisHandOff;
   /** The shortcuts, in the order of the settings file. */
   shortcuts: ShortcutInfo[];
+  /** The PC app's watch on T3 Code's threads. */
+  threadWatch: ThreadWatchInfo;
 }
 
 /** A folder the project finder offers as a project. */
@@ -254,9 +301,20 @@ export interface ShortcutCommand {
   do: ShortcutDo;
 }
 
+/**
+ * Turn the thread watch on or off (`POST /commands`); saved in the PC app's
+ * settings. Asking for what already is changes nothing. Answered with the
+ * new full state.
+ */
+export interface SetThreadWatchCommand {
+  type: 'setThreadWatch';
+  on: boolean;
+}
+
 /** What the phone app can ask the PC app to do. */
 export type Command =
   | ShortcutCommand
+  | SetThreadWatchCommand
   | StartCommand
   | StopCommand
   | ScanCommand

@@ -1,6 +1,6 @@
 // The Windows port: the one interface between Iris core (and the server) and
-// the operating system and Tailscale. Tests use a fake; the real one is in
-// real-windows-port.ts.
+// the operating system, Tailscale and T3 Code. Tests use a fake; the real
+// one is in real-windows-port.ts (its T3 Code part in t3-code.ts).
 
 /** A device on the tailnet, as Tailscale names it. */
 export interface TailnetDevice {
@@ -42,7 +42,52 @@ export interface StartedCommand {
   exited: Promise<number | null>;
 }
 
+/**
+ * A thread in T3 Code (one conversation with a coding agent), reduced to
+ * what Iris core judges it by.
+ */
+export interface T3Thread {
+  id: string;
+  title: string;
+  /** Its project's title in T3 Code; `''` if T3 Code names none. */
+  project: string;
+  /** T3 Code's own word for where it is: `running`, `completed`, `failed`... */
+  status: string;
+  /** Its latest run's id, once it has had one. */
+  runId?: string;
+  /** When its latest run ended (an ISO time), if it has. */
+  endedAt?: string;
+  /** Its last error, in T3 Code's words, if it has one. */
+  error?: string;
+  /** What it's waiting on the user for (a question, an approval), if anything. */
+  request?: { id: string; at: string };
+  /**
+   * Whether it will go on by itself: it has background tasks still going,
+   * or waits on another thread.
+   */
+  moreToCome: boolean;
+  /** Whether another thread started it as its helper. */
+  subagent: boolean;
+  /** Its own page in T3 Code's web app (https), when that can be worked out. */
+  link?: string;
+}
+
+/**
+ * T3 Code's threads as just read, or why they couldn't be, in words for the
+ * user. (`|`: one or the other.)
+ */
+export type ThreadsRead =
+  | { ok: true; threads: T3Thread[] }
+  | { ok: false; problem: string };
+
 export interface WindowsPort {
+  /**
+   * T3 Code's threads, across all its projects, read from the T3 Code
+   * running on this PC, whose own folder is `t3Folder`. Only reads: T3
+   * Code is asked for a read-only pass, and nothing in it is changed. Never
+   * rejects.
+   */
+  readThreads(t3Folder: string): Promise<ThreadsRead>;
   /** Every process on the PC. Rejects if the list can't be read now. */
   listProcesses(): Promise<ProcessInfo[]>;
   /**

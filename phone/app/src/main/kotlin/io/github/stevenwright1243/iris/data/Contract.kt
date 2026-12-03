@@ -36,7 +36,62 @@ data class FullState(
     val artemis: ArtemisHandOff? = null,
     /** The shortcut buttons, in the PC app's order; none from an older PC app. */
     val shortcuts: List<Shortcut> = emptyList(),
+    /** The PC app's watch on T3 Code's threads; off from an older PC app, which doesn't send it. */
+    val threadWatch: ThreadWatch = ThreadWatch(),
 ) : PcMessage
+
+/**
+ * The PC app's watch on T3 Code's threads (each a conversation with a coding
+ * agent, in T3 Code on the PC): whether it's [on], and while it is, how many
+ * threads are [working] and how many are [waiting] on the user now, and the
+ * [news]. While the PC app can't read T3 Code's threads, [problem] says why,
+ * in words for the user.
+ */
+@Serializable
+data class ThreadWatch(
+    val on: Boolean = false,
+    val working: Int = 0,
+    val waiting: Int = 0,
+    /** Newest first: the threads that have stopped since the watch was turned on. */
+    val news: List<ThreadNews> = emptyList(),
+    val problem: String? = null,
+)
+
+/** One piece of thread news: a thread that has stopped, and why ([what]). At most one per thread. */
+@Serializable
+data class ThreadNews(
+    /** Tells this piece of news from any other, so each is told once. */
+    val id: String,
+    val threadId: String,
+    /** The thread's title in T3 Code. */
+    val title: String,
+    /** Its project's title in T3 Code; blank if T3 Code names none. */
+    val project: String = "",
+    val what: ThreadNewsKind = ThreadNewsKind.Unknown,
+    /** When it stopped (an ISO time); blank if T3 Code doesn't say. */
+    val at: String = "",
+    /** Why it failed, in T3 Code's words; only when it failed. */
+    val detail: String? = null,
+    /** The thread's own page (https), to open; null if the PC app doesn't know it. */
+    val link: String? = null,
+)
+
+/** Why a thread is in the news. */
+@Serializable
+enum class ThreadNewsKind {
+    @SerialName("finished")
+    Finished,
+
+    @SerialName("failed")
+    Failed,
+
+    /** Waiting on the user: a question to answer, something to approve. */
+    @SerialName("waiting")
+    Waiting,
+
+    /** Never sent: what a kind this version can't read becomes. */
+    Unknown,
+}
 
 /** One button in the shortcut grid: one tap does one thing on the PC. */
 @Serializable
@@ -241,6 +296,13 @@ sealed interface PcCommand
 data class ShortcutCommand(
     val shortcutId: String,
     @SerialName("do") val doing: String,
+) : PcCommand
+
+/** Turn the PC app's watch on T3 Code's threads on or off. */
+@Serializable
+@SerialName("setThreadWatch")
+data class SetThreadWatchCommand(
+    val on: Boolean,
 ) : PcCommand
 
 /** Start a project, by its id. */

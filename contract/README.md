@@ -31,7 +31,7 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
   which a phone app adds as `?v=<tag>` so a changed icon is fetched again.
 - `/live` (WebSocket): sends the full state as soon as it opens, and again
   every time it changes. Whole states, not differences.
-- `POST /commands`: a command as JSON (`shortcut.json`, `start.json`, `stop.json`,
+- `POST /commands`: a command as JSON (`shortcut.json`, `set-thread-watch.json`, `start.json`, `stop.json`,
   `add-project.json`, `add-project-folder.json`, `remove-project-folder.json`,
   `edit-project.json`, `reorder-projects.json`, `remove-project.json`,
   `hide-folder.json`, `show-folder.json`, `scan.json`, `list-folder.json`). Answered with the new full state (HTTP 200), which every open
@@ -92,6 +92,29 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
   that kind, is refused with `wrong-for-shortcut.json`). Asking for what
   already is (on when it's on) changes nothing. Answered at once with the
   full state, the shortcut busy.
+- `full-state-threads.json`: a full state with the thread watch on.
+  `threadWatch` is the PC app's watch on T3 Code's threads (each a
+  conversation with a coding agent, in T3 Code on the PC): `on`, and while
+  it's on, how many threads are `working` and how many are `waiting` on the
+  user now (helper threads that another thread started aren't counted), and
+  the `news`, newest first, at most 20: each thread that, since the watch
+  was turned on, has `finished`, has `failed` (with a `detail`: why, in T3
+  Code's words) or is `waiting` on the user (a question to answer,
+  something to approve), with the thread's `title`, its `project`'s title
+  (`""` if T3 Code names none), when (`at`, an ISO time; `""` if T3 Code
+  doesn't say) and, when it's known, a `link` to the thread's own page
+  (always `https://`). A piece of news has an `id` no other has, so a phone
+  app tells each once; a thread has at most one, which goes when the thread
+  works again (a phone app then takes back what it said). A thread the user
+  stopped is never news. A phone app shows a `what` it doesn't know as
+  unknown. With the watch off, `threadWatch` is only `{ "on": false }`; an
+  older PC app sends none, which reads as off.
+- `full-state-threads-problem.json`: a full state whose thread watch is on
+  but can't read T3 Code's threads: `problem` says why, in words for the
+  user, beside what was last read.
+- `set-thread-watch.json`: turns the thread watch on or off (kept in the PC
+  app's `threadWatch` setting). Asking for what already is changes nothing.
+  Answered at once with the full state, before T3 Code has been read.
 - `full-state-newer-version.json`: a full state from a PC app with a newer
   protocol version (`2`), which a phone app built for `1` answers with
   "update needed".

@@ -95,6 +95,90 @@ class ContractTest {
     }
 
     @Test
+    fun `reads the thread watch, with its news`() {
+        assertEquals(
+            ThreadWatch(
+                on = true,
+                working = 2,
+                waiting = 1,
+                news =
+                    listOf(
+                        ThreadNews(
+                            "t-port|waiting:request-7",
+                            "t-port",
+                            "Hermit Purple page port",
+                            "Iris",
+                            ThreadNewsKind.Waiting,
+                            "2026-12-03T11:02:43.176Z",
+                            link = "https://app.t3.codes/threads/env-1/t-port",
+                        ),
+                        ThreadNews(
+                            "t-lag|finished:run-8",
+                            "t-lag",
+                            "Fix laggy back navigation",
+                            "Iris",
+                            ThreadNewsKind.Finished,
+                            "2026-12-03T10:56:51.646Z",
+                            link = "https://app.t3.codes/threads/env-1/t-lag",
+                        ),
+                        ThreadNews(
+                            "t-notepad|failed:run-9",
+                            "t-notepad",
+                            "Type Hello in Notepad",
+                            "",
+                            ThreadNewsKind.Failed,
+                            "2026-12-03T10:41:28.432Z",
+                            detail =
+                                "This thread's workspace folder no longer exists or is not a directory: C:\\AI\\gone.",
+                        ),
+                    ),
+            ),
+            (ContractExamples.message("full-state-threads.json") as FullState).threadWatch,
+        )
+    }
+
+    @Test
+    fun `reads why the thread watch can't read T3 Code's threads`() {
+        assertEquals(
+            ThreadWatch(
+                on = true,
+                problem = "T3 Code isn't running on the PC (Iris looks for it in C:\\Iris-test\\t3).",
+            ),
+            (ContractExamples.message("full-state-threads-problem.json") as FullState).threadWatch,
+        )
+    }
+
+    @Test
+    fun `reads a thread watch that's off, or missing from an older PC app, as off`() {
+        val example = ContractExamples.text("full-state.json")
+        assertEquals(ThreadWatch(), (decodePcMessage(example) as FullState).threadWatch)
+        val older = example.replace(",\n  \"threadWatch\": { \"on\": false }", "")
+        assertTrue("the example has no thread watch to take out", older != example)
+        assertEquals(ThreadWatch(), (decodePcMessage(older) as FullState).threadWatch)
+    }
+
+    @Test
+    fun `reads a kind of thread news it doesn't know, from a newer PC app, as unknown`() {
+        val newer =
+            ContractExamples
+                .text("full-state-threads.json")
+                .replace("\"what\": \"finished\"", "\"what\": \"paused\"")
+        val news = (decodePcMessage(newer) as FullState).threadWatch.news
+        assertEquals(
+            listOf(ThreadNewsKind.Waiting, ThreadNewsKind.Unknown, ThreadNewsKind.Failed),
+            news.map { it.what },
+        )
+    }
+
+    @Test
+    fun `writes the thread watch command as the example shows it`() {
+        assertEquals(
+            Json.parseToJsonElement(ContractExamples.text("set-thread-watch.json")),
+            Json.parseToJsonElement(encodePcCommand(SetThreadWatchCommand(true))),
+        )
+    }
+
+    @Test
     fun `reads a shortcut kind or state it doesn't know, from a newer PC app, as unknown`() {
         val newer =
             ContractExamples

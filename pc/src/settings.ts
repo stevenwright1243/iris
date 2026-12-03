@@ -4,6 +4,7 @@
 // each read the same way, and each named in the data folder's ABOUT.md (in
 // app-data.ts).
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {
   readSaved,
@@ -109,6 +110,13 @@ export interface Settings {
   // The phone's shortcut buttons, in the file's order. Written by hand for
   // now: no command changes them.
   shortcuts: Shortcut[];
+  // Whether the thread watch is on: the PC app reads T3 Code's threads and
+  // the phone is told when one finishes, fails or waits on the user. Turned
+  // on and off from the phone.
+  threadWatch: boolean;
+  // T3 Code's own folder, where its command and its running server's
+  // details are.
+  t3Folder: string;
 }
 
 // What a setting is when nothing (or nothing usable) has been saved.
@@ -120,6 +128,9 @@ export const DEFAULTS: Settings = {
   projects: [],
   allowedPhone: null,
   port: 4870,
+  threadWatch: false,
+  // `.t3` in the user's own folder, where T3 Code's installer puts it.
+  t3Folder: path.join(os.homedir(), '.t3'),
 };
 
 const settingsFile = (folder: string) => path.join(folder, 'settings.json');
@@ -311,6 +322,9 @@ const known = (saved: Saved): Settings => ({
     ? saved.hiddenFolders.filter(isText)
     : DEFAULTS.hiddenFolders,
   shortcuts: readShortcuts(saved.shortcuts).shortcuts,
+  // On only if the file says exactly `true`.
+  threadWatch: saved.threadWatch === true,
+  t3Folder: isText(saved.t3Folder) ? saved.t3Folder : DEFAULTS.t3Folder,
 });
 
 // What a save writes back of the known settings. Not the lists (projects,
@@ -323,6 +337,12 @@ const knownToWrite = (saved: Saved): Partial<Settings> => {
   delete settings.projectFolders;
   delete settings.hiddenFolders;
   delete settings.shortcuts;
+  // Nor T3 Code's folder unless the file names one: its default is in the
+  // PC's own user folder, and a file copied to another PC should find that
+  // PC's.
+  if (!isText(saved.t3Folder)) {
+    delete settings.t3Folder;
+  }
   return settings;
 };
 
@@ -566,6 +586,11 @@ export const removingProject = (id: string): Change =>
 export const settingAllowedPhone =
   (phone: AllowedPhone): Change =>
   (saved) => ({ saved: { ...saved, allowedPhone: phone } });
+
+/** The change that turns the thread watch on or off. */
+export const settingThreadWatch =
+  (on: boolean): Change =>
+  (saved) => ({ saved: { ...saved, threadWatch: on } });
 
 /** The change that adds a folder at the end of the project folders. */
 export const addingProjectFolder = (folder: string): Change =>

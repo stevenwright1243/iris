@@ -36,5 +36,6 @@
       "phoneApp": "com.azefsw.audioconnect"
     },
     { "id": "quiet", "name": "Quiet", "kind": "switch", "state": "off", "canWarn": true }
-  ]
+  ],
+  "threadWatch": { "on": false }
 }

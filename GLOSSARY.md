@@ -40,6 +40,20 @@ _Avoid_: file picker, explorer
 One button in the phone app's shortcut grid: one tap does one thing on the PC. A **switch** turns something on and off (Autopilot, the RGB lights), an **app** shortcut opens and closes a program, found running however it was started (Basalt, T3 Code), and an **action** runs one command (Dump VRAM). Written in the PC app's settings by hand for now. Not a project: an app shortcut's open command may end at once.
 _Avoid_: button (on its own), macro, quick action, tile
 
+## Threads
+
+**Thread**:
+One conversation with a coding agent in T3 Code on the PC. Not part of Iris: Iris only reads how each one stands, never starts, answers or changes one.
+_Avoid_: chat, session, task, job
+
+**Thread watch**:
+The PC app reading T3 Code's threads every few seconds, while its switch on the phone app's main screen is on, so the phone app can notify the user. Off, Iris asks T3 Code nothing.
+_Avoid_: monitor, service, poller, listener
+
+**Thread news**:
+A thread that, since the thread watch was turned on, has finished, has failed, or is waiting on the user (a question to answer, something to approve). At most one piece per thread, gone when the thread works again; the phone app tells each once, as a notification. A thread the user stopped, and a helper thread another thread started, are never news.
+_Avoid_: event, alert, update
+
 ## Inside the PC app
 
 **Iris core**:
@@ -47,7 +61,7 @@ The part of the PC app that owns the settings, the project list and the full sta
 _Avoid_: engine, manager, service
 
 **Windows port**:
-The one interface between Iris core and what's outside it on the PC: Windows (processes, windows) and Tailscale (who owns an address). Tests swap in a fake one.
+The one interface between Iris core and what's outside it on the PC: Windows (processes, windows), Tailscale (who owns an address) and T3 Code (its threads). Tests swap in a fake one.
 _Avoid_: adapter, OS layer, driver
 
 **PC app's server**:

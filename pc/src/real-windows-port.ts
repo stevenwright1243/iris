@@ -9,6 +9,7 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { t3Code } from './t3-code';
 import { closeWindow, shownWindowsOf, terminateIfSame } from './win32';
 import type {
   ProcessInfo,
@@ -502,7 +503,8 @@ export const realWindowsPort = (): RealWindowsPort => {
       }
     },
     close: powerShell.close,
-    // `...`: the Tailscale half's two functions, copied in.
+    // `...`: the Tailscale half's two functions, copied in; and T3 Code's.
     ...tailscalePort,
+    ...t3Code(),
   };
 };

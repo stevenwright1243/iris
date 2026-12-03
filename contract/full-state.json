@@ -29,5 +29,6 @@
     { "id": "autopilot", "name": "Autopilot", "kind": "switch", "state": "on" },
     { "id": "basalt", "name": "Basalt", "kind": "app", "state": "off" },
     { "id": "vram", "name": "Dump VRAM", "kind": "action", "state": "off" }
-  ]
+  ],
+  "threadWatch": { "on": false }
 }

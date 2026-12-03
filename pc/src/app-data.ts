@@ -64,6 +64,13 @@ written by its PC app.
       part of one folder's name). Closed by its \`close\` command if it has
       one, otherwise as a project is stopped.
     - \`action\`: a \`run\` command; the phone shows its last line of output.
+  - \`threadWatch\`: \`true\` while the thread watch is on (the switch on the
+    phone's main screen): the PC app then reads T3 Code's threads every few
+    seconds, and the phone notifies when one finishes, fails or waits on
+    the user. It only reads from T3 Code, with a read-only pass it asks T3
+    Code for and keeps in memory, never in this folder.
+  - \`t3Folder\`: T3 Code's own folder (\`.t3\` in the user's folder unless
+    set), where the PC app finds T3 Code's command and its running server.
 - \`settings.json.broken-<date>\`: a settings file the app couldn't read, set
   aside instead of written over (if there is one).
 - \`logs\\<project id>.log\`: what a project printed the last time the PC app

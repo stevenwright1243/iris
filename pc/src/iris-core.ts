@@ -25,8 +25,10 @@ import {
   type FullState,
   type ShortcutDo,
   type ShortcutInfo,
+  type ThreadWatchInfo,
 } from './contract';
 import { createShortcuts } from './shortcuts';
+import { createThreadWatch } from './thread-watch';
 import { readHandOff } from './artemis-hand-off';
 import { listFolder, type ListingAnswer } from './folder-browser';
 import { createLaunches, type Status } from './launches';
@@ -45,6 +47,7 @@ import {
   samePath,
   saveOneChange,
   settingAllowedPhone,
+  settingThreadWatch,
   showingFolder,
   unusableEntries,
   type AllowedPhone,
@@ -124,6 +127,14 @@ export interface IrisCore {
    */
   onPhoneChange(listener: (phone: AllowedPhone | null) => void): () => void;
   /**
+   * The saved projects and shortcuts this version can't use, each a line
+   * saying which one and why ("project 2 ("typo") can't be used: no
+   * folder"). They stay in the settings file and aren't shown on the phone.
+   */
+  unusableEntries(): string[];
+  /** Calls `listener` with those lines whenever they change; returns a way to stop. */
+  onUnusableChange(listener: (entries: string[]) => void): () => void;
+  /**
    * Carries out a tap on a shortcut: answers at once with the new full
    * state (the shortcut busy until it's done), or with why not.
    */
@@ -133,7 +144,13 @@ export interface IrisCore {
    * or one with no icon (or one that can't be read).
    */
   shortcutIcon(shortcutId: string): Promise<Buffer | undefined>;
-  /** Stops watching the settings file and the process list. */
+  /**
+   * Turns the thread watch on or off, saving it before it's shown; T3
+   * Code's threads are then read straight away, and show once they have
+   * been.
+   */
+  setThreadWatch(on: boolean): Answer;
+  /** Stops watching the settings file, the process list and the threads. */
   close(): void;
 }
 
@@ -153,6 +170,8 @@ export interface IrisCoreOptions {
   openWindowMs?: number;
   /** How often shortcuts' check commands run (tests make it short). */
   checkMs?: number;
+  /** How often the thread watch reads T3 Code's threads (tests make it short). */
+  threadsMs?: number;
 }
 
 // How long to wait after the settings file changes before reading it, so
@@ -185,6 +204,11 @@ const OPEN_WINDOW_MS = 60_000;
 // script of about a fifth of a second), and how long one may take.
 const CHECK_MS = 10_000;
 const CHECK_TIMEOUT_MS = 10_000;
+
+// How often the thread watch reads T3 Code's threads while it's on: one
+// request to T3 Code on this PC, answered in about 20 ms. A thread is news
+// once two looks agree, so the phone hears within about twice this.
+const THREADS_MS = 5000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -238,6 +262,7 @@ const stateOf = (
   settings: Settings,
   statuses: ReadonlyMap<string, Status>,
   shortcuts: ShortcutInfo[],
+  threadWatch: ThreadWatchInfo,
 ): FullState => ({
   type: 'fullState',
   protocolVersion: PROTOCOL_VERSION,
@@ -255,6 +280,7 @@ const stateOf = (
   projectFolders: settings.projectFolders,
   artemis: readHandOff(settings.hostConfigFolder),
   shortcuts,
+  threadWatch,
 });
 
 // Whether `folder` is a folder on the PC (`?.`: a missing one gives
@@ -322,6 +348,7 @@ export const createIrisCore = (
     stopWaitMs = STOP_WAIT_MS,
     openWindowMs = OPEN_WINDOW_MS,
     checkMs = CHECK_MS,
+    threadsMs = THREADS_MS,
   }: IrisCoreOptions = {},
 ): IrisCore => {
   let settings = readSettings(folder);
@@ -351,8 +378,25 @@ export const createIrisCore = (
     },
     { openWindowMs, checkMs, checkTimeoutMs: CHECK_TIMEOUT_MS },
   );
+  // The thread watch: what it has read of T3 Code's threads.
+  const threadWatch = createThreadWatch(
+    {
+      windows,
+      settings: () => ({
+        on: settings.threadWatch,
+        t3Folder: settings.t3Folder,
+      }),
+      publish: () => publish(),
+    },
+    threadsMs,
+  );
   const fullStateNow = () =>
-    stateOf(settings, statuses(), shortcuts.infos(settings.shortcuts));
+    stateOf(
+      settings,
+      statuses(),
+      shortcuts.infos(settings.shortcuts),
+      threadWatch.info(),
+    );
   let state = fullStateNow();
   const listeners = new Set<(state: FullState) => void>();
   const phoneListeners = new Set<(phone: AllowedPhone | null) => void>();
@@ -383,15 +427,20 @@ export const createIrisCore = (
     }
   };
 
-  // Says in the PC app's log which saved projects and shortcuts can't be used and why
-  // (they stay in the file, and aren't shown), once each time that changes.
-  let logged = '';
+  // Says in the PC app's log, and to the settings window's listeners, which
+  // saved projects and shortcuts can't be used and why (they stay in the
+  // file, and aren't shown), once each time that changes.
+  let unusable: string[] = [];
+  const unusableListeners = new Set<(entries: string[]) => void>();
   const logUnusableEntries = () => {
-    const unusable = unusableEntries(folder);
-    if (unusable.join('\n') !== logged) {
-      logged = unusable.join('\n');
+    const latest = unusableEntries(folder);
+    if (latest.join('\n') !== unusable.join('\n')) {
+      unusable = latest;
       for (const line of unusable) {
         console.warn(`settings.json: ${line}`);
+      }
+      for (const listener of unusableListeners) {
+        listener(unusable);
       }
     }
   };
@@ -567,6 +616,7 @@ export const createIrisCore = (
   };
 
   shortcuts.watch(() => settings.shortcuts);
+  threadWatch.watch();
 
   return {
     settings: () => settings,
@@ -730,6 +780,11 @@ export const createIrisCore = (
     removeProject: (projectId) =>
       save(unless(unknownIn([projectId]), removingProject(projectId))),
     setAllowedPhone: (phone) => save(settingAllowedPhone(phone)),
+    unusableEntries: () => unusable,
+    onUnusableChange: (listener) => {
+      unusableListeners.add(listener);
+      return () => unusableListeners.delete(listener);
+    },
     onPhoneChange: (listener) => {
       phoneListeners.add(listener);
       return () => phoneListeners.delete(listener);
@@ -746,9 +801,18 @@ export const createIrisCore = (
       const error = shortcuts.tap(shortcut, what);
       return error ? { ok: false, error } : { ok: true, state };
     },
+    setThreadWatch: (on) => {
+      const answer = save(settingThreadWatch(on));
+      if (answer.ok) {
+        // `void`: not waited for; what it reads shows when it has.
+        void threadWatch.lookNow();
+      }
+      return answer;
+    },
     close: () => {
       closed = true;
       shortcuts.close();
+      threadWatch.close();
       clearTimeout(settle);
       clearTimeout(poll);
       watcher?.close();

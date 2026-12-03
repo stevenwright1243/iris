@@ -16,12 +16,14 @@ beforeEach(() => {
   prepareFolder(folder);
 });
 
-// What a save writes of the defaults: everything but the project list, which
-// is written only when it changes.
+// What a save writes of the defaults: everything but the lists, which are
+// written only when they change, and T3 Code's folder, which is written
+// only if the file names one.
 const WRITTEN_DEFAULTS = {
   hostConfigFolder: DEFAULTS.hostConfigFolder,
   allowedPhone: DEFAULTS.allowedPhone,
   port: DEFAULTS.port,
+  threadWatch: false,
 };
 
 const settingsFile = () => path.join(folder, 'settings.json');

@@ -27,6 +27,7 @@ export const commandIn = (body: unknown): Command | undefined => {
     webAddress,
     shortcutId,
     do: what,
+    on,
   } = body as Record<string, unknown>;
   // `value is string`: where this check passes, TypeScript treats the value
   // as text.
@@ -41,6 +42,9 @@ export const commandIn = (body: unknown): Command | undefined => {
       what === 'run')
   ) {
     return { type, shortcutId, do: what };
+  }
+  if (type === 'setThreadWatch' && typeof on === 'boolean') {
+    return { type, on };
   }
   if (
     (type === 'start' || type === 'stop' || type === 'removeProject') &&
@@ -108,6 +112,8 @@ export const replyTo = async (
   switch (command.type) {
     case 'shortcut':
       return fromAnswer(core.shortcut(command.shortcutId, command.do));
+    case 'setThreadWatch':
+      return fromAnswer(core.setThreadWatch(command.on));
     case 'start':
       return fromAnswer(await core.start(command.projectId));
     case 'stop':
