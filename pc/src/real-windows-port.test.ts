@@ -88,6 +88,27 @@ describe.runIf(process.platform === 'win32')(
       ).toBeNull();
     }, 30_000);
 
+    it('makes a PNG of an icon in a Windows library, at the size asked', async () => {
+      const png = await windows.iconPng(
+        path.join(
+          process.env.SystemRoot ?? 'C:\\Windows',
+          'System32',
+          'imageres.dll',
+        ),
+        104,
+        256,
+      );
+      // A PNG starts with these eight bytes; its width and height follow.
+      expect(png?.subarray(0, 8)).toEqual(
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      );
+      expect(png?.readUInt32BE(16)).toBe(256);
+      expect(png?.readUInt32BE(20)).toBe(256);
+      expect(
+        await windows.iconPng(path.join(os.tmpdir(), 'no-such.exe'), 0, 256),
+      ).toBeUndefined();
+    }, 30_000);
+
     it('keeps answering after its PowerShell dies', async () => {
       const before = await windows.listProcesses();
       // The port's PowerShell: the one this test's process started. Killed

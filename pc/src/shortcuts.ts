@@ -3,6 +3,7 @@
 // app sends, carried out through the Windows port. Iris core owns the
 // settings and the process list and hands them in; this owns only what the
 // taps have started and how they came out.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import {
   SHORTCUT_BUSY,
@@ -56,6 +57,11 @@ export interface Shortcuts {
    * what already is changes nothing. The shortcut shows busy until done.
    */
   tap(shortcut: Shortcut, what: ShortcutDo): ErrorMessage | undefined;
+  /**
+   * A shortcut's icon as a PNG (`ICON_SIZE` pixels square), or undefined if
+   * it has none or it can't be read.
+   */
+  icon(shortcut: Shortcut): Promise<Buffer | undefined>;
   /** Runs the check commands now, then every `checkMs` until closed. */
   watch(shortcuts: () => readonly Shortcut[]): void;
   close(): void;
@@ -98,6 +104,48 @@ const lastLine = (logFile: string) => {
   }
 };
 
+// How big an icon is made: the phone shows it at about 48 dp, which is
+// 144 pixels on the S24+ (3 pixels to a dp), so 256 stays sharp.
+const ICON_SIZE = 256;
+
+// The file and icon number a shortcut's `icon` names: `<file>,<number>`
+// as Windows' own shortcuts write it, or just the file (its first icon).
+const iconSource = (icon: string) => {
+  const numbered = /^(.*),\s*(-?\d+)$/.exec(icon);
+  return numbered
+    ? { file: numbered[1]!.trim(), index: Number(numbered[2]) }
+    : { file: icon.trim(), index: 0 };
+};
+
+// A tag for an icon as its file is now (its path, size and when it last
+// changed), which changes when the file does; undefined if there's no file.
+const iconTag = (icon: string) => {
+  const { file, index } = iconSource(icon);
+  try {
+    const stats = fs.statSync(file);
+    return createHash('sha1')
+      .update(`${file}|${index}|${stats.size}|${stats.mtimeMs}`)
+      .digest('hex')
+      .slice(0, 12);
+  } catch {
+    return undefined;
+  }
+};
+
+// An icon as a PNG: a .png file as it is; anything else through the
+// Windows port.
+const iconFrom = async (icon: string, windows: WindowsPort) => {
+  const { file, index } = iconSource(icon);
+  if (/\.png$/i.test(file)) {
+    try {
+      return await fs.promises.readFile(file);
+    } catch {
+      return undefined;
+    }
+  }
+  return windows.iconPng(file, index, ICON_SIZE);
+};
+
 export const createShortcuts = (
   helpers: ShortcutHelpers,
   { openWindowMs, checkMs, checkTimeoutMs }: ShortcutTimings,
@@ -111,6 +159,8 @@ export const createShortcuts = (
   const outcomes = new Map<string, NonNullable<ShortcutInfo['outcome']>>();
   // What each check command last said: on, off, or unknown (undefined).
   const checked = new Map<string, boolean | undefined>();
+  // The icons made, as PNGs, by their tags.
+  const icons = new Map<string, Promise<Buffer | undefined>>();
   let closed = false;
   let timer: NodeJS.Timeout | undefined;
 
@@ -319,15 +369,34 @@ export const createShortcuts = (
         // seen running in time).
         const state = stateOf(shortcut);
         const outcome = outcomes.get(shortcut.id);
+        const icon = shortcut.icon && iconTag(shortcut.icon);
         return {
           id: shortcut.id,
           name: shortcut.name,
           kind: shortcut.kind,
           state,
+          ...(icon && { icon }),
           ...(outcome && { outcome }),
         };
       }),
     tap,
+    icon: (shortcut) => {
+      const tag = shortcut.icon && iconTag(shortcut.icon);
+      if (!shortcut.icon || !tag) {
+        return Promise.resolve(undefined);
+      }
+      // Made once for each version of the file, and kept; one that couldn't
+      // be made is tried again next time.
+      let png = icons.get(tag);
+      if (!png) {
+        png = iconFrom(shortcut.icon, windows);
+        icons.set(tag, png);
+        void png.then((made) => {
+          if (!made) icons.delete(tag);
+        });
+      }
+      return png;
+    },
     watch: (shortcuts) => {
       // Runs every check command (one after another), shows what they
       // said, then waits `checkMs` and does it again, until closed.

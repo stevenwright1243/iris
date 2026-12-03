@@ -128,6 +128,11 @@ export interface IrisCore {
    * state (the shortcut busy until it's done), or with why not.
    */
   shortcut(shortcutId: string, what: ShortcutDo): Answer;
+  /**
+   * A shortcut's icon as a PNG; undefined for a shortcut it doesn't have,
+   * or one with no icon (or one that can't be read).
+   */
+  shortcutIcon(shortcutId: string): Promise<Buffer | undefined>;
   /** Stops watching the settings file and the process list. */
   close(): void;
 }
@@ -728,6 +733,10 @@ export const createIrisCore = (
     onPhoneChange: (listener) => {
       phoneListeners.add(listener);
       return () => phoneListeners.delete(listener);
+    },
+    shortcutIcon: (shortcutId) => {
+      const shortcut = settings.shortcuts.find(({ id }) => id === shortcutId);
+      return shortcut ? shortcuts.icon(shortcut) : Promise.resolve(undefined);
     },
     shortcut: (shortcutId, what) => {
       const shortcut = settings.shortcuts.find(({ id }) => id === shortcutId);

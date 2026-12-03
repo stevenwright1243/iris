@@ -24,6 +24,11 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
 `refused.json`'s body) unless Tailscale says it comes from the allowed phone.
 
 - `GET /state`: the full state (`full-state.json`).
+- `GET /shortcuts/<id>/icon`: a shortcut's icon, a PNG 256 pixels square
+  (made by the PC app from the `.ico`, `.exe`, `.dll` or `.png` the
+  shortcut names), for one whose full state has an `icon`; 404 otherwise.
+  The `icon` in the full state is a tag that changes with the icon's file,
+  which a phone app adds as `?v=<tag>` so a changed icon is fetched again.
 - `/live` (WebSocket): sends the full state as soon as it opens, and again
   every time it changes. Whole states, not differences.
 - `POST /commands`: a command as JSON (`shortcut.json`, `start.json`, `stop.json`,

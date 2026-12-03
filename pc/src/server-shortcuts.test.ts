@@ -299,6 +299,79 @@ describe('a tap that can’t be done', () => {
   });
 });
 
+describe('a shortcut’s icon', () => {
+  // A shortcut named after its icon, which is `icon`.
+  const withIcon = (id: string, icon: string) => ({
+    id,
+    name: id,
+    kind: 'action',
+    folder: fake.folder,
+    run: 'go',
+    icon,
+  });
+  const fetchIcon = (id: string) => fetch(url(`/shortcuts/${id}/icon`));
+  const tagOf = async (id: string) =>
+    ((await shortcutNow(id)) as { icon?: string }).icon;
+
+  it('comes from an .exe, made once, with a tag in the full state', async () => {
+    const exe = path.join(fake.folder, 'Basalt.exe');
+    fs.writeFileSync(exe, 'not really a program');
+    await useShortcuts([withIcon('basalt', exe)]);
+    expect(await tagOf('basalt')).toMatch(/^[0-9a-f]{12}$/);
+    const response = await fetch(
+      url(`/shortcuts/basalt/icon?v=${await tagOf('basalt')}`),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('image/png');
+    expect(await response.text()).toBe(`icon 0 of ${exe}`);
+    await fetchIcon('basalt');
+    expect(fake.iconRequests).toEqual([{ file: exe, index: 0, size: 256 }]);
+  });
+
+  it('is the numbered icon in a .dll, as Windows’ own shortcuts write it', async () => {
+    const dll = path.join(fake.folder, 'imageres.dll');
+    fs.writeFileSync(dll, 'not really a library');
+    await useShortcuts([withIcon('lg', `${dll},104`)]);
+    expect(await (await fetchIcon('lg')).text()).toBe(`icon 104 of ${dll}`);
+  });
+
+  it('is a .png file as it is', async () => {
+    const png = path.join(fake.folder, 'claude.png');
+    fs.writeFileSync(png, 'png bytes');
+    await useShortcuts([withIcon('claude', png)]);
+    expect(await (await fetchIcon('claude')).text()).toBe('png bytes');
+    expect(fake.iconRequests).toEqual([]);
+  });
+
+  it('gets a new tag when its file changes', async () => {
+    const png = path.join(fake.folder, 'claude.png');
+    fs.writeFileSync(png, 'first');
+    await useShortcuts([withIcon('claude', png)]);
+    const first = await tagOf('claude');
+    fs.writeFileSync(png, 'second, longer');
+    expect(await tagOf('claude')).not.toBe(first);
+    expect(await (await fetchIcon('claude')).text()).toBe('second, longer');
+  });
+
+  it('isn’t there when its file is missing, nor for a shortcut without one', async () => {
+    await useShortcuts([
+      withIcon('gone', path.join(fake.folder, 'gone.exe')),
+      { ...withIcon('none', ''), icon: undefined },
+    ]);
+    expect(await tagOf('gone')).toBeUndefined();
+    expect((await fetchIcon('gone')).status).toBe(404);
+    expect((await fetchIcon('none')).status).toBe(404);
+    expect((await fetchIcon('unheard-of')).status).toBe(404);
+  });
+
+  it('is refused to any device but the phone', async () => {
+    fake.caller = { id: 'nLaptop1CNTRL', name: 'laptop' };
+    const response = await fetchIcon('autopilot');
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual(example('refused.json'));
+  });
+});
+
 describe('the shortcuts in the settings file', () => {
   it('leave out entries Iris can’t use, and the PC app’s log names them', async () => {
     const log = vi.spyOn(console, 'warn').mockImplementation(() => {});

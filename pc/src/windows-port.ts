@@ -69,6 +69,16 @@ export interface WindowsPort {
     timeoutMs: number,
   ): Promise<number | null>;
   /**
+   * One icon from a file, as a PNG `size` pixels square: an .ico file, or
+   * the icon numbered `index` in an .exe or .dll (a negative `index` is a
+   * resource id). Undefined if there's no such icon or it can't be read.
+   */
+  iconPng(
+    file: string,
+    index: number,
+    size: number,
+  ): Promise<Buffer | undefined>;
+  /**
    * Asks every shown top-level window of the given processes to close (as
    * its close button would), without waiting; resolves with how many it
    * asked. A program may save first, ask the user, or ignore it.

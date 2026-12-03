@@ -77,6 +77,9 @@ const STATUS: Record<ErrorMessage['code'], number> = {
 // The most a command's body may be: commands are tiny.
 const MAX_BODY = 64 * 1024;
 
+// A shortcut's icon: `/shortcuts/<id>/icon`, maybe with a `?v=<tag>`.
+const ICON_ROUTE = /^\/shortcuts\/([^/?]+)\/icon(?:\?.*)?$/;
+
 // Reads a request's body as JSON; undefined if it isn't JSON or is too big.
 const readJson = (request: http.IncomingMessage) =>
   new Promise<unknown>((resolve) => {
@@ -157,6 +160,20 @@ export const startServer = ({
       sendJson(response, 403, REFUSED);
     } else if (request.method === 'GET' && request.url === '/state') {
       sendJson(response, 200, core.fullState());
+    } else if (request.method === 'GET' && ICON_ROUTE.test(request.url ?? '')) {
+      // `!`: the route matched, so its id is there. The `?v=` the phone
+      // app adds (the icon's tag) only makes each version its own address.
+      const shortcutId = decodeURIComponent(ICON_ROUTE.exec(request.url!)![1]!);
+      const png = await core.shortcutIcon(shortcutId);
+      if (png) {
+        response.writeHead(200, {
+          'Content-Type': 'image/png',
+          'Content-Length': png.length,
+        });
+        response.end(png);
+      } else {
+        sendJson(response, 404, NOT_FOUND);
+      }
     } else if (request.method === 'POST' && request.url === '/commands') {
       const command = commandIn(await readJson(request));
       if (!command) {

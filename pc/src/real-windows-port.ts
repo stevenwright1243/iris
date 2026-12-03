@@ -380,6 +380,85 @@ const runCheck: WindowsPort['runCheck'] = (command, folder, timeoutMs) =>
     });
   });
 
+// Prints, as base64, a PNG of one icon from a file: an .ico, or an .exe or
+// .dll's icon number IRIS_ICON_INDEX (a negative number is a resource id, as
+// in "imageres.dll,-104"), at IRIS_ICON_SIZE pixels; nothing if the file has
+// no such icon. Windows' PrivateExtractIcons scales the icon to the size
+// asked, and .NET turns it into a PNG, keeping its see-through parts. The
+// file and numbers come in environment variables, so no path needs quoting.
+const ICON_TO_PNG = `
+$ErrorActionPreference = 'Stop'
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+
+public static class IrisIcon {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern uint PrivateExtractIcons(string file, int index, int cx, int cy,
+        IntPtr[] icons, uint[] ids, uint count, uint flags);
+
+    [DllImport("user32.dll")]
+    static extern bool DestroyIcon(IntPtr icon);
+
+    public static string Png(string file, int index, int size) {
+        var icons = new IntPtr[1];
+        var ids = new uint[1];
+        uint got = PrivateExtractIcons(file, index, size, size, icons, ids, 1, 0);
+        if (got == 0 || got == 0xFFFFFFFF || icons[0] == IntPtr.Zero) return "";
+        try {
+            using (var icon = Icon.FromHandle(icons[0]))
+            using (var bitmap = icon.ToBitmap())
+            using (var png = new MemoryStream()) {
+                bitmap.Save(png, ImageFormat.Png);
+                return Convert.ToBase64String(png.ToArray());
+            }
+        } finally {
+            DestroyIcon(icons[0]);
+        }
+    }
+}
+'@
+[IrisIcon]::Png($env:IRIS_ICON_FILE, [int]$env:IRIS_ICON_INDEX, [int]$env:IRIS_ICON_SIZE)
+`;
+
+// An icon as a PNG (see windows-port.ts), by a fresh hidden PowerShell
+// running ICON_TO_PNG (about a quarter of a second), not the one kept for
+// the process list, so a slow icon never holds up a look at the processes.
+// `-EncodedCommand` takes the script as base64 of its UTF-16 text, so
+// nothing in it needs quoting.
+const iconPng: WindowsPort['iconPng'] = (file, index, size) =>
+  new Promise((resolve) => {
+    execFile(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-EncodedCommand',
+        Buffer.from(ICON_TO_PNG, 'utf16le').toString('base64'),
+      ],
+      {
+        windowsHide: true,
+        timeout: 20_000,
+        maxBuffer: 16 * 1024 * 1024,
+        env: {
+          ...process.env,
+          IRIS_ICON_FILE: file,
+          IRIS_ICON_INDEX: String(index),
+          IRIS_ICON_SIZE: String(size),
+        },
+      },
+      (error, stdout) => {
+        const base64 = stdout.trim();
+        resolve(error || !base64 ? undefined : Buffer.from(base64, 'base64'));
+      },
+    );
+  });
+
 // One process as LIST_PROCESSES prints it.
 interface Listed {
   i: number;
@@ -406,6 +485,7 @@ export const realWindowsPort = (): RealWindowsPort => {
     },
     startCommand,
     runCheck,
+    iconPng,
     closeWindowsOf: async (processIds) => {
       const windows = shownWindowsOf(processIds);
       for (const hwnd of windows) {

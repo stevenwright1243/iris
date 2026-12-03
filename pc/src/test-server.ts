@@ -210,6 +210,9 @@ interface Fake {
   // How long an app shortcut may go unseen after Open; read when Iris core
   // starts, so a test that changes it calls `restart()`.
   openWindowMs: number;
+  // Each icon the fake port was asked to make: its file, number and size.
+  // It answers with made-up bytes naming them.
+  iconRequests: { file: string; index: number; size: number }[];
 }
 
 // The fake PC as every test finds it. `Object.assign` below copies these
@@ -236,6 +239,7 @@ const freshFake = (): Fake => ({
   stopWaitMs: 50,
   checks: new Map(),
   openWindowMs: 15_000,
+  iconRequests: [],
 });
 export const fake: Fake = freshFake();
 
@@ -291,6 +295,10 @@ const windows: WindowsPort = {
   // null (hung) from one not listed.
   runCheck: async (command) =>
     fake.checks.has(command) ? fake.checks.get(command)! : 1,
+  iconPng: async (file, index, size) => {
+    fake.iconRequests.push({ file, index, size });
+    return Buffer.from(`icon ${index} of ${file}`);
+  },
   tailscaleAddress: async () => fake.address,
   whoIs: async () => fake.caller,
   tailnetDevices: async () => (fake.address ? fake.devices : undefined),
