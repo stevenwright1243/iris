@@ -23,7 +23,7 @@ use anyhow::{Context, Result, anyhow};
 use serde::Deserialize;
 use serde_json::json;
 use str0m::change::{SdpAnswer, SdpPendingOffer};
-use str0m::format::Codec as RtcCodec;
+use str0m::format::{Codec as RtcCodec, FormatParams};
 use str0m::media::{Direction, Frequency, MediaKind, MediaTime, Mid, Pt};
 use str0m::net::{Protocol, Receive};
 use str0m::rtp::Extension;
@@ -33,6 +33,7 @@ use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc};
 use crate::capture::Tick;
 use crate::encode::Codec;
 use crate::picture::{self, Picture};
+use crate::sound;
 
 /// The picture's bitrate, in bits a second: measured beside a game at 4K
 /// (2026-12-03). Fixed for now; WebRTC's estimate of what the network
@@ -44,6 +45,8 @@ const BITRATE: u32 = 40_000_000;
 /// no B-frames, which Constrained High is; the level is the receiver's to
 /// decode, and level-asymmetry-allowed lets a sender go higher.
 const H264_HIGH_PROFILES: [u32; 2] = [0x640c1f, 0x64001f];
+/// The sound's payload type in the offer (Opus's usual one).
+const OPUS_PT: u8 = 111;
 /// The playout-delay extension's id in the offer: frames marked "show at
 /// once" (up to 100 ms of smoothing), as the Chromium sender did.
 const PLAYOUT_DELAY_ID: u8 = 6;
@@ -83,6 +86,7 @@ enum Msg {
         destination: SocketAddr,
     },
     Frame(Encoded),
+    Sound(sound::Packet),
     Second(Second),
     FromPc(FromPc),
     /// The picture has started: its width, height and codec.
@@ -165,6 +169,7 @@ pub fn serve() -> Result<()> {
                 }
             }
             Msg::Frame(frame) => net.write(frame, &mut sent)?,
+            Msg::Sound(packet) => net.write_sound(packet, &mut sent)?,
             Msg::Second(second) => {
                 if let (true, Some(sending)) = (net.connected, sending) {
                     sent.report(second, sending, net.egress.as_ref());
@@ -174,10 +179,17 @@ pub fn serve() -> Result<()> {
                 // The picture starts once the phone has said which codec
                 // it takes, on its own thread (its capture lives there).
                 if let Some(codec) = net.accept_answer(&sdp)? {
-                    let tx = tx.clone();
-                    let quit = quit.clone();
-                    let want_key = want_key.clone();
-                    std::thread::spawn(move || run_picture(codec, &tx, &quit, &want_key));
+                    {
+                        let tx = tx.clone();
+                        let quit = quit.clone();
+                        let want_key = want_key.clone();
+                        std::thread::spawn(move || run_picture(codec, &tx, &quit, &want_key));
+                    }
+                    if net.sound_pt.is_some() {
+                        let tx = tx.clone();
+                        let quit = quit.clone();
+                        std::thread::spawn(move || run_sound(&tx, &quit));
+                    }
                 }
             }
             Msg::FromPc(FromPc::Candidate { candidate }) => net.add_candidate(&candidate)?,
@@ -213,6 +225,21 @@ fn run_picture(codec: Codec, tx: &Sender<Msg>, quit: &AtomicBool, want_key: &Ato
     let _ = tx.send(Msg::Started(encoder.width, encoder.height, codec));
     if let Err(e) = send_picture(picture, tx, quit, want_key) {
         let _ = tx.send(Msg::Failed(format!("its picture stopped ({e:#}).")));
+    }
+}
+
+/// The sound's thread: capture and encode, hand each packet to the
+/// network. Without sound the picture goes on: it only says why in the log.
+fn run_sound(tx: &Sender<Msg>, quit: &AtomicBool) {
+    let sent = sound::run(
+        || !quit.load(Ordering::Relaxed),
+        |packet| {
+            tx.send(Msg::Sound(packet))
+                .map_err(|_| anyhow!("the network thread stopped"))
+        },
+    );
+    if let Err(e) = sent {
+        eprintln!("the sound stopped: {e:#}");
     }
 }
 
@@ -267,6 +294,9 @@ struct Net {
     rtc: Rtc,
     sockets: Vec<UdpSocket>,
     mid: Mid,
+    /// The sound's media, and its payload type once the phone took it.
+    sound_mid: Mid,
+    sound_pt: Option<Pt>,
     pending: Option<SdpPendingOffer>,
     /// The phone's candidates that came before its answer.
     early: Vec<String>,
@@ -307,6 +337,22 @@ impl Net {
                 }
             }
         }
+        // The sound: stereo Opus, in 10 ms packets, with its in-band
+        // error correction.
+        config.codec_config().add_config(
+            OPUS_PT.into(),
+            None,
+            RtcCodec::Opus,
+            Frequency::FORTY_EIGHT_KHZ,
+            Some(2),
+            FormatParams {
+                min_p_time: Some(10),
+                use_inband_fec: Some(true),
+                stereo: Some(true),
+                sprop_stereo: Some(true),
+                ..Default::default()
+            },
+        );
         let mut rtc = config.build(Instant::now());
 
         let mut sockets = Vec::new();
@@ -338,14 +384,31 @@ impl Net {
             fail("this PC has no network address to send it from.");
         }
 
+        // The picture and the sound, each in a stream of its own: in one
+        // stream they'd be synced, which can hold the picture back.
         let mut change = rtc.sdp_api();
-        let mid = change.add_media(MediaKind::Video, Direction::SendOnly, None, None, None);
+        let mid = change.add_media(
+            MediaKind::Video,
+            Direction::SendOnly,
+            Some("iris-picture".into()),
+            None,
+            None,
+        );
+        let sound_mid = change.add_media(
+            MediaKind::Audio,
+            Direction::SendOnly,
+            Some("iris-sound".into()),
+            None,
+            None,
+        );
         let (offer, pending) = change.apply().context("no offer")?;
         say(json!({ "type": "offer", "sdp": offer.to_sdp_string() }));
         Ok(Self {
             rtc,
             sockets,
             mid,
+            sound_mid,
+            sound_pt: None,
             pending: Some(pending),
             early: Vec::new(),
             pt: None,
@@ -379,6 +442,14 @@ impl Net {
             fail("the phone took none of the picture's formats (AV1, H.264 High).");
         };
         self.pt = Some(pt);
+        // The sound, if the phone took it (Opus, the only one offered).
+        self.sound_pt = self
+            .rtc
+            .writer(self.sound_mid)
+            .and_then(|w| w.payload_params().next().map(|p| p.pt()));
+        if self.sound_pt.is_none() {
+            eprintln!("the phone took no sound");
+        }
         // Each change to str0m is followed by a drain (its rule).
         for candidate in std::mem::take(&mut self.early) {
             self.drain()?;
@@ -428,6 +499,26 @@ impl Net {
         Ok(())
     }
 
+    /// Sends a packet of sound, once connected.
+    fn write_sound(&mut self, packet: sound::Packet, sent: &mut Sent) -> Result<()> {
+        let (true, Some(pt)) = (self.connected, self.sound_pt) else {
+            return Ok(());
+        };
+        let Some(writer) = self.rtc.writer(self.sound_mid) else {
+            return Ok(());
+        };
+        writer
+            .write(
+                pt,
+                packet.at,
+                MediaTime::new(packet.sample, Frequency::FORTY_EIGHT_KHZ),
+                packet.data,
+            )
+            .context("sending sound")?;
+        sent.sound = true;
+        Ok(())
+    }
+
     /// Runs str0m until it has nothing more to do now: sends its packets,
     /// handles its events. Hands back when it next wants the time.
     fn drain(&mut self) -> Result<Instant> {
@@ -456,7 +547,9 @@ impl Net {
                         }
                     }
                     Event::KeyframeRequest(_) => self.want_key.store(true, Ordering::Relaxed),
-                    Event::MediaEgressStats(stats) => self.egress = Some(stats),
+                    Event::MediaEgressStats(stats) if stats.mid == self.mid => {
+                        self.egress = Some(stats)
+                    }
                     _ => {}
                 },
             }
@@ -490,6 +583,8 @@ fn read_socket(socket: UdpSocket, local: SocketAddr, tx: Sender<Msg>) {
 /// What's been sent, for the senderStats each second and the log every 5.
 #[derive(Default)]
 struct Sent {
+    /// Whether any sound has gone (always stereo Opus).
+    sound: bool,
     key_frames: u32,
     seconds: u32,
     /// Sums over the seconds since the last log line.
@@ -518,7 +613,7 @@ impl Sent {
             "mbps": round(s.bytes as f64 * 8.0 / 1e6),
             "encodeMs": if frames > 0 { round(s.encode_ms / frames as f64) } else { 0.0 },
             "limitedBy": "none",
-            "sound": "none",
+            "sound": if self.sound { "stereo" } else { "none" },
         }));
         let span = &mut self.span;
         span.came += s.came;

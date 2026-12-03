@@ -16,6 +16,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # This PC's addresses, offered to the phone.
 if-addrs = "0.13"
+# The PC's sound: what Windows plays (WASAPI loopback), encoded as Opus in
+# pure Rust (the usual libopus bindings need CMake to build).
+wasapi = "0.28"
+opus-pure = "0.2"
 
 [dependencies.windows]
 version = "0.62"

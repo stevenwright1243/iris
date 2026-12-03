@@ -18,6 +18,7 @@ mod encode;
 mod gpu;
 mod picture;
 mod serve;
+mod sound;
 
 use std::fs::File;
 use std::io::Write;
