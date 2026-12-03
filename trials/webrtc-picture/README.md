@@ -15,3 +15,5 @@ C:\AI\Iris\pc\node_modules\electron\dist\electron.exe C:\AI\Iris\trials\webrtc-p
 then open `http://<the PC's Tailscale address>:4871/` in the phone's Chrome.
 
 Tried on the PC itself (2026-12-03): NVIDIA's H.264 encoder (`MediaFoundationVideoEncodeAccelerator (NVIDIA H.264 Encoder MFT)`), a quarter at 2560x1080, about 8 ms to encode.
+
+Tried by the user on the phone's Chrome over 5G (2026-12-03): "feels great". The readout: a delay estimate of 65 ms (encode 7.4, network 41, jitter buffer 8, decode 8.1), 2560x1080 at 37 fps (a mostly still screen), 0.4 Mbps, nothing lost or dropped, a direct path (`host udp`, round trip 82 ms). The phone's Chrome doesn't name its decoder. Not in the estimate: capture and the screens' own refresh.
