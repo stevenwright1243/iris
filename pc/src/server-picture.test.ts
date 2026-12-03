@@ -3,7 +3,7 @@
 // messages it passes between the viewer and the picture sender (a fake that
 // only records; the real one captures the LG). The setup is in
 // test-server.ts.
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { PictureFromPc } from './contract';
 import {
   example,
@@ -19,15 +19,20 @@ import {
 useServerHarness();
 
 // Opens the picture's WebSocket, which these tests expect to be let in, and
-// reads the LG's size, which comes first.
-const openViewer = async () => {
+// reads the LG's size, which comes first (the example's, 5K2K, unless
+// given).
+const openViewer = async (lg: unknown = example('picture-lg.json')) => {
   const opened = await openPicture();
   if (opened.status !== 'open') {
     throw new Error(`the picture's WebSocket was refused (${opened.status})`);
   }
-  expect(await opened.next()).toEqual(example('picture-lg.json'));
+  expect(await opened.next()).toEqual(lg);
   return opened;
 };
+
+const LG_4K = { type: 'lg', width: 3840, height: 2160 };
+const TO_4K = { resolution: [3840, 2160, 165] };
+const TO_5K2K = { resolution: [5120, 2160, 165] };
 
 describe("the picture's WebSocket", () => {
   it('is refused to a device other than the phone', async () => {
@@ -271,6 +276,70 @@ describe("the picture's WebSocket", () => {
     viewer.socket.send(JSON.stringify(example('picture-lg-resolution.json')));
     expect(await viewer.next()).toEqual(example('picture-lg-failed.json'));
     expect(fake.picture).toEqual(['start']);
+  });
+
+  describe('while there is a viewer, with the LG at 4K (the real app)', () => {
+    const nothingHappensFor = (ms: number) =>
+      new Promise((resolve) => setTimeout(resolve, ms));
+
+    beforeEach(async () => {
+      fake.lgWhileViewing = true;
+      await restart();
+    });
+
+    it('switches a 5K2K LG to 4K before the picture starts, and back a while after the viewer leaves', async () => {
+      const viewer = await openViewer(LG_4K);
+      expect(fake.input).toEqual([TO_4K]);
+      expect(await pictureRecords(1)).toEqual(['start']);
+      viewer.socket.close();
+      expect(await inputRecords(2)).toEqual([TO_4K, TO_5K2K]);
+    });
+
+    it('leaves the LG at 4K for a viewer that comes back soon', async () => {
+      const viewer = await openViewer(LG_4K);
+      viewer.socket.close();
+      await viewer.closed;
+      await openViewer(LG_4K);
+      await nothingHappensFor(300);
+      expect(fake.input).toEqual([TO_4K]);
+    });
+
+    it('leaves the LG as the user set it while viewing', async () => {
+      const viewer = await openViewer(LG_4K);
+      viewer.socket.send(
+        JSON.stringify({ type: 'lgResolution', mode: '5k2k' }),
+      );
+      expect(await viewer.next()).toEqual(example('picture-lg.json'));
+      viewer.socket.close();
+      await nothingHappensFor(300);
+      expect(fake.input).toEqual([TO_4K, TO_5K2K]);
+    });
+
+    it('leaves an LG alone that is at another size', async () => {
+      fake.lg = { x: 2560, y: 0, width: 3840, height: 2160 };
+      const viewer = await openViewer(LG_4K);
+      viewer.socket.close();
+      await nothingHappensFor(300);
+      expect(fake.input).toEqual([]);
+    });
+
+    it("shows the 5K2K LG when Windows won't change it, and says why", async () => {
+      fake.resolutionRefused = "the LG doesn't take that mode.";
+      const opened = await openPicture();
+      if (opened.status !== 'open') {
+        throw new Error('the picture was refused');
+      }
+      expect(await opened.next()).toEqual(example('picture-lg-failed.json'));
+      expect(await opened.next()).toEqual(example('picture-lg.json'));
+      expect(await pictureRecords(1)).toEqual(['start']);
+    });
+
+    it('puts the LG back at once when the PC app quits', async () => {
+      await openViewer(LG_4K);
+      fake.lgWhileViewing = false;
+      await restart();
+      expect(fake.input).toEqual([TO_4K, TO_5K2K]);
+    });
   });
 
   it("does none of the clicks and keys it can't read", async () => {

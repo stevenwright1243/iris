@@ -18,12 +18,12 @@ import http from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { commandIn, replyTo } from './commands';
-import type { ErrorMessage, PictureFromPc } from './contract';
-import { BAD_REQUEST, lgResolutionFailed, REFUSED } from './contract';
+import type { ErrorMessage, LgMode, PictureFromPc } from './contract';
+import { BAD_REQUEST, LG_MODES, lgResolutionFailed, REFUSED } from './contract';
 import type { IrisCore } from './iris-core';
 import { isForSender, pictureMessageIn, type PictureSender } from './picture';
 import { pictureInputs } from './picture-input';
-import type { TailnetDevice, WindowsPort } from './windows-port';
+import type { PixelRect, TailnetDevice, WindowsPort } from './windows-port';
 
 /** Whether, and where, the server is listening; the tray shows it. */
 export type ListenStatus =
@@ -54,7 +54,19 @@ interface ServerOptions {
   retryMs?: number;
   /** How long a silent drag lasts before it's ended (tests make it short). */
   dragIdleMs?: number;
+  /**
+   * Whether a 5K2K LG goes to 4K while there's a viewer, and how long after
+   * the last viewer leaves it goes back (the real app does; tests ask).
+   */
+  lgWhileViewing?: { putBackMs: number };
 }
+
+/**
+ * How long after the last viewer leaves the LG goes back to 5K2K: long
+ * enough that a quick look at another app on the phone (which closes the
+ * picture) doesn't make the LG change twice.
+ */
+export const LG_PUT_BACK_MS = 60_000;
 
 // How long between looks at the PC's Tailscale address, both while waiting
 // for it and, once listening, to notice it going away. Each look runs
@@ -158,6 +170,7 @@ export const startServer = ({
   port: givenPort,
   retryMs = RETRY_MS,
   dragIdleMs,
+  lgWhileViewing,
 }: ServerOptions): RunningServer => {
   // The caller at `address`, if it's the allowed phone. A lookup that fails
   // counts as no.
@@ -285,20 +298,70 @@ export const startServer = ({
     }
   };
 
-  // Its clicks and keys, done on the PC in order. After the LG's resolution
-  // changes, the picture starts afresh, captured at the new size.
-  const input = pictureInputs(windows, {
-    dragIdleMs,
-    onLgResolution: (problem) => {
-      if (problem) {
-        toViewer(lgResolutionFailed(problem));
-      } else if (viewer) {
-        tellLgSize();
-        picture.stop();
-        startPicture(viewer);
+  // Its clicks and keys, done on the PC in order.
+  const input = pictureInputs(windows, { dragIdleMs });
+
+  // The zoom pad's resolution buttons. After the LG's resolution changes,
+  // the picture starts afresh, captured at the new size.
+  const changeLg = async (mode: LgMode) => {
+    const change = await input.setLgMode(mode);
+    if (typeof change === 'object') {
+      toViewer(lgResolutionFailed(change.problem));
+    } else if (change === 'changed' && viewer) {
+      tellLgSize();
+      picture.stop();
+      startPicture(viewer);
+    }
+  };
+
+  // While there's a viewer, a 5K2K LG goes to 4K (the user's choice,
+  // 2026-12-03): 5K2K is too wide for NVIDIA's H.264 encoder and has to be
+  // shrunk first, and the phone got only 15-30 frames a second of it,
+  // against about 48 at 4K. The LG goes back once the picture has been
+  // closed a while (if it's still at the 4K Iris set), or when the PC app
+  // quits. `putBack`: the mode to go back to, while Iris has changed it.
+  let putBack: LgMode | undefined;
+  let putBackTimer: ReturnType<typeof setTimeout> | undefined;
+  const is = (lg: PixelRect | undefined, mode: LgMode) =>
+    lg?.width === LG_MODES[mode].width && lg.height === LG_MODES[mode].height;
+  const putLgBack = async () => {
+    if (!putBack || viewer) {
+      return;
+    }
+    const mode = putBack;
+    putBack = undefined;
+    if (is(windows.lgBounds(), '4k')) {
+      const change = await input.setLgMode(mode);
+      if (typeof change === 'object') {
+        console.log(`The LG didn't go back to ${mode}: ${change.problem}`);
       }
-    },
-  });
+    }
+  };
+
+  // Starts the picture for a viewer that has just joined, at 4K if the LG
+  // is at 5K2K and Iris may change it (the viewer hears the LG's size once
+  // it's final, and why not if Windows refused).
+  const startViewing = (client: WebSocket) => {
+    clearTimeout(putBackTimer);
+    if (!lgWhileViewing || !is(windows.lgBounds(), '5k2k')) {
+      tellLgSize();
+      startPicture(client);
+      return;
+    }
+    void input.setLgMode('4k').then((change) => {
+      if (change === 'changed') {
+        putBack = '5k2k';
+      }
+      if (viewer !== client) {
+        return;
+      }
+      if (typeof change === 'object') {
+        toViewer(lgResolutionFailed(change.problem));
+      }
+      tellLgSize();
+      startPicture(client);
+    });
+  };
 
   // Starts the picture sender for `client`, which hears from it only while
   // it's the viewer.
@@ -322,6 +385,8 @@ export const startServer = ({
       }
       if (isForSender(message)) {
         picture.fromViewer(message);
+      } else if (message.type === 'lgResolution') {
+        void changeLg(message.mode);
       } else {
         input.take(message);
       }
@@ -331,10 +396,15 @@ export const startServer = ({
         viewer = undefined;
         picture.stop();
         input.stop();
+        if (lgWhileViewing && !closed) {
+          putBackTimer = setTimeout(
+            () => void putLgBack(),
+            lgWhileViewing.putBackMs,
+          );
+        }
       }
     });
-    tellLgSize();
-    startPicture(client);
+    startViewing(client);
   };
 
   // `noServer`: each WebSocket server takes only the upgrades handed to it
@@ -480,6 +550,15 @@ export const startServer = ({
         picture.stop();
       }
       input.stop();
+      // The LG back as the user had it, straight away: the PC app quitting
+      // doesn't wait for this, but Windows changes the mode before its
+      // first wait.
+      clearTimeout(putBackTimer);
+      if (putBack && is(windows.lgBounds(), '4k')) {
+        const { width, height, refreshRate } = LG_MODES[putBack];
+        putBack = undefined;
+        void windows.setLgResolution(width, height, refreshRate);
+      }
       live.close();
       pictureViewers.close();
       if (bound) {

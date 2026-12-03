@@ -140,15 +140,37 @@ const capture = async () => {
   });
   // `void`: the frames flow for as long as the window lives.
   void processor.readable.pipeThrough(pass).pipeTo(generator.writable);
-  generator.contentHint = 'detail';
+  // 'motion': moving video, so the encoder keeps the frame rate up. (A
+  // screen's usual 'detail' tells it a slideshow will do.)
+  generator.contentHint = 'motion';
   picture = generator;
 };
+
+// The encoder's counts since the call began, at one look (see the stats
+// below): its frames, bytes sent, seconds spent encoding and key frames;
+// and the phone's asks for a key frame, its asks to resend lost packets,
+// and the packets it lost.
+interface Counts {
+  at: number;
+  frames: number;
+  bytes: number;
+  encodeSeconds: number;
+  keyFrames: number;
+  keyAsks: number;
+  resends: number;
+  lost: number;
+}
 
 // How many frames Windows handed over, and how many were sent again while
 // the LG was still, since the last count in the log.
 let captured = 0;
 let repeated = 0;
 let logTick = 0;
+// What held the encoder back at each look since the last count in the log
+// ('none', 'bandwidth', 'cpu'), and how many times.
+let limits: Record<string, number> = {};
+// The counts (since the call began) at the last count in the log.
+let logged: Counts | undefined;
 // The longest wait between two frames from Windows, in milliseconds.
 let longestGap = 0;
 let lastCaptured = 0;
@@ -168,15 +190,21 @@ const codecOrder = () => {
 let connection: RTCPeerConnection | undefined;
 let videoSender: RTCRtpSender | undefined;
 
-// The sender's limits, which Chromium would otherwise set low: up to 20
-// Mbps (2.5 by default) and 60 fps, at the frames' own size, keeping
-// sharpness over frame rate.
+// The most data a second the picture may take: Moonlight's default for 4K
+// at 60 fps. 20 Mbps (2026-12-03) made the encoder skip frames to keep
+// under it. Where the network carries less (mobile data), WebRTC sends
+// less by itself.
+const MAX_BITRATE = 80_000_000;
+
+// The sender's limits, which Chromium would otherwise set low: up to
+// MAX_BITRATE (2.5 Mbps by default) and 60 fps, at the frames' own size,
+// keeping sharpness over frame rate.
 const applyLimits = async () => {
   const parameters = videoSender?.getParameters();
   const encoding = parameters?.encodings[0];
   if (!videoSender || !parameters || !encoding) return;
   encoding.scaleResolutionDownBy = 1;
-  encoding.maxBitrate = 20_000_000;
+  encoding.maxBitrate = MAX_BITRATE;
   encoding.maxFramerate = 60;
   parameters.degradationPreference = 'maintain-resolution';
   await videoSender.setParameters(parameters);
@@ -192,7 +220,7 @@ const startCall = async () => {
   connection = call;
   const transceiver = call.addTransceiver(picture, {
     direction: 'sendonly',
-    sendEncodings: [{ maxBitrate: 20_000_000, maxFramerate: 60 }],
+    sendEncodings: [{ maxBitrate: MAX_BITRATE, maxFramerate: 60 }],
   });
   transceiver.setCodecPreferences(codecOrder());
   videoSender = transceiver.sender;
@@ -240,12 +268,12 @@ window.picture.onMessage((message) => {
 // Once a second while connected: what the encoder is doing, for the phone
 // app's readout. Its numbers are counts since the call began, so each
 // second's are the difference from the last.
-let last:
-  | { at: number; frames: number; bytes: number; encodeSeconds: number }
-  | undefined;
+let last: Counts | undefined;
 setInterval(async () => {
   if (connection?.connectionState !== 'connected') {
     last = undefined;
+    logged = undefined;
+    limits = {};
     return;
   }
   const stats = await connection.getStats();
@@ -256,12 +284,26 @@ setInterval(async () => {
     (s) => s.type === 'outbound-rtp' && s.kind === 'audio',
   );
   if (!out) return;
+  const limitedBy = String(out.qualityLimitationReason ?? 'none');
+  limits[limitedBy] = (limits[limitedBy] ?? 0) + 1;
   const soundCodec = soundOut ? stats.get(String(soundOut.codecId)) : undefined;
-  const now = {
+  // What the phone reports back about the picture it gets.
+  const back = all.find(
+    (s) => s.type === 'remote-inbound-rtp' && s.kind === 'video',
+  );
+  const pair = all.find(
+    (s) =>
+      s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded',
+  );
+  const now: Counts = {
     at: Number(out.timestamp),
     frames: Number(out.framesEncoded ?? 0),
     bytes: Number(out.bytesSent ?? 0),
     encodeSeconds: Number(out.totalEncodeTime ?? 0),
+    keyFrames: Number(out.keyFramesEncoded ?? 0),
+    keyAsks: Number(out.pliCount ?? 0) + Number(out.firCount ?? 0),
+    resends: Number(out.nackCount ?? 0),
+    lost: Number(back?.packetsLost ?? 0),
   };
   const prev = last;
   last = now;
@@ -270,15 +312,32 @@ setInterval(async () => {
   const frames = now.frames - prev.frames;
   const round = (n: number) => Math.round(n * 10) / 10;
   // Every 5 s, for the PC app's log: how often Windows hands over frames
-  // (less often while the LG is still), how many were sent again meanwhile,
-  // and the encoder's frames, key frames and size.
+  // (less often while the LG is still) and how many were sent again
+  // meanwhile; what the encoder made of them (frames a second, Mbps, ms a
+  // frame, size) and what held it back at each look; and what the phone
+  // reported: its asks for a key frame (after a loss or a decoder fault),
+  // its asks for lost packets again, packets lost, and how much WebRTC
+  // reckons the network carries.
   if (++logTick % 5 === 0) {
+    const since = logged ?? prev;
+    const span = (now.at - since.at) / 1000;
+    const spanFrames = now.frames - since.frames;
+    const held = Object.entries(limits)
+      .map(([reason, count]) => `${reason} ${count}`)
+      .join(', ');
+    const carries = Number(pair?.availableOutgoingBitrate ?? 0) / 1e6;
     console.log(
-      `5 s: ${captured} captured (longest gap ${Math.round(longestGap)} ms), ${repeated} repeated, ${frames} encoded in the last second, ${String(out.keyFramesEncoded ?? '?')} key frames so far, ${out.frameWidth}x${out.frameHeight}`,
+      `5 s: ${captured} captured (longest gap ${Math.round(longestGap)} ms), ${repeated} repeated; ` +
+        `encoded ${round(spanFrames / span)} fps, ${round(((now.bytes - since.bytes) * 8) / span / 1e6)} Mbps, ` +
+        `${spanFrames ? round(((now.encodeSeconds - since.encodeSeconds) / spanFrames) * 1000) : 0} ms a frame, ${out.frameWidth}x${out.frameHeight}, held back by: ${held}; ` +
+        `${now.keyFrames - since.keyFrames} key frames (phone asked ${now.keyAsks - since.keyAsks}), ` +
+        `${now.resends - since.resends} resend asks, ${now.lost - since.lost} packets lost, network carries ${round(carries)} Mbps`,
     );
     captured = 0;
     repeated = 0;
     longestGap = 0;
+    limits = {};
+    logged = now;
   }
   window.picture.send({
     type: 'senderStats',
@@ -290,7 +349,7 @@ setInterval(async () => {
     encodeMs: frames
       ? round(((now.encodeSeconds - prev.encodeSeconds) / frames) * 1000)
       : 0,
-    limitedBy: String(out.qualityLimitationReason ?? 'none'),
+    limitedBy,
     sound: !soundOut
       ? 'none'
       : /stereo=1/.test(String(soundCodec?.sdpFmtpLine ?? ''))

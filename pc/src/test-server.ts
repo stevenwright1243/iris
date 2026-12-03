@@ -238,6 +238,9 @@ interface Fake {
   programInFront: string | undefined;
   // Why Windows refuses to change the LG's resolution, if it does.
   resolutionRefused: string | undefined;
+  // Whether the server switches a 5K2K LG to 4K while there's a viewer
+  // (read when it starts: `restart()` after setting it).
+  lgWhileViewing: boolean;
 }
 
 /** One thing the fake Windows port was asked to do with the mouse or keys. */
@@ -286,6 +289,7 @@ const freshFake = (): Fake => ({
   clickMs: 0,
   programInFront: 'Discord',
   resolutionRefused: undefined,
+  lgWhileViewing: false,
 });
 export const fake: Fake = freshFake();
 
@@ -449,6 +453,8 @@ const serverOnly = () =>
     retryMs: POLL_MS,
     // A silent drag ends after this long (a minute in the real app).
     dragIdleMs: 200,
+    // Iris's own switch of a 5K2K LG to 4K, only in the tests that ask.
+    lgWhileViewing: fake.lgWhileViewing ? { putBackMs: 200 } : undefined,
   });
 
 // Starts the server and resolves once it listens.

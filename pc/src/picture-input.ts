@@ -1,18 +1,26 @@
 // What the viewer does on the PC through the picture: taps and long presses
 // on it click the LG, drags drag on it (drag mode), the zoom pad's scroll
-// buttons turn the wheel, its full-screen button presses F11 and its
-// resolution buttons set the LG's resolution, and the
-// phone's keyboard types into the program with keyboard focus. Points come
-// as fractions of the LG; the Windows port gives the LG's real pixels and
-// does the clicking and typing. The rules are Hermit Purple's
-// (`click-lg.ts`).
-import type { PictureInput } from './contract';
+// buttons turn the wheel, its full-screen button presses F11, and the
+// phone's keyboard types into the program with keyboard focus. Changes of
+// the LG's resolution (the zoom pad's buttons, and the server's own while
+// there's a viewer) wait their turn among them. Points come as fractions
+// of the LG; the Windows port gives the LG's real pixels and does the
+// clicking and typing. The rules are Hermit Purple's (`click-lg.ts`).
+import type { LgMode, PictureInput, PictureLgResolution } from './contract';
 import { LG_MODES } from './contract';
 import type { PixelRect, WindowsPort } from './windows-port';
 
+/**
+ * How a change of the LG's resolution went: it was at that size already,
+ * it changed, or why not, in words for the user.
+ */
+export type LgChange = 'same' | 'changed' | { problem: string };
+
 /** Takes the viewer's clicks and keys, one at a time, in order. */
 export interface PictureInputs {
-  take(input: PictureInput): void;
+  take(input: Exclude<PictureInput, PictureLgResolution>): void;
+  /** Sets the LG to `mode` in its turn, after what came before. */
+  setLgMode(mode: LgMode): Promise<LgChange>;
   /** The viewer has gone (or the PC app quits): a drag under way ends where it is. */
   stop(): void;
 }
@@ -50,20 +58,14 @@ interface Drag {
   idle?: ReturnType<typeof setTimeout>;
 }
 
-/**
- * Makes the viewer's input. `onLgResolution` hears how each change of the
- * LG's resolution went: undefined once done (the picture then needs
- * starting afresh at the new size), or why not, in words for the user.
- */
+/** Makes the viewer's input. */
 export const pictureInputs = (
   windows: WindowsPort,
   {
     // `= ...`: the default when none (or undefined) is given.
     dragIdleMs = DRAG_IDLE_MS,
-    onLgResolution = () => {},
   }: {
     dragIdleMs?: number;
-    onLgResolution?: (problem: string | undefined) => void;
   } = {},
 ): PictureInputs => {
   // Every action waits its turn, so a second tap can't move the cursor
@@ -179,19 +181,6 @@ export const pictureInputs = (
             }
           });
           break;
-        case 'lgResolution':
-          // In the queue, so it can't change the LG under a click or drag.
-          enqueue("Changing the LG's resolution", async () => {
-            const { width, height, refreshRate } = LG_MODES[input.mode];
-            const lg = windows.lgBounds();
-            if (lg?.width === width && lg.height === height) {
-              return;
-            }
-            onLgResolution(
-              await windows.setLgResolution(width, height, refreshRate),
-            );
-          });
-          break;
         case 'drag':
           if (input.stage === 'start') {
             startDrag(input.x, input.y);
@@ -206,6 +195,31 @@ export const pictureInputs = (
           }
           break;
       }
+    },
+    // In the queue, so it can't change the LG under a click or drag.
+    setLgMode: (mode) => {
+      const change = queue.then(async (): Promise<LgChange> => {
+        const { width, height, refreshRate } = LG_MODES[mode];
+        const lg = windows.lgBounds();
+        if (lg?.width === width && lg.height === height) {
+          return 'same';
+        }
+        const problem = await windows.setLgResolution(
+          width,
+          height,
+          refreshRate,
+        );
+        return problem === undefined ? 'changed' : { problem };
+      });
+      // The next action waits for this one, whatever happened to it.
+      queue = change.then(
+        () => {},
+        () => {},
+      );
+      return change.catch((error: unknown) => {
+        console.error("Changing the LG's resolution went wrong:", error);
+        return { problem: `something went wrong (${String(error)}).` };
+      });
     },
     stop: () => {
       if (drag) {

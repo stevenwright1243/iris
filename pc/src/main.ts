@@ -10,7 +10,7 @@ import type { SettingsWindowEvents } from './bridge';
 import { createIrisCore } from './iris-core';
 import { PICTURE_SWITCHES, realPictureSender } from './picture-sender';
 import { realWindowsPort } from './real-windows-port';
-import { startServer } from './server';
+import { LG_PUT_BACK_MS, startServer } from './server';
 import { settingsWindowCalls } from './settings-window-calls';
 import { createTray, openFolder } from './tray';
 // The window's icon (the packaged .exe has it too, from forge.config.mts;
@@ -97,6 +97,7 @@ app.whenReady().then(() => {
     core,
     windows,
     picture: realPictureSender(windows.lgBounds),
+    lgWhileViewing: { putBackMs: LG_PUT_BACK_MS },
   });
 
   // The settings window's calls, each on the IPC channel of its own name
