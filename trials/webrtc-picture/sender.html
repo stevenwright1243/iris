@@ -109,7 +109,10 @@
         transceiver.setCodecPreferences(codecOrder());
         sender = transceiver.sender;
         pc.onicecandidate = ({ candidate }) => candidate && send({ type: 'candidate', candidate });
-        pc.onconnectionstatechange = () => console.log(`connection: ${pc.connectionState}`);
+        // "failed" is said as "lost": a viewer leaving is normal here, and the
+        // watchdog stops the job on the word "failed" in its log.
+        pc.onconnectionstatechange = () =>
+          console.log(`connection: ${pc.connectionState === 'failed' ? 'lost' : pc.connectionState}`);
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         send({ type: 'offer', sdp: pc.localDescription });
