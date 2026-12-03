@@ -28,6 +28,8 @@ export const settingsWindowCalls = (
   },
   status: () => server.status(),
   phone: () => core.settings().allowedPhone,
+  /** The saved projects and shortcuts Iris can't use, a line each. */
+  unusableEntries: () => core.unusableEntries(),
   /** The tailnet's devices, or undefined while Tailscale is down. */
   tailnetDevices: () => windows.tailnetDevices(),
   /**

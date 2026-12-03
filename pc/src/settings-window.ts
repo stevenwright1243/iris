@@ -1,23 +1,25 @@
 // The settings window's page (a renderer process). It shows the server's
-// status and lets the user pick which tailnet device is their phone. It
-// decides nothing: everything comes from and goes to the main process
+// status and lets the user pick which tailnet device is their phone; its
+// Projects and Project folders sections are in settings-window-projects.ts.
+// It decides nothing: everything comes from and goes to the main process
 // through `window.iris` (bridge.ts). Text is set with `textContent`, never
-// as HTML, so a device's name can't add anything to the page.
+// as HTML (page-dom.ts), so a device's name can't add anything to the page.
 import type { IrisBridge } from './bridge';
+import { byId, element } from './page-dom';
 import type { ListenStatus } from './server';
 import type { AllowedPhone } from './settings';
+import { startProjects } from './settings-window-projects';
 import { isReachable, statusText } from './status-text';
 import type { TailnetPeer } from './windows-port';
 
 const iris: IrisBridge = window.iris;
 
-// `!`: these are in index.html.
-const dot = document.getElementById('dot')!;
-const statusLine = document.getElementById('status')!;
-const current = document.getElementById('current')!;
-const list = document.getElementById('devices')!;
-const message = document.getElementById('message')!;
-const refresh = document.getElementById('refresh')!;
+const dot = byId('dot');
+const statusLine = byId('status');
+const current = byId('current');
+const list = byId('devices');
+const message = byId('message');
+const refresh = byId('refresh');
 
 let phone: AllowedPhone | null = null;
 // The devices as last listed; undefined while Tailscale is down.
@@ -26,16 +28,6 @@ let devices: TailnetPeer[] | undefined = [];
 const showStatus = (status: ListenStatus) => {
   statusLine.textContent = statusText(status);
   dot.classList.toggle('live', isReachable(status));
-};
-
-// A new element with its text (and class, if given).
-const element = (tag: string, text: string, className?: string) => {
-  const made = document.createElement(tag);
-  made.textContent = text;
-  if (className) {
-    made.className = className;
-  }
-  return made;
 };
 
 const showDevices = () => {
@@ -107,3 +99,5 @@ const start = async () => {
   await loadDevices();
 };
 void start();
+// The Projects and Project folders sections look after themselves.
+startProjects(iris);

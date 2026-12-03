@@ -26,6 +26,8 @@ export interface SettingsWindowEvents {
   onStatus(listener: (status: ListenStatus) => void): void;
   /** The allowed phone, each time it changes. */
   onPhone(listener: (phone: AllowedPhone | null) => void): void;
+  /** The saved entries Iris can't use, each time they change. */
+  onUnusable(listener: (entries: string[]) => void): void;
 }
 
 /** `window.iris`: every call (`[K in keyof ...]`), plus the events. */
@@ -41,6 +43,7 @@ export const CALL_NAMES: Record<keyof SettingsWindowCalls, true> = {
   send: true,
   status: true,
   phone: true,
+  unusableEntries: true,
   tailnetDevices: true,
   setPhone: true,
 };
@@ -48,6 +51,7 @@ export const EVENT_NAMES: Record<keyof SettingsWindowEvents, true> = {
   onState: true,
   onStatus: true,
   onPhone: true,
+  onUnusable: true,
 };
 
 // Tells TypeScript the page's `window` has `iris`.

@@ -34,8 +34,8 @@ const openSettings = () => {
     return;
   }
   const window = new BrowserWindow({
-    width: 560,
-    height: 520,
+    width: 640,
+    height: 760,
     title: 'Iris',
     icon: nativeImage.createFromDataURL(windowIcon),
     autoHideMenuBar: true,
@@ -100,6 +100,7 @@ app.whenReady().then(() => {
   }
   core.onChange((state) => sendEvent('onState', state));
   core.onPhoneChange((phone) => sendEvent('onPhone', phone));
+  core.onUnusableChange((entries) => sendEvent('onUnusable', entries));
 
   const tray = createTray({
     openSettings,

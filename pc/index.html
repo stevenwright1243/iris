@@ -113,6 +113,71 @@
         margin: 8px 0 0;
         min-height: 1.2em;
       }
+      section + section {
+        margin-top: 16px;
+      }
+      h3 {
+        font-size: 13px;
+        color: var(--muted);
+        margin: 16px 0 4px;
+      }
+      /* A long folder path wraps rather than pushing the buttons out. */
+      li .about {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      /* A form in a list (edit, the remove question): its parts stacked. */
+      li.form {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      input[type='text'],
+      select {
+        font: inherit;
+        padding: 4px 8px;
+        color: var(--text);
+        background: var(--page);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+      }
+      select {
+        max-width: 220px;
+      }
+      .buttons,
+      .add-row {
+        display: flex;
+        gap: 8px;
+      }
+      .add-row {
+        margin-top: 12px;
+      }
+      .add-row input {
+        flex: 1;
+      }
+      #add-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .note {
+        border: 1px solid var(--problem);
+        border-radius: 6px;
+        padding: 8px 12px;
+        margin-top: 12px;
+        font-size: 13px;
+      }
+      .note li {
+        border-top: none;
+        padding: 2px 0;
+      }
     </style>
   </head>
   <body>
@@ -131,6 +196,36 @@
       <p class="current" id="current"></p>
       <ul id="devices"></ul>
       <p class="message" id="message"></p>
+    </section>
+    <section>
+      <h2>Projects</h2>
+      <p class="hint">
+        What the phone app lists, starts and stops. A change made here shows on
+        the phone straight away, and the other way round.
+      </p>
+      <ul id="projects"></ul>
+      <p class="message" id="projects-message"></p>
+      <button id="add-project">Add a project</button>
+      <div id="add-panel"></div>
+      <div class="note" id="unusable" hidden></div>
+    </section>
+    <section>
+      <h2>Project folders</h2>
+      <p class="hint">
+        Where Iris looks for projects to offer, one level down. Removing a
+        folder from this list touches nothing in it.
+      </p>
+      <ul id="folders"></ul>
+      <div class="add-row">
+        <input
+          type="text"
+          id="new-folder"
+          placeholder="C:\AI"
+          spellcheck="false"
+        />
+        <button id="add-folder">Add folder</button>
+      </div>
+      <p class="message" id="folders-message"></p>
     </section>
     <script type="module" src="/src/settings-window.ts"></script>
   </body>

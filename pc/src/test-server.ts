@@ -457,6 +457,18 @@ export const restartWithoutTailscale = async () => {
 export const settingsWindow = (): SettingsWindowCalls =>
   settingsWindowCalls(core, windows, server);
 
+// Resolves with the entries Iris can't use, the next time they change. The
+// settings window hears of this through an event that main.ts sends from
+// Iris core (not through a call), and no test can load main.ts (it imports
+// Electron), so this listens to Iris core the way main.ts does.
+export const nextUnusable = () =>
+  new Promise<string[]>((resolve) => {
+    const stop = core.onUnusableChange((entries) => {
+      stop();
+      resolve(entries);
+    });
+  });
+
 export const url = (route: string) =>
   `http://127.0.0.1:${server.port()}${route}`;
 
