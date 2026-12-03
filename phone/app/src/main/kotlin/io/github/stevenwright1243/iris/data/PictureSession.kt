@@ -173,6 +173,8 @@ class PictureSession(
             try {
                 while (isActive) {
                     mutableState.value = PictureState.Connecting
+                    // Paused (out of sight): nothing until it's seen again.
+                    seen.first { it }
                     val ending = follow(host)
                     endCall()
                     when (ending) {
@@ -406,5 +408,24 @@ class PictureSession(
     /** Starts afresh with a new call (e.g. after the decoder setting changed). */
     fun reconnect() {
         connection?.cancel()
+    }
+
+    // Whether the picture can be seen: on the page, or floating in
+    // picture-in-picture.
+    private val seen = MutableStateFlow(true)
+
+    /**
+     * Out of sight (the screen off, the floating picture closed, another
+     * app over it): the call ends, so the PC app stops capturing and the
+     * sound stops, until [resume].
+     */
+    fun pause() {
+        seen.value = false
+        connection?.cancel()
+    }
+
+    /** In sight again: the picture starts afresh. */
+    fun resume() {
+        seen.value = true
     }
 }

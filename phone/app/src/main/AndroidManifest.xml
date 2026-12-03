@@ -38,9 +38,15 @@
         android:supportsRtl="true"
         android:windowSoftInputMode="adjustResize"
         android:theme="@style/Theme.Iris">
+        <!-- The picture page floats in picture-in-picture when the user leaves
+             the app (theater mode); the window's size changes then come as
+             configuration changes, so the activity (and the picture's
+             renderer) isn't made anew. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+            android:exported="true"
+            android:supportsPictureInPicture="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

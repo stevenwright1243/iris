@@ -95,6 +95,11 @@ class PictureViewModel(
 
     fun noticeShown() = session.noticeShown()
 
+    /** The picture out of sight: the call ends until [resume]. */
+    fun pause() = session.pause()
+
+    fun resume() = session.resume()
+
     /** What a change to the typing box sends: Backspaces, then the new text. */
     fun typed(change: TypingChange) {
         session.pressKey(PictureKeyName.Backspace, change.backspaces)

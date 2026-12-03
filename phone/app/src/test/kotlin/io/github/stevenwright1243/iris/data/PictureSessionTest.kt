@@ -341,6 +341,25 @@ class PictureSessionTest {
         }
 
     @Test
+    fun `ends the call while out of sight, and starts afresh when seen again`() =
+        runTest {
+            val session = session()
+            transport.connections
+                .single()
+                .toPhone
+                .send(offerText)
+            runCurrent()
+            session.pause()
+            runCurrent()
+            assertEquals(true, calls.single().closed)
+            advanceTimeBy(60_000)
+            assertEquals(1, transport.connections.size)
+            session.resume()
+            runCurrent()
+            assertEquals(2, transport.connections.size)
+        }
+
+    @Test
     fun `sends no clicks or keys before a call shows the picture`() =
         runTest {
             val session = session()

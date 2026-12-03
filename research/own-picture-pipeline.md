@@ -221,6 +221,18 @@ From https://developer.android.com/develop/ui/views/picture-in-picture (fetched 
 
 **Could not find:** a first-hand report of WebRTC video in an Android activity's PiP window (WebView or native) on Android 14-16; any measured delay difference between WebView and native libwebrtc on Android; any published `VideoDecoderFactory` that adds Qualcomm's low-latency key to libwebrtc.
 
+**Searched again before building it (2026-12-03, an Opus searcher; evidence, not a test):**
+
+- **libwebrtc's renderer survives losing its surface:** in `webrtc-sdk/webrtc` `m150_release`, `SurfaceEglRenderer.surfaceDestroyed()` only releases the EGL surface and `surfaceCreated()` makes a new one, no `init()` again (https://github.com/webrtc-sdk/webrtc/blob/m150_release/sdk/android/api/org/webrtc/SurfaceEglRenderer.java; a reading of the code). Jitsi Meet ships Android PiP on react-native-webrtc's `WebRTCView`, which wraps `SurfaceViewRenderer`. GetStream, Signal and LiveKit's Compose view default to TextureView renderers, for reasons not tied to PiP.
+- **The trap is the page being built anew:** a React Native LiveKit app's PiP layout "unmounted the whole meeting, which disconnected LiveKit" (https://github.com/tolafrancis/rekindle-livekit-/pull/106, 2026-10-21; one project). Hence Iris keeps the same composition in PiP and only leaves the rest out.
+- **Android 16:** GetStream turned `setAutoEnterEnabled` off for Android 16 and up and calls `enterPictureInPictureMode` from `onActivityPaused` instead (https://github.com/GetStream/stream-video-android/pull/1555, 2025-10-27, no reason given). Iris uses auto-enter as Google's guide says; GetStream's way is the fallback if it misbehaves on the S24+.
+- **Auto-enter stays on unless turned off:** after one use, Home entered PiP from other pages (https://github.com/midasvo/ephyra/issues/447, 2026-11-10). Iris turns it off when the picture page goes.
+- **Sound in PiP is allowed:** Android 17's background audio hardening exempts an app "showing an activity which is visible to the user, including using Picture in Picture (PiP) mode" (https://developer.android.com/about/versions/17/changes/bg-audio); out of sight, processes are frozen 10 s after becoming cached (Android 14+). Iris ends the call when the page stops (screen off, window closed) and starts afresh when seen.
+- **The low-latency Wi-Fi lock** is active only "when the acquiring app is running in the foreground"; `WifiLockManager` counts `IMPORTANCE_FOREGROUND`, which an app with a visible activity (PiP included) has (a reading of AOSP's source; nobody has measured it).
+- **Taps:** none reach the app in PiP; one tap shows Android's controls (full screen, close, settings), a double tap resizes. No API makes one tap expand it directly.
+- **Samsung:** one r/oneui report of a resize glitch on vertical video in PiP (S25, One UI 8; landscape fine); nothing found on SurfaceView or battery features hitting a visible PiP app.
+- **New, not used:** `androidx.core:core-pip` (Jetpack's PiP library, 1.0.0-alpha04, 2026-08), which both of Google's guides now point to.
+
 ---
 
 ## 5. Ready-made pieces

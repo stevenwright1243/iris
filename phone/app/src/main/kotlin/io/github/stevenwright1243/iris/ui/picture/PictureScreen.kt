@@ -46,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.LgMode
@@ -90,13 +91,27 @@ fun PictureScreen(
         }
     }
     WhileShowing()
+    // Out of sight (screen off, the floating window closed), the call ends;
+    // back in sight, it starts afresh. Floating counts as in sight.
+    LifecycleStartEffect(viewModel) {
+        viewModel.resume()
+        onStopOrDispose { viewModel.pause() }
+    }
+    // Floating (picture-in-picture), the page shows only the picture, from
+    // the top. Everything else is left out around it rather than the page
+    // being built anew, so the picture's renderer carries on as it is.
+    val floating = rememberIsInPictureInPicture()
+    val scroll = rememberScrollState()
+    LaunchedEffect(floating) {
+        if (floating) scroll.scrollTo(0)
+    }
     Scaffold(
         modifier = modifier,
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.picture)) }) },
+        topBar = { if (!floating) TopAppBar(title = { Text(stringResource(R.string.picture)) }) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { innerPadding ->
         Column(
-            Modifier.padding(innerPadding).verticalScroll(rememberScrollState()),
+            Modifier.padding(innerPadding).verticalScroll(scroll, enabled = !floating),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Fingers on the picture go to the page's state holder, but a
@@ -116,6 +131,7 @@ fun PictureScreen(
                     }
                 }
             PictureView(picture, state, viewModel::showHere, touch, dragMode)
+            if (floating) return@Column
             TypingRow(
                 text = typed,
                 onTextChange = { typed = it },
@@ -169,7 +185,12 @@ private fun PictureView(
 ) {
     var shape by remember { mutableFloatStateOf(2560f / 1080f) }
     Box(
-        Modifier.fillMaxWidth().aspectRatio(shape).background(Color.Black),
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(shape)
+            .background(Color.Black)
+            // Leaving the app floats it, while it shows (theater mode).
+            .floatsWhenLeft(enabled = state is PictureState.Showing, shape = shape),
         contentAlignment = Alignment.Center,
     ) {
         AndroidView(
