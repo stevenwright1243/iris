@@ -129,7 +129,6 @@ app.whenReady().then(async () => {
     `LG: ${lg.width}x${lg.height}, at ${p.x},${p.y} (${p.width}x${p.height} real pixels); phone allowed: ${PHONE_NAME}`,
   );
 
-  const viewer = fs.readFileSync(path.join(__dirname, 'viewer.html'));
   const server = http.createServer((request, response) => {
     if (!allowed.has(request.socket.remoteAddress)) {
       response.writeHead(403).end();
@@ -137,7 +136,9 @@ app.whenReady().then(async () => {
     }
     if (request.url === '/' || request.url === '/index.html') {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      response.end(viewer);
+      // Read afresh each time, so a change to the page needs only a
+      // reload on the phone (sender.html still needs a restart).
+      response.end(fs.readFileSync(path.join(__dirname, 'viewer.html')));
       return;
     }
     response.writeHead(404).end();
