@@ -14,9 +14,13 @@ start and restart record the trial's <DataDir> in tools\phone-trial.current
 (not in git), so a later session finds it: without -DataDir, status,
 restart and stop use the one recorded; stop removes the record.
 
-status: the trial's data folder, whether its PC app listens, its shortcuts.
+status: the trial's data folder, whether its PC app listens, its shortcuts,
+and any Windows Firewall rule blocking the PC app's Electron (start and
+restart say so too).
 
-start: builds the APK (unless -NoBuild), looks up the phone's Tailscale id,
+start: refuses while a recorded trial's PC app still listens (it may hold
+the user's everyday shortcuts: restart a new build on its folder instead).
+Then builds the APK (unless -NoBuild), looks up the phone's Tailscale id,
 writes <DataDir>\settings.json (the projects from -Projects, a JSON array of
 {id, name, folder, command, order}, the shortcuts from -Shortcuts if given, and
 the phone as allowedPhone), starts the
@@ -93,6 +97,23 @@ function Get-Tree([int]$rootPid, [datetime]$since) {
   return @($tree.Values)
 }
 
+# Says so if Windows Firewall blocks the PC app's Electron. An "allow
+# access?" prompt that closes unanswered leaves Block rules, and any
+# Electron run from pc\ can raise one (a scratch script included); the phone
+# then times out with no other sign (2026-12-03). Taking them away needs
+# administrator rights, so it's the user's to approve.
+function Show-FirewallBlock {
+  $electron = Join-Path $repo 'pc\node_modules\electron\dist\electron.exe'
+  $blocked = @(Get-NetFirewallApplicationFilter |
+      Where-Object { $_.Program -ieq $electron } |
+      Get-NetFirewallRule |
+      Where-Object { $_.Action -eq 'Block' -and $_.Enabled -eq 'True' })
+  if ($blocked.Count -gt 0) {
+    Say "WARNING: $($blocked.Count) Windows Firewall rule(s) block $electron, so the phone can't reach the PC app."
+    Say "  To take them away (as administrator, which the user approves): Get-NetFirewallApplicationFilter | Where-Object Program -eq '$electron' | Get-NetFirewallRule | Where-Object Action -eq Block | Remove-NetFirewallRule"
+  }
+}
+
 # Starts the PC app hidden on $DataDir, records the trial in trial.json
 # (the projects it started with, kept for stop -EndProjects), waits until it
 # listens and checks this PC is refused (403). Hands back where it listens.
@@ -130,12 +151,21 @@ function Start-PcApp($projectList, [string]$apkPath) {
     if ($code -ne 403) { throw "Expected 403 from this PC, got $code." }
     Say 'This PC is refused (403), as it should be.'
   }
+  Show-FirewallBlock
 }
 
 if ($Action -eq 'start') {
   # Never the user's real data.
   $real = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Apps\Iris'
   if ($DataDir -ieq $real) { throw "That's the user's real data folder: give a scratch folder." }
+  # A trial still running may be what the user uses every day (their
+  # shortcut grid, projects and thread watch); a new empty folder would wipe
+  # those from the phone's screens (2026-12-03). A new build of the PC app
+  # goes on that trial's own folder instead.
+  if ((Test-Path $pointer) -and (netstat -ano | Select-String ':4870 .*LISTENING')) {
+    $running = (Get-Content $pointer -Raw).Trim()
+    throw "A trial is running on $running, perhaps with the user's shortcuts. To try another build of the PC app, use: phone-trial.ps1 restart -DataDir `"$running`". To start afresh anyway, ask the user, then stop that trial first."
+  }
   if ((Test-Path $DataDir) -and (Get-ChildItem $DataDir -Force | Select-Object -First 1)) {
     throw "$DataDir isn't empty: give a new folder."
   }
@@ -201,6 +231,7 @@ if ($Action -eq 'status') {
   $settings = Get-Content (Join-Path $DataDir 'settings.json') -Raw | ConvertFrom-Json
   Say "Shortcuts: $(@($settings.shortcuts | ForEach-Object { $_.id }) -join ', ')"
   Say "PC app log: $logFile"
+  Show-FirewallBlock
 }
 
 if ($Action -eq 'restart') {

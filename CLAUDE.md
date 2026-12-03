@@ -29,7 +29,7 @@ Signing: the app's own key is `Documents\Keys\Iris\iris-phone.jks`, with its pas
 
 ## Git workflow
 
-Follows the user's git workflow in ~/.claude/CLAUDE.md. The checks are the PC app's three (and the `tools/` lint) and the phone app's three above; two Check workflows run them on GitHub, each only when its own folders change: `.github/workflows/check-pc.yml` (on Windows; `pc/`, `contract/`, `tools/`) and `check-phone.yml` (on Linux). Nobody waits on them: before each commit, look at the latest run of each (`gh run list -L 4`) and fix a red one first.
+Follows the user's git workflow in ~/.claude/CLAUDE.md. A worktree (e.g. a trial branch's) needs `pc\node_modules` as a junction to the main checkout's and a copy of `phone\local.properties`; through the junction it runs the same `electron.exe`, firewall rules and all. The checks are the PC app's three (and the `tools/` lint) and the phone app's three above; two Check workflows run them on GitHub, each only when its own folders change: `.github/workflows/check-pc.yml` (on Windows; `pc/`, `contract/`, `tools/`) and `check-phone.yml` (on Linux). Nobody waits on them: before each commit, look at the latest run of each (`gh run list -L 4`) and fix a red one first.
 
 ## Reviews
 
