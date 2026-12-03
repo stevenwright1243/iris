@@ -22,6 +22,12 @@
     <string name="add_project">Add project</string>
     <string name="add">Add</string>
     <string name="found_heading">Found in the project folders</string>
+    <string name="found_heading_count">Found in the project folders (%1$d)</string>
+    <string name="hidden_heading">Hidden (%1$d)</string>
+    <string name="hide_folder">Hide %1$s</string>
+    <string name="show">Show</string>
+    <string name="fold">Fold</string>
+    <string name="open">Open</string>
     <string name="project_heading">The project</string>
     <string name="look_again">Look again</string>
     <string name="nothing_found">Nothing found. Add the folders your projects are in under Settings, or type a folder and command below.</string>

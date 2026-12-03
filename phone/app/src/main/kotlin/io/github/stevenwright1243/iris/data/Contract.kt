@@ -102,10 +102,12 @@ data class Candidate(
     val folder: String,
     /** The folder's name, what to call it unless the user says otherwise. */
     val name: String,
-    /** The commands its package.json's scripts give, `npm start` first. */
+    /** The commands found in it: its package.json's scripts, then launcher files. */
     val commands: List<String> = emptyList(),
     /** Whether it's a project already (one project per folder). */
     val added: Boolean = false,
+    /** Whether the user hid it; shown apart, to show again. */
+    val hidden: Boolean = false,
 )
 
 /** An error, with a code to act on and words for the user. */
@@ -184,6 +186,20 @@ data class AddProjectFolderCommand(
 @Serializable
 @SerialName("removeProjectFolder")
 data class RemoveProjectFolderCommand(
+    val folder: String,
+) : PcCommand
+
+/** Hide a folder from those the PC app finds to add; one hidden already stays as it is. */
+@Serializable
+@SerialName("hideFolder")
+data class HideFolderCommand(
+    val folder: String,
+) : PcCommand
+
+/** Show a hidden folder again among those the PC app finds to add. */
+@Serializable
+@SerialName("showFolder")
+data class ShowFolderCommand(
     val folder: String,
 ) : PcCommand
 

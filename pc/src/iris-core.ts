@@ -29,6 +29,7 @@ import {
   addingProject,
   addingProjectFolder,
   editingProject,
+  hidingFolder,
   readSettings,
   removingProject,
   removingProjectFolder,
@@ -37,6 +38,7 @@ import {
   samePath,
   saveOneChange,
   settingAllowedPhone,
+  showingFolder,
   unusableProjects,
   type AllowedPhone,
   type Change,
@@ -78,6 +80,12 @@ export interface IrisCore {
   addProjectFolder(folder: string): Answer;
   /** Stops looking in a project folder; nothing in it is touched. */
   removeProjectFolder(folder: string): Answer;
+  /**
+   * Hides a folder from what the project finder offers (`hidden`), or shows
+   * it again. Hiding one hidden already, or showing one that isn't, changes
+   * nothing.
+   */
+  setFolderHidden(folder: string, hidden: boolean): Answer;
   /**
    * Renames a project and changes its command (named after its folder if
    * `name` is blank); it keeps its id and folder.
@@ -546,11 +554,14 @@ export const createIrisCore = (
     },
     scan: () => ({
       type: 'candidates',
-      candidates: findCandidates(settings.projectFolders, (folder) =>
-        hasFolder(
-          settings.projects.map((project) => project.folder),
-          folder,
-        ),
+      candidates: findCandidates(
+        settings.projectFolders,
+        (folder) =>
+          hasFolder(
+            settings.projects.map((project) => project.folder),
+            folder,
+          ),
+        (folder) => hasFolder(settings.hiddenFolders, folder),
       ),
     }),
     addProject: ({ name, folder: typed, command }) => {
@@ -601,6 +612,15 @@ export const createIrisCore = (
           ? undefined
           : FOLDER_NOT_LISTED;
       return save(unless(notListed, removingProjectFolder(projectFolder)));
+    },
+    setFolderHidden: (typed, hidden) => {
+      const folder = typed.trim();
+      // A full path, but it needn't exist: a folder gone from the PC can
+      // still be shown again.
+      if (folderProblem(folder) === NOT_A_FULL_PATH) {
+        return { ok: false, error: NOT_A_FULL_PATH };
+      }
+      return save(hidden ? hidingFolder(folder) : showingFolder(folder));
     },
     editProject: ({ projectId, name, command }) => {
       if (!command.trim()) {

@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -16,6 +18,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +36,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -51,6 +57,8 @@ fun AddProjectScreen(
     modifier: Modifier = Modifier,
 ) {
     val found by viewModel.found.collectAsStateWithLifecycle()
+    val folded by viewModel.folded.collectAsStateWithLifecycle()
+    val hiddenOpen by viewModel.hiddenOpen.collectAsStateWithLifecycle()
     val form by viewModel.form.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val added by viewModel.added.collectAsStateWithLifecycle()
@@ -60,9 +68,14 @@ fun AddProjectScreen(
         found = found,
         form = form,
         modifier = modifier,
+        folded = folded,
+        hiddenOpen = hiddenOpen,
         message = message,
         onRetry = viewModel::scan,
         onPick = viewModel::pick,
+        onFold = viewModel::fold,
+        onOpenHidden = viewModel::openHidden,
+        onSetHidden = viewModel::setHidden,
         onEdit = viewModel::edit,
         onAdd = viewModel::add,
         onMessageShown = viewModel::messageShown,
@@ -76,9 +89,14 @@ internal fun AddProjectScreen(
     found: Found,
     form: Form,
     modifier: Modifier = Modifier,
+    folded: Boolean = false,
+    hiddenOpen: Boolean = false,
     message: String? = null,
     onRetry: () -> Unit = {},
     onPick: (Candidate) -> Unit = {},
+    onFold: (Boolean) -> Unit = {},
+    onOpenHidden: (Boolean) -> Unit = {},
+    onSetHidden: (Candidate, Boolean) -> Unit = { _, _ -> },
     onEdit: (Form) -> Unit = {},
     onAdd: () -> Unit = {},
     onMessageShown: () -> Unit = {},
@@ -101,37 +119,35 @@ internal fun AddProjectScreen(
             Modifier.padding(innerPadding).fillMaxSize(),
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
-            item { Heading(stringResource(R.string.found_heading)) }
-            when (found) {
-                Found.Looking -> {
-                    item {
-                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
-                        }
+            // The heading folds the list away or opens it; once the folders
+            // are found, it says how many are shown.
+            val shown = (found as? Found.Candidates)?.candidates?.count { !it.hidden }
+            item {
+                FoldingHeading(
+                    if (shown == null) {
+                        stringResource(R.string.found_heading)
+                    } else {
+                        stringResource(R.string.found_heading_count, shown)
+                    },
+                    open = !folded,
+                    onOpen = { onFold(!it) },
+                )
+            }
+            if (folded) {
+                // Nothing of the list while it's folded away.
+            } else if (found is Found.Candidates) {
+                foundFolders(found.candidates, form.folder, hiddenOpen, onPick, onOpenHidden, onSetHidden)
+            } else if (found is Found.NotDone) {
+                item {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        Text(found.message, style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = onRetry) { Text(stringResource(R.string.look_again)) }
                     }
                 }
-
-                is Found.NotDone -> {
-                    item {
-                        Column(Modifier.padding(horizontal = 16.dp)) {
-                            Text(found.message, style = MaterialTheme.typography.bodyMedium)
-                            TextButton(onClick = onRetry) { Text(stringResource(R.string.look_again)) }
-                        }
-                    }
-                }
-
-                is Found.Candidates -> {
-                    if (found.candidates.isEmpty()) {
-                        item {
-                            Text(
-                                stringResource(R.string.nothing_found),
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                        }
-                    }
-                    items(found.candidates, key = { it.folder }) { candidate ->
-                        CandidateRow(candidate, picked = candidate.folder == form.folder, onPick = onPick)
+            } else {
+                item {
+                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
                     }
                 }
             }
@@ -152,19 +168,118 @@ private fun Heading(text: String) {
     )
 }
 
-// A folder the PC app found: tap to fill the form from it. One that's a
+// A heading that folds what's under it away, or opens it: tap anywhere on
+// it. Its arrow points down while folded, up while open.
+@Composable
+private fun FoldingHeading(
+    text: String,
+    open: Boolean,
+    onOpen: (Boolean) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClickLabel = stringResource(if (open) R.string.fold else R.string.open)) { onOpen(!open) }
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 0.dp),
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+        )
+        Icon(
+            painterResource(R.drawable.ic_expand_more),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.rotate(if (open) 180f else 0f),
+        )
+    }
+}
+
+// The found folders, as rows of the screen's list (`LazyListScope.`: this
+// adds items to the list it's called in): those shown, then the hidden ones
+// under their own folding heading, if any.
+private fun LazyListScope.foundFolders(
+    candidates: List<Candidate>,
+    pickedFolder: String,
+    hiddenOpen: Boolean,
+    onPick: (Candidate) -> Unit,
+    onOpenHidden: (Boolean) -> Unit,
+    onSetHidden: (Candidate, Boolean) -> Unit,
+) {
+    if (candidates.isEmpty()) {
+        item {
+            Text(
+                stringResource(R.string.nothing_found),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+        return
+    }
+    // `partition`: the list split in two, those that match first.
+    val (hidden, shown) = candidates.partition { it.hidden }
+    items(shown, key = { it.folder }) { candidate ->
+        CandidateRow(
+            candidate,
+            picked = candidate.folder == pickedFolder,
+            onPick = onPick,
+            action = {
+                IconButton(onClick = { onSetHidden(candidate, true) }) {
+                    Icon(
+                        painterResource(R.drawable.ic_visibility_off),
+                        contentDescription = stringResource(R.string.hide_folder, candidate.name),
+                    )
+                }
+            },
+        )
+    }
+    if (hidden.isEmpty()) return
+    item {
+        FoldingHeading(stringResource(R.string.hidden_heading, hidden.size), open = hiddenOpen, onOpen = onOpenHidden)
+    }
+    if (!hiddenOpen) return
+    items(hidden, key = { it.folder }) { candidate ->
+        CandidateRow(
+            candidate,
+            picked = false,
+            onPick = null,
+            action = {
+                TextButton(onClick = { onSetHidden(candidate, false) }) { Text(stringResource(R.string.show)) }
+            },
+        )
+    }
+}
+
+// A folder the PC app found: tap to fill the form from it ([onPick]; null
+// for a hidden one, which shows it's hidden by its colour). One that's a
 // project already says so, and can't be picked (one project per folder).
+// [action]: the button at the row's end (Hide, or Show).
 @Composable
 private fun CandidateRow(
     candidate: Candidate,
     picked: Boolean,
-    onPick: (Candidate) -> Unit,
+    onPick: ((Candidate) -> Unit)?,
+    action: @Composable () -> Unit,
 ) {
     val colours =
-        if (picked) {
-            ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-        } else {
-            ListItemDefaults.colors()
+        when {
+            picked -> {
+                ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            }
+
+            onPick == null -> {
+                ListItemDefaults.colors(
+                    headlineColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            else -> {
+                ListItemDefaults.colors()
+            }
         }
     ListItem(
         headlineContent = { Text(candidate.name) },
@@ -174,8 +289,14 @@ private fun CandidateRow(
                 style = MaterialTheme.typography.bodySmall,
             )
         },
+        trailingContent = action,
         colors = colours,
-        modifier = if (candidate.added) Modifier else Modifier.clickable { onPick(candidate) },
+        modifier =
+            if (candidate.added || onPick == null) {
+                Modifier
+            } else {
+                Modifier.clickable { onPick(candidate) }
+            },
     )
 }
 

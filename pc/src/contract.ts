@@ -56,10 +56,12 @@ export interface Candidate {
   folder: string;
   /** What to call it unless the user says otherwise: the folder's name. */
   name: string;
-  /** The commands its package.json's scripts give, `npm start` first. */
+  /** The commands found in it: its package.json's scripts, then launchers. */
   commands: string[];
   /** Whether it's a project already (one project per folder). */
   added: boolean;
+  /** Whether the user hid it (hideFolder); shown apart, to show again. */
+  hidden: boolean;
 }
 
 /** The answer to a scan: what the project finder found. */
@@ -116,6 +118,16 @@ export interface RemoveProjectFolderCommand {
 }
 
 /**
+ * Hide a folder from what the project finder offers, or show it again.
+ * Hiding one hidden already, or showing one that isn't, changes nothing.
+ * Answered with the new full state.
+ */
+export interface HideFolderCommand {
+  type: 'hideFolder' | 'showFolder';
+  folder: string;
+}
+
+/**
  * Rename a project and change its command; it keeps its id and folder, so
  * it stays the same project. A blank or missing name means the folder's.
  */
@@ -152,6 +164,7 @@ export type Command =
   | AddProjectCommand
   | AddProjectFolderCommand
   | RemoveProjectFolderCommand
+  | HideFolderCommand
   | EditProjectCommand
   | ReorderProjectsCommand
   | RemoveProjectCommand;

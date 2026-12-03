@@ -29,7 +29,7 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
 - `POST /commands`: a command as JSON (`start.json`, `stop.json`,
   `add-project.json`, `add-project-folder.json`, `remove-project-folder.json`,
   `edit-project.json`, `reorder-projects.json`, `remove-project.json`,
-  `scan.json`). Answered with the new full state (HTTP 200), which every open
+  `hide-folder.json`, `show-folder.json`, `scan.json`). Answered with the new full state (HTTP 200), which every open
   WebSocket has been sent by then; a scan instead with the candidates
   (`candidates.json`). Or with an error: 400 `badRequest` (not a command),
   404 `unknownProject` (including a reorder naming one), 409
@@ -70,6 +70,12 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
   the `.bat`, `.cmd` and `.ps1` files whose names start with start, run,
   launch or serve (start first; a `.ps1` through `powershell -NoProfile
   -File`; a name with spaces quoted). A folder with none has no commands.
+  `hidden`: the user hid it (`hide-folder.json`); a phone app shows hidden
+  ones apart, to show again (`show-folder.json`).
+- `hide-folder.json`, `show-folder.json`: hide a folder from the candidates,
+  or show it again (kept in the PC app's `hiddenFolders` setting). Hiding
+  one hidden already, or showing one that isn't, changes nothing; the
+  folder must be a full path, but needn't exist.
 - `add-project.json`: adds a project (a blank or missing `name` means the
   folder's name); one project per folder. `add-project-folder.json`,
   `remove-project-folder.json`: change the project folders (removing one

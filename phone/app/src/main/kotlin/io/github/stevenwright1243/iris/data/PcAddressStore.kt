@@ -10,12 +10,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 // The phone app's own settings, kept by Jetpack DataStore in the app's
-// private storage (a file that survives app updates). One so far: the PC's
-// Tailscale name.
+// private storage (a file that survives app updates): the PC's Tailscale
+// name, and (FoldStore.kt) whether the Add project screen's found list is
+// folded.
 
 // One DataStore per file for the whole app: `by preferencesDataStore` makes
-// it once and hands back the same one every time.
-private val Context.settings: DataStore<Preferences> by preferencesDataStore(name = "settings")
+// it once and hands back the same one every time. `internal`: the other
+// stores in this module use the same file.
+internal val Context.settings: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
 interface PcAddressStore {
     /** The PC's address (its Tailscale name, e.g. `hyte.tailnet.ts.net`), or null. */

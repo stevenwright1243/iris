@@ -91,6 +91,12 @@ interface PcLink {
     /** Asks the PC app to stop looking in a project folder. */
     suspend fun removeProjectFolder(folder: String): CommandAnswer
 
+    /** Asks the PC app to hide a found folder ([hidden]), or show it again. */
+    suspend fun setFolderHidden(
+        folder: String,
+        hidden: Boolean,
+    ): CommandAnswer
+
     /** Asks the PC app to rename a project and change its command. */
     suspend fun editProject(
         projectId: String,
@@ -130,6 +136,11 @@ class RealPcLink(
     override suspend fun addProjectFolder(folder: String) = send(AddProjectFolderCommand(folder))
 
     override suspend fun removeProjectFolder(folder: String) = send(RemoveProjectFolderCommand(folder))
+
+    override suspend fun setFolderHidden(
+        folder: String,
+        hidden: Boolean,
+    ) = send(if (hidden) HideFolderCommand(folder) else ShowFolderCommand(folder))
 
     override suspend fun editProject(
         projectId: String,

@@ -45,9 +45,11 @@ written by its PC app.
     (4870 unless set).
   - \`hostConfigFolder\`: the host's config folder (where the PC app reads
     what the phone's "Open Artemis" needs).
-  - \`projectFolders\`: the folders the PC app looks in (one level down, for
-    package.json files) when the phone asks what projects it could add.
-    Removing one only stops it looking there; nothing in it is touched.
+  - \`projectFolders\`: the folders the PC app looks in (one level down)
+    when the phone asks what projects it could add. Removing one only stops
+    it looking there; nothing in it is touched.
+  - \`hiddenFolders\`: folders hidden from that list on the phone (shown
+    apart, under Hidden, to show again). Nothing in them is touched.
 - \`settings.json.broken-<date>\`: a settings file the app couldn't read, set
   aside instead of written over (if there is one).
 - \`logs\\<project id>.log\`: what a project printed the last time the PC app

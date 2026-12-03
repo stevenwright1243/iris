@@ -148,7 +148,7 @@ class ContractTest {
                         listOf("npm start", "npm run build"),
                         added = true,
                     ),
-                    Candidate("C:\\Iris-test\\projects\\notes", "notes", emptyList(), added = false),
+                    Candidate("C:\\Iris-test\\projects\\notes", "notes", emptyList(), added = false, hidden = true),
                     Candidate(
                         "C:\\Iris-test\\projects\\serplora",
                         "serplora",
@@ -176,6 +176,8 @@ class ContractTest {
                 "add-project.json" to AddProjectCommand("serplora", "C:\\Iris-test\\projects\\serplora", "npm run dev"),
                 "add-project-folder.json" to AddProjectFolderCommand("C:\\Iris-test\\more-projects"),
                 "remove-project-folder.json" to RemoveProjectFolderCommand("C:\\Iris-test\\projects"),
+                "hide-folder.json" to HideFolderCommand("C:\\Iris-test\\projects\\notes"),
+                "show-folder.json" to ShowFolderCommand("C:\\Iris-test\\projects\\notes"),
                 "edit-project.json" to EditProjectCommand("p-hermit-purple", "Hermit Purple (built)", "npm start"),
                 "reorder-projects.json" to ReorderProjectsCommand(listOf("p-hermit-purple", "p-mobile-novels")),
                 "remove-project.json" to RemoveProjectCommand("p-hermit-purple"),

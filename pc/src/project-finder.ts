@@ -81,12 +81,14 @@ const foldersIn = (folder: string) => {
 
 /**
  * What the project finder offers from `projectFolders`, each marked if
- * `isAdded` says it's a project already. (`flatMap`: each project folder
- * gives a list, and the lists are joined into one.)
+ * `isAdded` says it's a project already, and if `isHidden` says the user hid
+ * it. (`flatMap`: each project folder gives a list, and the lists are joined
+ * into one.)
  */
 export const findCandidates = (
   projectFolders: readonly string[],
   isAdded: (folder: string) => boolean,
+  isHidden: (folder: string) => boolean,
 ): Candidate[] =>
   projectFolders.flatMap((projectFolder) =>
     foldersIn(projectFolder)
@@ -99,5 +101,6 @@ export const findCandidates = (
           ...launchersIn(folder),
         ],
         added: isAdded(folder),
+        hidden: isHidden(folder),
       })),
   );

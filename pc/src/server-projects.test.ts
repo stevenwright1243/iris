@@ -83,13 +83,14 @@ const makeProjectFolder = () => {
 const inTest = (projects: string, exampleFolder: string) =>
   exampleFolder.replace(EXAMPLE_PROJECTS, projects);
 
-// Settings with the made project folder as the one project folder, and
-// mobile novels as a project in it.
+// Settings with the made project folder as the one project folder, mobile
+// novels as a project in it, and notes hidden.
 const useMadeProjects = async () => {
   const projects = makeProjectFolder();
   writeSettings({
     allowedPhone: PHONE,
     projectFolders: [projects],
+    hiddenFolders: [path.join(projects, 'notes')],
     projects: [
       { ...PROJECTS[1], folder: path.join(projects, 'mobile-novels') },
       PROJECTS[0],
@@ -169,6 +170,63 @@ describe('the project finder', () => {
     expect(await send({ type: 'scan' })).toEqual({
       status: 200,
       body: { type: 'candidates', candidates: [] },
+    });
+  });
+});
+
+describe('hiding found folders', () => {
+  // Whether the scan marks the folder named `name` hidden.
+  const hiddenNow = async (name: string) => {
+    const { body } = await send({ type: 'scan' });
+    return (
+      body as { candidates: { name: string; hidden: boolean }[] }
+    ).candidates.find((candidate) => candidate.name === name)?.hidden;
+  };
+  // The example command, its folder moved to the made project folder.
+  const exampleFor = (file: string, projects: string, folder?: string) => {
+    const command = example(file) as { folder: string };
+    return {
+      ...command,
+      folder: folder ?? inTest(projects, command.folder),
+    };
+  };
+
+  it('shows one again, and hides it, saved in the settings file', async () => {
+    const projects = await useMadeProjects();
+    const notes = path.join(projects, 'notes');
+    const shown = await send(exampleFor('show-folder.json', projects));
+    expect(shown.status).toBe(200);
+    expect((shown.body as { type: string }).type).toBe('fullState');
+    expect(savedFile().hiddenFolders).toEqual([]);
+    expect(await hiddenNow('notes')).toBe(false);
+
+    const hidden = await send(exampleFor('hide-folder.json', projects));
+    expect(hidden.status).toBe(200);
+    expect(savedFile().hiddenFolders).toEqual([notes]);
+    expect(await hiddenNow('notes')).toBe(true);
+  });
+
+  it('changes nothing when hiding one hidden already, however written', async () => {
+    const projects = await useMadeProjects();
+    const notes = path.join(projects, 'notes');
+    await send(
+      exampleFor('hide-folder.json', projects, `${notes.toUpperCase()}\\`),
+    );
+    expect(savedFile().hiddenFolders).toEqual([notes]);
+  });
+
+  it('hides a folder that no longer exists, but not a partial path', async () => {
+    const projects = await useMadeProjects();
+    const gone = path.join(projects, 'gone');
+    expect(
+      (await send(exampleFor('hide-folder.json', projects, gone))).status,
+    ).toBe(200);
+    expect(savedFile().hiddenFolders).toContain(gone);
+    expect(
+      await send(exampleFor('hide-folder.json', projects, 'notes')),
+    ).toEqual({
+      status: 400,
+      body: expect.objectContaining({ code: 'badCommand' }),
     });
   });
 });

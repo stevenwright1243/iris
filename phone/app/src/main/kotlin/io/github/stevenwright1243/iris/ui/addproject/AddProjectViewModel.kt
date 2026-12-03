@@ -4,24 +4,42 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.stevenwright1243.iris.data.Candidate
 import io.github.stevenwright1243.iris.data.CommandAnswer
+import io.github.stevenwright1243.iris.data.FoldStore
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.ScanAnswer
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 // Holds the Add project screen's state: what the PC app found in its project
-// folders, the form being filled in (from a found folder, or typed), and
-// adding it. Kept in a ViewModel so it all survives a rotation.
+// folders (folded away or not, some hidden), the form being filled in (from
+// a found folder, or typed), and adding it. Kept in a ViewModel so it all
+// survives a rotation.
 class AddProjectViewModel(
     private val pcLink: PcLink,
+    private val foldStore: FoldStore,
 ) : ViewModel() {
     private val _found = MutableStateFlow<Found>(Found.Looking)
 
     /** What the PC app found to add. */
     val found: StateFlow<Found> = _found.asStateFlow()
+
+    /**
+     * Whether the found list is folded away, as the user last left it.
+     * (`stateIn`: the store's flow, kept as a current value while the
+     * screen's open; false until it's read.)
+     */
+    val folded: StateFlow<Boolean> =
+        foldStore.folded.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    private val _hiddenOpen = MutableStateFlow(false)
+
+    /** Whether the hidden folders are shown (under Hidden), to show one again. */
+    val hiddenOpen: StateFlow<Boolean> = _hiddenOpen.asStateFlow()
 
     private val _form = MutableStateFlow(Form())
 
@@ -54,7 +72,10 @@ class AddProjectViewModel(
         }
     }
 
-    /** Fills the form from a found folder: its name, and its first command. */
+    /**
+     * Fills the form from a found folder: its name, and its first command.
+     * The found list then folds away, bringing the form into view.
+     */
     fun pick(candidate: Candidate) {
         _form.value =
             Form(
@@ -63,6 +84,45 @@ class AddProjectViewModel(
                 command = candidate.commands.firstOrNull().orEmpty(),
                 choices = candidate.commands,
             )
+        fold(true)
+    }
+
+    /** Folds the found list away, or opens it; remembered for next time. */
+    fun fold(folded: Boolean) {
+        viewModelScope.launch { foldStore.save(folded) }
+    }
+
+    /** Shows or closes the hidden folders. */
+    fun openHidden(open: Boolean) {
+        _hiddenOpen.value = open
+    }
+
+    /**
+     * Hides a found folder (kept by the PC app, so it stays hidden), or
+     * shows it again. It moves once the PC app has saved it.
+     */
+    fun setHidden(
+        candidate: Candidate,
+        hidden: Boolean,
+    ) {
+        viewModelScope.launch {
+            when (val answer = pcLink.setFolderHidden(candidate.folder, hidden)) {
+                is CommandAnswer.Done -> {
+                    _found.update { found ->
+                        if (found !is Found.Candidates) return@update found
+                        Found.Candidates(
+                            found.candidates.map {
+                                if (it.folder == candidate.folder) it.copy(hidden = hidden) else it
+                            },
+                        )
+                    }
+                }
+
+                is CommandAnswer.NotDone -> {
+                    _message.value = answer.message
+                }
+            }
+        }
     }
 
     /** The form as the user has changed it. */

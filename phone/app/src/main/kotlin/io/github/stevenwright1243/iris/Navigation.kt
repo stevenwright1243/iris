@@ -74,7 +74,7 @@ fun MainNavigation() {
                 }
                 entry<AddProject> {
                     AddProjectScreen(
-                        viewModel = viewModel { AddProjectViewModel(app.pcLink) },
+                        viewModel = viewModel { AddProjectViewModel(app.pcLink, app.foldStore) },
                         onDone = { backStack.removeLastOrNull() },
                     )
                 }

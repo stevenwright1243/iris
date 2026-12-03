@@ -40,7 +40,10 @@ export const commandIn = (body: unknown): Command | undefined => {
     return { type, name, folder, command };
   }
   if (
-    (type === 'addProjectFolder' || type === 'removeProjectFolder') &&
+    (type === 'addProjectFolder' ||
+      type === 'removeProjectFolder' ||
+      type === 'hideFolder' ||
+      type === 'showFolder') &&
     isText(folder)
   ) {
     return { type, folder };
@@ -92,6 +95,10 @@ export const replyTo = async (
       return fromAnswer(core.addProjectFolder(command.folder));
     case 'removeProjectFolder':
       return fromAnswer(core.removeProjectFolder(command.folder));
+    case 'hideFolder':
+      return fromAnswer(core.setFolderHidden(command.folder, true));
+    case 'showFolder':
+      return fromAnswer(core.setFolderHidden(command.folder, false));
     case 'editProject':
       return fromAnswer(core.editProject(command));
     case 'reorderProjects':

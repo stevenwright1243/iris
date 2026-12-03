@@ -49,12 +49,16 @@ export interface Settings {
   port: number;
   // Where the project finder looks for projects to add.
   projectFolders: string[];
+  // Folders the user hid from what the project finder offers (the phone's
+  // Add project list shows them apart, to show again).
+  hiddenFolders: string[];
 }
 
 // What a setting is when nothing (or nothing usable) has been saved.
 export const DEFAULTS: Settings = {
   hostConfigFolder: 'C:\\Program Files\\Apollo\\config',
   projectFolders: [],
+  hiddenFolders: [],
   projects: [],
   allowedPhone: null,
   port: 4870,
@@ -139,15 +143,20 @@ const known = (saved: Saved): Settings => ({
   projectFolders: Array.isArray(saved.projectFolders)
     ? saved.projectFolders.filter(isText)
     : DEFAULTS.projectFolders,
+  hiddenFolders: Array.isArray(saved.hiddenFolders)
+    ? saved.hiddenFolders.filter(isText)
+    : DEFAULTS.hiddenFolders,
 });
 
 // What a save writes back of the known settings. Not the lists (projects,
-// project folders) unless they're being changed: the file's own lists keep
-// entries this version can't use, and the fields of each it doesn't know.
+// project folders, hidden folders) unless they're being changed: the file's
+// own lists keep entries this version can't use, and the fields of each it
+// doesn't know.
 const knownToWrite = (saved: Saved): Partial<Settings> => {
   const settings: Partial<Settings> = known(saved);
   delete settings.projects;
   delete settings.projectFolders;
+  delete settings.hiddenFolders;
   return settings;
 };
 
@@ -189,7 +198,7 @@ export const unusableProjects = (folder: string): string[] => {
  * one entry at a time, onto the file's own list.
  */
 export type SettingsChanges = Partial<
-  Omit<Settings, 'projects' | 'projectFolders'>
+  Omit<Settings, 'projects' | 'projectFolders' | 'hiddenFolders'>
 >;
 
 /** Saves changes to the settings, keeping every other field in the file. */
@@ -383,5 +392,27 @@ export const addingProjectFolder = (folder: string): Change =>
  */
 export const removingProjectFolder = (folder: string): Change =>
   changingList('projectFolders', (entries) =>
+    entries.filter((entry) => !isText(entry) || !samePath(entry, folder)),
+  );
+
+// Whether `entries` (a list from the file) names `folder`, however written.
+const names = (entries: unknown[], folder: string) =>
+  entries.some((entry) => isText(entry) && samePath(entry, folder));
+
+/**
+ * The change that hides a folder from what the project finder offers; one
+ * hidden already stays as it is.
+ */
+export const hidingFolder = (folder: string): Change =>
+  changingList('hiddenFolders', (entries) =>
+    names(entries, folder) ? entries : [...entries, folder],
+  );
+
+/**
+ * The change that shows a hidden folder again, however it's written there;
+ * entries this version can't read stay.
+ */
+export const showingFolder = (folder: string): Change =>
+  changingList('hiddenFolders', (entries) =>
     entries.filter((entry) => !isText(entry) || !samePath(entry, folder)),
   );
