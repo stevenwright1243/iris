@@ -8,9 +8,21 @@
       "added": true
     },
     {
+      "folder": "C:\\Iris-test\\projects\\notes",
+      "name": "notes",
+      "commands": [],
+      "added": false
+    },
+    {
       "folder": "C:\\Iris-test\\projects\\serplora",
       "name": "serplora",
       "commands": ["npm run dev", "npm run test"],
+      "added": false
+    },
+    {
+      "folder": "C:\\Iris-test\\projects\\studio",
+      "name": "studio",
+      "commands": ["start-studio.bat", "powershell -NoProfile -File serve.ps1"],
       "added": false
     }
   ]

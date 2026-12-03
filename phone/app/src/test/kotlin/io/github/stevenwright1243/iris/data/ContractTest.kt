@@ -148,10 +148,17 @@ class ContractTest {
                         listOf("npm start", "npm run build"),
                         added = true,
                     ),
+                    Candidate("C:\\Iris-test\\projects\\notes", "notes", emptyList(), added = false),
                     Candidate(
                         "C:\\Iris-test\\projects\\serplora",
                         "serplora",
                         listOf("npm run dev", "npm run test"),
+                        added = false,
+                    ),
+                    Candidate(
+                        "C:\\Iris-test\\projects\\studio",
+                        "studio",
+                        listOf("start-studio.bat", "powershell -NoProfile -File serve.ps1"),
                         added = false,
                     ),
                 ),

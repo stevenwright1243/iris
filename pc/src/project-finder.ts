@@ -1,14 +1,50 @@
-// The project finder: looks one level down in each project folder for
-// folders with a package.json, and offers each as a project to add, with its
-// scripts as the commands to choose from. Only reads; a folder or file it
-// can't read is skipped (or offered with no commands), never an error.
+// The project finder: offers every folder one level down in each project
+// folder as a project to add, with the commands it can find there to choose
+// from: a package.json's scripts, then launcher files (start-comfyui.bat,
+// start-basalt.ps1). A folder with none is still offered, and the user types
+// its command. Hidden folders (a name starting with `.` or `$`) are left out.
+// Only reads; a folder or file it can't read is skipped (or offered with no
+// commands), never an error.
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Candidate } from './contract';
 
+// A launcher: a batch or PowerShell file whose name starts with one of these
+// words, any case (`RUN_Launcher.bat`, `start-basalt.ps1`; not
+// `stop-basalt.ps1`). `i`: ignore case.
+const LAUNCHER = /^(start|run|launch|serve).*\.(bat|cmd|ps1)$/i;
+
+// The command that runs a launcher, from its own folder: a batch file by its
+// name, a PowerShell file through PowerShell (which won't run a .ps1 named on
+// its own). A name with spaces is quoted.
+const launcherCommand = (file: string) => {
+  const name = file.includes(' ') ? `"${file}"` : file;
+  return file.toLowerCase().endsWith('.ps1')
+    ? `powershell -NoProfile -File ${name}`
+    : name;
+};
+
+// The launchers just inside `folder` as commands: those starting with
+// "start" first, then the rest, each group by name. None if it can't be read.
+const launchersIn = (folder: string): string[] => {
+  try {
+    const starts = (file: string) => /^start/i.test(file);
+    return fs
+      .readdirSync(folder, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && LAUNCHER.test(entry.name))
+      .map((entry) => entry.name)
+      .sort(
+        (a, b) => Number(starts(b)) - Number(starts(a)) || a.localeCompare(b),
+      )
+      .map(launcherCommand);
+  } catch {
+    return [];
+  }
+};
+
 // The scripts in a package.json, as commands: `npm start` first (npm's own
 // shorthand), then `npm run <script>` for each other, in the file's order.
-// None when the file can't be read.
+// None when there's no such file or it can't be read.
 const commandsIn = (packageFile: string): string[] => {
   try {
     const { scripts } = JSON.parse(
@@ -29,12 +65,13 @@ const commandsIn = (packageFile: string): string[] => {
   }
 };
 
-// The folders just inside `folder`, by name; none if it can't be read.
+// The folders just inside `folder`, by name, leaving out hidden ones; none
+// if it can't be read.
 const foldersIn = (folder: string) => {
   try {
     return fs
       .readdirSync(folder, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
+      .filter((entry) => entry.isDirectory() && !/^[.$]/.test(entry.name))
       .map((entry) => entry.name)
       .sort((a, b) => a.localeCompare(b));
   } catch {
@@ -54,11 +91,13 @@ export const findCandidates = (
   projectFolders.flatMap((projectFolder) =>
     foldersIn(projectFolder)
       .map((name) => path.join(projectFolder, name))
-      .filter((folder) => fs.existsSync(path.join(folder, 'package.json')))
       .map((folder) => ({
         folder,
         name: path.basename(folder),
-        commands: commandsIn(path.join(folder, 'package.json')),
+        commands: [
+          ...commandsIn(path.join(folder, 'package.json')),
+          ...launchersIn(folder),
+        ],
         added: isAdded(folder),
       })),
   );

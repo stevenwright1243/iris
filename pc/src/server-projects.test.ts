@@ -46,7 +46,8 @@ const savedFile = () =>
 
 // The example's project folder, `C:\Iris-test\projects`, made for real in
 // the test's temporary data folder: mobile-novels (already a project) and
-// serplora, each with a package.json, plus a folder with none and a file.
+// serplora, each with a package.json; studio, with launcher files and some
+// that aren't; notes, with nothing to run; a hidden folder; and a file.
 const EXAMPLE_PROJECTS = 'C:\\Iris-test\\projects';
 const makeProjectFolder = () => {
   const projects = path.join(fake.folder, 'projects');
@@ -65,6 +66,15 @@ const makeProjectFolder = () => {
     JSON.stringify({ scripts: { dev: 'vite', test: 'vitest' } }),
   );
   write('notes', 'todo.txt', 'not a project');
+  for (const file of [
+    'stop-studio.bat',
+    'serve.ps1',
+    'helper.py',
+    'start-studio.bat',
+  ]) {
+    write('studio', file, 'echo');
+  }
+  write('.cache', 'start.bat', 'echo');
   fs.writeFileSync(path.join(projects, 'readme.txt'), 'a file, not a folder');
   return projects;
 };
@@ -100,7 +110,7 @@ const addSerplora = (projects: string, changes: object = {}) => {
 };
 
 describe('the project finder', () => {
-  it('offers each folder with a package.json, one level down, with its scripts', async () => {
+  it('offers each folder one level down, with its scripts and launchers', async () => {
     const projects = await useMadeProjects();
     const expected = example('candidates.json') as {
       candidates: { folder: string }[];
@@ -126,6 +136,32 @@ describe('the project finder', () => {
         .candidates,
     ).toContainEqual(
       expect.objectContaining({ name: 'serplora', commands: [] }),
+    );
+  });
+
+  it('offers a package.json’s scripts first, then launchers, a name with spaces quoted', async () => {
+    const projects = await useMadeProjects();
+    const both = path.join(projects, 'both');
+    fs.mkdirSync(both);
+    fs.writeFileSync(
+      path.join(both, 'package.json'),
+      JSON.stringify({ scripts: { start: 'vite' } }),
+    );
+    fs.writeFileSync(path.join(both, 'Run Both.cmd'), 'echo');
+    fs.writeFileSync(path.join(both, 'Launch it.ps1'), 'echo');
+    const { body } = await send({ type: 'scan' });
+    expect(
+      (body as { candidates: { name: string; commands: string[] }[] })
+        .candidates,
+    ).toContainEqual(
+      expect.objectContaining({
+        name: 'both',
+        commands: [
+          'npm start',
+          'powershell -NoProfile -File "Launch it.ps1"',
+          '"Run Both.cmd"',
+        ],
+      }),
     );
   });
 
@@ -397,10 +433,12 @@ describe('the project folders', () => {
       'mobile novels',
     );
     expect(fs.readdirSync(projects).sort()).toEqual([
+      '.cache',
       'mobile-novels',
       'notes',
       'readme.txt',
       'serplora',
+      'studio',
     ]);
   });
 

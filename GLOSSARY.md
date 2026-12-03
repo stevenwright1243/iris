@@ -27,7 +27,7 @@ A folder the PC app looks in (one level down) for projects to add, e.g. `C:\AI`.
 _Avoid_: workspace, root, search path
 
 **Candidate**:
-A folder the project finder offers as a project to add: one with a package.json inside a project folder, with its scripts as the commands to choose from. Iris keeps one project per folder.
+A folder the project finder offers as a project to add: any folder just inside a project folder, with the commands found there to choose from (a package.json's scripts, then launcher files such as `start-comfyui.bat`), or none, when the user types one. Iris keeps one project per folder.
 _Avoid_: suggestion, match
 
 ## Inside the PC app

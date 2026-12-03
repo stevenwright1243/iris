@@ -63,9 +63,13 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
 - `start.json`, `stop.json`: the commands to start and stop a project, by
   its id.
 - `scan.json`: asks what the PC app could add; `candidates.json`, its
-  answer: each folder one level down in a project folder that has a
-  package.json, with its name, the commands its scripts give (`npm start`
-  first, then `npm run <script>`), and whether it's a project already.
+  answer: each folder one level down in a project folder (not hidden ones,
+  whose names start with `.` or `$`), with its name, the commands found in
+  it, and whether it's a project already. The commands: a package.json's
+  scripts (`npm start` first, then `npm run <script>`), then its launchers,
+  the `.bat`, `.cmd` and `.ps1` files whose names start with start, run,
+  launch or serve (start first; a `.ps1` through `powershell -NoProfile
+  -File`; a name with spaces quoted). A folder with none has no commands.
 - `add-project.json`: adds a project (a blank or missing `name` means the
   folder's name); one project per folder. `add-project-folder.json`,
   `remove-project-folder.json`: change the project folders (removing one
