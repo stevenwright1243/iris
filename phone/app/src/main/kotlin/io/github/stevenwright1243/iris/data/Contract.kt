@@ -49,6 +49,12 @@ data class Shortcut(
     val icon: String? = null,
     /** What its last tap came to, when that's worth saying; shown once it stops being busy. */
     val outcome: ShortcutOutcome? = null,
+    /** A switch that can warn while it's on: worth watching in the background then. */
+    val canWarn: Boolean = false,
+    /** What needs the user, in words for them, while it's on; null when nothing does. */
+    val warning: String? = null,
+    /** The Android app that goes with it (a package name), which its warning opens; null if none. */
+    val phoneApp: String? = null,
 )
 
 /** A switch (on and off), an app (opened and closed) or an action (one command). */

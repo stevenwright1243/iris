@@ -466,6 +466,31 @@ class ShortcutGridViewModelTest {
         }
 
     @Test
+    fun `asks for the background watch when a switch that can warn comes on, and shows its warning`() =
+        runTest {
+            var asked = 0
+            val viewModel = ProjectsViewModel(link, { _, _ -> true }, { asked++ }) { true }
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+            link.state.value = PcLinkState.Connected(example)
+            assertEquals(0, asked)
+            // Voice on and warning; Quiet can warn, but is off.
+            val warning = ContractExamples.message("full-state-warning.json") as FullState
+            link.state.value = PcLinkState.Connected(warning)
+            assertEquals(1, asked)
+            assertEquals(warning.shortcuts[0].warning, viewModel.tiles()["Voice"]?.warning)
+            assertEquals("Voice: ${warning.shortcuts[0].warning}", viewModel.message.value)
+            // The same switches still on: not asked again.
+            link.state.value =
+                PcLinkState.Connected(warning.copy(shortcuts = warning.shortcuts.map { it.copy(warning = null) }))
+            assertEquals(1, asked)
+            // Off, then on again: asked again.
+            val off = warning.copy(shortcuts = warning.shortcuts.map { it.copy(state = ShortcutState.Off) })
+            link.state.value = PcLinkState.Connected(off)
+            link.state.value = PcLinkState.Connected(warning)
+            assertEquals(2, asked)
+        }
+
+    @Test
     fun `turns a switch off when it's on, on when it's off or can't be told`() =
         runTest {
             val viewModel = watchedViewModel()

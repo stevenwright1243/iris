@@ -4,6 +4,25 @@
     <!-- To reach the PC app over Tailscale. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- The background watch (watch/WarningWatchService.kt): its notifications,
+         and running as a foreground service that keeps a connection to another
+         device, the PC (connectedDevice, which asks for CHANGE_NETWORK_STATE
+         as well). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+
+    <!-- To open the app that goes with a shortcut (AudioRelay for Voice) from
+         its warning: Android shows an app only the apps it says it looks for.
+         Any app with a start screen, since which one comes from the PC app. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".IrisApp"
         android:allowBackup="true"
@@ -22,6 +41,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".watch.WarningWatchService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
     </application>
 
 </manifest>

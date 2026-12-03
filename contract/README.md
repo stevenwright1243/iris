@@ -74,10 +74,19 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
   when worth saying: why it didn't work (`ok` false), or an action's last
   line of output; the phone app shows it when the shortcut stops being
   busy. A phone app shows a kind or state it doesn't know as unknown.
+  `canWarn` (only when true): a switch that can warn while it's on, which
+  a phone app may keep watching in the background while it's on;
+  `warning`, only while it's on and something needs the user: what, in
+  words for them (Voice: the phone's AudioRelay has been disconnected a
+  while). `phoneApp`, when it has one: the Android app that goes with it,
+  by package name, which a phone app opens from its warning.
 - `full-state-no-host.json`: a full state whose host config folder is
   missing, so `artemis` has only a `problem`.
 - `full-state-every-state.json`: a full state with a project in each state,
   and shortcuts busy, unknown, and with a failed and a good outcome.
+- `full-state-warning.json`: a full state with a switch that's on and
+  warning (with the app that goes with it), and one that can warn but is
+  off, so has no warning.
 - `shortcut.json`: a tap on a shortcut: `do` is `on` or `off` for a switch,
   `open` or `close` for an app, `run` for an action (anything else, for
   that kind, is refused with `wrong-for-shortcut.json`). Asking for what

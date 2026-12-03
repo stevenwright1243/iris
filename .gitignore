@@ -10,6 +10,8 @@ local.properties
 # Logs and scratch
 *.log
 logs/
+# Written by the Voice watcher while the phone's mic is disconnected.
+tools/voice/voice-warning.txt
 
 # Node / Electron (pc/)
 node_modules/

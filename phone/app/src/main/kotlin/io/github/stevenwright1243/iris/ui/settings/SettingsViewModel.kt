@@ -7,7 +7,9 @@ import io.github.stevenwright1243.iris.data.FolderListing
 import io.github.stevenwright1243.iris.data.PcAddressStore
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
+import io.github.stevenwright1243.iris.data.WarningSettingStore
 import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowser
+import io.github.stevenwright1243.iris.watch.WarningWatch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -17,11 +19,31 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 // Holds the Settings screen's state: the saved PC address, and saving a new
-// one; and the PC app's project folders, adding and removing them.
+// one; whether warnings come as notifications; and the PC app's project
+// folders, adding and removing them.
 class SettingsViewModel(
     private val store: PcAddressStore,
     private val pcLink: PcLink,
+    private val warningSetting: WarningSettingStore,
+    private val warningWatch: WarningWatch,
 ) : ViewModel() {
+    /** Whether a shortcut's warning comes as a notification (the background watch). */
+    val warnInNotification: StateFlow<Boolean> =
+        warningSetting.enabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    /** Turns warnings as notifications on or off; on starts the watch if there's something to watch. */
+    fun setWarnInNotification(enabled: Boolean) {
+        viewModelScope.launch {
+            warningSetting.save(enabled)
+            if (enabled) warningWatch.keepWatching()
+        }
+    }
+
+    /** Says why warnings can't be turned on ([text]: Android refused notifications). */
+    fun notificationsRefused(text: String) {
+        _message.value = text
+    }
+
     /** The saved address; null until it's been read (or if none is saved). */
     val savedAddress: StateFlow<String?> =
         store.address.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)

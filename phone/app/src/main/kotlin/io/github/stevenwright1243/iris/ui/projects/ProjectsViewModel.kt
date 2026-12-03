@@ -15,6 +15,7 @@ import io.github.stevenwright1243.iris.data.ShortcutKind
 import io.github.stevenwright1243.iris.data.ShortcutState
 import io.github.stevenwright1243.iris.data.WebPageOpener
 import io.github.stevenwright1243.iris.data.isWebAddress
+import io.github.stevenwright1243.iris.watch.WarningWatch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,8 +32,17 @@ import kotlinx.coroutines.launch
 class ProjectsViewModel(
     private val pcLink: PcLink,
     private val artemis: ArtemisLauncher,
+    // Before `webPages` so the tests' trailing `{ }` still means `webPages`.
+    private val warningWatch: WarningWatch = WarningWatch {},
     private val webPages: WebPageOpener,
 ) : ViewModel() {
+    // The switches that can warn and were on, by id, as last seen: the
+    // background watch is asked for when that changes and isn't empty.
+    private var warnersOn = emptySet<String>()
+
+    // Each shortcut's warning as last shown, by id.
+    private var warnings = emptyMap<String, String>()
+
     // A tap (Start or Stop) whose result isn't shown yet: the project's state
     // when tapped, and whether the PC app has answered (its push with the
     // new state can come before or after its answer).
@@ -157,6 +167,19 @@ class ProjectsViewModel(
     private fun noteShortcuts(state: FullState) {
         val before = shownShortcuts
         shownShortcuts = state.shortcuts.associate { it.id to it.state }
+        val warners =
+            state.shortcuts
+                .filter { it.canWarn && it.state == ShortcutState.On }
+                .map { it.id }
+                .toSet()
+        if (warners != warnersOn && warners.isNotEmpty()) warningWatch.keepWatching()
+        warnersOn = warners
+        // A warning that's new since the last state is said once, too.
+        val warningsBefore = warnings
+        warnings = state.shortcuts.mapNotNull { shortcut -> shortcut.warning?.let { shortcut.id to it } }.toMap()
+        state.shortcuts
+            .lastOrNull { it.warning != null && warningsBefore[it.id] != it.warning }
+            ?.let { _message.value = "${it.name}: ${it.warning}" }
         state.shortcuts
             .lastOrNull { before[it.id] == ShortcutState.Busy && it.state != ShortcutState.Busy && it.outcome != null }
             ?.let { _message.value = it.outcome?.text }
@@ -348,6 +371,7 @@ class ProjectsViewModel(
             canTap = live && !isPending && it.state != ShortcutState.Busy && it.kind != ShortcutKind.Unknown,
             icon = it.icon?.let { tag -> icons["${it.id}?$tag"] },
             failed = it.outcome?.ok == false,
+            warning = it.warning,
         )
     }
 
@@ -396,6 +420,8 @@ data class ShortcutTile(
     val icon: ByteArray? = null,
     /** Whether its last tap didn't work (the message said why). */
     val failed: Boolean = false,
+    /** What needs the user about it now (a switch that's on); null when nothing does. */
+    val warning: String? = null,
 ) {
     // A ByteArray compares by identity, not content, so Kotlin asks for
     // these to be written out; two tiles are the same if their icons are
@@ -408,6 +434,7 @@ data class ShortcutTile(
             state == other.state &&
             canTap == other.canTap &&
             failed == other.failed &&
+            warning == other.warning &&
             icon.contentEquals(other.icon)
 
     override fun hashCode() = id.hashCode() * 31 + state.hashCode()

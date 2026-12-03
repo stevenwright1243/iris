@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The notifications' small icon: Iris's target (the app icon's rings) in
+     one colour, as Android draws status bar icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- The outer ring: a circle of radius 10 with one of 7.5 cut out. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M12,2a10,10 0,1 0,0.001 0zM12,4.5a7.5,7.5 0,1 1,-0.001 0z" />
+    <!-- The middle ring. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M12,6a6,6 0,1 0,0.001 0zM12,8.5a3.5,3.5 0,1 1,-0.001 0z" />
+    <!-- The centre. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,10.5a1.5,1.5 0,1 0,0.001 0z" />
+</vector>

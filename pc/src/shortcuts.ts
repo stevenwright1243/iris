@@ -5,6 +5,7 @@
 // taps have started and how they came out.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 import {
   SHORTCUT_BUSY,
   WRONG_FOR_SHORTCUT,
@@ -99,6 +100,22 @@ const lastLine = (logFile: string) => {
       .map((line) => line.trim())
       .filter((line) => line !== '');
     return lines.at(-1)?.slice(0, 200);
+  } catch {
+    return undefined;
+  }
+};
+
+// A switch's warning: the first line with text of its `warning` file (a
+// full path, or one in its folder), at most 200 characters; undefined if
+// the file isn't there or has no text.
+const warningIn = (file: string, folder: string) => {
+  try {
+    const text = fs.readFileSync(path.resolve(folder, file), 'utf8');
+    const line = text
+      .split(/\r?\n/)
+      .map((each) => each.trim())
+      .find((each) => each !== '');
+    return line?.slice(0, 200);
   } catch {
     return undefined;
   }
@@ -370,6 +387,14 @@ export const createShortcuts = (
         const state = stateOf(shortcut);
         const outcome = outcomes.get(shortcut.id);
         const icon = shortcut.icon && iconTag(shortcut.icon);
+        // Only a switch can have a warning file, and it counts only while on.
+        const warningFile =
+          shortcut.kind === 'switch' ? shortcut.warning : undefined;
+        const warns = warningFile !== undefined;
+        const warning =
+          warns && state === 'on'
+            ? warningIn(warningFile, shortcut.folder)
+            : undefined;
         return {
           id: shortcut.id,
           name: shortcut.name,
@@ -377,6 +402,9 @@ export const createShortcuts = (
           state,
           ...(icon && { icon }),
           ...(outcome && { outcome }),
+          ...(warns && { canWarn: true as const }),
+          ...(warning && { warning }),
+          ...(shortcut.phoneApp && { phoneApp: shortcut.phoneApp }),
         };
       }),
     tap,

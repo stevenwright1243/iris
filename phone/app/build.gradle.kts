@@ -34,8 +34,8 @@ android {
         targetSdk = 37
         // Raise both before building an APK to send to the phone
         // (docs/agents/phone-trial.md): the Settings screen shows the name.
-        versionCode = 19
-        versionName = "0.11.0"
+        versionCode = 20
+        versionName = "0.12.0"
     }
 
     // Names the built APK after the version (`iris-0.2.1-debug.apk`), so

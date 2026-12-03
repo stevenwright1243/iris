@@ -54,18 +54,32 @@ interface ShortcutBase {
   folder: string;
   /** Its icon: an `.ico`, `.exe` or `.dll` (`,<index>` picks one), or `.png`. */
   icon?: string;
+  /**
+   * The Android app that goes with it on the phone, by package name (e.g.
+   * AudioRelay's for Voice): what tapping its warning notification opens.
+   */
+  phoneApp?: string;
 }
 
 /**
  * One of the user's shortcuts, by kind (`&`: the base's fields as well).
- * A switch runs `on` or `off` and is on while `isOn` says so; an app runs
+ * A switch runs `on` or `off` and is on while `isOn` says so; while it's on
+ * and its `warning` file is there (a full path, or one in its folder), the
+ * file's first line is a warning for the phone (Voice's watcher writes one
+ * when the phone's mic has been disconnected a while). An app runs
  * `open`, is running while a process is under `processes` (its folder unless
  * given), and is closed by `close` if given, otherwise the way a project is
  * stopped; an action runs `run`.
  */
 export type Shortcut = ShortcutBase &
   (
-    | { kind: 'switch'; on: string; off: string; isOn: ShortcutCheck }
+    | {
+        kind: 'switch';
+        on: string;
+        off: string;
+        isOn: ShortcutCheck;
+        warning?: string;
+      }
     | { kind: 'app'; open: string; close?: string; processes: string }
     | { kind: 'action'; run: string }
   );
@@ -201,18 +215,31 @@ const readShortcut = (saved: unknown): Shortcut | string => {
   if (!isObject(saved)) {
     return 'not a shortcut';
   }
-  const { id, name, folder, icon, kind } = saved;
+  const { id, name, folder, icon, phoneApp, kind } = saved;
   if (!isText(id)) return 'no id';
   if (!isText(name)) return 'no name';
   if (!isText(folder)) return 'no folder';
-  const base = { id, name, folder, ...(isText(icon) && { icon }) };
+  const base = {
+    id,
+    name,
+    folder,
+    ...(isText(icon) && { icon }),
+    ...(isText(phoneApp) && { phoneApp }),
+  };
   if (kind === 'switch') {
-    const { on, off } = saved;
+    const { on, off, warning } = saved;
     if (!isText(on)) return 'no on command';
     if (!isText(off)) return 'no off command';
     const isOn = readCheck(saved.isOn);
     if (typeof isOn === 'string') return isOn;
-    return { ...base, kind, on, off, isOn };
+    return {
+      ...base,
+      kind,
+      on,
+      off,
+      isOn,
+      ...(isText(warning) && { warning }),
+    };
   }
   if (kind === 'app') {
     const { open, close, processes } = saved;

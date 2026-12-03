@@ -81,4 +81,13 @@
     <string name="cancel">Cancel</string>
     <string name="pc_address">The PC\'s Tailscale name</string>
     <string name="pc_address_help">Its MagicDNS name, e.g. hyte.your-tailnet.ts.net (add :port if the PC app doesn\'t use 4870).</string>
+    <string name="shortcut_needs_you">Needs you</string>
+    <string name="warnings_heading">Warnings</string>
+    <string name="warn_in_notification">Warn me in a notification</string>
+    <string name="warn_in_notification_help">While Voice is on, Iris keeps watching in the background (with a quiet notification) and tells you if AudioRelay stays disconnected. Tapping the warning opens AudioRelay.</string>
+    <string name="notifications_refused">Iris can\'t warn you without notifications. Allow them in Android\'s settings for Iris, then turn this on again.</string>
+    <string name="watching_channel">Watching in the background</string>
+    <string name="warnings_channel">Warnings</string>
+    <string name="watching_title">Watching Voice</string>
+    <string name="watching_text">Iris will tell you if something needs you.</string>
 </resources>

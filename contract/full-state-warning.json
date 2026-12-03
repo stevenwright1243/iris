@@ -1,0 +1,40 @@
+{
+  "type": "fullState",
+  "protocolVersion": 1,
+  "projects": [
+    {
+      "id": "p-mobile-novels",
+      "name": "mobile novels",
+      "folder": "C:\\AI\\mobile-novels",
+      "command": "npm start",
+      "order": 0,
+      "webAddress": "http://100.112.64.125:5173/",
+      "state": "running"
+    },
+    {
+      "id": "p-hermit-purple",
+      "name": "Hermit Purple",
+      "folder": "C:\\AI\\hermit-purple",
+      "command": "npm run dev",
+      "order": 1,
+      "state": "stopped"
+    }
+  ],
+  "projectFolders": ["C:\\Iris-test\\projects"],
+  "artemis": {
+    "hostUuid": "6F9E3C1A-2B4D-4E8F-9A0B-1C2D3E4F5A6B",
+    "desktopUuid": "D35C70D0-1A2B-4C3D-8E9F-0A1B2C3D4E5F"
+  },
+  "shortcuts": [
+    {
+      "id": "voice",
+      "name": "Voice",
+      "kind": "switch",
+      "state": "on",
+      "canWarn": true,
+      "warning": "AudioRelay on the phone has been disconnected from the PC for 30 seconds. Open it and tap Connect.",
+      "phoneApp": "com.azefsw.audioconnect"
+    },
+    { "id": "quiet", "name": "Quiet", "kind": "switch", "state": "off", "canWarn": true }
+  ]
+}

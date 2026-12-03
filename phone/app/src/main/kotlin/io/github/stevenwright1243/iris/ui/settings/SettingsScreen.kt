@@ -1,11 +1,17 @@
 package io.github.stevenwright1243.iris.ui.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -17,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -31,9 +38,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.ui.folderbrowser.BrowseButton
@@ -66,6 +75,28 @@ fun SettingsScreen(
     // asked of Android once; `remember` keeps the answer between redraws.
     val context = LocalContext.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+    val warnInNotification by viewModel.warnInNotification.collectAsStateWithLifecycle()
+    val refusedText = stringResource(R.string.notifications_refused)
+    // Asks Android for permission to post notifications (Android 13 and
+    // later ask the user once), then turns warnings on if it's given.
+    val askToNotify =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) viewModel.setWarnInNotification(true) else viewModel.notificationsRefused(refusedText)
+        }
+    val onWarnChange = { enabled: Boolean ->
+        val mustAsk =
+            enabled &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+        if (mustAsk) {
+            askToNotify.launch(
+                Manifest.permission.POST_NOTIFICATIONS,
+            )
+        } else {
+            viewModel.setWarnInNotification(enabled)
+        }
+    }
     SettingsScreen(
         savedAddress = saved,
         version = version,
@@ -80,6 +111,8 @@ fun SettingsScreen(
         onRemoveProjectFolder = viewModel::removeProjectFolder,
         onBrowse = viewModel::browse,
         onMessageShown = viewModel::messageShown,
+        warnInNotification = warnInNotification,
+        onWarnChange = onWarnChange,
     )
 }
 
@@ -96,6 +129,8 @@ internal fun SettingsScreen(
     onRemoveProjectFolder: (String) -> Unit = {},
     onBrowse: () -> Unit = {},
     onMessageShown: () -> Unit = {},
+    warnInNotification: Boolean = false,
+    onWarnChange: (Boolean) -> Unit = {},
 ) {
     // What's typed; it starts as the saved address once that's been read.
     // `rememberSaveable` keeps it through a rotation.
@@ -134,6 +169,7 @@ internal fun SettingsScreen(
             Button(onClick = { onSave(address) }, enabled = address.isNotBlank()) {
                 Text(stringResource(R.string.save))
             }
+            Warnings(warnInNotification, onWarnChange)
             ProjectFolders(projectFolders, onAddProjectFolder, onRemoveProjectFolder, onBrowse)
             if (version != null) {
                 Text(
@@ -143,6 +179,37 @@ internal fun SettingsScreen(
                 )
             }
         }
+    }
+}
+
+// Whether a shortcut's warning (Voice's mic disconnected) comes as a
+// notification: one switch, the whole row tappable, with what it means.
+@Composable
+private fun Warnings(
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(R.string.warnings_heading),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        // `toggleable`: a tap anywhere on the row flips the switch, and a
+        // screen reader reads the row as one switch.
+        Row(
+            Modifier.fillMaxWidth().toggleable(value = enabled, role = Role.Switch, onValueChange = onChange),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.warn_in_notification),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            // `onCheckedChange = null`: the row handles the tap.
+            Switch(checked = enabled, onCheckedChange = null)
+        }
+        Text(stringResource(R.string.warn_in_notification_help), style = MaterialTheme.typography.bodySmall)
     }
 }
 

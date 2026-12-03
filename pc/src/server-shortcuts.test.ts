@@ -140,6 +140,56 @@ describe('a switch', () => {
     expect(await shortcutNow('rgb')).toMatchObject({ state: 'on' });
   });
 
+  it('says its warning file’s first line while on, and none while off', async () => {
+    const warning = example('full-state-warning.json') as {
+      shortcuts: { warning?: string }[];
+    };
+    await useShortcuts([
+      {
+        id: 'voice',
+        name: 'Voice',
+        kind: 'switch',
+        folder: fake.folder,
+        on: 'voice on',
+        off: 'voice off',
+        isOn: { file: path.join(fake.folder, 'voice.on') },
+        // In its folder; the other switch's, a full path.
+        warning: 'voice-warning.txt',
+        phoneApp: 'com.azefsw.audioconnect',
+      },
+      {
+        id: 'quiet',
+        name: 'Quiet',
+        kind: 'switch',
+        folder: fake.folder,
+        on: 'quiet on',
+        off: 'quiet off',
+        isOn: { file: path.join(fake.folder, 'quiet.on') },
+        warning: path.join(fake.folder, 'quiet-warning.txt'),
+      },
+    ]);
+    fs.writeFileSync(path.join(fake.folder, 'voice.on'), '');
+    fs.writeFileSync(
+      path.join(fake.folder, 'voice-warning.txt'),
+      `\r\n  ${warning.shortcuts[0]!.warning}  \r\nmore\r\n`,
+    );
+    fs.writeFileSync(path.join(fake.folder, 'quiet-warning.txt'), 'Not shown');
+    await polls();
+    const response = await fetch(url('/state'));
+    expect(
+      ((await response.json()) as { shortcuts: unknown }).shortcuts,
+    ).toEqual(warning.shortcuts);
+    // The file gone: no warning, but it can still warn.
+    fs.rmSync(path.join(fake.folder, 'voice-warning.txt'));
+    expect(await shortcutNow('voice')).toEqual({
+      name: 'Voice',
+      kind: 'switch',
+      state: 'on',
+      canWarn: true,
+      phoneApp: 'com.azefsw.audioconnect',
+    });
+  });
+
   it('is on while its check command exits with 0, unknown while it hangs', async () => {
     await useShortcuts([
       {

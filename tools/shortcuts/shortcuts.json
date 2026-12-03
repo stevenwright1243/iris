@@ -87,6 +87,8 @@
       "processes": "C:\\AI\\Iris\\tools\\voice",
       "commandLine": "voice-mic\\.ps1\"?\\s*$"
     },
+    "warning": "voice-warning.txt",
+    "phoneApp": "com.azefsw.audioconnect",
     "icon": "C:\\Program Files (x86)\\AudioRelay\\AudioRelay.exe"
   }
 ]

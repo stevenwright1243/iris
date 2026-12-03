@@ -73,6 +73,28 @@ class ContractTest {
     }
 
     @Test
+    fun `reads a switch's warning, and the app that goes with it`() {
+        val shortcuts = (ContractExamples.message("full-state-warning.json") as FullState).shortcuts
+        assertEquals(
+            listOf(
+                Shortcut(
+                    "voice",
+                    "Voice",
+                    ShortcutKind.Switch,
+                    ShortcutState.On,
+                    canWarn = true,
+                    warning =
+                        "AudioRelay on the phone has been disconnected from the PC for 30 seconds. " +
+                            "Open it and tap Connect.",
+                    phoneApp = "com.azefsw.audioconnect",
+                ),
+                Shortcut("quiet", "Quiet", ShortcutKind.Switch, ShortcutState.Off, canWarn = true),
+            ),
+            shortcuts,
+        )
+    }
+
+    @Test
     fun `reads a shortcut kind or state it doesn't know, from a newer PC app, as unknown`() {
         val newer =
             ContractExamples

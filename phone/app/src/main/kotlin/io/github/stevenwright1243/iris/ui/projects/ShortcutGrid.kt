@@ -119,7 +119,12 @@ private fun ShortcutTileView(
         Text(
             stateWord(tile),
             style = MaterialTheme.typography.labelSmall,
-            color = if (tile.failed && tile.kind == ShortcutKind.Action) colours.error else colours.onSurfaceVariant,
+            color =
+                if ((tile.failed && tile.kind == ShortcutKind.Action) || tile.warning != null) {
+                    colours.error
+                } else {
+                    colours.onSurfaceVariant
+                },
             maxLines = 1,
         )
     }
@@ -162,7 +167,7 @@ private fun Badge(
     val (glyph, background) =
         when {
             tile.state == ShortcutState.Busy -> return
-            tile.failed -> "!" to colours.error
+            tile.failed || tile.warning != null -> "!" to colours.error
             tile.state == ShortcutState.On -> "✓" to OnGreen
             tile.state == ShortcutState.Unknown -> "?" to colours.outline
             else -> return
@@ -187,6 +192,7 @@ private fun stateWord(tile: ShortcutTile): String =
     stringResource(
         when {
             tile.state == ShortcutState.Busy -> R.string.shortcut_busy
+            tile.warning != null -> R.string.shortcut_needs_you
             tile.kind == ShortcutKind.Action && tile.failed -> R.string.shortcut_didnt_work
             tile.state == ShortcutState.Unknown -> R.string.shortcut_unknown
             tile.kind == ShortcutKind.Action -> R.string.shortcut_ready

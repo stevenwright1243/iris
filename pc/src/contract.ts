@@ -74,6 +74,19 @@ export interface ShortcutInfo {
    * next tap; the phone app shows it when the shortcut stops being busy.
    */
   outcome?: { ok: boolean; text: string };
+  /**
+   * A switch that can warn while it's on (it has a `warning` file): the
+   * phone app may keep watching it in the background while it's on. Only
+   * when true.
+   */
+  canWarn?: true;
+  /**
+   * What needs the user, in words for them, while the switch is on and its
+   * warning file says so; none otherwise.
+   */
+  warning?: string;
+  /** The Android app that goes with it (a package name), if any. */
+  phoneApp?: string;
 }
 
 /** Everything the phone app shows, sent whole on every change. */

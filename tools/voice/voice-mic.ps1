@@ -10,6 +10,13 @@
 #                            switch if needed, say what it found
 #   voice-mic.ps1 -Restore   put the home mic back if the Virtual Mic is default
 #
+# While watching, once AudioRelay has had no phone connected for 30 s, it
+# writes voice-warning.txt beside itself (the Voice switch's `warning` file:
+# the PC app passes its first line to the phone, which can notify the user);
+# it deletes it as soon as the phone connects, and when it starts.
+# (AudioRelay reconnects by itself within about 8 s of the signal coming
+# back, tried 2026-12-03, so 30 s means it isn't coming back alone.)
+#
 # It switches only when AudioRelay's mic stream starts or stops, so a device
 # picked by hand in between is left alone, and on the way back it touches the
 # default only if it's still the Virtual Mic.
@@ -86,8 +93,7 @@ function Test-AudioArriving([int]$receiverId) {
 # Is the phone's mic engaged? It turns on once the phone is connected and its
 # audio has started arriving, and stays on until the phone disconnects (or
 # AudioRelay quits): a gap in the audio mid-call doesn't flip the mic back.
-function Test-RelayMicOn([bool]$wasOn) {
-    $receiver = Get-ReceiverId
+function Test-RelayMicOn([bool]$wasOn, $receiver = (Get-ReceiverId)) {
     if (-not $receiver) { return $false }
     if ($wasOn) { return $true }
     return Test-AudioArriving $receiver
@@ -147,14 +153,34 @@ New-Item -ItemType Directory -Force (Join-Path $dataFolder 'logs') | Out-Null
 $script:logFile = Join-Path $dataFolder 'logs\voice-mic.log'
 Set-Content -Path $script:logFile -Value $null -Encoding utf8
 
+$WarningFile = Join-Path $PSScriptRoot 'voice-warning.txt'
+$WarnAfterSeconds = 30
+$WarningText = "AudioRelay on the phone has been disconnected from the PC for $WarnAfterSeconds seconds. Open it and tap Connect."
+Remove-Item $WarningFile -ErrorAction SilentlyContinue
+
 Write-Line "Watching AudioRelay every $IntervalSeconds s."
 $wasOn = $null
+# Since when AudioRelay has had no phone connected; $null while it has one.
+$disconnectedSince = $null
 while ($true) {
     try {
-        $on = Test-RelayMicOn ($wasOn -eq $true)
+        $receiver = Get-ReceiverId
+        $on = Test-RelayMicOn ($wasOn -eq $true) $receiver
         if ($on -ne $wasOn) {
             if ($on) { Switch-ToVirtualMic } else { Switch-Back }
             $wasOn = $on
+        }
+        if ($receiver) {
+            $disconnectedSince = $null
+            if (Test-Path $WarningFile) {
+                Remove-Item $WarningFile
+                Write-Line 'The phone is connected again: warning taken back.'
+            }
+        } elseif (-not $disconnectedSince) {
+            $disconnectedSince = Get-Date
+        } elseif (((Get-Date) - $disconnectedSince).TotalSeconds -ge $WarnAfterSeconds -and -not (Test-Path $WarningFile)) {
+            Set-Content -Path $WarningFile -Value $WarningText -Encoding utf8
+            Write-Line "Warning: $WarningText"
         }
     } catch {
         # A device unplugged mid-call and the like: say so and try again next time.

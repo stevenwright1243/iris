@@ -40,6 +40,8 @@ if ($On) {
 } else {
     $found = @(Get-Watchers)
     foreach ($w in $found) { Stop-Process -Id $w.ProcessId -Force -ErrorAction SilentlyContinue }
+    # Ended by force, the watcher can't take back its warning itself.
+    Remove-Item (Join-Path $PSScriptRoot 'voice-warning.txt') -ErrorAction SilentlyContinue
     & $watcher -Restore
     Write-Output 'Voice off: the PC''s own mic is back.'
 }
