@@ -83,6 +83,7 @@ fun MainNavigation() {
                                     app.pcLink,
                                     app.warningSetting,
                                     app.warningWatch,
+                                    app.threadNotices,
                                 )
                             },
                         onDone = { backStack.removeLastOrNull() },

@@ -4,20 +4,31 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.github.stevenwright1243.iris.MainActivity
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.Shortcut
+import io.github.stevenwright1243.iris.data.ThreadNews
+import io.github.stevenwright1243.iris.data.ThreadNewsKind
+import io.github.stevenwright1243.iris.data.isWebAddress
 
 // The background watch's notifications: a quiet one that stays while it
-// watches (Android requires one for a foreground service), and one per
+// watches (Android requires one for a foreground service); one per
 // shortcut that warns, which makes a sound and opens the app that goes with
-// it (AudioRelay for Voice) when tapped.
+// it (AudioRelay for Voice) when tapped; and one per thread in the news,
+// which opens the thread's page when tapped.
 
 private const val WATCHING_CHANNEL = "watching"
 private const val WARNINGS_CHANNEL = "warnings"
+
+// Thread news has two channels, since Android fixes a channel's sound when
+// it's made: one that sounds and pops up, and one that only shows in the
+// list. The Silent setting picks which one each notification goes to.
+private const val THREADS_CHANNEL = "threads"
+private const val THREADS_SILENT_CHANNEL = "threadsSilent"
 
 /** The watching notification's id (any number of the app's own). */
 const val WATCHING_ID = 1
@@ -25,9 +36,25 @@ const val WATCHING_ID = 1
 /** Each warning's own notification, by shortcut id (a tag), under this id. */
 private const val WARNING_ID = 2
 
-/** Makes the two channels (doing it again changes nothing). */
+/** Each thread's own notification, by thread id (a tag), under this id. */
+private const val THREAD_ID = 3
+
+/** Makes the channels (doing it again changes nothing). */
 fun makeChannels(context: Context) {
     val manager = NotificationManagerCompat.from(context)
+    manager.createNotificationChannel(
+        NotificationChannelCompat
+            .Builder(THREADS_CHANNEL, NotificationManagerCompat.IMPORTANCE_HIGH)
+            .setName(context.getString(R.string.threads_channel))
+            .build(),
+    )
+    // `IMPORTANCE_LOW`: in the list, with no sound, vibration or pop-up.
+    manager.createNotificationChannel(
+        NotificationChannelCompat
+            .Builder(THREADS_SILENT_CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW)
+            .setName(context.getString(R.string.threads_silent_channel))
+            .build(),
+    )
     manager.createNotificationChannel(
         NotificationChannelCompat
             .Builder(WATCHING_CHANNEL, NotificationManagerCompat.IMPORTANCE_MIN)
@@ -51,17 +78,111 @@ private fun openIris(context: Context): PendingIntent =
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-/** The quiet notification shown while the watch runs. */
-fun watchingNotification(context: Context): Notification =
+/**
+ * The quiet notification shown while the watch runs. [threads]: how T3
+ * Code's threads stand, in a few words, while the thread watch is on; null
+ * while it isn't.
+ */
+fun watchingNotification(
+    context: Context,
+    threads: String? = null,
+): Notification =
     NotificationCompat
         .Builder(context, WATCHING_CHANNEL)
         .setSmallIcon(R.drawable.ic_notification)
         .setContentTitle(context.getString(R.string.watching_title))
-        .setContentText(context.getString(R.string.watching_text))
-        .setContentIntent(openIris(context))
+        .setContentText(
+            // `?.let`: the threads' line when there is one, otherwise the usual text.
+            threads?.let { context.getString(R.string.watching_threads, it) }
+                ?: context.getString(R.string.watching_text),
+        ).setContentIntent(openIris(context))
         .setOngoing(true)
         .setSilent(true)
         .build()
+
+/** Shows the watching notification again, with how the threads stand now. */
+fun updateWatchingNotification(
+    context: Context,
+    threads: String?,
+) {
+    val manager = NotificationManagerCompat.from(context)
+    if (!manager.areNotificationsEnabled()) return
+    try {
+        manager.notify(WATCHING_ID, watchingNotification(context, threads))
+    } catch (_: SecurityException) {
+        // Notifications turned off meanwhile.
+    }
+}
+
+/**
+ * Tells the user a piece of thread news: the thread's title, and what
+ * happened, with its project. Tapping it opens the thread's page (in T3
+ * Code's own app, if that's installed, or the browser), or Iris when the PC
+ * app sent no page. [silent]: no sound, vibration or pop-up. A thread's
+ * newer news takes the place of its older.
+ */
+fun postThreadNews(
+    context: Context,
+    news: ThreadNews,
+    silent: Boolean,
+) {
+    val manager = NotificationManagerCompat.from(context)
+    if (!manager.areNotificationsEnabled()) return
+    val what =
+        context.getString(
+            when (news.what) {
+                ThreadNewsKind.Finished -> R.string.thread_finished
+                ThreadNewsKind.Failed -> R.string.thread_failed
+                ThreadNewsKind.Waiting -> R.string.thread_waiting
+                ThreadNewsKind.Unknown -> R.string.thread_news_unknown
+            },
+        )
+    // "Finished · Iris", then why it failed on a line of its own.
+    val text =
+        listOfNotNull(
+            if (news.project.isBlank()) what else "$what · ${news.project}",
+            news.detail,
+        ).joinToString("\n")
+    // Only a web page's address is ever opened, whatever the PC app sends.
+    val page = news.link?.takeIf { isWebAddress(it) }
+    val tap =
+        if (page == null) {
+            openIris(context)
+        } else {
+            PendingIntent.getActivity(
+                context,
+                news.threadId.hashCode(),
+                Intent(Intent.ACTION_VIEW, Uri.parse(page)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        }
+    val notification =
+        NotificationCompat
+            .Builder(context, if (silent) THREADS_SILENT_CHANNEL else THREADS_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(news.title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(tap)
+            .setAutoCancel(true)
+            // For Android 7, which has no channels: the same choice, said
+            // on the notification itself.
+            .setPriority(if (silent) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
+            .setSilent(silent)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+    try {
+        manager.notify(news.threadId, THREAD_ID, notification)
+    } catch (_: SecurityException) {
+        // Notifications turned off meanwhile.
+    }
+}
+
+/** Takes back what was said about the thread [threadId]. */
+fun takeBackThreadNews(
+    context: Context,
+    threadId: String,
+) = NotificationManagerCompat.from(context).cancel(threadId, THREAD_ID)
 
 /**
  * Tells the user [shortcut] needs them: its warning, opening the app that

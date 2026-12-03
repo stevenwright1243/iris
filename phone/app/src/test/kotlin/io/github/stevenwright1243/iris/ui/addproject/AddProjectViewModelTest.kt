@@ -286,4 +286,6 @@ private class FakePcLink : PcLink {
         shortcutId: String,
         tag: String,
     ): ByteArray = error("not used here")
+
+    override suspend fun setThreadWatch(on: Boolean): CommandAnswer = error("not used here")
 }

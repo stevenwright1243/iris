@@ -1,6 +1,11 @@
 package io.github.stevenwright1243.iris.ui.projects
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.text.format.DateFormat
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -45,8 +52,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.ProjectState
@@ -72,11 +82,39 @@ fun ProjectsScreen(
     val closing by viewModel.closing.collectAsStateWithLifecycle()
     // `?.let`: the dialog only while an app's Close waits for an answer.
     closing?.let { CloseAppDialog(it, viewModel::confirmClose) }
+    // Turning the thread watch on needs Iris's notifications allowed, since
+    // its news comes as notifications: Android 13 and later ask the user
+    // once (`askToNotify`), and on any version the user may have turned
+    // them off, which is said instead of turning the watch on for nothing.
+    val context = LocalContext.current
+    val refusedText = stringResource(R.string.thread_notifications_refused)
+    val turnOnIfAllowed = {
+        if (NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            viewModel.setThreadWatch(true)
+        } else {
+            viewModel.notificationsRefused(refusedText)
+        }
+    }
+    val askToNotify =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { turnOnIfAllowed() }
+    val onSetThreadWatch = { on: Boolean ->
+        val mustAsk =
+            on &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+        when {
+            mustAsk -> askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+            on -> turnOnIfAllowed()
+            else -> viewModel.setThreadWatch(false)
+        }
+    }
     ProjectsScreen(
         uiState,
         onOpenSettings,
         modifier,
         message = message,
+        onSetThreadWatch = onSetThreadWatch,
         onTapShortcut = viewModel::tapShortcut,
         onStart = viewModel::start,
         onStop = viewModel::stop,
@@ -97,6 +135,7 @@ internal fun ProjectsScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     message: String? = null,
+    onSetThreadWatch: (on: Boolean) -> Unit = {},
     onTapShortcut: (shortcutId: String) -> Unit = {},
     onStart: (projectId: String) -> Unit = {},
     onStop: (projectId: String) -> Unit = {},
@@ -121,17 +160,22 @@ internal fun ProjectsScreen(
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbars) },
-        // Under the list: the shortcut grid (greyed with the list while the
-        // PC is out of reach), then Open Artemis, full width within the
-        // thumb's reach, while the PC app is connected: the way from
-        // starting something to seeing it.
+        // Under the list: the T3 threads row and the shortcut grid (greyed
+        // with the list while the PC is out of reach), then Open Artemis,
+        // full width within the thumb's reach, while the PC app is
+        // connected: the way from starting something to seeing it.
         bottomBar = {
-            if (state is ProjectsUiState.Projects && (state.shortcuts.isNotEmpty() || connected)) {
+            if (state is ProjectsUiState.Projects) {
                 Surface(tonalElevation = 2.dp) {
                     Column(
                         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        ThreadsSwitch(
+                            state.threads,
+                            onSetThreadWatch,
+                            Modifier.alpha(if (connected) 1f else 0.5f),
+                        )
                         if (state.shortcuts.isNotEmpty()) {
                             ShortcutGrid(
                                 state.shortcuts,
@@ -256,6 +300,46 @@ private fun ProjectList(
                 }
             }
         }
+    }
+}
+
+// The T3 threads row: the thread watch's switch, the whole row tappable,
+// with how T3 Code's threads stand under its name while it's on (or why
+// the PC app can't read them), and what it's for while it's off. On and
+// off read from the switch's shape and the words, not colour alone.
+@Composable
+private fun ThreadsSwitch(
+    row: ThreadsRow,
+    onChange: (on: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // `toggleable`: a tap anywhere on the row flips the switch, and a
+    // screen reader reads the row as one switch.
+    Row(
+        modifier
+            .fillMaxWidth()
+            .toggleable(value = row.on, enabled = row.canTap, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.threads_title), style = MaterialTheme.typography.titleSmall)
+            // The problem, if the PC app has one; else how the threads
+            // stand; else (off, or just turned on) what the switch is for.
+            Text(
+                row.problem ?: row.summary ?: stringResource(R.string.threads_off),
+                style = MaterialTheme.typography.bodySmall,
+                color =
+                    if (row.problem != null) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+            )
+        }
+        // `onCheckedChange = null`: the row handles the tap.
+        Switch(checked = row.on, onCheckedChange = null, enabled = row.canTap)
     }
 }
 
@@ -384,6 +468,7 @@ fun ProjectsScreenPreview() {
                         ShortcutTile("y", "ComfyUI", ShortcutKind.App, ShortcutState.Off, canTap = true, failed = true),
                         ShortcutTile("v", "Dump VRAM", ShortcutKind.Action, ShortcutState.Off, canTap = true),
                     ),
+                threads = ThreadsRow(on = true, summary = "2 working · 1 waiting on you", canTap = true),
             ),
             onOpenSettings = {},
         )

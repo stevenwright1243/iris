@@ -76,6 +76,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     val warnInNotification by viewModel.warnInNotification.collectAsStateWithLifecycle()
+    val threadsSilent by viewModel.threadsSilent.collectAsStateWithLifecycle()
     val refusedText = stringResource(R.string.notifications_refused)
     // Asks Android for permission to post notifications (Android 13 and
     // later ask the user once), then turns warnings on if it's given.
@@ -113,6 +114,8 @@ fun SettingsScreen(
         onMessageShown = viewModel::messageShown,
         warnInNotification = warnInNotification,
         onWarnChange = onWarnChange,
+        threadsSilent = threadsSilent,
+        onThreadsSilentChange = viewModel::setThreadsSilent,
     )
 }
 
@@ -131,6 +134,8 @@ internal fun SettingsScreen(
     onMessageShown: () -> Unit = {},
     warnInNotification: Boolean = false,
     onWarnChange: (Boolean) -> Unit = {},
+    threadsSilent: Boolean = false,
+    onThreadsSilentChange: (Boolean) -> Unit = {},
 ) {
     // What's typed; it starts as the saved address once that's been read.
     // `rememberSaveable` keeps it through a rotation.
@@ -170,6 +175,13 @@ internal fun SettingsScreen(
                 Text(stringResource(R.string.save))
             }
             Warnings(warnInNotification, onWarnChange)
+            SwitchSetting(
+                heading = stringResource(R.string.threads_heading),
+                label = stringResource(R.string.threads_silent),
+                help = stringResource(R.string.threads_silent_help),
+                enabled = threadsSilent,
+                onChange = onThreadsSilentChange,
+            )
             ProjectFolders(projectFolders, onAddProjectFolder, onRemoveProjectFolder, onBrowse)
             if (version != null) {
                 Text(
@@ -183,15 +195,32 @@ internal fun SettingsScreen(
 }
 
 // Whether a shortcut's warning (Voice's mic disconnected) comes as a
-// notification: one switch, the whole row tappable, with what it means.
+// notification.
 @Composable
 private fun Warnings(
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+) = SwitchSetting(
+    heading = stringResource(R.string.warnings_heading),
+    label = stringResource(R.string.warn_in_notification),
+    help = stringResource(R.string.warn_in_notification_help),
+    enabled = enabled,
+    onChange = onChange,
+)
+
+// One setting that's on or off, under its heading: one switch, the whole
+// row tappable, with what it means under it.
+@Composable
+private fun SwitchSetting(
+    heading: String,
+    label: String,
+    help: String,
     enabled: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            stringResource(R.string.warnings_heading),
+            heading,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
         )
@@ -202,14 +231,14 @@ private fun Warnings(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                stringResource(R.string.warn_in_notification),
+                label,
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f),
             )
             // `onCheckedChange = null`: the row handles the tap.
             Switch(checked = enabled, onCheckedChange = null)
         }
-        Text(stringResource(R.string.warn_in_notification_help), style = MaterialTheme.typography.bodySmall)
+        Text(help, style = MaterialTheme.typography.bodySmall)
     }
 }
 

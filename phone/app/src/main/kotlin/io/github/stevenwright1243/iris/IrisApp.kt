@@ -8,11 +8,13 @@ import io.github.stevenwright1243.iris.data.AndroidWebPageOpener
 import io.github.stevenwright1243.iris.data.ArtemisLauncher
 import io.github.stevenwright1243.iris.data.DataStoreFoldStore
 import io.github.stevenwright1243.iris.data.DataStorePcAddressStore
+import io.github.stevenwright1243.iris.data.DataStoreThreadNoticeStore
 import io.github.stevenwright1243.iris.data.DataStoreWarningSettingStore
 import io.github.stevenwright1243.iris.data.FoldStore
 import io.github.stevenwright1243.iris.data.PcAddressStore
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.RealPcLink
+import io.github.stevenwright1243.iris.data.ThreadNoticeStore
 import io.github.stevenwright1243.iris.data.WarningSettingStore
 import io.github.stevenwright1243.iris.data.WebPageOpener
 import io.github.stevenwright1243.iris.watch.AndroidWarningWatch
@@ -20,6 +22,7 @@ import io.github.stevenwright1243.iris.watch.WarningWatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 // The app as a whole (named in AndroidManifest.xml): made once, before any
 // screen, and holds what every screen shares. `by lazy` makes each the first
@@ -36,6 +39,16 @@ class IrisApp : Application() {
     // lives as long as the app does, so nothing ever cancels it.
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val warningWatch: WarningWatch by lazy { AndroidWarningWatch(this, warningSetting, appScope) }
+    val threadNotices: ThreadNoticeStore by lazy { DataStoreThreadNoticeStore(this) }
+
+    /**
+     * Keeps which thread news has been told, for the background watch's
+     * next run. Saved here rather than by the watch itself, so the save
+     * still happens when the watch stops straight after.
+     */
+    fun saveToldThreadNews(told: Set<String>) {
+        appScope.launch { threadNotices.saveTold(told) }
+    }
 }
 
 /** The app object, from inside a screen. */

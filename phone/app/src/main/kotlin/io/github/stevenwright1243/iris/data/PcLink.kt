@@ -138,6 +138,9 @@ interface PcLink {
         shortcutId: String,
         tag: String,
     ): ByteArray?
+
+    /** Asks the PC app to turn its watch on T3 Code's threads on or off. */
+    suspend fun setThreadWatch(on: Boolean): CommandAnswer
 }
 
 /**
@@ -186,6 +189,8 @@ class RealPcLink(
         shortcutId: String,
         doing: String,
     ) = send(ShortcutCommand(shortcutId, doing))
+
+    override suspend fun setThreadWatch(on: Boolean) = send(SetThreadWatchCommand(on))
 
     override suspend fun shortcutIcon(
         shortcutId: String,

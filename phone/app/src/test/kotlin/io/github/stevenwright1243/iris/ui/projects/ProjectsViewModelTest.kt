@@ -616,6 +616,117 @@ class ShortcutGridViewModelTest {
         }
 }
 
+// The T3 threads row of the same state holder: the thread watch's switch,
+// and how T3 Code's threads stand.
+@OptIn(ExperimentalCoroutinesApi::class)
+class ThreadsRowViewModelTest {
+    private val link = FakePcLink()
+
+    @Before
+    fun useTestMainDispatcher() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After
+    fun restoreMainDispatcher() = Dispatchers.resetMain()
+
+    // Each time the background watch was asked for, and whether for threads.
+    private val asked = mutableListOf<Boolean>()
+
+    private fun TestScope.watchedViewModel(): ProjectsViewModel {
+        val viewModel = ProjectsViewModel(link, { _, _ -> true }, { forThreads -> asked += forThreads }) { true }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        return viewModel
+    }
+
+    private fun ProjectsViewModel.threads() = (uiState.value as ProjectsUiState.Projects).threads
+
+    // The thread watch off, and on with two threads working and one waiting.
+    private val off = ContractExamples.message("full-state.json") as FullState
+    private val on = ContractExamples.message("full-state-threads.json") as FullState
+
+    @Test
+    fun `shows the switch off, and on with how the threads stand`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(off)
+            assertEquals(ThreadsRow(on = false, canTap = true), viewModel.threads())
+            link.state.value = PcLinkState.Connected(on)
+            assertEquals(
+                ThreadsRow(on = true, summary = "2 working · 1 waiting on you", canTap = true),
+                viewModel.threads(),
+            )
+        }
+
+    @Test
+    fun `shows why the PC app can't read T3 Code's threads`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value =
+                PcLinkState.Connected(ContractExamples.message("full-state-threads-problem.json") as FullState)
+            assertEquals(
+                ThreadsRow(
+                    on = true,
+                    summary = "No threads working",
+                    problem = "T3 Code isn't running on the PC (Iris looks for it in C:\\Iris-test\\t3).",
+                    canTap = true,
+                ),
+                viewModel.threads(),
+            )
+        }
+
+    @Test
+    fun `turns the watch on, showing it on at once and taking no second tap until the PC app shows it`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(off)
+            viewModel.setThreadWatch(true)
+            assertEquals(ThreadsRow(on = true, canTap = false), viewModel.threads())
+            viewModel.setThreadWatch(false)
+            assertEquals(listOf(true), link.threadWatchAsked)
+            // The PC app answers before its push shows the watch on.
+            link.answer(CommandAnswer.Done(on))
+            assertEquals(false, viewModel.threads().canTap)
+            link.state.value = PcLinkState.Connected(on)
+            assertEquals(true, viewModel.threads().canTap)
+            viewModel.setThreadWatch(false)
+            assertEquals(listOf(true, false), link.threadWatchAsked)
+        }
+
+    @Test
+    fun `says why when the PC app won't turn it on, and shows it off again`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(off)
+            viewModel.setThreadWatch(true)
+            val error = ContractExamples.message("settings-busy.json") as PcError
+            link.answer(CommandAnswer.NotDone(error.message))
+            assertEquals(error.message, viewModel.message.value)
+            assertEquals(ThreadsRow(on = false, canTap = true), viewModel.threads())
+        }
+
+    @Test
+    fun `asks for the background watch when the thread watch comes on, and when the PC is back in reach`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(off)
+            assertEquals(emptyList<Boolean>(), asked)
+            link.state.value = PcLinkState.Connected(on)
+            assertEquals(listOf(true), asked)
+            // Still on: not asked again.
+            link.state.value = PcLinkState.Connected(on.copy(projects = emptyList()))
+            assertEquals(listOf(true), asked)
+            // Out of reach (the background watch may have given up), then
+            // back: asked again. Meanwhile the row keeps what it knew, with
+            // nothing to tap.
+            link.state.value = PcLinkState.Unreachable("no route to host", SINCE)
+            assertEquals(
+                ThreadsRow(on = true, summary = "2 working · 1 waiting on you", canTap = false),
+                viewModel.threads(),
+            )
+            link.state.value = PcLinkState.Connected(on)
+            assertEquals(listOf(true, true), asked)
+        }
+}
+
 // When the PC went out of reach in these tests (any time will do).
 private const val SINCE = 1_796_000_000_000L
 
@@ -682,6 +793,14 @@ private class FakePcLink : PcLink {
         doing: String,
     ): CommandAnswer {
         tapped += "$shortcutId $doing"
+        return answer.await()
+    }
+
+    /** What the thread watch was asked to be turned to, in order. */
+    val threadWatchAsked = mutableListOf<Boolean>()
+
+    override suspend fun setThreadWatch(on: Boolean): CommandAnswer {
+        threadWatchAsked += on
         return answer.await()
     }
 
