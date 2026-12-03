@@ -1,6 +1,6 @@
 # Picture trial: the LG to the phone by WebRTC
 
-A throwaway trial for step 4 of the planning doc: does the PC app's own sender, rather than Apollo and Artemis, give a usable picture on the phone? The picture, taps and typing; no sound.
+A throwaway trial for step 4 of the planning doc: does the PC app's own sender, rather than Apollo and Artemis, give a usable picture on the phone? The picture, sound, taps and typing.
 
 - `main.js` (Electron's main process): finds the LG, serves `viewer.html` on the PC's Tailscale address (port 4871) to the phone only, passes WebRTC's set-up messages over a WebSocket, and turns the taps and typing that come over it (from the phone's address only) into input. One page at a time: a newer one replaces the older, which stops and says so.
 - `input.js`: the input, cut down from Hermit Purple's (`win32.ts`, the click queue, `docs/input.md`), through the PC app's koffi. A click moves the real cursor to the spot on the LG (in real pixels, from Windows' own bounds for the LG), waits 30 ms, then presses and releases the left button with `SendInput`; text goes as Unicode key events; Enter and Backspace as the real keys. All of it waits its turn in one queue.
@@ -22,3 +22,5 @@ Tried on the PC itself (2026-12-03): NVIDIA's H.264 encoder (`MediaFoundationVid
 Tried by the user on the phone's Chrome over 5G (2026-12-03): "feels great". The readout: a delay estimate of 65 ms (encode 7.4, network 41, jitter buffer 8, decode 8.1), 2560x1080 at 37 fps (a mostly still screen), 0.4 Mbps, nothing lost or dropped, a direct path (`host udp`, round trip 82 ms). The phone's Chrome doesn't name its decoder. Not in the estimate: capture and the screens' own refresh.
 
 Taps and typing, tried by the user from the phone over 5G (2026-12-03): "everything worked great". A tap on Discord's message box clicked it, and text typed in the page's box arrived there. The first try kept restarting: a second tab on the page, left open from the morning, and the new one kept pushing each other off; fixed by the replaced page staying off.
+
+Sound, tried by the user from the phone over 5G (2026-12-03), on a YouTube video in Q1: "it worked perfectly". The first try played mono with rare cut-outs: stereo was asked for only in the PC's copy of the phone's answer, and the answer also sets up the phone's decoder, so the phone now amends its own answer. The readout after the fix: PC sends stereo, phone plays stereo, 510 kbps, sound buffer 87 ms, jitter 6 ms, nothing lost, 4 gaps since the page loaded; the picture at 2560x1080, 29 fps, 6 Mbps, a delay estimate of 94 ms (its buffer up to 34 ms with the video playing).
