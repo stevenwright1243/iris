@@ -93,7 +93,11 @@ app.whenReady().then(() => {
   const windows = realWindowsPort();
   const core = createIrisCore(folder, windows);
   // Listens on the PC's Tailscale address once there is one.
-  const server = startServer({ core, windows, picture: realPictureSender() });
+  const server = startServer({
+    core,
+    windows,
+    picture: realPictureSender(windows.lgBounds),
+  });
 
   // The settings window's calls, each on the IPC channel of its own name
   // (`Object.entries`: each name with its call). Whatever the page sends is

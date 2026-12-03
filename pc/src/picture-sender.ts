@@ -13,6 +13,7 @@ import {
   type ToPicturePage,
 } from './picture-bridge';
 import type { PictureSender } from './picture';
+import type { PixelRect } from './windows-port';
 
 /**
  * The switches Chromium needs for the picture, set before the app is ready
@@ -30,8 +31,11 @@ export const PICTURE_SWITCHES: [string, string][] = [
 // Electron gives, so they're multiplied back), with its capture id and its
 // size in real pixels, rounded down to even numbers (3413 x 1.5 comes out
 // at 5121, a pixel more than the LG has, and video sizes must be even).
-// Throws, in words for the user, if it can't be captured.
-const findLg = async () => {
+// The size comes from Windows itself (`windowsSize`) when it gives one:
+// Electron's lags behind a change of resolution, and capturing a 4K LG at
+// its old 5K2K size padded the picture with a green strip (the user's
+// try, 2026-12-03). Throws, in words for the user, if it can't be captured.
+const findLg = async (windowsSize: () => PixelRect | undefined) => {
   const pixels = (d: Electron.Display) =>
     d.size.width * d.scaleFactor * d.size.height * d.scaleFactor;
   const lg = screen
@@ -46,15 +50,22 @@ const findLg = async () => {
     throw new Error("Windows doesn't offer the LG for capture.");
   }
   const even = (n: number) => Math.floor(n / 2) * 2;
+  const real = windowsSize();
   return {
     sourceId: source.id,
-    width: even(lg.size.width * lg.scaleFactor),
-    height: even(lg.size.height * lg.scaleFactor),
+    width: even(real?.width ?? lg.size.width * lg.scaleFactor),
+    height: even(real?.height ?? lg.size.height * lg.scaleFactor),
   };
 };
 
-/** Makes the real picture sender. Call once, after the app is ready. */
-export const realPictureSender = (): PictureSender => {
+/**
+ * Makes the real picture sender. Call once, after the app is ready.
+ * `lgSize` is the LG's place and size as Windows has it now (the Windows
+ * port's `lgBounds`).
+ */
+export const realPictureSender = (
+  lgSize: () => PixelRect | undefined,
+): PictureSender => {
   // The hidden window while there is one; whether its page is capturing;
   // and the way to the viewer while there is one.
   let window: BrowserWindow | undefined;
@@ -94,7 +105,7 @@ export const realPictureSender = (): PictureSender => {
   // Opens the hidden window on the LG's capture. The viewer may have left
   // while the LG was looked for; then nothing opens.
   const open = async () => {
-    const lg = await findLg();
+    const lg = await findLg(lgSize);
     if (!toViewer) {
       return;
     }
