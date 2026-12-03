@@ -17,6 +17,9 @@
 # (AudioRelay reconnects by itself within about 8 s of the signal coming
 # back, tried 2026-12-03, so 30 s means it isn't coming back alone.)
 #
+# Debugging what it reads: record-relay.ps1 prints the same signals (and
+# the Virtual Mic's level, and AudioRelay's log) as they change.
+#
 # It switches only when AudioRelay's mic stream starts or stops, so a device
 # picked by hand in between is left alone, and on the way back it touches the
 # default only if it's still the Virtual Mic.

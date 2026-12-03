@@ -12,6 +12,8 @@ local.properties
 logs/
 # Written by the Voice watcher while the phone's mic is disconnected.
 tools/voice/voice-warning.txt
+# The running phone trial's data folder (tools/phone-trial.ps1).
+tools/phone-trial.current
 
 # Node / Electron (pc/)
 node_modules/

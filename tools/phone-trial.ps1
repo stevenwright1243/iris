@@ -6,8 +6,15 @@ in docs/agents/phone-trial.md.
 
 .DESCRIPTION
   phone-trial.ps1 start -DataDir <new folder> -Projects <projects.json> [-Shortcuts <shortcuts.json>] [-Phone <name>] [-NoBuild] [-NoSend]
-  phone-trial.ps1 restart -DataDir <same folder>
-  phone-trial.ps1 stop  -DataDir <same folder> [-EndProjects]
+  phone-trial.ps1 status  [-DataDir <folder>]
+  phone-trial.ps1 restart [-DataDir <same folder>] [-Shortcuts <shortcuts.json>]
+  phone-trial.ps1 stop    [-DataDir <same folder>] [-EndProjects]
+
+start and restart record the trial's <DataDir> in tools\phone-trial.current
+(not in git), so a later session finds it: without -DataDir, status,
+restart and stop use the one recorded; stop removes the record.
+
+status: the trial's data folder, whether its PC app listens, its shortcuts.
 
 start: builds the APK (unless -NoBuild), looks up the phone's Tailscale id,
 writes <DataDir>\settings.json (the projects from -Projects, a JSON array of
@@ -20,7 +27,9 @@ that this PC is refused (403), and sends the APK to the phone (unless
 restart: ends the PC app's own processes (those running from pc\), leaving
 the projects running, and starts it again on the same <DataDir>, keeping
 what the user changed in it: for trying a change to the PC app mid-trial.
-No build, nothing sent.
+With -Shortcuts, the trial's shortcuts are replaced by that file's first
+(e.g. tools\shortcuts\shortcuts.json after a change to it). No build,
+nothing sent.
 
 stop: closes the PC app through its window, ends whatever of it is left,
 with -EndProjects also ends every process of the trial's projects (by their
@@ -29,9 +38,8 @@ any added), checks the port is free, and deletes <DataDir>.
 #>
 param(
   [Parameter(Mandatory = $true, Position = 0)]
-  [ValidateSet('start', 'restart', 'stop')]
+  [ValidateSet('start', 'status', 'restart', 'stop')]
   [string]$Action,
-  [Parameter(Mandatory = $true)]
   [string]$DataDir,
   [string]$Projects,
   [string]$Shortcuts,
@@ -44,22 +52,33 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $tailscale = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
+
+function Say([string]$text) { Write-Output "[phone-trial] $text" }
+
+# The running trial's data folder, as start and restart record it.
+$pointer = Join-Path $PSScriptRoot 'phone-trial.current'
+if (-not $DataDir) {
+  if ($Action -eq 'start') { throw '-DataDir <new folder> is needed to start.' }
+  if (-not (Test-Path $pointer)) {
+    if ($Action -eq 'status') { Say 'No trial recorded (tools\phone-trial.current is missing).'; return }
+    throw 'No trial recorded (tools\phone-trial.current is missing): give -DataDir.'
+  }
+  $DataDir = (Get-Content $pointer -Raw).Trim()
+}
 $DataDir = [IO.Path]::GetFullPath($DataDir)
 $trialFile = Join-Path $DataDir 'trial.json'
 $logFile = Join-Path $DataDir 'trial-pc-app.log'
 
-function Say([string]$text) { Write-Output "[phone-trial] $text" }
-
 # Every process now, except this script's own (a search by command line
 # would otherwise find itself).
-function Get-Others {
+function Get-OtherProcess {
   Get-CimInstance Win32_Process |
     Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -notlike '*phone-trial.ps1*' }
 }
 
 # The processes started from $rootPid at or after $since, by parent links.
 function Get-Tree([int]$rootPid, [datetime]$since) {
-  $all = @(Get-Others | Where-Object { $_.CreationDate -ge $since.AddSeconds(-2) })
+  $all = @(Get-OtherProcess | Where-Object { $_.CreationDate -ge $since.AddSeconds(-2) })
   $tree = @{}
   $all | Where-Object { $_.ProcessId -eq $rootPid } | ForEach-Object { $tree[$_.ProcessId] = $_ }
   do {
@@ -89,6 +108,7 @@ function Start-PcApp($projectList, [string]$apkPath) {
   # Iris during the trial, and stop -EndProjects still ends them.
   @{ rootPid = $app.Id; started = $started.ToString('o'); apk = $apkPath; projects = [object[]]$projectList } |
     ConvertTo-Json -Depth 5 | ForEach-Object { [IO.File]::WriteAllText($trialFile, $_) }
+  [IO.File]::WriteAllText($pointer, $DataDir)
 
   $deadline = (Get-Date).AddMinutes(3)
   while (-not (Select-String -Path $logFile -Pattern 'Iris is listening on' -Quiet -ErrorAction SilentlyContinue)) {
@@ -173,9 +193,28 @@ if ($Action -eq 'start') {
   Say "To end the trial: phone-trial.ps1 stop -DataDir `"$DataDir`" [-EndProjects]"
 }
 
+if ($Action -eq 'status') {
+  if (-not (Test-Path $trialFile)) { Say "No trial in $DataDir (no trial.json)."; return }
+  Say "Trial data folder: $DataDir"
+  $listening = netstat -ano | Select-String ':4870 .*LISTENING'
+  Say $(if ($listening) { 'The PC app is listening on port 4870.' } else { 'The PC app is not running (nothing listens on port 4870).' })
+  $settings = Get-Content (Join-Path $DataDir 'settings.json') -Raw | ConvertFrom-Json
+  Say "Shortcuts: $(@($settings.shortcuts | ForEach-Object { $_.id }) -join ', ')"
+  Say "PC app log: $logFile"
+}
+
 if ($Action -eq 'restart') {
   if (-not (Test-Path $trialFile)) { throw "No trial in $DataDir (no trial.json)." }
   $trial = Get-Content $trialFile -Raw | ConvertFrom-Json
+  if ($Shortcuts) {
+    # The rest of the settings (what the user changed in the trial) stay.
+    $settingsFile = Join-Path $DataDir 'settings.json'
+    $settings = Get-Content $settingsFile -Raw | ConvertFrom-Json
+    $list = [object[]]@((Get-Content $Shortcuts -Raw | ConvertFrom-Json) | ForEach-Object { $_ })
+    $settings | Add-Member -NotePropertyName shortcuts -NotePropertyValue $list -Force
+    [IO.File]::WriteAllText($settingsFile, (ConvertTo-Json -InputObject $settings -Depth 10))
+    Say "The trial's shortcuts are now the $($list.Count) in $Shortcuts."
+  }
   # Only the PC app's own processes: the root cmd.exe and those running from
   # pc\ (Electron, its Vite servers). The projects it started keep running,
   # as when the user quits it.
@@ -203,7 +242,7 @@ if ($Action -eq 'stop') {
     $all = @($trial.projects) + @($settings.projects) | Where-Object { $_.folder }
     foreach ($project in ($all | Sort-Object -Property folder -Unique)) {
       $under = $project.folder.TrimEnd('\') + '\'
-      $found = @(Get-Others | Where-Object {
+      $found = @(Get-OtherProcess | Where-Object {
           $_.ExecutablePath -like "$under*" -or $_.CommandLine -like "*$under*"
         })
       $found | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
@@ -229,4 +268,5 @@ if ($Action -eq 'stop') {
   Start-Sleep -Seconds 1
   Remove-Item $DataDir -Recurse -Force
   Say "Deleted $DataDir."
+  if ((Test-Path $pointer) -and (Get-Content $pointer -Raw).Trim() -ieq $DataDir) { Remove-Item $pointer }
 }
