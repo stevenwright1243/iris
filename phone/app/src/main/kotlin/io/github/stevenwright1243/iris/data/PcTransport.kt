@@ -8,7 +8,9 @@ import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
@@ -18,7 +20,7 @@ import java.util.concurrent.TimeUnit
 // else: what to make of them, and when to try again, is the PC link's
 // (PcConnection.kt). Tests put a scripted transport in its place.
 
-/** The three ways the phone app talks to the PC app at `host` (`name:port`). */
+/** The ways the phone app talks to the PC app at `host` (`name:port`). */
 interface PcTransport {
     /** `GET /state`: the answer's body, whatever its HTTP status. Throws if the PC can't be reached. */
     suspend fun getState(host: String): String
@@ -38,6 +40,12 @@ interface PcTransport {
         host: String,
         body: String,
     ): String
+
+    /** `GET` [path]: the answer's bytes, or null if it isn't there (any status but 200). Throws if the PC can't be reached. */
+    suspend fun getBytes(
+        host: String,
+        path: String,
+    ): ByteArray?
 }
 
 /**
@@ -75,6 +83,14 @@ class KtorPcTransport(
             contentType(ContentType.Application.Json)
             setBody(body)
         }.bodyAsText()
+
+    override suspend fun getBytes(
+        host: String,
+        path: String,
+    ): ByteArray? {
+        val response = client.get("http://$host$path")
+        return if (response.status == HttpStatusCode.OK) response.readRawBytes() else null
+    }
 
     private companion object {
         const val PING_SECONDS = 20L

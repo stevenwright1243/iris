@@ -10,6 +10,10 @@ import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
 import io.github.stevenwright1243.iris.data.ProjectState
 import io.github.stevenwright1243.iris.data.ScanAnswer
+import io.github.stevenwright1243.iris.data.Shortcut
+import io.github.stevenwright1243.iris.data.ShortcutKind
+import io.github.stevenwright1243.iris.data.ShortcutOutcome
+import io.github.stevenwright1243.iris.data.ShortcutState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -415,6 +419,178 @@ class ProjectsViewModelTest {
         }
 }
 
+// Seam 3, the shortcut grid: what each tap asks of the PC app, the busy
+// marker, Close's question, what a tap came to, and the icons.
+@OptIn(ExperimentalCoroutinesApi::class)
+class ShortcutGridViewModelTest {
+    private val link = FakePcLink()
+
+    @Before
+    fun useTestMainDispatcher() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After
+    fun restoreMainDispatcher() = Dispatchers.resetMain()
+
+    private fun TestScope.watchedViewModel(): ProjectsViewModel {
+        val viewModel = ProjectsViewModel(link, { _, _ -> true }) { true }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        return viewModel
+    }
+
+    private fun ProjectsViewModel.tiles() =
+        (uiState.value as ProjectsUiState.Projects).shortcuts.associateBy { it.name }
+
+    // The full-state example: Autopilot (a switch, on), Basalt (an app,
+    // closed), Dump VRAM (an action).
+    private val example = ContractExamples.message("full-state.json") as FullState
+
+    // The example with one shortcut changed by `change`.
+    private fun withShortcut(
+        id: String,
+        change: (Shortcut) -> Shortcut,
+    ) = example.copy(shortcuts = example.shortcuts.map { if (it.id == id) change(it) else it })
+
+    @Test
+    fun `shows the shortcuts in the PC app's order, with what each can do`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(example)
+            assertEquals(
+                listOf(
+                    ShortcutTile("autopilot", "Autopilot", ShortcutKind.Switch, ShortcutState.On, canTap = true),
+                    ShortcutTile("basalt", "Basalt", ShortcutKind.App, ShortcutState.Off, canTap = true),
+                    ShortcutTile("vram", "Dump VRAM", ShortcutKind.Action, ShortcutState.Off, canTap = true),
+                ),
+                (viewModel.uiState.value as ProjectsUiState.Projects).shortcuts,
+            )
+        }
+
+    @Test
+    fun `turns a switch off when it's on, on when it's off or can't be told`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(example)
+            viewModel.tapShortcut("autopilot")
+            link.answer(CommandAnswer.Done(example))
+            link.state.value =
+                PcLinkState.Connected(withShortcut("autopilot") { it.copy(state = ShortcutState.Unknown) })
+            viewModel.tapShortcut("autopilot")
+            assertEquals(listOf("autopilot off", "autopilot on"), link.tapped)
+        }
+
+    @Test
+    fun `opens an app at once, but asks before closing it`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(example)
+            viewModel.tapShortcut("basalt")
+            link.answer(CommandAnswer.Done(example))
+            val running = withShortcut("basalt") { it.copy(state = ShortcutState.On) }
+            link.state.value = PcLinkState.Connected(running)
+            viewModel.tapShortcut("basalt")
+            assertEquals("Basalt", viewModel.closing.value?.name)
+            assertEquals(listOf("basalt open"), link.tapped)
+            // No: nothing more is asked. Yes: it closes.
+            viewModel.confirmClose(false)
+            assertEquals(null, viewModel.closing.value)
+            viewModel.tapShortcut("basalt")
+            viewModel.confirmClose(true)
+            assertEquals(listOf("basalt open", "basalt close"), link.tapped)
+        }
+
+    @Test
+    fun `marks a shortcut busy from the tap, with nothing more to tap until it's done`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(example)
+            viewModel.tapShortcut("vram")
+            val tapped = viewModel.tiles().getValue("Dump VRAM")
+            assertEquals(ShortcutState.Busy to false, tapped.state to tapped.canTap)
+            viewModel.tapShortcut("vram")
+            assertEquals(listOf("vram run"), link.tapped)
+            // The PC app's push, then its answer: busy, as the PC app says.
+            val busy = withShortcut("vram") { it.copy(state = ShortcutState.Busy) }
+            link.state.value = PcLinkState.Connected(busy)
+            link.answer(CommandAnswer.Done(busy))
+            assertEquals(false, viewModel.tiles().getValue("Dump VRAM").canTap)
+            // Done: it can be tapped again.
+            link.state.value = PcLinkState.Connected(example)
+            assertEquals(true, viewModel.tiles().getValue("Dump VRAM").canTap)
+        }
+
+    @Test
+    fun `says what a tap came to once the shortcut stops being busy`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(withShortcut("vram") { it.copy(state = ShortcutState.Busy) })
+            val done = ShortcutOutcome(true, "Freed 18.4 GB of VRAM.")
+            link.state.value = PcLinkState.Connected(withShortcut("vram") { it.copy(outcome = done) })
+            assertEquals("Freed 18.4 GB of VRAM.", viewModel.message.value)
+            viewModel.messageShown()
+            // The same outcome in the next full state isn't said again.
+            link.state.value = PcLinkState.Connected(withShortcut("vram") { it.copy(outcome = done, name = "VRAM") })
+            assertEquals(null, viewModel.message.value)
+        }
+
+    @Test
+    fun `marks a shortcut whose last tap didn't work`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            val failed = ShortcutOutcome(false, "Basalt couldn't be opened.")
+            link.state.value = PcLinkState.Connected(withShortcut("basalt") { it.copy(outcome = failed) })
+            assertEquals(true, viewModel.tiles().getValue("Basalt").failed)
+        }
+
+    @Test
+    fun `says why when the PC app won't do it, and offers the tap again`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(example)
+            viewModel.tapShortcut("vram")
+            val error = ContractExamples.message("shortcut-busy.json") as PcError
+            link.answer(CommandAnswer.NotDone(error.message))
+            assertEquals(error.message, viewModel.message.value)
+            assertEquals(true, viewModel.tiles().getValue("Dump VRAM").canTap)
+        }
+
+    @Test
+    fun `keeps the shortcuts, with nothing to tap, while the PC is out of reach`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(example)
+            link.state.value = PcLinkState.Unreachable("no route to host", SINCE)
+            assertEquals(listOf(false, false, false), viewModel.tiles().values.map { it.canTap })
+            viewModel.tapShortcut("vram")
+            assertEquals(emptyList<String>(), link.tapped)
+        }
+
+    @Test
+    fun `fetches each icon once, and again when its tag changes`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(withShortcut("basalt") { it.copy(icon = "aaa") })
+            link.state.value = PcLinkState.Connected(withShortcut("basalt") { it.copy(icon = "aaa", name = "B") })
+            assertEquals(
+                "basalt?aaa",
+                viewModel
+                    .tiles()
+                    .getValue("B")
+                    .icon
+                    ?.decodeToString(),
+            )
+            link.state.value = PcLinkState.Connected(withShortcut("basalt") { it.copy(icon = "bbb") })
+            assertEquals(
+                "basalt?bbb",
+                viewModel
+                    .tiles()
+                    .getValue("Basalt")
+                    .icon
+                    ?.decodeToString(),
+            )
+            assertEquals(listOf("basalt?aaa", "basalt?bbb"), link.iconsAsked)
+        }
+}
+
 // When the PC went out of reach in these tests (any time will do).
 private const val SINCE = 1_796_000_000_000L
 
@@ -472,4 +648,26 @@ private class FakePcLink : PcLink {
     override suspend fun reorderProjects(projectIds: List<String>): CommandAnswer = error("not used here")
 
     override suspend fun removeProject(projectId: String): CommandAnswer = error("not used here")
+
+    /** The shortcut taps asked for, in order: `<id> <do>`. */
+    val tapped = mutableListOf<String>()
+
+    override suspend fun shortcut(
+        shortcutId: String,
+        doing: String,
+    ): CommandAnswer {
+        tapped += "$shortcutId $doing"
+        return answer.await()
+    }
+
+    /** The icons asked for, as `<id>?<tag>`; each answered with those bytes. */
+    val iconsAsked = mutableListOf<String>()
+
+    override suspend fun shortcutIcon(
+        shortcutId: String,
+        tag: String,
+    ): ByteArray {
+        iconsAsked += "$shortcutId?$tag"
+        return "$shortcutId?$tag".toByteArray()
+    }
 }

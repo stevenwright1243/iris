@@ -19,6 +19,16 @@
     <string name="stop">Stop</string>
     <string name="state_stopping">Stopping</string>
     <string name="open_artemis">Open Artemis</string>
+    <string name="shortcut_on">On</string>
+    <string name="shortcut_off">Off</string>
+    <string name="shortcut_unknown">Can\'t tell</string>
+    <string name="shortcut_running">Running</string>
+    <string name="shortcut_closed">Closed</string>
+    <string name="shortcut_ready">Tap to run</string>
+    <string name="shortcut_busy">Working</string>
+    <string name="shortcut_didnt_work">Didn\'t work</string>
+    <string name="close_app_title">Close %1$s?</string>
+    <string name="close_app_text">Its windows are asked to close; whatever is still running a few seconds later is ended. Work not saved in it may be lost.</string>
     <string name="add_project">Add project</string>
     <string name="add">Add</string>
     <string name="found_heading">Found in the project folders</string>

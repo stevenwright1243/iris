@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import java.net.URLEncoder
 
 // The phone app's connection to the PC app: one interface, so the screens'
 // state holders can be tested with a fake one.
@@ -125,6 +126,18 @@ interface PcLink {
 
     /** Asks the PC app to take a project off its list (it isn't stopped). */
     suspend fun removeProject(projectId: String): CommandAnswer
+
+    /** Taps a shortcut: [doing] is `on`, `off`, `open`, `close` or `run`. */
+    suspend fun shortcut(
+        shortcutId: String,
+        doing: String,
+    ): CommandAnswer
+
+    /** A shortcut's icon (a PNG) in the version [tag] names, or null if it can't be had. */
+    suspend fun shortcutIcon(
+        shortcutId: String,
+        tag: String,
+    ): ByteArray?
 }
 
 /**
@@ -168,6 +181,29 @@ class RealPcLink(
     override suspend fun reorderProjects(projectIds: List<String>) = send(ReorderProjectsCommand(projectIds))
 
     override suspend fun removeProject(projectId: String) = send(RemoveProjectCommand(projectId))
+
+    override suspend fun shortcut(
+        shortcutId: String,
+        doing: String,
+    ) = send(ShortcutCommand(shortcutId, doing))
+
+    override suspend fun shortcutIcon(
+        shortcutId: String,
+        tag: String,
+    ): ByteArray? {
+        val address = pcAddress.first()?.trim()
+        if (address.isNullOrBlank()) return null
+        // `encode`: an id with odd characters still makes one path; the tag
+        // makes each version of the icon its own address.
+        val path = "/shortcuts/${URLEncoder.encode(shortcutId, "UTF-8")}/icon?v=$tag"
+        return try {
+            transport.getBytes(withPort(address), path)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     override suspend fun scan(): ScanAnswer =
         when (val posted = post(ScanCommand)) {

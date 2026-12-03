@@ -276,4 +276,14 @@ private class FakePcLink : PcLink {
     override suspend fun reorderProjects(projectIds: List<String>): CommandAnswer = error("not used here")
 
     override suspend fun removeProject(projectId: String): CommandAnswer = error("not used here")
+
+    override suspend fun shortcut(
+        shortcutId: String,
+        doing: String,
+    ): CommandAnswer = error("not used here")
+
+    override suspend fun shortcutIcon(
+        shortcutId: String,
+        tag: String,
+    ): ByteArray = error("not used here")
 }

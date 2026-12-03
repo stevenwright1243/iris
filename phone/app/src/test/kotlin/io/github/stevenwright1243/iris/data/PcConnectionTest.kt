@@ -199,4 +199,9 @@ private class ScriptedTransport(
         host: String,
         body: String,
     ): String = error("not used here")
+
+    override suspend fun getBytes(
+        host: String,
+        path: String,
+    ): ByteArray = error("not used here")
 }

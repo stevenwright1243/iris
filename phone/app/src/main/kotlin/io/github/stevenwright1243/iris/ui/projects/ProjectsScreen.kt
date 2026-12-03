@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,7 +22,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
@@ -49,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.ProjectState
+import io.github.stevenwright1243.iris.data.ShortcutKind
+import io.github.stevenwright1243.iris.data.ShortcutState
 import io.github.stevenwright1243.iris.ui.theme.IrisTheme
 import java.util.Date
 
@@ -66,11 +69,15 @@ fun ProjectsScreen(
     // is in the background.
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val closing by viewModel.closing.collectAsStateWithLifecycle()
+    // `?.let`: the dialog only while an app's Close waits for an answer.
+    closing?.let { CloseAppDialog(it, viewModel::confirmClose) }
     ProjectsScreen(
         uiState,
         onOpenSettings,
         modifier,
         message = message,
+        onTapShortcut = viewModel::tapShortcut,
         onStart = viewModel::start,
         onStop = viewModel::stop,
         onOpenArtemis = viewModel::openArtemis,
@@ -90,6 +97,7 @@ internal fun ProjectsScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     message: String? = null,
+    onTapShortcut: (shortcutId: String) -> Unit = {},
     onStart: (projectId: String) -> Unit = {},
     onStop: (projectId: String) -> Unit = {},
     onOpenArtemis: () -> Unit = {},
@@ -113,12 +121,30 @@ internal fun ProjectsScreen(
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbars) },
-        // Open Artemis, while the PC app is connected: the way from starting
-        // a project to seeing it.
-        floatingActionButton = {
-            if (connected) {
-                ExtendedFloatingActionButton(onClick = onOpenArtemis) {
-                    Text(stringResource(R.string.open_artemis))
+        // Under the list: the shortcut grid (greyed with the list while the
+        // PC is out of reach), then Open Artemis, full width within the
+        // thumb's reach, while the PC app is connected: the way from
+        // starting something to seeing it.
+        bottomBar = {
+            if (state is ProjectsUiState.Projects && (state.shortcuts.isNotEmpty() || connected)) {
+                Surface(tonalElevation = 2.dp) {
+                    Column(
+                        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (state.shortcuts.isNotEmpty()) {
+                            ShortcutGrid(
+                                state.shortcuts,
+                                onTapShortcut,
+                                Modifier.alpha(if (connected) 1f else 0.5f),
+                            )
+                        }
+                        if (connected) {
+                            Button(onClick = onOpenArtemis, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                                Text(stringResource(R.string.open_artemis))
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -192,9 +218,7 @@ private fun ProjectList(
         if (state.projects.isEmpty()) {
             Message(list, stringResource(R.string.no_projects))
         } else {
-            // Room at the bottom so the last project's button isn't under
-            // Open Artemis.
-            LazyColumn(list, contentPadding = PaddingValues(bottom = 88.dp)) {
+            LazyColumn(list, contentPadding = PaddingValues(bottom = 8.dp)) {
                 items(state.projects, key = { it.id }) { project ->
                     ListItem(
                         headlineContent = { Text(project.name) },
@@ -349,6 +373,17 @@ fun ProjectsScreenPreview() {
                         canStart = true,
                     ),
                 ),
+                shortcuts =
+                    listOf(
+                        ShortcutTile("a", "Autopilot", ShortcutKind.Switch, ShortcutState.On, canTap = true),
+                        ShortcutTile("r", "Quick RGB", ShortcutKind.Switch, ShortcutState.Off, canTap = true),
+                        ShortcutTile("l", "LG monitor", ShortcutKind.Switch, ShortcutState.Unknown, canTap = true),
+                        ShortcutTile("b", "Basalt", ShortcutKind.App, ShortcutState.Busy),
+                        ShortcutTile("t", "T3 Code", ShortcutKind.App, ShortcutState.On, canTap = true),
+                        ShortcutTile("c", "Claude", ShortcutKind.App, ShortcutState.Off, canTap = true),
+                        ShortcutTile("y", "ComfyUI", ShortcutKind.App, ShortcutState.Off, canTap = true, failed = true),
+                        ShortcutTile("v", "Dump VRAM", ShortcutKind.Action, ShortcutState.Off, canTap = true),
+                    ),
             ),
             onOpenSettings = {},
         )
