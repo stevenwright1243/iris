@@ -11,6 +11,8 @@ import io.github.stevenwright1243.iris.data.PROTOCOL_VERSION
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
 import io.github.stevenwright1243.iris.data.ProjectState
+import io.github.stevenwright1243.iris.data.WebPageOpener
+import io.github.stevenwright1243.iris.data.isWebAddress
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +29,7 @@ import kotlinx.coroutines.launch
 class ProjectsViewModel(
     private val pcLink: PcLink,
     private val artemis: ArtemisLauncher,
+    private val webPages: WebPageOpener,
 ) : ViewModel() {
     // A tap (Start or Stop) whose result isn't shown yet: the project's state
     // when tapped, and whether the PC app has answered (its push with the
@@ -82,6 +85,13 @@ class ProjectsViewModel(
             _message.value = handOff?.problem ?: NO_HAND_OFF
         } else if (!artemis.open(hostUuid, desktopUuid)) {
             _message.value = NO_ARTEMIS
+        }
+    }
+
+    /** Opens a project's web page in a new browser tab: the Open button. Says so if there's no browser. */
+    fun openWebPage(address: String) {
+        if (!webPages.open(address)) {
+            _message.value = NO_BROWSER
         }
     }
 
@@ -190,6 +200,13 @@ class ProjectsViewModel(
                 canStart = canTap && it.state in STARTABLE,
                 canStop = canTap && it.state == ProjectState.Running,
                 pending = isPending,
+                // Only while it's running and the PC is in reach: there's a
+                // page to open. Only a web page's address, whatever the PC
+                // app sends.
+                webAddress =
+                    it.webAddress?.takeIf { address ->
+                        live && it.state == ProjectState.Running && isWebAddress(address)
+                    },
             )
         }
 
@@ -204,6 +221,7 @@ class ProjectsViewModel(
             "The PC app didn't send what Open Artemis needs. It may be older than this phone app: update it."
         const val NO_ARTEMIS =
             "Artemis isn't installed on this phone ($ARTEMIS_PACKAGE). Install it to see the PC's screen."
+        const val NO_BROWSER = "There's no web browser on this phone to open the page in."
     }
 }
 
@@ -220,6 +238,8 @@ data class ProjectRow(
     val canStop: Boolean = false,
     /** Tapped (Start or Stop), and its result not shown yet. */
     val pending: Boolean = false,
+    /** The page its Open button opens; null when there's no button (no address, or not running). */
+    val webAddress: String? = null,
 )
 
 // What the projects screen can show. `sealed` means these are the only

@@ -62,6 +62,8 @@ data class Project(
     val state: ProjectState = ProjectState.Unknown,
     /** Why the last start didn't work, in the PC app's words; only when failed. */
     val failure: String? = null,
+    /** The page it serves (http or https), for the Open button; null if it has none. */
+    val webAddress: String? = null,
 )
 
 /** Whether a project is running on the PC, however it was started. */
@@ -232,13 +234,17 @@ data class ShowFolderCommand(
     val folder: String,
 ) : PcCommand
 
-/** Rename a project and change its command; its id and folder stay. A blank name means the folder's. */
+/**
+ * Rename a project and change its command and web address; its id and folder
+ * stay. A blank name means the folder's; a blank web address, none.
+ */
 @Serializable
 @SerialName("editProject")
 data class EditProjectCommand(
     val projectId: String,
     val name: String,
     val command: String,
+    val webAddress: String,
 ) : PcCommand
 
 /** Put these projects first, in this order; any left out follow, in the order they had. */

@@ -52,6 +52,7 @@ export const PROJECTS = [
     folder: 'C:\\AI\\mobile-novels',
     command: 'npm start',
     order: 0,
+    webAddress: 'http://100.112.64.125:5173/',
   },
 ];
 

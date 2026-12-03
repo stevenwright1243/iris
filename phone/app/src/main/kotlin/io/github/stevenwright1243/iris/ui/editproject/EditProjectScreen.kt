@@ -179,7 +179,25 @@ private fun Editor(
             label = { Text(stringResource(R.string.name)) },
             supportingText = { Text(stringResource(R.string.name_help)) },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = form.webAddress,
+            onValueChange = { onEdit(form.copy(webAddress = it)) },
+            label = { Text(stringResource(R.string.web_address)) },
+            placeholder = { Text(stringResource(R.string.web_address_example)) },
+            // Says what's wrong while it can't be saved, what it's for otherwise.
+            supportingText = {
+                Text(
+                    stringResource(
+                        if (form.badWebAddress) R.string.web_address_bad else R.string.web_address_help,
+                    ),
+                )
+            },
+            isError = form.badWebAddress,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth(),
         )
         Button(onClick = onSave, enabled = form.canSave && !busy) { Text(stringResource(R.string.save)) }
@@ -249,6 +267,7 @@ fun EditProjectScreenPreview() {
                     name = "Hermit Purple",
                     folder = "C:\\AI\\hermit-purple",
                     command = "npm start",
+                    webAddress = "",
                     running = true,
                     position = 1,
                     count = 3,

@@ -44,6 +44,10 @@
     <string name="command">Command that starts it</string>
     <string name="name">Name</string>
     <string name="name_help">Leave blank to use the folder\'s name.</string>
+    <string name="web_address">Web address (optional)</string>
+    <string name="web_address_example">http://100.112.64.125:8000/</string>
+    <string name="web_address_help">The page it serves. While it\'s running, Open shows beside Stop and opens this in the browser.</string>
+    <string name="web_address_bad">Start with http:// or https://, with no spaces.</string>
     <string name="folder">Folder on the PC</string>
     <string name="folder_help">e.g. C:\\AI\\mobile-novels</string>
     <string name="project_folders">Project folders</string>

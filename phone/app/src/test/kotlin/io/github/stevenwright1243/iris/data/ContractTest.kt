@@ -22,6 +22,7 @@ class ContractTest {
                             "npm start",
                             0,
                             ProjectState.Running,
+                            webAddress = "http://100.112.64.125:5173/",
                         ),
                         Project(
                             "p-hermit-purple",
@@ -191,7 +192,13 @@ class ContractTest {
                 "remove-project-folder.json" to RemoveProjectFolderCommand("C:\\Iris-test\\projects"),
                 "hide-folder.json" to HideFolderCommand("C:\\Iris-test\\projects\\notes"),
                 "show-folder.json" to ShowFolderCommand("C:\\Iris-test\\projects\\notes"),
-                "edit-project.json" to EditProjectCommand("p-hermit-purple", "Hermit Purple (built)", "npm start"),
+                "edit-project.json" to
+                    EditProjectCommand(
+                        "p-hermit-purple",
+                        "Hermit Purple (built)",
+                        "npm start",
+                        "https://hyte.example.ts.net/",
+                    ),
                 "reorder-projects.json" to ReorderProjectsCommand(listOf("p-hermit-purple", "p-mobile-novels")),
                 "remove-project.json" to RemoveProjectCommand("p-hermit-purple"),
             )

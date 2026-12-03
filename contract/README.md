@@ -55,7 +55,10 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
   `uniqueid` in `sunshine_state.json`) and its Desktop entry's id
   (`desktopUuid`, from `apps.json`), which the `art://launch` link takes; or,
   when they can't be read, a `problem` saying why, in words for the user.
-  `projectFolders` are where the PC app looks for projects to add.
+  `projectFolders` are where the PC app looks for projects to add. A
+  project's `webAddress`, only when it has one, is the page it serves
+  (always `http://` or `https://`), which the phone app's Open button opens
+  in the browser while it's running.
 - `full-state-no-host.json`: a full state whose host config folder is
   missing, so `artemis` has only a `problem`.
 - `full-state-every-state.json`: a full state with a project in each state.
@@ -91,11 +94,14 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
   `remove-project-folder.json`: change the project folders (removing one
   touches nothing in it). Folders are full paths.
 - `edit-project.json`: renames a project and changes its command (a blank
-  or missing `name` means the folder's name); its id and folder stay.
+  or missing `name` means the folder's name), and its `webAddress` (a blank
+  one takes it away; a missing one, from an older phone app, leaves it); its
+  id and folder stay. A web address that isn't `http://` or `https://` with
+  no spaces is refused (`bad-web-address.json`).
   `reorder-projects.json`: puts the projects it names first, in that order,
   then any it leaves out, in the order they had. `remove-project.json`:
   takes a project off the list; nothing is stopped or deleted on the PC.
 - `bad-request.json`, `unknown-project.json`, `already-running.json`,
-  `not-running.json`, `bad-command.json`, `settings-busy.json`,
+  `not-running.json`, `bad-command.json`, `bad-web-address.json`, `settings-busy.json`,
   `save-failed.json`: the errors a command can be answered with.
 - `refused.json`: the answer to any device other than the allowed phone.

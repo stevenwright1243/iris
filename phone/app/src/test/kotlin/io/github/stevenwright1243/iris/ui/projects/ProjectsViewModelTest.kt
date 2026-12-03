@@ -41,9 +41,19 @@ class ProjectsViewModelTest {
 
     // A view model whose state is being watched, as the screen watches it
     // (it reads the PC link only while something does).
+    // The web pages asked to open, in order.
+    private val opened = mutableListOf<String>()
+
+    // Whether a browser answers, for the Open button's tests.
+    private var hasBrowser = true
+
     private fun TestScope.watchedViewModel(): ProjectsViewModel {
         // `{ _, _ -> true }`: an Artemis that always opens (these tests don't tap it).
-        val viewModel = ProjectsViewModel(link) { _, _ -> true }
+        val viewModel =
+            ProjectsViewModel(link, { _, _ -> true }) { address ->
+                opened += address
+                hasBrowser
+            }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         return viewModel
     }
@@ -116,6 +126,60 @@ class ProjectsViewModelTest {
                 mapOf("mobile novels" to ProjectState.Stopped, "Hermit Purple" to ProjectState.Running),
                 shown(),
             )
+        }
+
+    @Test
+    fun `offers Open only for a running project with a web address, while the PC is in reach`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            val state = ContractExamples.message("full-state.json") as FullState
+
+            fun addresses() =
+                (viewModel.uiState.value as ProjectsUiState.Projects).projects.associate { it.name to it.webAddress }
+
+            // mobile novels runs and has one; Hermit Purple has none.
+            link.state.value = PcLinkState.Connected(state)
+            assertEquals(mapOf("mobile novels" to "http://100.112.64.125:5173/", "Hermit Purple" to null), addresses())
+
+            // Stopped: nothing to open.
+            link.state.value =
+                PcLinkState.Connected(
+                    state.copy(projects = state.projects.map { it.copy(state = ProjectState.Stopped) }),
+                )
+            assertEquals(null, addresses()["mobile novels"])
+
+            // Running again, but the PC out of reach.
+            link.state.value = PcLinkState.Connected(state)
+            link.state.value = PcLinkState.Unreachable("timeout", SINCE)
+            assertEquals(null, addresses()["mobile novels"])
+        }
+
+    @Test
+    fun `offers no Open for an address that isn't a web page's`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            val state = ContractExamples.message("full-state.json") as FullState
+            link.state.value =
+                PcLinkState.Connected(
+                    state.copy(projects = state.projects.map { it.copy(webAddress = "intent://x#Intent;end") }),
+                )
+            assertEquals(
+                listOf(null, null),
+                (viewModel.uiState.value as ProjectsUiState.Projects).projects.map { it.webAddress },
+            )
+        }
+
+    @Test
+    fun `opens the page in the browser, or says there's no browser`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            viewModel.openWebPage("http://100.112.64.125:8000/")
+            assertEquals(listOf("http://100.112.64.125:8000/"), opened)
+            assertEquals(null, viewModel.message.value)
+
+            hasBrowser = false
+            viewModel.openWebPage("http://100.112.64.125:8000/")
+            assertEquals("There's no web browser on this phone to open the page in.", viewModel.message.value)
         }
 
     @Test
@@ -402,6 +466,7 @@ private class FakePcLink : PcLink {
         projectId: String,
         name: String,
         command: String,
+        webAddress: String,
     ): CommandAnswer = error("not used here")
 
     override suspend fun reorderProjects(projectIds: List<String>): CommandAnswer = error("not used here")

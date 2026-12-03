@@ -270,6 +270,7 @@ private class FakePcLink : PcLink {
         projectId: String,
         name: String,
         command: String,
+        webAddress: String,
     ): CommandAnswer = error("not used here")
 
     override suspend fun reorderProjects(projectIds: List<String>): CommandAnswer = error("not used here")

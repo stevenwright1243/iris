@@ -2,5 +2,6 @@
   "type": "editProject",
   "projectId": "p-hermit-purple",
   "name": "Hermit Purple (built)",
-  "command": "npm start"
+  "command": "npm start",
+  "webAddress": "https://hyte.example.ts.net/"
 }

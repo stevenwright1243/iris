@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "code": "badCommand",
+  "message": "A web address starts with http:// or https:// and has no spaces (e.g. http://100.112.64.125:8000/)."
+}

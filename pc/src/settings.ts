@@ -28,6 +28,8 @@ export interface Project {
   command: string;
   /** Where it comes in the list, lowest first. */
   order: number;
+  /** The page it serves, for the phone's Open button; none if not given. */
+  webAddress?: string;
 }
 
 /** The one device let in: the user's phone, as Tailscale names it. */
@@ -66,6 +68,14 @@ export const DEFAULTS: Settings = {
 
 const settingsFile = (folder: string) => path.join(folder, 'settings.json');
 
+/**
+ * Whether `value` is a web page's address: `http://` or `https://`, then
+ * something, with no spaces. Nothing else (`file:`, `intent:`) is kept, as
+ * the phone opens it.
+ */
+export const isWebAddress = (value: unknown): value is string =>
+  typeof value === 'string' && /^https?:\/\/\S+$/i.test(value);
+
 const isObject = (value: unknown): value is Saved =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const isText = (value: unknown): value is string =>
@@ -77,8 +87,8 @@ const readProject = (saved: unknown, index: number): Project | string => {
   if (!isObject(saved)) {
     return 'not a project';
   }
-  // Pulls the five fields out of the entry into variables of the same names.
-  const { id, name, folder, command, order } = saved;
+  // Pulls the six fields out of the entry into variables of the same names.
+  const { id, name, folder, command, order, webAddress } = saved;
   if (!isText(id)) return 'no id';
   if (!isText(name)) return 'no name';
   if (!isText(folder)) return 'no folder';
@@ -89,6 +99,8 @@ const readProject = (saved: unknown, index: number): Project | string => {
     folder,
     command,
     order: Number.isFinite(order) ? (order as number) : index,
+    // Only a web page's address, so the phone never opens anything else.
+    ...(isWebAddress(webAddress) && { webAddress }),
   };
 };
 
@@ -338,14 +350,28 @@ const changingProjects = (
     });
   });
 
-/** The change that gives a project a new name and command. */
+/**
+ * The change that gives a project a new name and command, and a new web
+ * address if `webAddress` is given (`''` takes it away).
+ */
 export const editingProject = (
   id: string,
-  { name, command }: { name: string; command: string },
+  {
+    name,
+    command,
+    webAddress,
+  }: { name: string; command: string; webAddress?: string },
 ): Change =>
-  changingProjects((entry, project) =>
-    project.id === id ? { ...entry, name, command } : entry,
-  );
+  changingProjects((entry, project) => {
+    if (project.id !== id) return entry;
+    const edited: Saved = { ...entry, name, command };
+    if (webAddress === '') {
+      delete edited.webAddress;
+    } else if (webAddress !== undefined) {
+      edited.webAddress = webAddress;
+    }
+    return edited;
+  });
 
 /**
  * The change that puts the projects in `ids` first, in that order, and the

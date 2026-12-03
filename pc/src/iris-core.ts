@@ -15,6 +15,7 @@ import {
   NO_COMMAND,
   NO_SUCH_FOLDER,
   NOT_A_FULL_PATH,
+  NOT_A_WEB_ADDRESS,
   NOT_RUNNING,
   PROTOCOL_VERSION,
   UNKNOWN_PROJECT,
@@ -31,6 +32,7 @@ import {
   addingProjectFolder,
   editingProject,
   hidingFolder,
+  isWebAddress,
   readSettings,
   removingProject,
   removingProjectFolder,
@@ -94,12 +96,14 @@ export interface IrisCore {
   setFolderHidden(folder: string, hidden: boolean): Answer;
   /**
    * Renames a project and changes its command (named after its folder if
-   * `name` is blank); it keeps its id and folder.
+   * `name` is blank), and its web address if one is given (blank takes it
+   * away); it keeps its id and folder.
    */
   editProject(edit: {
     projectId: string;
     name?: string;
     command: string;
+    webAddress?: string;
   }): Answer;
   /** Puts these projects first, in this order, then the rest as they were. */
   reorderProjects(projectIds: readonly string[]): Answer;
@@ -205,12 +209,13 @@ const stateOf = (
   protocolVersion: PROTOCOL_VERSION,
   projects: settings.projects
     .toSorted((a, b) => a.order - b.order)
-    .map(({ id, name, folder, command, order }) => ({
+    .map(({ id, name, folder, command, order, webAddress }) => ({
       id,
       name,
       folder,
       command,
       order,
+      ...(webAddress !== undefined && { webAddress }),
       ...(statuses.get(id) ?? { state: 'stopped' }),
     })),
   projectFolders: settings.projectFolders,
@@ -635,9 +640,14 @@ export const createIrisCore = (
       }
       return save(hidden ? hidingFolder(folder) : showingFolder(folder));
     },
-    editProject: ({ projectId, name, command }) => {
+    editProject: ({ projectId, name, command, webAddress: typed }) => {
       if (!command.trim()) {
         return { ok: false, error: NO_COMMAND };
+      }
+      // `?.`: undefined (left as it is) when none was given.
+      const webAddress = typed?.trim();
+      if (webAddress && !isWebAddress(webAddress)) {
+        return { ok: false, error: NOT_A_WEB_ADDRESS };
       }
       // The name falls back to the folder's as the file has it at the save.
       // (`!`: the project is surely there, as `unknownIn` below refuses the
@@ -647,6 +657,7 @@ export const createIrisCore = (
         return editingProject(projectId, {
           name: nameOr(name, folder),
           command: command.trim(),
+          webAddress,
         })(saved, now);
       };
       return save(unless(unknownIn([projectId]), editing));

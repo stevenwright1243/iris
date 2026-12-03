@@ -53,7 +53,7 @@ fun MainNavigation() {
             entryProvider {
                 entry<Projects> {
                     ProjectsScreen(
-                        viewModel = viewModel { ProjectsViewModel(app.pcLink, app.artemis) },
+                        viewModel = viewModel { ProjectsViewModel(app.pcLink, app.artemis, app.webPages) },
                         onOpenSettings = { backStack.add(Settings) },
                         onAddProject = { backStack.add(AddProject) },
                         onEditProject = { projectId -> backStack.add(EditProject(projectId)) },

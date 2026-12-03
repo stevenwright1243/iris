@@ -6,6 +6,7 @@ import io.github.stevenwright1243.iris.data.CommandAnswer
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
 import io.github.stevenwright1243.iris.data.ProjectState
+import io.github.stevenwright1243.iris.data.isWebAddress
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -42,7 +43,7 @@ class EditProjectViewModel(
             .map(::targetOf)
             .onEach { target ->
                 if (target is Target.Here && _form.value == null) {
-                    _form.value = EditForm(target.name, target.command)
+                    _form.value = EditForm(target.name, target.command, target.webAddress)
                 }
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Target.Loading)
 
@@ -66,11 +67,13 @@ class EditProjectViewModel(
         _form.value = form
     }
 
-    /** Saves the name and command, then closes. */
+    /** Saves the name, command and web address, then closes. */
     fun save() {
         val form = _form.value ?: return
         if (!form.canSave) return
-        send(closes = true) { pcLink.editProject(projectId, form.name.trim(), form.command.trim()) }
+        send(closes = true) {
+            pcLink.editProject(projectId, form.name.trim(), form.command.trim(), form.webAddress.trim())
+        }
     }
 
     /** Moves the project one place up the list. */
@@ -130,6 +133,7 @@ class EditProjectViewModel(
             name = project.name,
             folder = project.folder,
             command = project.command,
+            webAddress = project.webAddress.orEmpty(),
             running = project.state in RUNNING,
             position = index,
             count = projects.size,
@@ -156,6 +160,8 @@ sealed interface Target {
         val name: String,
         val folder: String,
         val command: String,
+        /** The page it serves; empty if it has none. */
+        val webAddress: String,
         /** Running (or starting or stopping) on the PC: removing it won't stop it. */
         val running: Boolean,
         /** Its place in the list, from 0. */
@@ -167,10 +173,17 @@ sealed interface Target {
     }
 }
 
-/** The name and command being edited. A blank name means the folder's name. */
+/**
+ * The name, command and web address being edited. A blank name means the
+ * folder's name; a blank web address, none (no Open button).
+ */
 data class EditForm(
     val name: String,
     val command: String,
+    val webAddress: String = "",
 ) {
-    val canSave get() = command.isNotBlank()
+    /** The web address can't be saved as typed: not blank, and not a web page's. */
+    val badWebAddress get() = webAddress.isNotBlank() && !isWebAddress(webAddress.trim())
+
+    val canSave get() = command.isNotBlank() && !badWebAddress
 }

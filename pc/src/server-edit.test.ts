@@ -69,6 +69,7 @@ describe('editing a project', () => {
       folder: 'C:\\AI\\hermit-purple',
       command: 'npm start',
       order: 1,
+      webAddress: 'https://hyte.example.ts.net/',
       state: 'stopped',
     });
     await restart();
@@ -86,6 +87,7 @@ describe('editing a project', () => {
         ...PROJECTS[0],
         name: 'Hermit Purple (built)',
         command: 'npm start',
+        webAddress: 'https://hyte.example.ts.net/',
       },
       BROKEN,
       PROJECTS[1],
@@ -125,6 +127,60 @@ describe('editing a project', () => {
       }),
     ).toEqual({ status: 400, body: example('bad-command.json') });
     expect(fs.readFileSync(settingsFile(), 'utf8')).toBe(before);
+  });
+});
+
+describe('a project’s web address', () => {
+  const webAddressOf = (state: State, id: string) =>
+    (
+      state.projects.find((project) => project.id === id) as {
+        webAddress?: string;
+      }
+    ).webAddress;
+  const editNovels = (fields: object) =>
+    send({
+      type: 'editProject',
+      projectId: 'p-mobile-novels',
+      command: 'npm start',
+      ...fields,
+    });
+
+  it('is left as it is by an edit that doesn’t give one (an older phone app)', async () => {
+    const { body } = await editNovels({});
+    expect(webAddressOf(body as State, 'p-mobile-novels')).toBe(
+      'http://100.112.64.125:5173/',
+    );
+  });
+
+  it('is taken away by a blank one, from the file too', async () => {
+    const { body } = await editNovels({ webAddress: ' ' });
+    expect(webAddressOf(body as State, 'p-mobile-novels')).toBeUndefined();
+    expect(savedProjects()[1]).not.toHaveProperty('webAddress');
+  });
+
+  it('is refused unless it’s a web page’s address', async () => {
+    const before = fs.readFileSync(settingsFile(), 'utf8');
+    for (const webAddress of [
+      'file:///C:/x',
+      'intent://x',
+      'hyte:8000',
+      'http://a b',
+    ]) {
+      expect(await editNovels({ webAddress })).toEqual({
+        status: 400,
+        body: example('bad-web-address.json'),
+      });
+    }
+    expect(fs.readFileSync(settingsFile(), 'utf8')).toBe(before);
+  });
+
+  it('isn’t sent to the phone when the file has one that isn’t a web page’s', async () => {
+    writeSettings({
+      allowedPhone: PHONE,
+      projects: [{ ...PROJECTS[1], webAddress: 'file:///C:/secret.txt' }],
+    });
+    await restart();
+    expect(webAddressOf(await stateNow(), 'p-mobile-novels')).toBeUndefined();
   });
 });
 

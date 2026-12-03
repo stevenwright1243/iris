@@ -112,11 +112,12 @@ interface PcLink {
         hidden: Boolean,
     ): CommandAnswer
 
-    /** Asks the PC app to rename a project and change its command. */
+    /** Asks the PC app to rename a project and change its command and web address (blank: none). */
     suspend fun editProject(
         projectId: String,
         name: String,
         command: String,
+        webAddress: String,
     ): CommandAnswer
 
     /** Asks the PC app to put the projects in this order. */
@@ -161,7 +162,8 @@ class RealPcLink(
         projectId: String,
         name: String,
         command: String,
-    ) = send(EditProjectCommand(projectId, name, command))
+        webAddress: String,
+    ) = send(EditProjectCommand(projectId, name, command, webAddress))
 
     override suspend fun reorderProjects(projectIds: List<String>) = send(ReorderProjectsCommand(projectIds))
 

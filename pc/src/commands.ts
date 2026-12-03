@@ -15,10 +15,8 @@ export const commandIn = (body: unknown): Command | undefined => {
   if (typeof body !== 'object' || body === null) {
     return undefined;
   }
-  const { type, projectId, projectIds, name, folder, command } = body as Record<
-    string,
-    unknown
-  >;
+  const { type, projectId, projectIds, name, folder, command, webAddress } =
+    body as Record<string, unknown>;
   // `value is string`: where this check passes, TypeScript treats the value
   // as text.
   const isText = (value: unknown): value is string => typeof value === 'string';
@@ -53,9 +51,10 @@ export const commandIn = (body: unknown): Command | undefined => {
     type === 'editProject' &&
     isText(projectId) &&
     isText(command) &&
-    (name === undefined || isText(name))
+    (name === undefined || isText(name)) &&
+    (webAddress === undefined || isText(webAddress))
   ) {
-    return { type, projectId, name, command };
+    return { type, projectId, name, command, webAddress };
   }
   if (
     type === 'reorderProjects' &&

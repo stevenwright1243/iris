@@ -74,6 +74,7 @@ fun ProjectsScreen(
         onStart = viewModel::start,
         onStop = viewModel::stop,
         onOpenArtemis = viewModel::openArtemis,
+        onOpenWebPage = viewModel::openWebPage,
         onAddProject = onAddProject,
         onEditProject = onEditProject,
         onMessageShown = viewModel::messageShown,
@@ -92,6 +93,7 @@ internal fun ProjectsScreen(
     onStart: (projectId: String) -> Unit = {},
     onStop: (projectId: String) -> Unit = {},
     onOpenArtemis: () -> Unit = {},
+    onOpenWebPage: (address: String) -> Unit = {},
     onAddProject: () -> Unit = {},
     onEditProject: (projectId: String) -> Unit = {},
     onMessageShown: () -> Unit = {},
@@ -158,7 +160,7 @@ internal fun ProjectsScreen(
             }
 
             is ProjectsUiState.Projects -> {
-                ProjectList(state, inner, onStart, onStop, onEditProject)
+                ProjectList(state, inner, onStart, onStop, onOpenWebPage, onEditProject)
             }
         }
     }
@@ -172,6 +174,7 @@ private fun ProjectList(
     modifier: Modifier,
     onStart: (projectId: String) -> Unit,
     onStop: (projectId: String) -> Unit,
+    onOpenWebPage: (address: String) -> Unit,
     onEditProject: (projectId: String) -> Unit,
 ) {
     Column(modifier) {
@@ -207,7 +210,20 @@ private fun ProjectList(
                                 }
                             }
                         },
-                        trailingContent = { ProjectButton(project, onStart, onStop) },
+                        // Open (its web page, while running), then Start or Stop.
+                        trailingContent = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                project.webAddress?.let { address ->
+                                    TextButton(onClick = { onOpenWebPage(address) }) {
+                                        Text(stringResource(R.string.open))
+                                    }
+                                }
+                                ProjectButton(project, onStart, onStop)
+                            }
+                        },
                         // Tapping the project (not its button) opens it to
                         // rename, move or remove.
                         modifier = Modifier.clickable { onEditProject(project.id) },
@@ -316,7 +332,13 @@ fun ProjectsScreenPreview() {
         ProjectsScreen(
             ProjectsUiState.Projects(
                 listOf(
-                    ProjectRow("1", "mobile novels", ProjectState.Running, canStop = true),
+                    ProjectRow(
+                        "1",
+                        "mobile novels",
+                        ProjectState.Running,
+                        canStop = true,
+                        webAddress = "http://100.112.64.125:5173/",
+                    ),
                     ProjectRow("2", "Hermit Purple", ProjectState.Stopped, canStart = true),
                     ProjectRow("3", "serplora", ProjectState.Starting, pending = true),
                     ProjectRow(

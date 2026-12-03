@@ -26,6 +26,8 @@ export interface ProjectInfo {
   folder: string;
   command: string;
   order: number;
+  /** The page it serves (http or https), for the Open button; none if not given. */
+  webAddress?: string;
   state: ProjectState;
   /** Why the last start didn't work, in words for the user; only when failed. */
   failure?: string;
@@ -160,12 +162,15 @@ export interface HideFolderCommand {
 /**
  * Rename a project and change its command; it keeps its id and folder, so
  * it stays the same project. A blank or missing name means the folder's.
+ * A blank web address takes it away; a missing one (an older phone app)
+ * leaves it as it is.
  */
 export interface EditProjectCommand {
   type: 'editProject';
   projectId: string;
   name?: string;
   command: string;
+  webAddress?: string;
 }
 
 /**
@@ -226,6 +231,10 @@ const badCommand = (message: string): ErrorMessage => ({
 
 export const NO_COMMAND = badCommand(
   'A project needs a command that starts it.',
+);
+
+export const NOT_A_WEB_ADDRESS = badCommand(
+  'A web address starts with http:// or https:// and has no spaces (e.g. http://100.112.64.125:8000/).',
 );
 
 export const NOT_A_FULL_PATH = badCommand(
