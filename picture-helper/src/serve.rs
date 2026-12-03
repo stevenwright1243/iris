@@ -516,6 +516,8 @@ impl Net {
             )
             .context("sending sound")?;
         sent.sound = true;
+        sent.sound_packets += 1;
+        sent.sound_peak = sent.sound_peak.max(packet.peak);
         Ok(())
     }
 
@@ -585,6 +587,10 @@ fn read_socket(socket: UdpSocket, local: SocketAddr, tx: Sender<Msg>) {
 struct Sent {
     /// Whether any sound has gone (always stereo Opus).
     sound: bool,
+    /// The sound's packets sent, and their loudest sample (0 to 1), since
+    /// the last log line.
+    sound_packets: u32,
+    sound_peak: f32,
     key_frames: u32,
     seconds: u32,
     /// Sums over the seconds since the last log line.
@@ -630,7 +636,7 @@ impl Sent {
         let frames = span.new + span.repeated;
         let (plis, nacks) = egress.map_or((0, 0), |e| (e.plis, e.nacks));
         eprintln!(
-            "5 s: {} captured (longest gap {:.0} ms), {} repeated{}; encoded {:.1} fps, {:.1} Mbps, {:.1} ms a frame; {} key frames (phone asked {}), {} resend asks, loss {}, round trip {}",
+            "5 s: {} captured (longest gap {:.0} ms), {} repeated{}; encoded {:.1} fps, {:.1} Mbps, {:.1} ms a frame; {} key frames (phone asked {}), {} resend asks, loss {}, round trip {}; sound {} packets, {}",
             span.came,
             span.longest_gap_ms,
             span.repeated,
@@ -655,7 +661,16 @@ impl Sent {
             egress
                 .and_then(|e| e.rtt)
                 .map_or("?".into(), |r| format!("{} ms", r.as_millis())),
+            self.sound_packets,
+            // Its loudest, in decibels below full scale.
+            if self.sound_peak > 0.0 {
+                format!("peak {:.0} dB", 20.0 * self.sound_peak.log10())
+            } else {
+                "silent".into()
+            },
         );
+        self.sound_packets = 0;
+        self.sound_peak = 0.0;
         self.span = Second::default();
         self.key_frames = 0;
         self.logged_plis = plis;

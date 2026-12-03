@@ -29,6 +29,8 @@ pub struct Packet {
     pub data: Vec<u8>,
     pub at: Instant,
     pub sample: u64,
+    /// Its loudest sample, from 0 (silence) to 1 (full scale), for the log.
+    pub peak: f32,
 }
 
 /// Captures and encodes, handing each packet to `each`, while `keep_going`
@@ -119,6 +121,7 @@ pub fn run(
                 data: packet[..n].to_vec(),
                 at: Instant::now(),
                 sample: next,
+                peak: pcm.iter().fold(0f32, |peak, v| peak.max(v.abs())),
             })?;
             next += FRAME as u64;
         }
