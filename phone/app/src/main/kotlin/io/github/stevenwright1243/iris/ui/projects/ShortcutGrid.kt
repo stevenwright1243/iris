@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -40,14 +39,14 @@ import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.ShortcutKind
 import io.github.stevenwright1243.iris.data.ShortcutState
 
-// The shortcut grid at the bottom of the projects screen: four tiles to a
-// row, each a program's own icon on a tile that's lit while it's on or
+// The shortcut grid at the bottom of the projects screen: five tiles to a
+// row (two rows hold ten; the user's choice, 2026-12-03), each a program's own icon on a tile that's lit while it's on or
 // running and dim while it's off, with a badge (a check, a question mark,
 // an exclamation mark) and a word under its name, so the state reads
 // without telling colours apart.
 
 /** How many tiles to a row. */
-private const val PER_ROW = 4
+private const val PER_ROW = 5
 
 // The badge's green for on, the same in light and dark: the Autopilot
 // desktop icon's check.
@@ -60,7 +59,7 @@ internal fun ShortcutGrid(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // `chunked`: the tiles in rows of four; a short last row keeps each
+        // `chunked`: the tiles in rows of five; a short last row keeps each
         // tile the same width, with empty room after it.
         for (row in tiles.chunked(PER_ROW)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -114,7 +113,8 @@ private fun ShortcutTileView(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.width(80.dp).padding(top = 4.dp),
+            // The tile's own width (about 70 dp at five to a row on the S24+).
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         )
         Text(
             stateWord(tile),
