@@ -6,6 +6,7 @@ in docs/agents/phone-trial.md.
 
 .DESCRIPTION
   phone-trial.ps1 start -DataDir <new folder> -Projects <projects.json> [-Phone <name>] [-NoBuild] [-NoSend]
+  phone-trial.ps1 restart -DataDir <same folder>
   phone-trial.ps1 stop  -DataDir <same folder> [-EndProjects]
 
 start: builds the APK (unless -NoBuild), looks up the phone's Tailscale id,
@@ -15,6 +16,11 @@ PC app hidden with IRIS_DATA_DIR=<DataDir>, waits until it listens, checks
 that this PC is refused (403), and sends the APK to the phone (unless
 -NoSend). It takes a few minutes with the build: run it under the watchdog.
 
+restart: ends the PC app's own processes (those running from pc\), leaving
+the projects running, and starts it again on the same <DataDir>, keeping
+what the user changed in it: for trying a change to the PC app mid-trial.
+No build, nothing sent.
+
 stop: closes the PC app through its window, ends whatever of it is left,
 with -EndProjects also ends every process of the trial's projects (by their
 folders: those it started with, even if removed from Iris meanwhile, and
@@ -22,7 +28,7 @@ any added), checks the port is free, and deletes <DataDir>.
 #>
 param(
   [Parameter(Mandatory = $true, Position = 0)]
-  [ValidateSet('start', 'stop')]
+  [ValidateSet('start', 'restart', 'stop')]
   [string]$Action,
   [Parameter(Mandatory = $true)]
   [string]$DataDir,
@@ -64,6 +70,44 @@ function Get-Tree([int]$rootPid, [datetime]$since) {
     }
   } while ($grown)
   return @($tree.Values)
+}
+
+# Starts the PC app hidden on $DataDir, records the trial in trial.json
+# (the projects it started with, kept for stop -EndProjects), waits until it
+# listens and checks this PC is refused (403). Hands back where it listens.
+function Start-PcApp($projectList, [string]$apkPath) {
+  Say 'Starting the PC app...'
+  $env:IRIS_DATA_DIR = $DataDir
+  $started = Get-Date
+  $app = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" `
+    -ArgumentList '/d', '/c', 'node_modules\.bin\electron-forge.cmd start' `
+    -WorkingDirectory (Join-Path $repo 'pc') -WindowStyle Hidden -PassThru `
+    -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err"
+  # The trial's projects are kept here too: the user may remove some from
+  # Iris during the trial, and stop -EndProjects still ends them.
+  @{ rootPid = $app.Id; started = $started.ToString('o'); apk = $apkPath; projects = [object[]]$projectList } |
+    ConvertTo-Json -Depth 5 | ForEach-Object { [IO.File]::WriteAllText($trialFile, $_) }
+
+  $deadline = (Get-Date).AddMinutes(3)
+  while (-not (Select-String -Path $logFile -Pattern 'Iris is listening on' -Quiet -ErrorAction SilentlyContinue)) {
+    if ($app.HasExited -or (Get-Date) -gt $deadline) {
+      Get-Content $logFile, "$logFile.err" -Tail 20 -ErrorAction SilentlyContinue
+      throw 'The PC app never started listening (its log is above).'
+    }
+    Start-Sleep -Seconds 1
+  }
+  $listening = (Select-String -Path $logFile -Pattern 'Iris is listening on (\S+)').Matches[0].Groups[1].Value
+  Say "The PC app is listening on $listening."
+
+  # This PC isn't the phone, so it must be refused.
+  try {
+    Invoke-WebRequest -UseBasicParsing "http://$listening/state" | Out-Null
+    throw 'This PC was let in: the phone check is broken.'
+  } catch [System.Net.WebException] {
+    $code = [int]$_.Exception.Response.StatusCode
+    if ($code -ne 403) { throw "Expected 403 from this PC, got $code." }
+    Say 'This PC is refused (403), as it should be.'
+  }
 }
 
 if ($Action -eq 'start') {
@@ -110,38 +154,7 @@ if ($Action -eq 'start') {
   # Without a byte-order mark, which PowerShell 5.1's own UTF-8 writers add.
   [IO.File]::WriteAllText((Join-Path $DataDir 'settings.json'), (ConvertTo-Json -InputObject $settings -Depth 5))
 
-  Say 'Starting the PC app...'
-  $env:IRIS_DATA_DIR = $DataDir
-  $started = Get-Date
-  $app = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" `
-    -ArgumentList '/d', '/c', 'node_modules\.bin\electron-forge.cmd start' `
-    -WorkingDirectory (Join-Path $repo 'pc') -WindowStyle Hidden -PassThru `
-    -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err"
-  # The trial's projects are kept here too: the user may remove some from
-  # Iris during the trial, and stop -EndProjects still ends them.
-  @{ rootPid = $app.Id; started = $started.ToString('o'); apk = $apk.FullName; projects = [object[]]$projectList } |
-    ConvertTo-Json -Depth 5 | ForEach-Object { [IO.File]::WriteAllText($trialFile, $_) }
-
-  $deadline = (Get-Date).AddMinutes(3)
-  while (-not (Select-String -Path $logFile -Pattern 'Iris is listening on' -Quiet -ErrorAction SilentlyContinue)) {
-    if ($app.HasExited -or (Get-Date) -gt $deadline) {
-      Get-Content $logFile, "$logFile.err" -Tail 20 -ErrorAction SilentlyContinue
-      throw 'The PC app never started listening (its log is above).'
-    }
-    Start-Sleep -Seconds 1
-  }
-  $listening = (Select-String -Path $logFile -Pattern 'Iris is listening on (\S+)').Matches[0].Groups[1].Value
-  Say "The PC app is listening on $listening."
-
-  # This PC isn't the phone, so it must be refused.
-  try {
-    Invoke-WebRequest -UseBasicParsing "http://$listening/state" | Out-Null
-    throw 'This PC was let in: the phone check is broken.'
-  } catch [System.Net.WebException] {
-    $code = [int]$_.Exception.Response.StatusCode
-    if ($code -ne 403) { throw "Expected 403 from this PC, got $code." }
-    Say 'This PC is refused (403), as it should be.'
-  }
+  Start-PcApp $projectList $apk.FullName
 
   if (-not $NoSend) {
     & $tailscale file cp $apk.FullName "${Phone}:"
@@ -151,6 +164,24 @@ if ($Action -eq 'start') {
   Say "The PC's name for the phone's Settings: $pcName"
   Say "PC app log: $logFile"
   Say "To end the trial: phone-trial.ps1 stop -DataDir `"$DataDir`" [-EndProjects]"
+}
+
+if ($Action -eq 'restart') {
+  if (-not (Test-Path $trialFile)) { throw "No trial in $DataDir (no trial.json)." }
+  $trial = Get-Content $trialFile -Raw | ConvertFrom-Json
+  # Only the PC app's own processes: the root cmd.exe and those running from
+  # pc\ (Electron, its Vite servers). The projects it started keep running,
+  # as when the user quits it.
+  $pcFolder = (Join-Path $repo 'pc') + '\'
+  $own = @(Get-Tree $trial.rootPid ([datetime]::Parse($trial.started)) | Where-Object {
+      $_.ProcessId -eq $trial.rootPid -or $_.ExecutablePath -like "$pcFolder*" -or $_.CommandLine -like "*$pcFolder*"
+    })
+  $own | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Say "Ended the PC app ($($own.Count) process(es))."
+  $deadline = (Get-Date).AddSeconds(10)
+  while ((netstat -ano | Select-String ':4870 .*LISTENING') -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+  if (netstat -ano | Select-String ':4870 .*LISTENING') { throw 'Something still listens on port 4870: look before starting it again.' }
+  Start-PcApp @($trial.projects | ForEach-Object { $_ }) $trial.apk
 }
 
 if ($Action -eq 'stop') {
