@@ -31,6 +31,12 @@ const config: ForgeConfig = {
           config: 'vite.preload.config.mts',
           target: 'preload',
         },
+        // The picture sender's hidden window has a preload of its own.
+        {
+          entry: 'src/picture-preload.ts',
+          config: 'vite.preload.config.mts',
+          target: 'preload',
+        },
       ],
       renderer: [
         {

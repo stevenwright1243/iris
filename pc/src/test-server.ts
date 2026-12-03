@@ -15,7 +15,9 @@ import path from 'node:path';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { dataFolder, prepareFolder } from './app-data';
+import type { PictureFromPc, PictureFromPhone } from './contract';
 import { createIrisCore, type IrisCore } from './iris-core';
+import type { PictureSender } from './picture';
 import { startServer, type RunningServer } from './server';
 import {
   settingsWindowCalls,
@@ -217,6 +219,12 @@ interface Fake {
   // What T3 Code's threads read as: the threads, or why they can't be read;
   // or a function that says so afresh at each read.
   threads: ThreadsRead | (() => ThreadsRead);
+  /**
+   * The fake picture sender: what has happened to it, in order (`start`,
+   * `stop`, or a message from the viewer), and its way to the viewer now.
+   */
+  picture: (PictureFromPhone | 'start' | 'stop')[];
+  toViewer: ((message: PictureFromPc) => void) | undefined;
   // The T3 Code folder each read of the threads was asked for.
   threadReads: string[];
 }
@@ -248,6 +256,8 @@ const freshFake = (): Fake => ({
   iconRequests: [],
   threads: { ok: true, threads: [] },
   threadReads: [],
+  picture: [],
+  toViewer: undefined,
 });
 export const fake: Fake = freshFake();
 
@@ -343,6 +353,20 @@ const windows: WindowsPort = {
   },
 };
 
+// The fake picture sender: it only records, and keeps the way to the viewer
+// so a test can send as the real sender would.
+const picture: PictureSender = {
+  start: (toViewer) => {
+    fake.picture.push('start');
+    fake.toViewer = toViewer;
+  },
+  fromViewer: (message) => fake.picture.push(message),
+  stop: () => {
+    fake.picture.push('stop');
+    fake.toViewer = undefined;
+  },
+};
+
 // Resolves once Iris core has looked at the process list `count` more times.
 export const polls = async (count = 1) => {
   for (let i = 0; i < count; i++) {
@@ -365,7 +389,7 @@ const POLL_MS = 5;
 // Starts the server on the fake Tailscale address (a free port, as tests
 // run side by side), without waiting for it to listen.
 const serverOnly = () =>
-  startServer({ core, windows, port: 0, retryMs: POLL_MS });
+  startServer({ core, windows, picture, port: 0, retryMs: POLL_MS });
 
 // Starts the server and resolves once it listens.
 const startListening = async () => {
@@ -472,14 +496,23 @@ export const nextUnusable = () =>
 export const url = (route: string) =>
   `http://127.0.0.1:${server.port()}${route}`;
 
-// Opens the live WebSocket. Resolves with the open socket and a way to wait
-// for its next message, or with the HTTP status if the upgrade is refused.
-export const openLive = () =>
+// Opens a WebSocket at `route`. Resolves with the open socket, a way to wait
+// for its next message and its close code once it's closed; or with the
+// HTTP status if the upgrade is refused.
+const openSocket = (route: string) =>
   new Promise<
-    | { status: 'open'; socket: WebSocket; next: () => Promise<unknown> }
+    | {
+        status: 'open';
+        socket: WebSocket;
+        next: () => Promise<unknown>;
+        closed: Promise<number>;
+      }
     | { status: number; body: unknown }
   >((resolve, reject) => {
-    const socket = new WebSocket(`ws://127.0.0.1:${server.port()}/live`);
+    const socket = new WebSocket(`ws://127.0.0.1:${server.port()}${route}`);
+    const closed = new Promise<number>((resolveClosed) =>
+      socket.on('close', (code) => resolveClosed(code)),
+    );
     const messages: unknown[] = [];
     const waiting: ((message: unknown) => void)[] = [];
     socket.on('message', (data) => {
@@ -499,7 +532,7 @@ export const openLive = () =>
           waiting.push(resolveNext);
         }
       });
-    socket.on('open', () => resolve({ status: 'open', socket, next }));
+    socket.on('open', () => resolve({ status: 'open', socket, next, closed }));
     socket.on('unexpected-response', (_request, response) => {
       let body = '';
       response.on('data', (chunk) => (body += chunk));
@@ -509,6 +542,20 @@ export const openLive = () =>
     });
     socket.on('error', reject);
   });
+
+// The live WebSocket, as the phone app opens it.
+export const openLive = () => openSocket('/live');
+
+// The picture's WebSocket, as the phone app opens it.
+export const openPicture = () => openSocket('/picture');
+
+// Resolves once the fake picture sender has recorded `count` things in all.
+export const pictureRecords = async (count: number) => {
+  for (let i = 0; i < 200 && fake.picture.length < count; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  return fake.picture;
+};
 
 // Sends a command, as the phone app does; resolves with the HTTP status and
 // the answer.

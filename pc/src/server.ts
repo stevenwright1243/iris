@@ -11,7 +11,8 @@
 // WebSockets from a device that's no longer the allowed phone are closed.
 // The routes are in contract/README.md. It decides nothing about projects:
 // it reads each command, hands it to Iris core, and sends back Iris core's
-// answer (commands.ts).
+// answer (commands.ts). Nor about the picture: it passes messages between
+// the one viewer on `/picture` and the picture sender (picture.ts).
 import http from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -19,6 +20,7 @@ import { commandIn, replyTo } from './commands';
 import type { ErrorMessage } from './contract';
 import { BAD_REQUEST, REFUSED } from './contract';
 import type { IrisCore } from './iris-core';
+import { pictureMessageIn, type PictureSender } from './picture';
 import type { TailnetDevice, WindowsPort } from './windows-port';
 
 /** Whether, and where, the server is listening; the tray shows it. */
@@ -42,6 +44,8 @@ export interface RunningServer {
 interface ServerOptions {
   core: IrisCore;
   windows: WindowsPort;
+  /** What sends the picture to the viewer on `/picture`. */
+  picture: PictureSender;
   /** The port to listen on; the settings' port unless given (tests: 0). */
   port?: number;
   /** How long between looks at the Tailscale address (tests make it short). */
@@ -72,6 +76,8 @@ const STATUS: Record<ErrorMessage['code'], number> = {
   saveFailed: 500,
   unknownShortcut: 404,
   shortcutBusy: 409,
+  // Sent only on `/picture`, never as an HTTP answer.
+  pictureFailed: 500,
 };
 
 // The most a command's body may be: commands are tiny.
@@ -128,6 +134,14 @@ const refuseUpgrade = (socket: Duplex) => {
 // "policy violation".
 const NO_LONGER_ALLOWED = 1008;
 
+// The close code for a viewer a newer one has replaced (4000-4999 are free
+// for apps to use). The phone app stays off on it rather than reconnecting:
+// two viewers that both reconnect take turns forever (the picture trial).
+const REPLACED = 4000;
+
+// The most a picture message may be: an offer or answer is a few kB.
+const MAX_PICTURE_MESSAGE = 64 * 1024;
+
 /**
  * Starts the server: it listens as soon as Tailscale gives the PC an
  * address, and keeps trying until then.
@@ -135,6 +149,7 @@ const NO_LONGER_ALLOWED = 1008;
 export const startServer = ({
   core,
   windows,
+  picture,
   port: givenPort,
   retryMs = RETRY_MS,
 }: ServerOptions): RunningServer => {
@@ -236,9 +251,52 @@ export const startServer = ({
     setTimeout(() => client.terminate(), 1000).unref();
   };
 
-  // `noServer`: the WebSocket server takes only the upgrades handed to it
+  // Counts `client` among the phone's open WebSockets (for the status, and
+  // to close it if the allowed phone changes) until it closes.
+  const keepTrack = (client: WebSocket, deviceId: string) => {
+    socketDevices.set(client, deviceId);
+    client.on('close', () => {
+      socketDevices.delete(client);
+      updateListeningStatus();
+    });
+    updateListeningStatus();
+  };
+
+  // The viewer on `/picture` now, if any: only one at a time.
+  let viewer: WebSocket | undefined;
+
+  // Takes `client` as the viewer, in place of any other, and starts the
+  // picture sender for it. Messages pass between the two while it's the
+  // viewer; once it isn't, nothing of its goes anywhere.
+  const takeViewer = (client: WebSocket) => {
+    viewer?.close(REPLACED, 'The picture was opened somewhere newer.');
+    viewer = client;
+    client.on('message', (data) => {
+      const message = pictureMessageIn(String(data));
+      if (viewer === client && message) {
+        picture.fromViewer(message);
+      }
+    });
+    client.on('close', () => {
+      if (viewer === client) {
+        viewer = undefined;
+        picture.stop();
+      }
+    });
+    picture.start((message) => {
+      if (viewer === client && client.readyState === client.OPEN) {
+        client.send(JSON.stringify(message));
+      }
+    });
+  };
+
+  // `noServer`: each WebSocket server takes only the upgrades handed to it
   // below, after the phone check.
   const live = new WebSocketServer({ noServer: true });
+  const pictureViewers = new WebSocketServer({
+    noServer: true,
+    maxPayload: MAX_PICTURE_MESSAGE,
+  });
   server.on('upgrade', async (request, socket, head) => {
     // Nothing else listens on the raw connection while Tailscale is asked,
     // and an error with no listener (the caller hanging up meanwhile) would
@@ -247,20 +305,21 @@ export const startServer = ({
     const phone = await phoneAt(request.socket.remoteAddress);
     if (!phone) {
       refuseUpgrade(socket);
-    } else if (request.url !== '/live') {
-      socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
-    } else {
+    } else if (request.url === '/live') {
       live.handleUpgrade(request, socket, head, (client) => {
-        socketDevices.set(client, phone.id);
-        client.on('close', () => {
-          socketDevices.delete(client);
-          updateListeningStatus();
-        });
-        updateListeningStatus();
+        keepTrack(client, phone.id);
         client.send(JSON.stringify(core.fullState()));
         // The phone may have been changed while Tailscale was asked.
         closeUnlessPhone(client, phone.id);
       });
+    } else if (request.url === '/picture') {
+      pictureViewers.handleUpgrade(request, socket, head, (client) => {
+        keepTrack(client, phone.id);
+        takeViewer(client);
+        closeUnlessPhone(client, phone.id);
+      });
+    } else {
+      socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
     }
   });
 
@@ -296,7 +355,7 @@ export const startServer = ({
   // Stops listening, closing every open connection and WebSocket.
   const stopListening = async () => {
     bound = undefined;
-    for (const client of live.clients) {
+    for (const client of [...live.clients, ...pictureViewers.clients]) {
       client.terminate();
     }
     server.closeAllConnections();
@@ -369,7 +428,12 @@ export const startServer = ({
       wake();
       stopSending();
       stopWatchingPhone();
+      if (viewer) {
+        viewer = undefined;
+        picture.stop();
+      }
       live.close();
+      pictureViewers.close();
       if (bound) {
         await stopListening();
       }

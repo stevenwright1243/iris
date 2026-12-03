@@ -50,6 +50,38 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
   (a tap on a shortcut still busy with the last one). Stop answers at once
   with the project stopping; it shows stopped once it's gone.
 
+## The picture: `/picture`
+
+A WebSocket, let in only for the allowed phone like `/live`, that sets up
+the picture: the LG's screen and the PC's sound, which the PC app sends by
+WebRTC straight to the phone app (ADR 0002). Only WebRTC's set-up and the
+view travel over the WebSocket.
+
+- **One viewer at a time.** Opening `/picture` makes the phone app the
+  viewer, in place of any other, which is closed with code `4000`
+  ("replaced"). A phone app closed that way stays off rather than
+  reconnecting, or two viewers would take turns forever. The PC app
+  captures only while there's a viewer, and stops when it leaves.
+- **The set-up.** The PC app opens with an offer (`picture-offer.json`); the
+  phone app sets it, answers (`picture-answer.json`), and both send their
+  addresses as they find them (`picture-candidate.json`, either way). The
+  phone app asks for stereo sound in its own answer, before using it:
+  `stereo=1;sprop-stereo=1;maxaveragebitrate=510000` on the Opus line
+  (asking only in the PC's copy plays mono). The picture is H.264; the sound
+  Opus, in a stream of its own, so the picture isn't held back to keep the
+  sound in step.
+- **The view** (`picture-view.json`): `whole` (the LG, sent at half size)
+  or a quarter, `q1` to `q4` (top left, top right, bottom left, bottom
+  right, at full size). The phone app may ask at any time; until it does,
+  it gets `q1`.
+- **The readout** (`picture-sender-stats.json`): once a second while
+  connected, what the PC app's encoder is doing (see `SenderStats` in
+  `pc/src/contract.ts`).
+- **Failure** (`picture-failed.json`): an error with the code
+  `pictureFailed`, when the PC app can't capture or send the picture, in
+  words for the user.
+- Anything else the phone app sends on it is ignored.
+
 ## The files
 
 - `full-state.json`: the full state. Each project's `state` is `running`,

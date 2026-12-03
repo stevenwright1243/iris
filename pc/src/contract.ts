@@ -341,9 +341,85 @@ export interface ErrorMessage {
     | 'settingsBusy'
     | 'saveFailed'
     | 'unknownShortcut'
-    | 'shortcutBusy';
+    | 'shortcutBusy'
+    | 'pictureFailed';
   message: string;
 }
+
+// The picture: the `/picture` WebSocket, which carries WebRTC's set-up
+// messages between the phone app and the PC app's picture sender, and the
+// view the phone app asks for. The picture and sound themselves go by
+// WebRTC, not over the WebSocket.
+
+/** The parts of the LG a picture can show: the whole LG or a quarter. */
+export const VIEWS = ['whole', 'q1', 'q2', 'q3', 'q4'] as const;
+/** One of `VIEWS`. (`typeof VIEWS[number]`: any one of the list's values.) */
+export type View = (typeof VIEWS)[number];
+
+/** The PC app's offer: what it will send (WebRTC's session description). */
+export interface PictureOffer {
+  type: 'offer';
+  sdp: string;
+}
+
+/** The phone app's answer to the offer: what it will take. */
+export interface PictureAnswer {
+  type: 'answer';
+  sdp: string;
+}
+
+/**
+ * An address one side can be reached at (WebRTC's ICE candidate), sent
+ * either way. `sdpMid` and `sdpMLineIndex` say which media it's for.
+ */
+export interface PictureCandidate {
+  type: 'candidate';
+  candidate: string;
+  sdpMid: string | null;
+  sdpMLineIndex: number | null;
+}
+
+/** The phone app asks for a view; the picture switches to it. */
+export interface PictureView {
+  type: 'view';
+  view: View;
+}
+
+/**
+ * What the PC app's encoder is doing, once a second while connected, for
+ * the phone app's readout: the encoder's name, the size and rate sent, the
+ * time to encode a frame, what's holding it back (WebRTC's
+ * `qualityLimitationReason`: none, bandwidth, cpu or other), and whether
+ * the sound goes in stereo (`none` without sound).
+ */
+export interface SenderStats {
+  type: 'senderStats';
+  encoder: string;
+  width: number;
+  height: number;
+  fps: number;
+  mbps: number;
+  encodeMs: number;
+  limitedBy: string;
+  sound: 'stereo' | 'mono' | 'none';
+}
+
+/** What the phone app sends on `/picture`. */
+export type PictureFromPhone = PictureAnswer | PictureCandidate | PictureView;
+
+/** What the PC app sends on `/picture`. */
+export type PictureFromPc =
+  | PictureOffer
+  | PictureCandidate
+  | SenderStats
+  | ErrorMessage;
+
+/** Why the picture can't be sent, in words for the user. */
+export const pictureFailed = (reason: string): ErrorMessage => ({
+  type: 'error',
+  code: 'pictureFailed',
+  message: `The PC app couldn't send the picture: ${reason}`,
+});
 
 export const UNKNOWN_SHORTCUT: ErrorMessage = {
   type: 'error',
