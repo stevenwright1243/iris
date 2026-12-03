@@ -14,6 +14,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 // How the bytes travel between the phone app and the PC app, and nothing
@@ -60,8 +62,28 @@ class KtorPcTransport(
             engine { config { pingInterval(PING_SECONDS, TimeUnit.SECONDS) } }
             install(WebSockets)
         },
-) : PcTransport {
+) : PcTransport,
+    PictureTransport {
     override suspend fun getState(host: String) = client.get("http://$host/state").bodyAsText()
+
+    override suspend fun followPicture(
+        host: String,
+        outgoing: ReceiveChannel<String>,
+        onMessage: suspend (String) -> Unit,
+    ): Int? {
+        var code: Int? = null
+        client.webSocket("ws://$host/picture") {
+            // Sends each outgoing text while the socket is open; `launch`
+            // runs it beside the reading below.
+            val sending = launch { for (text in outgoing) send(Frame.Text(text)) }
+            for (frame in incoming) {
+                (frame as? Frame.Text)?.let { onMessage(it.readText()) }
+            }
+            sending.cancel()
+            code = closeReason.await()?.code?.toInt()
+        }
+        return code
+    }
 
     override suspend fun followLive(
         host: String,

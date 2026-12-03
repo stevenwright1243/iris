@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "code": "pictureFailed",
+  "message": "The PC app couldn't send the picture: Windows doesn't offer the LG for capture."
+}

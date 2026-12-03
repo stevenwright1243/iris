@@ -1,0 +1,273 @@
+package io.github.stevenwright1243.iris.data
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withTimeoutOrNull
+
+// The picture, on the phone's side: the `/picture` WebSocket to the PC app
+// (contract/README.md) and the WebRTC call it sets up. This file decides
+// what happens when; the bytes travel through a PictureTransport, and the
+// call itself is a PictureCall (the real one is WebRTC, in picture/), so
+// tests can stand fakes in for both.
+
+/** How the picture stands. */
+sealed interface PictureState {
+    /** No PC address saved yet (the Settings screen sets it). */
+    data object NoPcAddress : PictureState
+
+    data object Connecting : PictureState
+
+    /** The call is set up; [readout] is what it measures, once a second. */
+    data class Showing(
+        val readout: List<String> = emptyList(),
+    ) : PictureState
+
+    /** Opened on another viewer since, so this one stays off until asked. */
+    data object Replaced : PictureState
+
+    /** The PC app can't send the picture: why, in its words. */
+    data class Failed(
+        val message: String,
+    ) : PictureState
+
+    /** The PC app couldn't be reached, or closed the picture: why. Tried again shortly. */
+    data class Lost(
+        val reason: String,
+    ) : PictureState
+}
+
+/** How the picture's bytes travel (the real one is KtorPcTransport). */
+interface PictureTransport {
+    /**
+     * Opens `/picture` at [host] (`name:port`), sends each text from
+     * [outgoing], and hands each text that comes to [onMessage]. Returns the
+     * close code when the PC app closes it (null without one); throws if it
+     * fails.
+     */
+    suspend fun followPicture(
+        host: String,
+        outgoing: ReceiveChannel<String>,
+        onMessage: suspend (String) -> Unit,
+    ): Int?
+}
+
+/** One WebRTC call: the PC app's picture and sound coming in. */
+interface PictureCall {
+    /** How the phone's decoder was asked to work, for the readout. */
+    val decoderMode: String
+
+    /** Takes the PC's offer, and gives the answer WebRTC makes to it. */
+    suspend fun answer(offerSdp: String): String
+
+    /** Uses [sdp] (the answer, amended) as this side's. */
+    suspend fun useAnswer(sdp: String)
+
+    fun addCandidate(candidate: PictureCandidate)
+
+    fun setSoundOn(on: Boolean)
+
+    /** The call's stats now (WebRTC's report). */
+    suspend fun stats(): List<StatsEntry>
+
+    fun close()
+}
+
+/**
+ * Makes a call; it hands each of its own addresses to `onCandidate` as it
+ * finds them, perhaps from another thread. (`fun interface`: one method, so
+ * a lambda can stand for it.)
+ */
+fun interface PictureCalls {
+    fun newCall(onCandidate: (PictureCandidate) -> Unit): PictureCall
+}
+
+/** The PC app's close code for a viewer another has replaced. */
+const val REPLACED = 4000
+
+/**
+ * The picture for as long as [run] runs: connects to the PC app at
+ * [pcAddress], answers each offer with a fresh call, passes candidates
+ * both ways, and asks for the [view] chosen. A lost PC is tried again after
+ * [retryMs]; a viewer replaced by another stays off until [showHere].
+ */
+class PictureSession(
+    private val pcAddress: Flow<String?>,
+    private val transport: PictureTransport,
+    private val calls: PictureCalls,
+    private val retryMs: Long = 1000,
+    private val statsMs: Long = 1000,
+) {
+    private val mutableState = MutableStateFlow<PictureState>(PictureState.Connecting)
+    val state: StateFlow<PictureState> = mutableState.asStateFlow()
+
+    private val mutableView = MutableStateFlow(View.Q1)
+    val view: StateFlow<View> = mutableView.asStateFlow()
+
+    private val mutableSoundOn = MutableStateFlow(true)
+    val soundOn: StateFlow<Boolean> = mutableSoundOn.asStateFlow()
+
+    // The call now, the way to the PC app now, the opening now, and the
+    // PC's latest stats. (`CONFLATED`: a request waiting counts once.)
+    private var call: PictureCall? = null
+    private var outgoing: Channel<String>? = null
+    private var connection: Deferred<Int?>? = null
+    private var senderStats: SenderStats? = null
+    private val showHereRequests = Channel<Unit>(Channel.CONFLATED)
+
+    /** Runs the picture until cancelled (when the page closes). */
+    suspend fun run(): Unit =
+        coroutineScope {
+            val address = pcAddress.first()
+            if (address.isNullOrBlank()) {
+                mutableState.value = PictureState.NoPcAddress
+                awaitCancellation()
+            }
+            launch { readStats() }
+            val host = withPort(address.trim())
+            // `try ... finally`: the call ends however the run does,
+            // including the page closing (which cancels it).
+            try {
+                while (isActive) {
+                    mutableState.value = PictureState.Connecting
+                    val ending = follow(host)
+                    endCall()
+                    when (ending) {
+                        // Asked to start afresh: straight away.
+                        null -> {}
+
+                        PictureState.Replaced -> {
+                            mutableState.value = ending
+                            showHereRequests.receive()
+                        }
+
+                        else -> {
+                            mutableState.value = ending
+                            delay(retryMs)
+                        }
+                    }
+                }
+            } finally {
+                endCall()
+            }
+        }
+
+    // One opening of `/picture`, until it ends: how it ended, or null when
+    // `reconnect` cut it short. (`supervisorScope`: its failing doesn't fail
+    // the whole run, only this opening.)
+    private suspend fun follow(host: String): PictureState? {
+        val out = Channel<String>(Channel.UNLIMITED)
+        outgoing = out
+        return try {
+            val code =
+                supervisorScope {
+                    val opening = async { transport.followPicture(host, out) { text -> onText(text, out) } }
+                    connection = opening
+                    opening.await()
+                }
+            if (code == REPLACED) PictureState.Replaced else PictureState.Lost("The PC app closed the picture.")
+        } catch (cut: CancellationException) {
+            // Cut short by `reconnect`, unless the whole run is being cancelled.
+            currentCoroutineContext().ensureActive()
+            null
+        } catch (failure: Exception) {
+            PictureState.Lost(failure.message ?: failure.javaClass.simpleName)
+        } finally {
+            out.close()
+        }
+    }
+
+    // What the PC app sent. Anything this version can't read is skipped.
+    private suspend fun onText(
+        text: String,
+        out: Channel<String>,
+    ) {
+        val message = runCatching { decodePictureFromPc(text) }.getOrNull() ?: return
+        when (message) {
+            is PictureOffer -> answer(message, out)
+            is PictureCandidate -> call?.addCandidate(message)
+            is SenderStats -> senderStats = message
+            is PictureError -> mutableState.value = PictureState.Failed(message.message)
+        }
+    }
+
+    // A fresh call for the PC's offer: its answer, asking for stereo sound
+    // (the phone's own answer must ask, the picture trial found), then the
+    // view chosen. Its candidates go out as WebRTC finds them.
+    private suspend fun answer(
+        offer: PictureOffer,
+        out: Channel<String>,
+    ) {
+        endCall()
+        val fresh = calls.newCall { candidate -> out.trySend(encodePictureFromPhone(candidate)) }
+        call = fresh
+        fresh.setSoundOn(mutableSoundOn.value)
+        val sdp = withStereoSound(fresh.answer(offer.sdp))
+        fresh.useAnswer(sdp)
+        out.send(encodePictureFromPhone(PictureAnswer(sdp)))
+        out.send(encodePictureFromPhone(PictureViewRequest(mutableView.value)))
+        mutableState.value = PictureState.Showing()
+    }
+
+    private fun endCall() {
+        call?.close()
+        call = null
+        senderStats = null
+    }
+
+    // Once a second while a call is showing: its readout, from this
+    // second's stats and the last's (none for a new call).
+    private suspend fun readStats() {
+        var last: Pair<PictureCall, List<StatsEntry>>? = null
+        while (true) {
+            delay(statsMs)
+            val now = call ?: continue
+            // A call ended meanwhile never answers, so it isn't waited for
+            // past the next look. (`?: continue`: skip this second then.)
+            val sample = withTimeoutOrNull(statsMs) { now.stats() } ?: continue
+            val before = last?.takeIf { it.first === now }?.second
+            last = now to sample
+            if (mutableState.value is PictureState.Showing && call === now) {
+                mutableState.value = PictureState.Showing(readout(before, sample, senderStats, now.decoderMode))
+            }
+        }
+    }
+
+    /** Shows [view] instead. */
+    fun chooseView(view: View) {
+        mutableView.value = view
+        if (call != null) {
+            outgoing?.trySend(encodePictureFromPhone(PictureViewRequest(view)))
+        }
+    }
+
+    fun setSoundOn(on: Boolean) {
+        mutableSoundOn.value = on
+        call?.setSoundOn(on)
+    }
+
+    /** After another viewer took over: take the picture back. */
+    fun showHere() {
+        showHereRequests.trySend(Unit)
+    }
+
+    /** Starts afresh with a new call (e.g. after the decoder setting changed). */
+    fun reconnect() {
+        connection?.cancel()
+    }
+}

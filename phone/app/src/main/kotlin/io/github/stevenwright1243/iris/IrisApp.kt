@@ -11,12 +11,15 @@ import io.github.stevenwright1243.iris.data.DataStorePcAddressStore
 import io.github.stevenwright1243.iris.data.DataStoreThreadNoticeStore
 import io.github.stevenwright1243.iris.data.DataStoreWarningSettingStore
 import io.github.stevenwright1243.iris.data.FoldStore
+import io.github.stevenwright1243.iris.data.KtorPcTransport
 import io.github.stevenwright1243.iris.data.PcAddressStore
 import io.github.stevenwright1243.iris.data.PcLink
+import io.github.stevenwright1243.iris.data.PictureTransport
 import io.github.stevenwright1243.iris.data.RealPcLink
 import io.github.stevenwright1243.iris.data.ThreadNoticeStore
 import io.github.stevenwright1243.iris.data.WarningSettingStore
 import io.github.stevenwright1243.iris.data.WebPageOpener
+import io.github.stevenwright1243.iris.picture.WebRtcPicture
 import io.github.stevenwright1243.iris.watch.AndroidWarningWatch
 import io.github.stevenwright1243.iris.watch.WarningWatch
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +37,11 @@ class IrisApp : Application() {
     val foldStore: FoldStore by lazy { DataStoreFoldStore(this) }
     val webPages: WebPageOpener by lazy { AndroidWebPageOpener(this) }
     val warningSetting: WarningSettingStore by lazy { DataStoreWarningSettingStore(this) }
+
+    // The picture: WebRTC's engine, made the first time the picture page
+    // opens and kept after, and its own connection to the PC app.
+    val picture: WebRtcPicture by lazy { WebRtcPicture(this) }
+    val pictureTransport: PictureTransport by lazy { KtorPcTransport() }
 
     // For work that outlives a screen (starting the background watch). It
     // lives as long as the app does, so nothing ever cancels it.

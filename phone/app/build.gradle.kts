@@ -34,8 +34,11 @@ android {
         targetSdk = 37
         // Raise both before building an APK to send to the phone
         // (docs/agents/phone-trial.md): the Settings screen shows the name.
-        versionCode = 22
-        versionName = "0.14.0"
+        versionCode = 24
+        versionName = "0.15.1"
+        // Only the phone's kind of processor: WebRTC's native library is
+        // about 12 MB for each kind, and the phone (an S24+) is 64-bit Arm.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     // Names the built APK after the version (`iris-0.2.1-debug.apk`), so
@@ -140,6 +143,10 @@ dependencies {
 
     // The phone app's own settings (the PC's Tailscale name).
     implementation(libs.androidx.datastore.preferences)
+
+    // The picture: WebRTC, native (org.webrtc), so the phone's decoder can
+    // be put in its low-latency mode, which a WebView can't.
+    implementation(libs.webrtc.android)
 }
 
 // The unit tests read the contract's example files (the repo's `contract/`

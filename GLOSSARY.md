@@ -54,6 +54,24 @@ _Avoid_: monitor, service, poller, listener
 A thread that, since the thread watch was turned on, has finished, has failed, or is waiting on the user (a question to answer, something to approve). At most one piece per thread, gone when the thread works again; the phone app tells each once, as a notification. A thread the user stopped, and a helper thread another thread started, are never news.
 _Avoid_: event, alert, update
 
+## The picture
+
+**Picture**:
+The PC's screen (the LG, or part of it) and the PC's sound, as the phone app shows and plays them: sent by the PC app itself by WebRTC over Tailscale (ADR 0002), taking over from Apollo and Artemis.
+_Avoid_: stream (on its own), video, cast
+
+**View**:
+The part of the LG the picture shows: the whole LG, or one of its quarters (Q1 top left to Q4 bottom right), as Hermit Purple's are.
+_Avoid_: region, crop, zoom
+
+**Viewer**:
+The one phone app showing the picture now. A newer one takes over, and the older stays off.
+_Avoid_: client, peer, watcher
+
+**Picture sender**:
+The part of the PC app that captures the LG and sends the picture, in a hidden window, only while there's a viewer.
+_Avoid_: streamer, host, encoder (on its own)
+
 ## Inside the PC app
 
 **Iris core**:

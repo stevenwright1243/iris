@@ -22,6 +22,9 @@ lifecycleViewmodelNav3 = "2.11.1"
 datastore = "1.3.0"
 ktor = "3.6.2"
 kotlinxSerialization = "1.13.0"
+# Checked 2026-12-03 on Maven Central: LiveKit's build of Google's WebRTC
+# (libwebrtc M150), the maintained one (research/own-picture-pipeline.md).
+webrtc = "150.7871.09"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
@@ -49,6 +52,7 @@ androidx-datastore-preferences = { module = "androidx.datastore:datastore-prefer
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 ktor-client-websockets = { module = "io.ktor:ktor-client-websockets", version.ref = "ktor" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
+webrtc-android = { module = "io.github.webrtc-sdk:android", version.ref = "webrtc" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }

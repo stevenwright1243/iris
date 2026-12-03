@@ -8,6 +8,7 @@ import started from 'electron-squirrel-startup';
 import { dataFolder, prepareFolder } from './app-data';
 import type { SettingsWindowEvents } from './bridge';
 import { createIrisCore } from './iris-core';
+import { PICTURE_SWITCHES, realPictureSender } from './picture-sender';
 import { realWindowsPort } from './real-windows-port';
 import { startServer } from './server';
 import { settingsWindowCalls } from './settings-window-calls';
@@ -20,6 +21,12 @@ import windowIcon from '../assets/icon.png?inline';
 // and uninstalling (to make shortcuts); quit straight away when it does.
 if (started) {
   app.quit();
+}
+
+// Chromium's settings for the picture, which only take effect if set before
+// the app is ready.
+for (const [name, value] of PICTURE_SWITCHES) {
+  app.commandLine.appendSwitch(name, value);
 }
 
 // The settings window while it's open; closing it leaves Iris running in
@@ -86,7 +93,7 @@ app.whenReady().then(() => {
   const windows = realWindowsPort();
   const core = createIrisCore(folder, windows);
   // Listens on the PC's Tailscale address once there is one.
-  const server = startServer({ core, windows });
+  const server = startServer({ core, windows, picture: realPictureSender() });
 
   // The settings window's calls, each on the IPC channel of its own name
   // (`Object.entries`: each name with its call). Whatever the page sends is

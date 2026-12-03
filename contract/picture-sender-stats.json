@@ -1,0 +1,11 @@
+{
+  "type": "senderStats",
+  "encoder": "MediaFoundationVideoEncodeAccelerator (NVIDIA H.264 Encoder MFT)",
+  "width": 2560,
+  "height": 1080,
+  "fps": 37,
+  "mbps": 0.4,
+  "encodeMs": 7.4,
+  "limitedBy": "none",
+  "sound": "stereo"
+}

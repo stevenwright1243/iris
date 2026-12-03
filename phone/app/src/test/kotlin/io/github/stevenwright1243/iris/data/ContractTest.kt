@@ -370,8 +370,9 @@ class ContractTest {
     }
 
     // Catches an example added to contract/ that this side can't read: each
-    // is a message from the PC app or a command to it. (`runCatching`: the
-    // decode's result, or the error it threw, as a value.)
+    // is a message from the PC app or a command to it, or one of the
+    // picture's messages either way. (`runCatching`: the decode's result, or
+    // the error it threw, as a value.)
     @Test
     fun `reads every example in the contract folder`() {
         val names = ContractExamples.names()
@@ -380,7 +381,9 @@ class ContractTest {
             names.filter { name ->
                 val text = ContractExamples.text(name)
                 runCatching { decodePcMessage(text) }.isFailure &&
-                    runCatching { Json.decodeFromString(PcCommand.serializer(), text) }.isFailure
+                    runCatching { Json.decodeFromString(PcCommand.serializer(), text) }.isFailure &&
+                    runCatching { decodePictureFromPc(text) }.isFailure &&
+                    runCatching { Json.decodeFromString(PictureFromPhone.serializer(), text) }.isFailure
             }
         assertEquals(emptyList<String>(), unreadable)
     }

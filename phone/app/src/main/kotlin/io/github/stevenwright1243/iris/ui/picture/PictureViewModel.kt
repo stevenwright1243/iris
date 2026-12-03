@@ -1,0 +1,50 @@
+package io.github.stevenwright1243.iris.ui.picture
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.stevenwright1243.iris.data.PictureSession
+import io.github.stevenwright1243.iris.data.PictureTransport
+import io.github.stevenwright1243.iris.data.View
+import io.github.stevenwright1243.iris.picture.WebRtcPicture
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * The picture page's state holder: the picture session (PictureSession
+ * decides everything) for as long as the page is open, plus the decoder
+ * switch, which takes effect with a fresh call.
+ */
+class PictureViewModel(
+    pcAddress: Flow<String?>,
+    transport: PictureTransport,
+    private val picture: WebRtcPicture,
+) : ViewModel() {
+    private val session = PictureSession(pcAddress, transport, picture)
+
+    val state = session.state
+    val view = session.view
+    val soundOn = session.soundOn
+
+    private val mutableLowLatency = MutableStateFlow(picture.lowLatency)
+    val lowLatency = mutableLowLatency.asStateFlow()
+
+    init {
+        // Ends (and with it the call) when the page leaves the back stack.
+        viewModelScope.launch { session.run() }
+    }
+
+    fun chooseView(view: View) = session.chooseView(view)
+
+    fun setSoundOn(on: Boolean) = session.setSoundOn(on)
+
+    fun showHere() = session.showHere()
+
+    /** Android's low-latency decoding on or off, for the next call, which starts now. */
+    fun setLowLatency(on: Boolean) {
+        picture.lowLatency = on
+        mutableLowLatency.value = on
+        session.reconnect()
+    }
+}
