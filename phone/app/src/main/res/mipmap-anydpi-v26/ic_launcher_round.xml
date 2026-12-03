@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Iris's eye, from tools/icon/make-icons.py. No monochrome layer: with
-     themed icons on, the launcher shows it in colour. -->
+<!-- Iris's target, from tools/icon/make-icons.py. The monochrome layer (its
+     red rings alone) is what themed icons show, in the theme's colour. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
 </adaptive-icon>

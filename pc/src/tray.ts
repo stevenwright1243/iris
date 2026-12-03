@@ -5,7 +5,7 @@
 import { Menu, nativeImage, shell, Tray } from 'electron';
 import type { ListenStatus } from './server';
 import { isReachable, statusText } from './status-text';
-// The icon: Iris's eye (made by tools/icon/make-icons.py), in colour while
+// The icon: Iris's target (made by tools/icon/make-icons.py), in colour while
 // listening and in grey while it can't be reached. `?inline` has Vite put
 // each picture into the code as a data URL, so no image file has to ship
 // beside it.
