@@ -14,12 +14,35 @@
         color: #ddd;
         font-family: system-ui, sans-serif;
         display: grid;
-        grid-template-rows: auto auto 1fr;
+        grid-template-rows: auto auto auto 1fr;
         min-height: 100vh;
       }
       video {
         width: 100%;
         background: #111;
+        /* No double-tap zoom or long-press menu: taps are clicks on the LG. */
+        touch-action: manipulation;
+        user-select: none;
+        -webkit-touch-callout: none;
+      }
+      .typing {
+        display: grid;
+        grid-template-columns: 1fr auto auto;
+        gap: 6px;
+        padding: 0 8px;
+      }
+      .typing input {
+        font: inherit;
+        font-size: 16px;
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid #444;
+        background: #111;
+        color: #eee;
+        min-width: 0;
+      }
+      .typing button {
+        padding: 10px 16px;
       }
       .views {
         display: grid;
@@ -50,6 +73,11 @@
   <body>
     <video id="video" autoplay playsinline muted></video>
     <div class="views" id="views"></div>
+    <form class="typing" id="typing">
+      <input id="box" type="text" placeholder="Type to the PC" autocomplete="off" enterkeyhint="enter" />
+      <button type="button" id="backspace" aria-label="Backspace">⌫</button>
+      <button type="submit" aria-label="Enter">⏎</button>
+    </form>
     <pre id="stats">Connecting...</pre>
     <script>
       // The phone's side of the trial: shows the picture, asks for a view,
@@ -75,6 +103,76 @@
         };
         button.classList.toggle('on', name === current);
         views.append(button);
+      }
+
+      // Taps on the picture click the LG there. A tap: one finger down and
+      // up within 500 ms, moving no more than 8 pixels (Hermit Purple's).
+      // Its point is sent as fractions of the picture shown (the video's
+      // own frame, leaving out any black bars), with the view's name.
+      let down = null;
+      video.addEventListener('pointerdown', (e) => {
+        down = e.isPrimary ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null;
+      });
+      video.addEventListener('pointermove', (e) => {
+        if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down = null;
+      });
+      video.addEventListener('pointercancel', () => (down = null));
+      video.addEventListener('contextmenu', (e) => e.preventDefault());
+      video.addEventListener('pointerup', (e) => {
+        if (!down || e.timeStamp - down.at > 500 || !video.videoWidth) return;
+        down = null;
+        const box = video.getBoundingClientRect();
+        const scale = Math.min(box.width / video.videoWidth, box.height / video.videoHeight);
+        const width = video.videoWidth * scale;
+        const height = video.videoHeight * scale;
+        const x = (e.clientX - box.left - (box.width - width) / 2) / width;
+        const y = (e.clientY - box.top - (box.height - height) / 2) / height;
+        if (x < 0 || x > 1 || y < 0 || y > 1) return;
+        send({ type: 'tap', view: current, x, y });
+        // Typing after a tap goes somewhere new: start the box afresh, so
+        // the keyboard's corrections never reach back into old text.
+        resetBox();
+      });
+
+      // The text box types into whatever has focus on the PC. Phone
+      // keyboards change the box's text in many ways (letters, whole words
+      // corrected or suggested, held backspace), so each change is compared
+      // with what was sent: what's gone goes as Backspaces, what's new as
+      // text. Characters, not UTF-16 units, so an emoji is one Backspace.
+      const boxInput = document.getElementById('box');
+      let sentText = [];
+      const resetBox = () => {
+        boxInput.value = '';
+        sentText = [];
+      };
+      boxInput.addEventListener('input', () => {
+        const now = Array.from(boxInput.value);
+        let same = 0;
+        while (same < sentText.length && same < now.length && sentText[same] === now[same]) same++;
+        const removed = sentText.length - same;
+        if (removed > 0) send({ type: 'key', key: 'Backspace', times: removed });
+        if (now.length > same) send({ type: 'text', text: now.slice(same).join('') });
+        sentText = now;
+      });
+      // With the box empty, a Backspace changes nothing in it, so it's
+      // sent from the key itself.
+      boxInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' && boxInput.value === '') send({ type: 'key', key: 'Backspace', times: 1 });
+      });
+      document.getElementById('typing').addEventListener('submit', (e) => {
+        e.preventDefault();
+        send({ type: 'key', key: 'Enter', times: 1 });
+        resetBox();
+      });
+      const backspace = document.getElementById('backspace');
+      backspace.addEventListener('click', () => {
+        send({ type: 'key', key: 'Backspace', times: 1 });
+        sentText.pop();
+        boxInput.value = sentText.join('');
+      });
+      // The buttons don't take focus from the box, so the keyboard stays up.
+      for (const button of document.querySelectorAll('.typing button')) {
+        button.addEventListener('pointerdown', (e) => e.preventDefault());
       }
 
       const answerOffer = async (sdp) => {

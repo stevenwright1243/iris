@@ -1,10 +1,12 @@
 // A throwaway trial (step 4 of the planning doc): does the PC app's own
 // sender give a usable picture on the phone? Electron's main process here
-// does three small things:
+// does four small things:
 //   1. finds the LG among the screens and hands its capture id to a hidden
 //      sender window (sender.html), which captures, crops and sends it;
 //   2. serves viewer.html to the phone on the PC's Tailscale address;
-//   3. passes WebRTC's set-up messages between the two over a WebSocket.
+//   3. passes WebRTC's set-up messages between the two over a WebSocket;
+//   4. turns the phone's taps and typing, sent on the same WebSocket, into
+//      clicks on the LG and keys (input.js).
 // Only the phone's own Tailscale address (and this PC's) may connect.
 //
 // Run it with the PC app's Electron:
@@ -19,6 +21,7 @@ const path = require('node:path');
 const { WebSocketServer } = require(
   path.join(__dirname, '../../pc/node_modules/ws'),
 );
+const { monitorAt, clickLg, typeText, pressKey } = require('./input');
 
 const PORT = 4871;
 const PHONE_NAME = 'stevens-s24';
@@ -66,18 +69,65 @@ const findLg = async () => {
   // Rounded down to even numbers: 3413 x 1.5 comes out at 5121, a pixel
   // more than the LG has, and video sizes must be even.
   const even = (n) => Math.floor(n / 2) * 2;
+  // Where it is in real pixels, for clicks: Windows' own word, asked at
+  // its middle (Electron's sizes are scaled, as above).
+  const middle = screen.dipToScreenPoint({
+    x: lg.bounds.x + lg.bounds.width / 2,
+    y: lg.bounds.y + lg.bounds.height / 2,
+  });
+  const realPixels = monitorAt(middle);
+  if (!realPixels) {
+    throw new Error('Windows has no monitor at the LG’s middle');
+  }
   return {
     sourceId: source.id,
     width: even(lg.size.width * lg.scaleFactor),
     height: even(lg.size.height * lg.scaleFactor),
+    pixels: realPixels,
   };
+};
+
+// The views, as fractions of the LG (sender.html has the same table), to
+// turn a tap on the picture into a point on the LG.
+const VIEWS = {
+  whole: { x: 0, y: 0, w: 1, h: 1 },
+  q1: { x: 0, y: 0, w: 0.5, h: 0.5 },
+  q2: { x: 0.5, y: 0, w: 0.5, h: 0.5 },
+  q3: { x: 0, y: 0.5, w: 0.5, h: 0.5 },
+  q4: { x: 0.5, y: 0.5, w: 0.5, h: 0.5 },
+};
+const fraction = (n) => typeof n === 'number' && n >= 0 && n <= 1;
+
+// Input from the phone's page: a tap (fractions of the view it shows),
+// text typed, or Enter or Backspace. Answers whether it was input, so the
+// message isn't passed on to the sender.
+const handleInput = (message, lg) => {
+  if (message.type === 'tap') {
+    const view = VIEWS[message.view];
+    if (view && fraction(message.x) && fraction(message.y)) {
+      clickLg(lg.pixels, view.x + message.x * view.w, view.y + message.y * view.h);
+    }
+    return true;
+  }
+  if (message.type === 'text') {
+    if (typeof message.text === 'string' && message.text.length <= 1000) typeText(message.text);
+    return true;
+  }
+  if (message.type === 'key') {
+    if (Number.isInteger(message.times) && message.times > 0) pressKey(message.key, message.times);
+    return true;
+  }
+  return false;
 };
 
 app.whenReady().then(async () => {
   const { pc, phone } = tailscale();
   const allowed = new Set([pc, phone, `::ffff:${pc}`, `::ffff:${phone}`]);
   const lg = await findLg();
-  console.log(`LG: ${lg.width}x${lg.height}; phone allowed: ${PHONE_NAME}`);
+  const p = lg.pixels;
+  console.log(
+    `LG: ${lg.width}x${lg.height}, at ${p.x},${p.y} (${p.width}x${p.height} real pixels); phone allowed: ${PHONE_NAME}`,
+  );
 
   const viewer = fs.readFileSync(path.join(__dirname, 'viewer.html'));
   const server = http.createServer((request, response) => {
@@ -107,7 +157,20 @@ app.whenReady().then(async () => {
     sockets.get(role)?.close();
     sockets.set(role, socket);
     console.log(`${role} connected`);
-    socket.on('message', (data) => sockets.get(other)?.send(String(data)));
+    // Input (taps and typing) is taken only from the phone's own address.
+    const fromPhone = [phone, `::ffff:${phone}`].includes(request.socket.remoteAddress);
+    socket.on('message', (data) => {
+      if (role === 'viewer' && fromPhone) {
+        let message;
+        try {
+          message = JSON.parse(String(data));
+        } catch {
+          return;
+        }
+        if (handleInput(message, lg)) return;
+      }
+      sockets.get(other)?.send(String(data));
+    });
     socket.on('close', () => {
       if (sockets.get(role) === socket) sockets.delete(role);
       console.log(`${role} left`);
