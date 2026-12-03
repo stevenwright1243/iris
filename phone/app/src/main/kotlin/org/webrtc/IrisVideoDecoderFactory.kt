@@ -20,10 +20,11 @@ import java.nio.ByteBuffer
  * (MediaCodecVideoDecoderFactory's), with two changes for the picture:
  *
  * - **H.264's High profile is offered** whenever there's a hardware H.264
- *   decoder. libwebrtc offers it only for decoders named `OMX.qcom.` or
- *   `OMX.Exynos.`, older names than the S24+'s (`c2.qti.`, `c2.exynos.`),
- *   so the answer would leave High out, and the PC would fall back to
- *   Constrained Baseline, for which Chromium skips NVIDIA's encoder.
+ *   decoder, both plain High (what Chromium sends) and Constrained High.
+ *   libwebrtc offers only Constrained High, and only for decoders named
+ *   `OMX.qcom.` or `OMX.Exynos.`, older names than the S24+'s (`c2.qti.`,
+ *   `c2.exynos.`), so the PC would fall back to Baseline, for which
+ *   Chromium skips NVIDIA's encoder.
  * - **Android's low-latency decoding is asked for** while [lowLatency]
  *   says so: a decoder that hands each frame back as soon as it's decoded,
  *   rather than holding a few (Moonlight's keys: Android's own, then
@@ -61,6 +62,16 @@ class IrisVideoDecoderFactory(
         for (type in OFFERED) {
             if (findDecoder(type) == null) continue
             if (type == VideoCodecMimeType.H264) {
+                // Plain High first: it's the only High entry Chromium sends
+                // (`640032`, checked in the PC app's Electron, 2026-12-03),
+                // and profiles must match. libwebrtc's own High entry is
+                // Constrained High (`640c1f`), which Chromium doesn't list;
+                // offering only that left the PC on Baseline and software
+                // encoding (the user's first try). The level doesn't matter
+                // for the match.
+                val high = HashMap(MediaCodecUtils.getCodecProperties(type, true))
+                high[VideoCodecInfo.H264_FMTP_PROFILE_LEVEL_ID] = "64001f"
+                codecs += VideoCodecInfo(type.name, high, ArrayList())
                 codecs += VideoCodecInfo(type.name, MediaCodecUtils.getCodecProperties(type, true), ArrayList())
             }
             codecs += VideoCodecInfo(type.name, MediaCodecUtils.getCodecProperties(type, false), ArrayList())
