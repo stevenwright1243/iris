@@ -117,7 +117,8 @@ const typeText = (text) =>
       }
     }
     const taken = send(events);
-    if (taken < events.length) console.log(`typing: Windows took ${taken} of ${events.length}`);
+    // How much, never what: the log may be read by others.
+    console.log(`typed ${Array.from(text).length} characters (Windows took ${taken} of ${events.length} events)`);
   });
 
 /** Presses Enter or Backspace `times` times, as the real keys. */
@@ -130,7 +131,8 @@ const pressKey = (name, times = 1) =>
     for (let i = 0; i < Math.min(times, 200); i++) {
       events.push(key(vk, scan, 0), key(vk, scan, KEYEVENTF_KEYUP));
     }
-    send(events);
+    const taken = send(events);
+    console.log(`${name} x${Math.min(times, 200)} (Windows took ${taken} of ${events.length} events)`);
   });
 
 module.exports = { monitorAt, clickLg, typeText, pressKey };

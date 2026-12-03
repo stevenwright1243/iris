@@ -7,11 +7,13 @@ A throwaway trial for step 4 of the planning doc: does the PC app's own sender, 
 - `sender.html` (a hidden window): captures the LG at full size, cuts out the view without copying pixels (a `VideoFrame` with a `visibleRect`), and sends it with H.264's High profile first, so Chromium uses NVIDIA's encoder.
 - `viewer.html` (the phone's Chrome): the picture (a tap on it, Hermit Purple's tap, clicks the LG there, sent as fractions of the view), buttons for the whole LG and its quarters, a text box that types into the program with focus on the PC (each change compared with what was sent, so the keyboard's corrections go as Backspaces and new text; Enter and Backspace buttons), and a readout once a second (a delay estimate and its parts, sizes, frame rate, bitrate, losses, the encoder and decoder, the network path).
 
-Run it with the PC app's Electron (a long-running job: through the watchdog, see the user's rules):
+Run it with the PC app's Electron, through the watchdog (a long-running job, see the user's rules), as a background PowerShell call with the tool's timeout at 7200000 ms. It prints nothing while nobody's watching, so `--stall` is as long as `--timeout`; the watchdog stops on "failed" or a line starting `Error:`, so the trial's own logs say "lost" and "went wrong" instead:
 
 ```
-C:\AI\Iris\pc\node_modules\electron\dist\electron.exe C:\AI\Iris\trials\webrtc-picture
+node "$HOME/.claude/tools/watchdog.mjs" --log "<scratchpad>\trial.log" --timeout 7000 --stall 7000 --match "webrtc-picture" -- "C:\AI\Iris\pc\node_modules\electron\dist\electron.exe" "C:\AI\Iris\trials\webrtc-picture"
 ```
+
+The log's first lines give the LG's real-pixel bounds and the address to open. Each click logs where it landed, and each text or key sent logs its length (never the text). To stop it: stop the watchdog's task, then any `electron.exe` left whose command line has `webrtc-picture`.
 
 then open `http://<the PC's Tailscale address>:4871/` in the phone's Chrome.
 
