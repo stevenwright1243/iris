@@ -100,6 +100,9 @@ fun interface PictureCalls {
 /** The PC app's close code for a viewer another has replaced. */
 const val REPLACED = 4000
 
+// The most presses of a key one message may ask for (the contract's limit).
+private const val MAX_PRESSES = 200
+
 /**
  * The picture for as long as [run] runs: connects to the PC app at
  * [pcAddress], answers each offer with a fresh call, passes candidates
@@ -259,6 +262,44 @@ class PictureSession(
     fun setSoundOn(on: Boolean) {
         mutableSoundOn.value = on
         call?.setSoundOn(on)
+    }
+
+    /**
+     * A tap ([MouseButton.Left]) or long press ([MouseButton.Right]) at [x],
+     * [y] on the picture, as fractions of it: clicks the LG there, by the
+     * view shown.
+     */
+    fun click(
+        x: Double,
+        y: Double,
+        button: MouseButton,
+    ) {
+        val (lgX, lgY) = mutableView.value.onLg(x.coerceIn(0.0, 1.0), y.coerceIn(0.0, 1.0))
+        sendInput(PictureClick(lgX, lgY, button))
+    }
+
+    /** Types [text] into the program with keyboard focus on the PC. */
+    fun type(text: String) {
+        if (text.isNotEmpty()) sendInput(PictureText(text))
+    }
+
+    /** Presses [key] [times] times on the PC (more than 200 go as several messages). */
+    fun pressKey(
+        key: PictureKeyName,
+        times: Int = 1,
+    ) {
+        var left = times
+        while (left > 0) {
+            val now = minOf(left, MAX_PRESSES)
+            sendInput(PictureKey(key, now))
+            left -= now
+        }
+    }
+
+    // Clicks and keys go only while a call shows the picture: without one,
+    // the user can't see where they'd land.
+    private fun sendInput(message: PictureFromPhone) {
+        if (call != null) outgoing?.trySend(encodePictureFromPhone(message))
     }
 
     /** After another viewer took over: take the picture back. */

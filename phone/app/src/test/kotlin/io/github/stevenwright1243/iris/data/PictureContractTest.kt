@@ -56,7 +56,7 @@ class PictureContractTest {
     }
 
     @Test
-    fun `writes its answer, candidates and views as the examples show`() {
+    fun `writes its answer, candidates, views, clicks and keys as the examples show`() {
         val sent =
             mapOf(
                 "picture-answer.json" to PictureAnswer(sdpOf("picture-answer.json")),
@@ -67,6 +67,9 @@ class PictureContractTest {
                         0,
                     ),
                 "picture-view.json" to PictureViewRequest(View.Q1),
+                "picture-click.json" to PictureClick(0.25, 0.75, MouseButton.Left),
+                "picture-text.json" to PictureText("Héllo 👋"),
+                "picture-key.json" to PictureKey(PictureKeyName.Backspace, 2),
             )
         for ((file, message) in sent) {
             assertEquals(
@@ -75,6 +78,15 @@ class PictureContractTest {
                 Json.parseToJsonElement(encodePictureFromPhone(message)),
             )
         }
+    }
+
+    @Test
+    fun `puts a point on each view where it is on the LG`() {
+        assertEquals(0.5 to 0.25, View.Whole.onLg(0.5, 0.25))
+        assertEquals(0.25 to 0.125, View.Q1.onLg(0.5, 0.25))
+        assertEquals(0.75 to 0.125, View.Q2.onLg(0.5, 0.25))
+        assertEquals(0.25 to 0.625, View.Q3.onLg(0.5, 0.25))
+        assertEquals(1.0 to 1.0, View.Q4.onLg(1.0, 1.0))
     }
 
     // The answer example's description, read as plain JSON (the phone app

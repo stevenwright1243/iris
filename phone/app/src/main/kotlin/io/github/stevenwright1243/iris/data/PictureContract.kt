@@ -6,26 +6,44 @@ import kotlinx.serialization.json.Json
 
 // The picture's messages: the Kotlin side of the contract's `/picture`
 // WebSocket (contract/README.md). They carry WebRTC's set-up between the
-// phone app and the PC app's picture sender, and the view asked for; the
-// picture and sound themselves go by WebRTC.
+// phone app and the PC app's picture sender, the view asked for, and the
+// viewer's clicks and keys; the picture and sound themselves go by WebRTC.
 
-/** The parts of the LG the picture can show: the whole LG or a quarter. */
+/**
+ * The parts of the LG the picture can show: the whole LG or a quarter, each
+ * starting at [left], [top] and [size] across and down, in fractions of the
+ * LG.
+ */
 @Serializable
-enum class View {
+enum class View(
+    val left: Double,
+    val top: Double,
+    val size: Double,
+) {
     @SerialName("whole")
-    Whole,
+    Whole(0.0, 0.0, 1.0),
 
     @SerialName("q1")
-    Q1,
+    Q1(0.0, 0.0, 0.5),
 
     @SerialName("q2")
-    Q2,
+    Q2(0.5, 0.0, 0.5),
 
     @SerialName("q3")
-    Q3,
+    Q3(0.0, 0.5, 0.5),
 
     @SerialName("q4")
-    Q4,
+    Q4(0.5, 0.5, 0.5),
+    ;
+
+    /**
+     * A point on the picture ([x], [y]: fractions of it, 0 to 1) as a
+     * point on the whole LG.
+     */
+    fun onLg(
+        x: Double,
+        y: Double,
+    ): Pair<Double, Double> = (left + x * size) to (top + y * size)
 }
 
 /** What the PC app sends on `/picture`. */
@@ -68,6 +86,53 @@ data class PictureCandidate(
 @SerialName("view")
 data class PictureViewRequest(
     val view: View,
+) : PictureFromPhone
+
+/** The mouse button a click uses: left for a tap, right for a long press. */
+@Serializable
+enum class MouseButton {
+    @SerialName("left")
+    Left,
+
+    @SerialName("right")
+    Right,
+}
+
+/**
+ * A click on the LG at [x], [y]: fractions (0 to 1) of the whole LG from its
+ * top left, worked out from the view shown.
+ */
+@Serializable
+@SerialName("click")
+data class PictureClick(
+    val x: Double,
+    val y: Double,
+    val button: MouseButton,
+) : PictureFromPhone
+
+/** Text typed on the phone, for the program with keyboard focus on the PC. */
+@Serializable
+@SerialName("text")
+data class PictureText(
+    val text: String,
+) : PictureFromPhone
+
+/** The keys the phone app can press on the PC, beside typed text. */
+@Serializable
+enum class PictureKeyName {
+    @SerialName("enter")
+    Enter,
+
+    @SerialName("backspace")
+    Backspace,
+}
+
+/** A key pressed [times] times (1 to 200) on the PC. */
+@Serializable
+@SerialName("key")
+data class PictureKey(
+    val key: PictureKeyName,
+    val times: Int,
 ) : PictureFromPhone
 
 /**

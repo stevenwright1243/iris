@@ -29,7 +29,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.data.MouseButton
 import io.github.stevenwright1243.iris.data.PictureState
 import io.github.stevenwright1243.iris.data.View
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
@@ -49,8 +52,8 @@ import org.webrtc.SurfaceViewRenderer
 
 /**
  * The picture page: the PC's picture (the LG or a quarter of it) and sound,
- * the views to choose from, and the readout under them. Taps on the picture
- * come in a later step.
+ * where a tap clicks the LG and a long press right-clicks; the typing row;
+ * the views to choose from; and the readout under them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,6 +66,9 @@ fun PictureScreen(
     val view by viewModel.view.collectAsStateWithLifecycle()
     val soundOn by viewModel.soundOn.collectAsStateWithLifecycle()
     val lowLatency by viewModel.lowLatency.collectAsStateWithLifecycle()
+    // The typing box's text since the last tap or Enter. (`rememberSaveable`:
+    // kept when the phone turns.)
+    var typed by rememberSaveable { mutableStateOf("") }
     WhileShowing()
     Scaffold(
         modifier = modifier,
@@ -72,7 +78,18 @@ fun PictureScreen(
             Modifier.padding(innerPadding).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            PictureView(picture, state, viewModel::showHere)
+            PictureView(picture, state, viewModel::showHere) { x, y, button ->
+                viewModel.click(x, y, button)
+                // Typing after a tap goes somewhere new: the box starts afresh.
+                typed = ""
+            }
+            TypingRow(
+                text = typed,
+                onTextChange = { typed = it },
+                onTyped = viewModel::typed,
+                onKey = viewModel::pressKey,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
             ViewButtons(view, viewModel::chooseView)
             ListItem(
                 headlineContent = { Text(stringResource(R.string.picture_sound)) },
@@ -98,14 +115,17 @@ fun PictureScreen(
 
 // The picture, as wide as the page and as tall as its shape needs (a
 // quarter of the LG until the first frame says otherwise), with what's
-// happening written over it while it isn't showing. The renderer is
-// libwebrtc's SurfaceView (a SurfaceView draws video with the least work
-// for the phone, and keeps drawing in picture-in-picture later).
+// happening written over it while it isn't showing, and taps on it clicking
+// the LG while it is. The renderer is libwebrtc's SurfaceView (a SurfaceView
+// draws video with the least work for the phone, and keeps drawing in
+// picture-in-picture later). Its box has the frame's shape, so a point's
+// fractions of the box are its fractions of the picture.
 @Composable
 private fun PictureView(
     picture: WebRtcPicture,
     state: PictureState,
     onShowHere: () -> Unit,
+    onClick: (x: Double, y: Double, button: MouseButton) -> Unit,
 ) {
     var shape by remember { mutableFloatStateOf(2560f / 1080f) }
     Box(
@@ -142,6 +162,9 @@ private fun PictureView(
                 renderer.release()
             },
         )
+        if (state is PictureState.Showing) {
+            PictureTouch(onClick, Modifier.matchParentSize())
+        }
         StateOverPicture(state, onShowHere)
     }
 }

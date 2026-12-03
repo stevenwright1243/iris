@@ -3,8 +3,14 @@
 // the one viewer on it; the picture sender (picture-sender.ts, a hidden
 // window) captures and sends. This file is what the two agree on, so the
 // server's tests can stand a fake sender in for the real one.
-import type { PictureFromPc, PictureFromPhone, View } from './contract';
-import { VIEWS } from './contract';
+import type {
+  PictureFromPc,
+  PictureFromPhone,
+  PictureKeyName,
+  PictureToSender,
+  View,
+} from './contract';
+import { PICTURE_KEYS, VIEWS } from './contract';
 
 /** What sends the picture: the real one captures the LG; tests' only record. */
 export interface PictureSender {
@@ -14,31 +20,55 @@ export interface PictureSender {
    */
   start(toViewer: (message: PictureFromPc) => void): void;
   /** A message from the viewer: its answer, a candidate, or a view. */
-  fromViewer(message: PictureFromPhone): void;
+  fromViewer(message: PictureToSender): void;
   /** The viewer has gone: stop capturing and sending. */
   stop(): void;
 }
+
+// The most presses of a key one message may ask for.
+const MAX_PRESSES = 200;
+
+// A number from 0 to 1. (`value is number`: once it says yes, TypeScript
+// lets the value be used as a number.)
+const isFraction = (value: unknown): value is number =>
+  typeof value === 'number' && value >= 0 && value <= 1;
+
+/** Whether a viewer's message is for the picture sender, not a click or key. */
+export const isForSender = (
+  message: PictureFromPhone,
+): message is PictureToSender =>
+  message.type === 'answer' ||
+  message.type === 'candidate' ||
+  message.type === 'view';
 
 /**
  * The message in a viewer's WebSocket text, or undefined if it isn't one
  * this version knows. Only the message's own fields are kept.
  */
-export const pictureMessageIn = (
-  text: string,
-): PictureFromPhone | undefined => {
+export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
   let body: unknown;
   try {
-    body = JSON.parse(text);
+    body = JSON.parse(raw);
   } catch {
     return undefined;
   }
   if (typeof body !== 'object' || body === null) {
     return undefined;
   }
-  const { type, sdp, candidate, sdpMid, sdpMLineIndex, view } = body as Record<
-    string,
-    unknown
-  >;
+  const {
+    type,
+    sdp,
+    candidate,
+    sdpMid,
+    sdpMLineIndex,
+    view,
+    x,
+    y,
+    button,
+    text,
+    key,
+    times,
+  } = body as Record<string, unknown>;
   if (type === 'answer' && typeof sdp === 'string') {
     return { type, sdp };
   }
@@ -60,6 +90,26 @@ export const pictureMessageIn = (
   // unknown value called one before asking whether it's in the list.
   if (type === 'view' && VIEWS.includes(view as View)) {
     return { type, view: view as View };
+  }
+  if (
+    type === 'click' &&
+    isFraction(x) &&
+    isFraction(y) &&
+    (button === 'left' || button === 'right')
+  ) {
+    return { type, x, y, button };
+  }
+  if (type === 'text' && typeof text === 'string' && text !== '') {
+    return { type, text };
+  }
+  if (
+    type === 'key' &&
+    PICTURE_KEYS.includes(key as PictureKeyName) &&
+    Number.isInteger(times) &&
+    (times as number) >= 1 &&
+    (times as number) <= MAX_PRESSES
+  ) {
+    return { type, key: key as PictureKeyName, times: times as number };
   }
   return undefined;
 };

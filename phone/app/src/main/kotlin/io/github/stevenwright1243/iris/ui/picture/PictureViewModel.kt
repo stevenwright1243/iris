@@ -2,6 +2,8 @@ package io.github.stevenwright1243.iris.ui.picture
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.stevenwright1243.iris.data.MouseButton
+import io.github.stevenwright1243.iris.data.PictureKeyName
 import io.github.stevenwright1243.iris.data.PictureSession
 import io.github.stevenwright1243.iris.data.PictureTransport
 import io.github.stevenwright1243.iris.data.View
@@ -40,6 +42,21 @@ class PictureViewModel(
     fun setSoundOn(on: Boolean) = session.setSoundOn(on)
 
     fun showHere() = session.showHere()
+
+    /** A tap or long press at [x], [y] on the picture (fractions of it). */
+    fun click(
+        x: Double,
+        y: Double,
+        button: MouseButton,
+    ) = session.click(x, y, button)
+
+    /** What a change to the typing box sends: Backspaces, then the new text. */
+    fun typed(change: TypingChange) {
+        session.pressKey(PictureKeyName.Backspace, change.backspaces)
+        session.type(change.text)
+    }
+
+    fun pressKey(key: PictureKeyName) = session.pressKey(key)
 
     /** Android's low-latency decoding on or off, for the next call, which starts now. */
     fun setLowLatency(on: Boolean) {

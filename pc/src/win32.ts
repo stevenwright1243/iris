@@ -1,8 +1,10 @@
 // Calls into Windows' own DLLs through koffi, a "foreign function interface":
 // a C function's signature is described as a string, and koffi lets it be
 // called from JS. Main process only. The few the Windows port needs to find
-// and close a project's windows, copied from Hermit Purple's win32.ts.
+// and close a project's windows, find the LG, and click and type on it,
+// copied from Hermit Purple's win32.ts.
 import koffi from 'koffi';
+import type { PixelRect } from './windows-port';
 
 const user32 = koffi.load('user32.dll');
 
@@ -118,3 +120,170 @@ export const terminateIfSame = (id: number, created: number): boolean => {
 
 /** Asks a window to close, as its close button does; doesn't wait. */
 export const closeWindow = (hwnd: number) => PostMessage(hwnd, WM_CLOSE, 0, 0);
+
+// --- The monitors ---------------------------------------------------------------
+
+const RECT = koffi.struct('RECT', {
+  left: 'long',
+  top: 'long',
+  right: 'long',
+  bottom: 'long',
+});
+const MONITORINFO = koffi.struct('MONITORINFO', {
+  cbSize: 'uint32_t',
+  rcMonitor: RECT,
+  rcWork: RECT,
+  dwFlags: 'uint32_t',
+});
+// Windows calls this once for each monitor (the rectangle is left as a plain
+// number: the monitor's handle is all that's used). Registered with koffi
+// by the name in the string, which the next signature uses.
+koffi.proto(
+  'bool __stdcall MonitorEnumProc(intptr_t hMonitor, intptr_t hdc, intptr_t lprcMonitor, intptr_t dwData)',
+);
+const EnumDisplayMonitors = user32.func(
+  'bool __stdcall EnumDisplayMonitors(intptr_t hdc, intptr_t lprcClip, MonitorEnumProc *lpfnEnum, intptr_t dwData)',
+);
+// `_Inout_`: koffi passes the object in (with its size filled in) and
+// copies Windows' answer back into it.
+const GetMonitorInfo = user32.func(
+  'bool __stdcall GetMonitorInfoW(intptr_t hMonitor, _Inout_ MONITORINFO *lpmi)',
+);
+
+/**
+ * Every monitor's place and size on the desktop, in real pixels when the
+ * process is aware of each monitor's scaling (Electron's main process is).
+ */
+export const monitorRects = (): PixelRect[] => {
+  const handles: number[] = [];
+  // A plain function passed where Windows wants a callback: koffi makes it
+  // one for the length of this call.
+  EnumDisplayMonitors(
+    0,
+    0,
+    (monitor: number) => {
+      handles.push(Number(monitor));
+      return true;
+    },
+    0,
+  );
+  const rects: PixelRect[] = [];
+  for (const monitor of handles) {
+    const info = {
+      cbSize: koffi.sizeof(MONITORINFO),
+      rcMonitor: { left: 0, top: 0, right: 0, bottom: 0 },
+      rcWork: { left: 0, top: 0, right: 0, bottom: 0 },
+      dwFlags: 0,
+    };
+    if (GetMonitorInfo(monitor, info)) {
+      const r = info.rcMonitor;
+      rects.push({
+        x: r.left,
+        y: r.top,
+        width: r.right - r.left,
+        height: r.bottom - r.top,
+      });
+    }
+  }
+  return rects;
+};
+
+// --- Real mouse and keyboard input ------------------------------------------------
+// Cut down from Hermit Purple's (its win32.ts and docs/input.md): Windows'
+// own SendInput, as if the mouse and keyboard did it.
+
+const MOUSEINPUT = koffi.struct('MOUSEINPUT', {
+  dx: 'long',
+  dy: 'long',
+  mouseData: 'uint32_t',
+  dwFlags: 'uint32_t',
+  time: 'uint32_t',
+  dwExtraInfo: 'uintptr_t',
+});
+const KEYBDINPUT = koffi.struct('KEYBDINPUT', {
+  wVk: 'uint16_t',
+  wScan: 'uint16_t',
+  dwFlags: 'uint32_t',
+  time: 'uint32_t',
+  dwExtraInfo: 'uintptr_t',
+});
+// One mouse or keyboard event (a C union: the same memory read as either),
+// chosen by `type`.
+const INPUT = koffi.struct('INPUT', {
+  type: 'uint32_t',
+  u: koffi.union('INPUT_UNION', { mi: MOUSEINPUT, ki: KEYBDINPUT }),
+});
+const SendInput = user32.func(
+  'uint32_t __stdcall SendInput(uint32_t cInputs, INPUT *pInputs, int cbSize)',
+);
+const SetCursorPos = user32.func('bool __stdcall SetCursorPos(int X, int Y)');
+const MapVirtualKey = user32.func(
+  'uint32_t __stdcall MapVirtualKeyW(uint32_t uCode, uint32_t uMapType)',
+);
+
+const INPUT_MOUSE = 0;
+const INPUT_KEYBOARD = 1;
+const MOUSE_FLAGS = {
+  left: { down: 0x0002, up: 0x0004 },
+  right: { down: 0x0008, up: 0x0010 },
+};
+const KEYEVENTF_KEYUP = 0x0002;
+const KEYEVENTF_UNICODE = 0x0004;
+
+// The events go to Windows in one call, so nothing comes between them.
+// Gives back how many Windows took: fewer when it blocks input (a program
+// running as administrator is in front).
+type InputEvent = { type: number; u: object };
+const send = (events: InputEvent[]): number =>
+  events.length === 0
+    ? 0
+    : SendInput(events.length, events, koffi.sizeof(INPUT));
+
+const mouseEvent = (flags: number): InputEvent => ({
+  type: INPUT_MOUSE,
+  u: {
+    mi: { dx: 0, dy: 0, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 },
+  },
+});
+const keyEvent = (vk: number, scan: number, flags: number): InputEvent => ({
+  type: INPUT_KEYBOARD,
+  u: { ki: { wVk: vk, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+});
+
+/** Moves the real cursor to a point on the desktop, in real pixels. */
+export const moveCursorTo = (x: number, y: number) => SetCursorPos(x, y);
+
+/** Presses (`down`) or lets go of a mouse button where the cursor is. */
+export const mouseButton = (button: 'left' | 'right', down: boolean) =>
+  send([mouseEvent(MOUSE_FLAGS[button][down ? 'down' : 'up'])]);
+
+/**
+ * Types text into the program with keyboard focus, as Unicode characters
+ * (any language, emoji too: each UTF-16 unit is one press). Gives back how
+ * many of the presses Windows took, and how many there were.
+ */
+export const typeUnicode = (text: string) => {
+  const events: InputEvent[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const unit = text.charCodeAt(i);
+    events.push(
+      keyEvent(0, unit, KEYEVENTF_UNICODE),
+      keyEvent(0, unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP),
+    );
+  }
+  return { taken: send(events), sent: events.length };
+};
+
+/**
+ * Presses a key (Windows' virtual-key code) `times` times. Gives back how
+ * many of the presses Windows took, and how many there were.
+ */
+export const pressVirtualKey = (code: number, times: number) => {
+  // The key's scan code too, which some programs read instead.
+  const scan = MapVirtualKey(code, 0);
+  const events: InputEvent[] = [];
+  for (let i = 0; i < times; i++) {
+    events.push(keyEvent(code, scan, 0), keyEvent(code, scan, KEYEVENTF_KEYUP));
+  }
+  return { taken: send(events), sent: events.length };
+};

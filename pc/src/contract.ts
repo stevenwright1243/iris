@@ -386,6 +386,38 @@ export interface PictureView {
 }
 
 /**
+ * A click on the LG, from a tap (`left`) or a long press (`right`) on the
+ * picture: `x` and `y` are where, as fractions (0 to 1) of the whole LG,
+ * from its top left. The phone app works them out from the view it shows.
+ */
+export interface PictureClick {
+  type: 'click';
+  x: number;
+  y: number;
+  button: 'left' | 'right';
+}
+
+/** Text typed on the phone, for the program with keyboard focus on the PC. */
+export interface PictureText {
+  type: 'text';
+  text: string;
+}
+
+/** The keys the phone app can press on the PC, beside typed text. */
+export const PICTURE_KEYS = ['enter', 'backspace'] as const;
+export type PictureKeyName = (typeof PICTURE_KEYS)[number];
+
+/** A key pressed `times` times (1 to 200) on the PC. */
+export interface PictureKey {
+  type: 'key';
+  key: PictureKeyName;
+  times: number;
+}
+
+/** What the phone app does on the PC through the picture: clicks and keys. */
+export type PictureInput = PictureClick | PictureText | PictureKey;
+
+/**
  * What the PC app's encoder is doing, once a second while connected, for
  * the phone app's readout: the encoder's name, the size and rate sent, the
  * time to encode a frame, what's holding it back (WebRTC's
@@ -404,8 +436,11 @@ export interface SenderStats {
   sound: 'stereo' | 'mono' | 'none';
 }
 
+/** What the phone app sends on `/picture` for the picture sender. */
+export type PictureToSender = PictureAnswer | PictureCandidate | PictureView;
+
 /** What the phone app sends on `/picture`. */
-export type PictureFromPhone = PictureAnswer | PictureCandidate | PictureView;
+export type PictureFromPhone = PictureToSender | PictureInput;
 
 /** What the PC app sends on `/picture`. */
 export type PictureFromPc =

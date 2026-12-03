@@ -194,6 +194,63 @@ class PictureSessionTest {
         }
 
     @Test
+    fun `clicks the LG where the picture was tapped, by the view shown`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            connection.toPhone.send(offerText)
+            runCurrent()
+            // Half across and half down the first quarter: a quarter of the LG.
+            session.click(0.5, 0.5, MouseButton.Left)
+            session.chooseView(View.Q4)
+            // Past the corner (a finger slid off the picture): kept to it.
+            session.click(1.2, -0.1, MouseButton.Right)
+            runCurrent()
+            assertEquals(
+                listOf(
+                    encodePictureFromPhone(PictureClick(0.25, 0.25, MouseButton.Left)).asJson(),
+                    encodePictureFromPhone(PictureViewRequest(View.Q4)).asJson(),
+                    encodePictureFromPhone(PictureClick(1.0, 0.5, MouseButton.Right)).asJson(),
+                ),
+                connection.sentMessages.drop(2),
+            )
+        }
+
+    @Test
+    fun `types and presses keys, at most 200 presses a message`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            connection.toPhone.send(offerText)
+            runCurrent()
+            session.type("Héllo 👋")
+            session.type("")
+            session.pressKey(PictureKeyName.Backspace, 2)
+            session.pressKey(PictureKeyName.Enter, 450)
+            runCurrent()
+            assertEquals(
+                listOf(
+                    example("picture-text.json"),
+                    example("picture-key.json"),
+                    encodePictureFromPhone(PictureKey(PictureKeyName.Enter, 200)).asJson(),
+                    encodePictureFromPhone(PictureKey(PictureKeyName.Enter, 200)).asJson(),
+                    encodePictureFromPhone(PictureKey(PictureKeyName.Enter, 50)).asJson(),
+                ),
+                connection.sentMessages.drop(2),
+            )
+        }
+
+    @Test
+    fun `sends no clicks or keys before a call shows the picture`() =
+        runTest {
+            val session = session()
+            session.click(0.5, 0.5, MouseButton.Left)
+            session.type("a")
+            runCurrent()
+            assertEquals(emptyList<Any>(), transport.connections.single().sentMessages)
+        }
+
+    @Test
     fun `turns the sound off and on`() =
         runTest {
             val session = session()

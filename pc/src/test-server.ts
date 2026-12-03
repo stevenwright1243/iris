@@ -24,6 +24,7 @@ import {
   type SettingsWindowCalls,
 } from './settings-window-calls';
 import type {
+  PixelRect,
   ProcessInfo,
   TailnetDevice,
   TailnetPeer,
@@ -227,7 +228,19 @@ interface Fake {
   toViewer: ((message: PictureFromPc) => void) | undefined;
   // The T3 Code folder each read of the threads was asked for.
   threadReads: string[];
+  // The LG's place on the desktop in real pixels; undefined: no monitor.
+  lg: PixelRect | undefined;
+  // What the fake port was asked to do with the mouse and keyboard, in order.
+  input: FakeInput[];
+  // How long each fake click takes (to show the next waits for it).
+  clickMs: number;
 }
+
+/** One thing the fake Windows port was asked to do with the mouse or keys. */
+export type FakeInput =
+  | { click: 'left' | 'right'; x: number; y: number }
+  | { text: string }
+  | { key: string; times: number };
 
 // The fake PC as every test finds it. `Object.assign` below copies these
 // fields onto `fake` before each test.
@@ -258,6 +271,10 @@ const freshFake = (): Fake => ({
   threadReads: [],
   picture: [],
   toViewer: undefined,
+  // An LG of 5120 x 2160 to the right of a 2560-wide main monitor.
+  lg: { x: 2560, y: 0, width: 5120, height: 2160 },
+  input: [],
+  clickMs: 0,
 });
 export const fake: Fake = freshFake();
 
@@ -341,6 +358,14 @@ const windows: WindowsPort = {
     fake.starts.push({ command, folder, logFile, id, exit });
     return { id, exited };
   },
+  lgBounds: () => fake.lg,
+  // Recorded when it starts; done `clickMs` later.
+  click: async (x, y, button) => {
+    fake.input.push({ click: button, x, y });
+    await new Promise((resolve) => setTimeout(resolve, fake.clickMs));
+  },
+  typeText: (text) => void fake.input.push({ text }),
+  pressKey: (key, times) => void fake.input.push({ key, times }),
   listProcesses: async () => {
     const waiters = pollWaiters;
     pollWaiters = [];
@@ -555,6 +580,14 @@ export const pictureRecords = async (count: number) => {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   return fake.picture;
+};
+
+// Resolves once the fake Windows port has recorded `count` clicks and keys.
+export const inputRecords = async (count: number) => {
+  for (let i = 0; i < 200 && fake.input.length < count; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  return fake.input;
 };
 
 // Sends a command, as the phone app does; resolves with the HTTP status and

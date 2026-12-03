@@ -1,6 +1,15 @@
 // The Windows port: the one interface between Iris core (and the server) and
 // the operating system, Tailscale and T3 Code. Tests use a fake; the real
 // one is in real-windows-port.ts (its T3 Code part in t3-code.ts).
+import type { PictureKeyName } from './contract';
+
+/** A rectangle on the desktop, in real pixels (Windows' own, not scaled). */
+export interface PixelRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 /** A device on the tailnet, as Tailscale names it. */
 export interface TailnetDevice {
@@ -146,4 +155,21 @@ export interface WindowsPort {
    * is down.
    */
   tailnetDevices(): Promise<TailnetPeer[] | undefined>;
+  /**
+   * The LG's place and size on the desktop: the monitor with the most
+   * pixels (as the picture sender picks it). Undefined if Windows lists no
+   * monitor. Read afresh each time, so a new resolution is seen at once.
+   */
+  lgBounds(): PixelRect | undefined;
+  /**
+   * Clicks at a point on the desktop (real pixels) as the real mouse would:
+   * the cursor moves there, waits a moment so the program sees it hover,
+   * then the button goes down and up. Being real input, it brings the
+   * program there to the front with keyboard focus. Resolves once done.
+   */
+  click(x: number, y: number, button: 'left' | 'right'): Promise<void>;
+  /** Types text into the program with keyboard focus. */
+  typeText(text: string): void;
+  /** Presses a key `times` times, for the program with keyboard focus. */
+  pressKey(key: PictureKeyName, times: number): void;
 }

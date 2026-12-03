@@ -8,6 +8,7 @@ import type { PictureFromPc } from './contract';
 import {
   example,
   fake,
+  inputRecords,
   LAPTOP,
   openPicture,
   pictureRecords,
@@ -114,6 +115,80 @@ describe("the picture's WebSocket", () => {
     await pictureRecords(1);
     viewer.socket.close();
     expect(await pictureRecords(2)).toEqual(['start', 'stop']);
+  });
+
+  it('clicks the LG where the viewer tapped, in real pixels', async () => {
+    const viewer = await openViewer();
+    viewer.socket.send(JSON.stringify(example('picture-click.json')));
+    viewer.socket.send(
+      JSON.stringify({ type: 'click', x: 1, y: 1, button: 'right' }),
+    );
+    // A quarter across and three quarters down the fake LG (5120 x 2160,
+    // to the right of a 2560-wide monitor); then its very last pixel.
+    expect(await inputRecords(2)).toEqual([
+      { click: 'left', x: 3840, y: 1620 },
+      { click: 'right', x: 7679, y: 2159 },
+    ]);
+    // None of it is the picture sender's.
+    expect(fake.picture).toEqual(['start']);
+  });
+
+  it("types the viewer's text and presses its keys", async () => {
+    const viewer = await openViewer();
+    viewer.socket.send(JSON.stringify(example('picture-text.json')));
+    viewer.socket.send(JSON.stringify(example('picture-key.json')));
+    expect(await inputRecords(2)).toEqual([
+      { text: 'Héllo 👋' },
+      { key: 'backspace', times: 2 },
+    ]);
+  });
+
+  it('does each click and key in turn, never two at once', async () => {
+    fake.clickMs = 100;
+    const viewer = await openViewer();
+    viewer.socket.send(JSON.stringify(example('picture-click.json')));
+    viewer.socket.send(JSON.stringify(example('picture-text.json')));
+    await inputRecords(1);
+    // The text waits for the click that chose where it goes.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fake.input).toEqual([{ click: 'left', x: 3840, y: 1620 }]);
+    expect(await inputRecords(2)).toEqual([
+      { click: 'left', x: 3840, y: 1620 },
+      { text: 'Héllo 👋' },
+    ]);
+  });
+
+  it('clicks nothing while Windows lists no monitor, and still types', async () => {
+    fake.lg = undefined;
+    const viewer = await openViewer();
+    viewer.socket.send(JSON.stringify(example('picture-click.json')));
+    viewer.socket.send(JSON.stringify(example('picture-text.json')));
+    expect(await inputRecords(1)).toEqual([{ text: 'Héllo 👋' }]);
+  });
+
+  it("does none of the clicks and keys it can't read", async () => {
+    const viewer = await openViewer();
+    for (const message of [
+      { type: 'click', x: 1.5, y: 0.5, button: 'left' },
+      { type: 'click', x: 0.5, y: -0.1, button: 'left' },
+      { type: 'click', x: 0.5, y: 0.5, button: 'middle' },
+      { type: 'click', x: '0.5', y: 0.5, button: 'left' },
+      { type: 'text', text: '' },
+      { type: 'text', text: 5 },
+      { type: 'key', key: 'f4', times: 1 },
+      { type: 'key', key: 'enter', times: 0 },
+      { type: 'key', key: 'enter', times: 201 },
+      { type: 'key', key: 'enter', times: 1.5 },
+    ]) {
+      viewer.socket.send(JSON.stringify(message));
+    }
+    // Then one it can, which arrives after them.
+    viewer.socket.send(
+      JSON.stringify({ type: 'key', key: 'enter', times: 200 }),
+    );
+    expect(await inputRecords(1)).toEqual([{ key: 'enter', times: 200 }]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fake.input).toHaveLength(1);
   });
 
   it('stops the picture sender when the PC app quits', async () => {

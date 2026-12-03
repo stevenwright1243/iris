@@ -54,8 +54,8 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
 
 A WebSocket, let in only for the allowed phone like `/live`, that sets up
 the picture: the LG's screen and the PC's sound, which the PC app sends by
-WebRTC straight to the phone app (ADR 0002). Only WebRTC's set-up and the
-view travel over the WebSocket.
+WebRTC straight to the phone app (ADR 0002). Only WebRTC's set-up, the view,
+and the viewer's clicks and keys travel over the WebSocket.
 
 - **One viewer at a time.** Opening `/picture` makes the phone app the
   viewer, in place of any other, which is closed with code `4000`
@@ -74,6 +74,17 @@ view travel over the WebSocket.
   or a quarter, `q1` to `q4` (top left, top right, bottom left, bottom
   right, at full size). The phone app may ask at any time; until it does,
   it gets `q1`.
+- **Clicks and keys**, from the viewer, done on the PC as the real mouse
+  and keyboard would, one at a time in the order sent:
+  - `picture-click.json`: a click on the LG, `left` (a tap on the picture)
+    or `right` (a long press), at `x` and `y`, fractions (0 to 1) of the
+    whole LG from its top left. The phone app works them out from the view
+    it shows; the PC app turns them into the LG's real pixels as it is at
+    that moment.
+  - `picture-text.json`: text for the program with keyboard focus (any
+    language, emoji too).
+  - `picture-key.json`: `enter` or `backspace`, pressed `times` times (1 to
+    200).
 - **The readout** (`picture-sender-stats.json`): once a second while
   connected, what the PC app's encoder is doing (see `SenderStats` in
   `pc/src/contract.ts`).

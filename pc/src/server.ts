@@ -12,7 +12,8 @@
 // The routes are in contract/README.md. It decides nothing about projects:
 // it reads each command, hands it to Iris core, and sends back Iris core's
 // answer (commands.ts). Nor about the picture: it passes messages between
-// the one viewer on `/picture` and the picture sender (picture.ts).
+// the one viewer on `/picture` and the picture sender (picture.ts), and the
+// viewer's clicks and keys to picture-input.ts.
 import http from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -20,7 +21,8 @@ import { commandIn, replyTo } from './commands';
 import type { ErrorMessage } from './contract';
 import { BAD_REQUEST, REFUSED } from './contract';
 import type { IrisCore } from './iris-core';
-import { pictureMessageIn, type PictureSender } from './picture';
+import { isForSender, pictureMessageIn, type PictureSender } from './picture';
+import { pictureInputs } from './picture-input';
 import type { TailnetDevice, WindowsPort } from './windows-port';
 
 /** Whether, and where, the server is listening; the tray shows it. */
@@ -264,6 +266,8 @@ export const startServer = ({
 
   // The viewer on `/picture` now, if any: only one at a time.
   let viewer: WebSocket | undefined;
+  // Its clicks and keys, done on the PC in order.
+  const input = pictureInputs(windows);
 
   // Takes `client` as the viewer, in place of any other, and starts the
   // picture sender for it. Messages pass between the two while it's the
@@ -273,8 +277,13 @@ export const startServer = ({
     viewer = client;
     client.on('message', (data) => {
       const message = pictureMessageIn(String(data));
-      if (viewer === client && message) {
+      if (viewer !== client || !message) {
+        return;
+      }
+      if (isForSender(message)) {
         picture.fromViewer(message);
+      } else {
+        input.take(message);
       }
     });
     client.on('close', () => {

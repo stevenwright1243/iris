@@ -172,6 +172,20 @@ describe.runIf(process.platform === 'win32')(
   },
 );
 
+// Only the LG's bounds: the clicks and typing would move the user's real
+// mouse and type into whatever they're using, so they're tried by hand.
+describe.runIf(process.platform === 'win32')(
+  'the LG, through the real port',
+  () => {
+    it('is a monitor with a size', () => {
+      const lg = windows.lgBounds();
+      expect(lg).toBeDefined();
+      expect(lg!.width).toBeGreaterThan(0);
+      expect(lg!.height).toBeGreaterThan(0);
+    });
+  },
+);
+
 describe.runIf(process.platform === 'win32')(
   'a dummy project, through the real port',
   () => {

@@ -4,14 +4,27 @@
 // Iris only reads from Tailscale; it never changes a Tailscale setting.
 // The process list comes from Windows' `Win32_Process`, read by one hidden
 // PowerShell kept running (about 60 ms a look on this PC; a fresh
-// PowerShell each time would cost about 270 ms).
+// PowerShell each time would cost about 270 ms). The picture's clicks and
+// typing are Windows' own SendInput (win32.ts), as the real mouse and
+// keyboard.
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { PictureKeyName } from './contract';
 import { t3Code } from './t3-code';
-import { closeWindow, shownWindowsOf, terminateIfSame } from './win32';
+import {
+  closeWindow,
+  monitorRects,
+  mouseButton,
+  moveCursorTo,
+  pressVirtualKey,
+  shownWindowsOf,
+  terminateIfSame,
+  typeUnicode,
+} from './win32';
 import type {
+  PixelRect,
   ProcessInfo,
   TailnetDevice,
   TailnetPeer,
@@ -460,6 +473,57 @@ const iconPng: WindowsPort['iconPng'] = (file, index, size) =>
     );
   });
 
+// --- The picture's mouse and keyboard -------------------------------------------
+
+// Windows' virtual-key codes for the keys the phone app can press.
+const VIRTUAL_KEYS: Record<PictureKeyName, number> = {
+  enter: 0x0d,
+  backspace: 0x08,
+};
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Warns when Windows took fewer presses than sent: it blocks input to a
+// program running as administrator in front. How many, never what: the log
+// may be read by others.
+const warnIfBlocked = (
+  what: string,
+  { taken, sent }: { taken: number; sent: number },
+) => {
+  if (taken < sent) {
+    console.warn(
+      `Windows took ${taken} of ${sent} presses for ${what} (a program running as administrator in front?)`,
+    );
+  }
+};
+
+const inputPort: Pick<
+  WindowsPort,
+  'lgBounds' | 'click' | 'typeText' | 'pressKey'
+> = {
+  lgBounds: () =>
+    monitorRects().reduce<PixelRect | undefined>(
+      (best, rect) =>
+        !best || rect.width * rect.height > best.width * best.height
+          ? rect
+          : best,
+      undefined,
+    ),
+  // The waits are the picture trial's (from Hermit Purple): long enough for
+  // a program to see the hover before the press, and the press before the
+  // release.
+  click: async (x, y, button) => {
+    moveCursorTo(x, y);
+    await sleep(30);
+    mouseButton(button, true);
+    await sleep(50);
+    mouseButton(button, false);
+  },
+  typeText: (text) => warnIfBlocked('typing', typeUnicode(text)),
+  pressKey: (key, times) =>
+    warnIfBlocked(key, pressVirtualKey(VIRTUAL_KEYS[key], times)),
+};
+
 // One process as LIST_PROCESSES prints it.
 interface Listed {
   i: number;
@@ -503,8 +567,10 @@ export const realWindowsPort = (): RealWindowsPort => {
       }
     },
     close: powerShell.close,
-    // `...`: the Tailscale half's two functions, copied in; and T3 Code's.
+    // `...`: the Tailscale half's two functions, copied in; T3 Code's; and
+    // the picture's mouse and keyboard.
     ...tailscalePort,
     ...t3Code(),
+    ...inputPort,
   };
 };
