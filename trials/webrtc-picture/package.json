@@ -1,0 +1,6 @@
+{
+  "name": "iris-webrtc-picture-trial",
+  "private": true,
+  "description": "Throwaway trial: the LG's picture, cropped on the PC, to the phone's Chrome by WebRTC over Tailscale.",
+  "main": "main.js"
+}

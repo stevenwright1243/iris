@@ -1,0 +1,169 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Iris picture trial: sender</title>
+  </head>
+  <body>
+    <script>
+      // The sender (a hidden window in the PC's Electron): captures the LG
+      // at full size, cuts out the part the phone asked for (the view), and
+      // sends it by WebRTC. Set-up messages go through main's WebSocket.
+      const params = new URLSearchParams(location.search);
+      const LG = { width: Number(params.get('width')), height: Number(params.get('height')) };
+
+      // The views the phone can ask for: the whole LG (sent at half size)
+      // or one of its quarters (sent at full size). x, y, w, h are fractions
+      // of the LG, as Hermit Purple keeps them.
+      const VIEWS = {
+        whole: { x: 0, y: 0, w: 1, h: 1, scale: 2 },
+        q1: { x: 0, y: 0, w: 0.5, h: 0.5, scale: 1 },
+        q2: { x: 0.5, y: 0, w: 0.5, h: 0.5, scale: 1 },
+        q3: { x: 0, y: 0.5, w: 0.5, h: 0.5, scale: 1 },
+        q4: { x: 0.5, y: 0.5, w: 0.5, h: 0.5, scale: 1 },
+      };
+      let view = VIEWS.q1;
+
+      // An even number of pixels (video formats need even sizes and places).
+      const even = (n) => Math.floor(n / 2) * 2;
+      const rectOf = (v) => ({
+        x: even(v.x * LG.width),
+        y: even(v.y * LG.height),
+        width: even(v.w * LG.width),
+        height: even(v.h * LG.height),
+      });
+
+      let socket;
+      let pc;
+      let sender;
+      let cropped;
+
+      const send = (message) => socket?.send(JSON.stringify(message));
+
+      const capture = async () => {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            mandatory: {
+              chromeMediaSource: 'desktop',
+              chromeMediaSourceId: params.get('source'),
+              minWidth: LG.width,
+              maxWidth: LG.width,
+              minHeight: LG.height,
+              maxHeight: LG.height,
+              minFrameRate: 30,
+              maxFrameRate: 60,
+            },
+          },
+        });
+        const [track] = stream.getVideoTracks();
+        console.log(`capturing ${JSON.stringify(track.getSettings())}`);
+        // Each frame is cut down to the view without copying its pixels: a
+        // new VideoFrame showing only `visibleRect` of the old one.
+        const processor = new MediaStreamTrackProcessor({ track });
+        const generator = new MediaStreamTrackGenerator({ kind: 'video' });
+        const crop = new TransformStream({
+          transform(frame, controller) {
+            try {
+              controller.enqueue(new VideoFrame(frame, { visibleRect: rectOf(view) }));
+            } finally {
+              frame.close();
+            }
+          },
+        });
+        processor.readable.pipeThrough(crop).pipeTo(generator.writable);
+        generator.contentHint = 'detail';
+        return generator;
+      };
+
+      // H.264 first, its High profile before Main before the rest: Chromium
+      // skips NVIDIA's encoder for Constrained Baseline (the research note).
+      const codecOrder = () => {
+        const codecs = RTCRtpSender.getCapabilities('video').codecs;
+        const rank = (c) => {
+          if (c.mimeType !== 'video/H264') return 9;
+          const profile = /profile-level-id=(..)/.exec(c.sdpFmtpLine ?? '')?.[1];
+          return profile === '64' ? 0 : profile === '4d' ? 1 : 2;
+        };
+        return [...codecs].sort((a, b) => rank(a) - rank(b));
+      };
+
+      const applyView = async () => {
+        if (!sender) return;
+        const parameters = sender.getParameters();
+        if (!parameters.encodings?.length) return;
+        parameters.encodings[0].scaleResolutionDownBy = view.scale;
+        parameters.encodings[0].maxBitrate = 20_000_000;
+        parameters.encodings[0].maxFramerate = 60;
+        parameters.degradationPreference = 'maintain-resolution';
+        await sender.setParameters(parameters);
+      };
+
+      const startCall = async () => {
+        pc?.close();
+        pc = new RTCPeerConnection({});
+        const transceiver = pc.addTransceiver(cropped, {
+          direction: 'sendonly',
+          sendEncodings: [{ maxBitrate: 20_000_000, maxFramerate: 60 }],
+        });
+        transceiver.setCodecPreferences(codecOrder());
+        sender = transceiver.sender;
+        pc.onicecandidate = ({ candidate }) => candidate && send({ type: 'candidate', candidate });
+        pc.onconnectionstatechange = () => console.log(`connection: ${pc.connectionState}`);
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        send({ type: 'offer', sdp: pc.localDescription });
+        await applyView();
+      };
+
+      // Every second: what the encoder is doing, for the phone's readout.
+      let last;
+      setInterval(async () => {
+        if (!pc || pc.connectionState !== 'connected') return;
+        const stats = await pc.getStats();
+        for (const s of stats.values()) {
+          if (s.type !== 'outbound-rtp' || s.kind !== 'video') continue;
+          const prev = last;
+          last = s;
+          if (!prev) return;
+          const seconds = (s.timestamp - prev.timestamp) / 1000;
+          const frames = s.framesEncoded - prev.framesEncoded;
+          send({
+            type: 'senderStats',
+            encoder: s.encoderImplementation,
+            powerEfficient: s.powerEfficientEncoder,
+            size: `${s.frameWidth}x${s.frameHeight}`,
+            fps: Math.round(frames / seconds),
+            mbps: (((s.bytesSent - prev.bytesSent) * 8) / seconds / 1e6).toFixed(1),
+            encodeMs: frames ? (((s.totalEncodeTime - prev.totalEncodeTime) / frames) * 1000).toFixed(1) : '-',
+            limited: s.qualityLimitationReason,
+          });
+        }
+      }, 1000);
+
+      const connect = () => {
+        socket = new WebSocket(params.get('signal'));
+        socket.onmessage = async ({ data }) => {
+          const message = JSON.parse(data);
+          if (message.type === 'viewerJoined') await startCall();
+          if (message.type === 'answer') await pc.setRemoteDescription(message.sdp);
+          if (message.type === 'candidate') await pc.addIceCandidate(message.candidate);
+          if (message.type === 'view' && VIEWS[message.name]) {
+            view = VIEWS[message.name];
+            await applyView();
+            console.log(`view: ${message.name}`);
+          }
+        };
+        socket.onclose = () => setTimeout(connect, 1000);
+        socket.onopen = () => console.log('signalling connected');
+      };
+
+      capture()
+        .then((track) => {
+          cropped = track;
+          connect();
+        })
+        .catch((error) => console.log(`capture failed: ${error}`));
+    </script>
+  </body>
+</html>
