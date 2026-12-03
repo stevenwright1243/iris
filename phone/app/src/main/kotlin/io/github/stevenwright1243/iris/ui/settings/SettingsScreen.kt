@@ -36,6 +36,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.ui.folderbrowser.BrowseButton
+import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowserDialog
 
 // The Settings screen: the PC's Tailscale name, kept on the phone; and the
 // PC app's project folders, kept on the PC.
@@ -48,6 +50,18 @@ fun SettingsScreen(
     val saved by viewModel.savedAddress.collectAsStateWithLifecycle()
     val projectFolders by viewModel.projectFolders.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val browsing by viewModel.browser.state.collectAsStateWithLifecycle()
+    // `?.let`: only while the browser is open.
+    browsing?.let {
+        FolderBrowserDialog(
+            browsing = it,
+            useLabel = stringResource(R.string.add_as_project_folder),
+            onGo = viewModel.browser::go,
+            onUse = viewModel::useFolder,
+            onRetry = viewModel.browser::retry,
+            onClose = viewModel.browser::close,
+        )
+    }
     // The installed app's version name (app/build.gradle.kts's `versionName`),
     // asked of Android once; `remember` keeps the answer between redraws.
     val context = LocalContext.current
@@ -64,6 +78,7 @@ fun SettingsScreen(
         message = message,
         onAddProjectFolder = viewModel::addProjectFolder,
         onRemoveProjectFolder = viewModel::removeProjectFolder,
+        onBrowse = viewModel::browse,
         onMessageShown = viewModel::messageShown,
     )
 }
@@ -79,6 +94,7 @@ internal fun SettingsScreen(
     message: String? = null,
     onAddProjectFolder: (String) -> Unit = {},
     onRemoveProjectFolder: (String) -> Unit = {},
+    onBrowse: () -> Unit = {},
     onMessageShown: () -> Unit = {},
 ) {
     // What's typed; it starts as the saved address once that's been read.
@@ -118,7 +134,7 @@ internal fun SettingsScreen(
             Button(onClick = { onSave(address) }, enabled = address.isNotBlank()) {
                 Text(stringResource(R.string.save))
             }
-            ProjectFolders(projectFolders, onAddProjectFolder, onRemoveProjectFolder)
+            ProjectFolders(projectFolders, onAddProjectFolder, onRemoveProjectFolder, onBrowse)
             if (version != null) {
                 Text(
                     stringResource(R.string.version, version),
@@ -130,13 +146,15 @@ internal fun SettingsScreen(
     }
 }
 
-// The PC app's project folders, each with Remove, and a field to add one;
-// null (not connected) says to connect first.
+// The PC app's project folders, each with Remove, and a field to add one
+// (typed, or picked with the folder button at its end, [onBrowse]); null
+// (not connected) says to connect first.
 @Composable
 private fun ProjectFolders(
     folders: List<String>?,
     onAdd: (String) -> Unit,
     onRemove: (String) -> Unit,
+    onBrowse: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -165,6 +183,7 @@ private fun ProjectFolders(
             value = newFolder,
             onValueChange = { newFolder = it },
             label = { Text(stringResource(R.string.new_project_folder)) },
+            trailingIcon = { BrowseButton(onBrowse) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { if (newFolder.isNotBlank()) add() }),

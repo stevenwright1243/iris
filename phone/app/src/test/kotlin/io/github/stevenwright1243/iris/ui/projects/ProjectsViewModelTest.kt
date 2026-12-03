@@ -3,6 +3,7 @@ package io.github.stevenwright1243.iris.ui.projects
 import io.github.stevenwright1243.iris.data.CommandAnswer
 import io.github.stevenwright1243.iris.data.ContractExamples
 import io.github.stevenwright1243.iris.data.FullState
+import io.github.stevenwright1243.iris.data.ListingAnswer
 import io.github.stevenwright1243.iris.data.PROTOCOL_VERSION
 import io.github.stevenwright1243.iris.data.PcError
 import io.github.stevenwright1243.iris.data.PcLink
@@ -379,6 +380,8 @@ private class FakePcLink : PcLink {
 
     // Not used by the projects screen; `error(...)` fails a test that calls them.
     override suspend fun scan(): ScanAnswer = error("not used here")
+
+    override suspend fun listFolder(folder: String): ListingAnswer = error("not used here")
 
     override suspend fun addProject(
         name: String,

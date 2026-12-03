@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { NO_SUCH_FOLDER, NOT_A_FULL_PATH } from './contract';
 import {
   example,
   fake,
@@ -228,6 +229,70 @@ describe('hiding found folders', () => {
       status: 400,
       body: expect.objectContaining({ code: 'badCommand' }),
     });
+  });
+});
+
+describe('the folder browser', () => {
+  // The listFolder example, for `folder`.
+  const listing = (folder: string) =>
+    send({ ...(example('list-folder.json') as object), folder });
+
+  it('lists the folders in a folder, as the example shows', async () => {
+    const projects = await useMadeProjects();
+    const expected = example('folder-listing.json') as {
+      folders: { folder: string }[];
+    };
+    const command = example('list-folder.json') as { folder: string };
+    expect(await listing(inTest(projects, command.folder))).toEqual({
+      status: 200,
+      body: {
+        ...expected,
+        folder: projects,
+        parent: path.dirname(projects),
+        folders: expected.folders.map((entry) => ({
+          ...entry,
+          folder: inTest(projects, entry.folder),
+        })),
+      },
+    });
+  });
+
+  it('offers the commands found in the folder listed', async () => {
+    const projects = await useMadeProjects();
+    const { body } = await listing(`${path.join(projects, 'studio')}/`);
+    expect(body).toMatchObject({
+      folder: path.join(projects, 'studio'),
+      folders: [],
+      commands: ['start-studio.bat', 'powershell -NoProfile -File serve.ps1'],
+    });
+  });
+
+  it('lists the drives, which are up from a drive', async () => {
+    const projects = await useMadeProjects();
+    const drive = path.parse(projects).root;
+    const drives = await listing('');
+    expect(drives.status).toBe(200);
+    expect(drives.body).toMatchObject({ folder: '', parent: null });
+    expect((drives.body as { folders: unknown[] }).folders).toContainEqual({
+      name: drive.slice(0, 2),
+      folder: drive,
+    });
+    expect((await listing(drive)).body).toMatchObject({
+      folder: drive,
+      parent: '',
+    });
+  });
+
+  it('refuses a partial path, a folder that isn’t there, and a file', async () => {
+    const projects = await useMadeProjects();
+    const refused = (error: object) => ({ status: 400, body: error });
+    expect(await listing('projects')).toEqual(refused(NOT_A_FULL_PATH));
+    expect(await listing(path.join(projects, 'gone'))).toEqual(
+      refused(NO_SUCH_FOLDER),
+    );
+    expect(await listing(path.join(projects, 'readme.txt'))).toEqual(
+      refused(NO_SUCH_FOLDER),
+    );
   });
 });
 

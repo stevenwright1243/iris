@@ -1,0 +1,15 @@
+{
+  "type": "folderListing",
+  "folder": "C:\\Iris-test\\projects",
+  "parent": "C:\\Iris-test",
+  "folders": [
+    {
+      "name": "mobile-novels",
+      "folder": "C:\\Iris-test\\projects\\mobile-novels"
+    },
+    { "name": "notes", "folder": "C:\\Iris-test\\projects\\notes" },
+    { "name": "serplora", "folder": "C:\\Iris-test\\projects\\serplora" },
+    { "name": "studio", "folder": "C:\\Iris-test\\projects\\studio" }
+  ],
+  "commands": []
+}

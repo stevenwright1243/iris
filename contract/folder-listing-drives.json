@@ -1,0 +1,10 @@
+{
+  "type": "folderListing",
+  "folder": "",
+  "parent": null,
+  "folders": [
+    { "name": "C:", "folder": "C:\\" },
+    { "name": "D:", "folder": "D:\\" }
+  ],
+  "commands": []
+}

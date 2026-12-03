@@ -65,15 +65,30 @@ const commandsIn = (packageFile: string): string[] => {
   }
 };
 
-// The folders just inside `folder`, by name, leaving out hidden ones; none
-// if it can't be read.
+/**
+ * The commands found in `folder`: its package.json's scripts, then its
+ * launchers. None if there are none, or it can't be read.
+ */
+export const commandsFor = (folder: string): string[] => [
+  ...commandsIn(path.join(folder, 'package.json')),
+  ...launchersIn(folder),
+];
+
+/**
+ * The folders just inside `folder`, by name, leaving out hidden ones (a
+ * name starting with `.` or `$`). Throws if it can't be read.
+ */
+export const readFolders = (folder: string): string[] =>
+  fs
+    .readdirSync(folder, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !/^[.$]/.test(entry.name))
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b));
+
+// The same, but none if it can't be read.
 const foldersIn = (folder: string) => {
   try {
-    return fs
-      .readdirSync(folder, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && !/^[.$]/.test(entry.name))
-      .map((entry) => entry.name)
-      .sort((a, b) => a.localeCompare(b));
+    return readFolders(folder);
   } catch {
     return [];
   }
@@ -96,10 +111,7 @@ export const findCandidates = (
       .map((folder) => ({
         folder,
         name: path.basename(folder),
-        commands: [
-          ...commandsIn(path.join(folder, 'package.json')),
-          ...launchersIn(folder),
-        ],
+        commands: commandsFor(folder),
         added: isAdded(folder),
         hidden: isHidden(folder),
       })),

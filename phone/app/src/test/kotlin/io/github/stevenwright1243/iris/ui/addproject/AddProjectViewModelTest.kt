@@ -3,7 +3,9 @@ package io.github.stevenwright1243.iris.ui.addproject
 import io.github.stevenwright1243.iris.data.CommandAnswer
 import io.github.stevenwright1243.iris.data.ContractExamples
 import io.github.stevenwright1243.iris.data.FoldStore
+import io.github.stevenwright1243.iris.data.FolderListing
 import io.github.stevenwright1243.iris.data.FullState
+import io.github.stevenwright1243.iris.data.ListingAnswer
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
 import io.github.stevenwright1243.iris.data.ScanAnswer
@@ -20,9 +22,10 @@ import org.junit.Before
 import org.junit.Test
 import io.github.stevenwright1243.iris.data.Candidates as CandidatesMessage
 
-// The Add project screen's state holder: folding the found list, and hiding
-// and showing found folders. The PC app is a fake that answers when told;
-// the found folders are the contract's candidates example (notes hidden).
+// The Add project screen's state holder: folding the found list, hiding and
+// showing found folders, and picking a folder in the folder browser. The PC
+// app is a fake that answers when told; the found folders are the contract's
+// candidates example (notes hidden).
 @OptIn(ExperimentalCoroutinesApi::class)
 class AddProjectViewModelTest {
     // Unconfined: each coroutine runs at once, up to where it waits.
@@ -104,7 +107,106 @@ class AddProjectViewModelTest {
         viewModel.openHidden(true)
         assertEquals(true, viewModel.hiddenOpen.value)
     }
+
+    // The folder browser, on the PC of the contract's folder listings, and
+    // studio in its project folder (with two launchers).
+    private val drives = ContractExamples.message("folder-listing-drives.json") as FolderListing
+    private val projects = ContractExamples.message("folder-listing.json") as FolderListing
+    private val studio =
+        FolderListing(
+            folder = "C:\\Iris-test\\projects\\studio",
+            parent = "C:\\Iris-test\\projects",
+            commands = listOf("start-studio.bat", "powershell -NoProfile -File serve.ps1"),
+        )
+
+    private fun browsable() =
+        viewModel().also {
+            for (listing in listOf(drives, projects, studio)) {
+                link.listings[listing.folder] = ListingAnswer.Listed(listing)
+            }
+        }
+
+    private fun AddProjectViewModel.shown() =
+        browser.state.value
+            ?.listing
+            ?.folder
+
+    @Test
+    fun `browses from the drives into a folder, and fills the form from it`() {
+        val viewModel = browsable()
+        viewModel.browse()
+        assertEquals("", viewModel.shown())
+        assertEquals(
+            false,
+            viewModel.browser.state.value
+                ?.canUse,
+        )
+        viewModel.browser.go(projects.folder)
+        viewModel.browser.go(studio.folder)
+        assertEquals(
+            true,
+            viewModel.browser.state.value
+                ?.canUse,
+        )
+
+        viewModel.useFolder(studio)
+        assertEquals(null, viewModel.browser.state.value)
+        assertEquals(
+            Form(
+                name = "studio",
+                folder = studio.folder,
+                command = "start-studio.bat",
+                choices = studio.commands,
+            ),
+            viewModel.form.value,
+        )
+    }
+
+    @Test
+    fun `opens at the folder typed, and keeps the command typed when the folder has none`() {
+        val viewModel = browsable()
+        viewModel.edit(Form(folder = projects.folder, command = "npm run dev"))
+        viewModel.browse()
+        assertEquals(projects.folder, viewModel.shown())
+        viewModel.useFolder(projects)
+        assertEquals("npm run dev", viewModel.form.value.command)
+        assertEquals("projects", viewModel.form.value.name)
+    }
+
+    @Test
+    fun `opens at the drives, saying why, when the folder typed isn't there`() {
+        val viewModel = browsable()
+        viewModel.edit(Form(folder = "C:\\Iris-test\\gone"))
+        viewModel.browse()
+        assertEquals("", viewModel.shown())
+        assertEquals(
+            NO_SUCH_FOLDER,
+            viewModel.browser.state.value
+                ?.message,
+        )
+    }
+
+    @Test
+    fun `stays where it is, saying why, when a folder can't be opened`() {
+        val viewModel = browsable()
+        viewModel.browse()
+        viewModel.browser.go("C:\\System Volume Information")
+        assertEquals("", viewModel.shown())
+        assertEquals(
+            NO_SUCH_FOLDER,
+            viewModel.browser.state.value
+                ?.message,
+        )
+        viewModel.browser.go(projects.folder)
+        assertEquals(
+            null,
+            viewModel.browser.state.value
+                ?.message,
+        )
+    }
 }
+
+private const val NO_SUCH_FOLDER = "That folder doesn't exist on the PC."
 
 private class FakeFoldStore : FoldStore {
     override val folded = MutableStateFlow(false)
@@ -131,6 +233,12 @@ private class FakePcLink : PcLink {
     }
 
     override suspend fun scan(): ScanAnswer = scanned.await()
+
+    /** The folders the PC has, by path; any other can't be listed. */
+    val listings = mutableMapOf<String, ListingAnswer>()
+
+    override suspend fun listFolder(folder: String): ListingAnswer =
+        listings[folder] ?: ListingAnswer.NotDone(NO_SUCH_FOLDER)
 
     override suspend fun setFolderHidden(
         folder: String,

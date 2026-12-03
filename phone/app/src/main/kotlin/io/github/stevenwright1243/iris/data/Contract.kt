@@ -110,6 +110,28 @@ data class Candidate(
     val hidden: Boolean = false,
 )
 
+/**
+ * The folders in a folder on the PC, for the folder browser. The drives are
+ * the listing of `""`, whose [parent] is null; a drive's parent is `""`.
+ */
+@Serializable
+@SerialName("folderListing")
+data class FolderListing(
+    val folder: String,
+    val parent: String? = null,
+    /** The folders in it, by name; never files. */
+    val folders: List<FolderEntry> = emptyList(),
+    /** The commands found in it, as the PC app finds them for found folders. */
+    val commands: List<String> = emptyList(),
+) : PcMessage
+
+/** A folder in a [FolderListing]: its name, and its full path to go into it. */
+@Serializable
+data class FolderEntry(
+    val name: String,
+    val folder: String,
+)
+
 /** An error, with a code to act on and words for the user. */
 @Serializable
 @SerialName("error")
@@ -165,6 +187,13 @@ data class StopCommand(
 @Serializable
 @SerialName("scan")
 data object ScanCommand : PcCommand
+
+/** List the folders in a folder on the PC (`""`: the drives); answered with [FolderListing]. */
+@Serializable
+@SerialName("listFolder")
+data class ListFolderCommand(
+    val folder: String,
+) : PcCommand
 
 /** Add a project: a folder and the command that starts it, with a name. */
 @Serializable

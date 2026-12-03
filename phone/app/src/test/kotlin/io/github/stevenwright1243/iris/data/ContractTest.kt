@@ -168,11 +168,24 @@ class ContractTest {
     }
 
     @Test
+    fun `reads a folder listing, and the drives, which have no parent`() {
+        val projects = ContractExamples.message("folder-listing.json") as FolderListing
+        assertEquals("C:\\Iris-test", projects.parent)
+        assertEquals(listOf("mobile-novels", "notes", "serplora", "studio"), projects.folders.map { it.name })
+        assertEquals("C:\\Iris-test\\projects\\notes", projects.folders[1].folder)
+        assertEquals(
+            FolderListing("", null, listOf(FolderEntry("C:", "C:\\"), FolderEntry("D:", "D:\\"))),
+            ContractExamples.message("folder-listing-drives.json"),
+        )
+    }
+
+    @Test
     fun `writes the project commands as the examples show them`() {
         // Each example, and the command that should be written the same.
         val commands =
             mapOf(
                 "scan.json" to ScanCommand,
+                "list-folder.json" to ListFolderCommand("C:\\Iris-test\\projects"),
                 "add-project.json" to AddProjectCommand("serplora", "C:\\Iris-test\\projects\\serplora", "npm run dev"),
                 "add-project-folder.json" to AddProjectFolderCommand("C:\\Iris-test\\more-projects"),
                 "remove-project-folder.json" to RemoveProjectFolderCommand("C:\\Iris-test\\projects"),

@@ -29,14 +29,16 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
 - `POST /commands`: a command as JSON (`start.json`, `stop.json`,
   `add-project.json`, `add-project-folder.json`, `remove-project-folder.json`,
   `edit-project.json`, `reorder-projects.json`, `remove-project.json`,
-  `hide-folder.json`, `show-folder.json`, `scan.json`). Answered with the new full state (HTTP 200), which every open
+  `hide-folder.json`, `show-folder.json`, `scan.json`, `list-folder.json`). Answered with the new full state (HTTP 200), which every open
   WebSocket has been sent by then; a scan instead with the candidates
-  (`candidates.json`). Or with an error: 400 `badRequest` (not a command),
+  (`candidates.json`), and listFolder with the folder listing
+  (`folder-listing.json`). Or with an error: 400 `badRequest` (not a command),
   404 `unknownProject` (including a reorder naming one), 409
   `alreadyRunning` (Start on a project running, starting or stopping), 409 `notRunning` (Stop on a project that isn't
   running), 400 `badCommand` (a project or project folder that can't be
   added or removed as asked: no command, a folder that isn't a full path or
-  doesn't exist, a folder that's already a project or project folder),
+  doesn't exist, a folder that's already a project or project folder; a
+  folder that can't be listed),
   409 `settingsBusy` (the settings file is mid-edit on the PC), 500
   `saveFailed` (the settings couldn't be saved, or a list in them was
   edited into something else). Stop answers at once with the project
@@ -76,6 +78,14 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
   or show it again (kept in the PC app's `hiddenFolders` setting). Hiding
   one hidden already, or showing one that isn't, changes nothing; the
   folder must be a full path, but needn't exist.
+- `list-folder.json`: asks for the folders in a folder on the PC, for the
+  phone app's folder browser; `folder-listing.json`, its answer: the folder
+  (written the PC's way), its `parent` (`""` at a drive's root), and the
+  folders in it by name, each with its full path (never files, nor hidden
+  ones, nor System Volume Information, nor junctions); and the commands
+  found in it, as for the candidates. A `folder` of `""` lists the drives
+  (`folder-listing-drives.json`), whose `parent` is null. Only reads; the
+  folder must be a full path that exists and can be opened.
 - `add-project.json`: adds a project (a blank or missing `name` means the
   folder's name); one project per folder. `add-project-folder.json`,
   `remove-project-folder.json`: change the project folders (removing one

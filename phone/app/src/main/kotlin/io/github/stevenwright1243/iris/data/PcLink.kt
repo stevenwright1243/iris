@@ -65,6 +65,18 @@ sealed interface ScanAnswer {
     ) : ScanAnswer
 }
 
+/** What became of asking for a folder's listing. */
+sealed interface ListingAnswer {
+    data class Listed(
+        val listing: FolderListing,
+    ) : ListingAnswer
+
+    /** Not done: why, in the PC app's words, or why it couldn't be reached. */
+    data class NotDone(
+        val message: String,
+    ) : ListingAnswer
+}
+
 interface PcLink {
     /** The connection's state, and the PC's full state while connected. */
     val state: Flow<PcLinkState>
@@ -77,6 +89,9 @@ interface PcLink {
 
     /** Asks the PC app what projects it could add, from its project folders. */
     suspend fun scan(): ScanAnswer
+
+    /** Asks the PC app for the folders in [folder] (`""`: the drives). */
+    suspend fun listFolder(folder: String): ListingAnswer
 
     /** Asks the PC app to add a project. */
     suspend fun addProject(
@@ -162,7 +177,22 @@ class RealPcLink(
                 when (val message = posted.message) {
                     is Candidates -> ScanAnswer.Found(message.candidates)
                     is PcError -> ScanAnswer.NotDone(message.message)
-                    is FullState -> ScanAnswer.NotDone(UNEXPECTED)
+                    else -> ScanAnswer.NotDone(UNEXPECTED)
+                }
+            }
+        }
+
+    override suspend fun listFolder(folder: String): ListingAnswer =
+        when (val posted = post(ListFolderCommand(folder))) {
+            is Posted.Failed -> {
+                ListingAnswer.NotDone(posted.reason)
+            }
+
+            is Posted.Answered -> {
+                when (val message = posted.message) {
+                    is FolderListing -> ListingAnswer.Listed(message)
+                    is PcError -> ListingAnswer.NotDone(message.message)
+                    else -> ListingAnswer.NotDone(UNEXPECTED)
                 }
             }
         }
@@ -178,7 +208,7 @@ class RealPcLink(
                 when (val message = posted.message) {
                     is FullState -> CommandAnswer.Done(message)
                     is PcError -> CommandAnswer.NotDone(message.message)
-                    is Candidates -> CommandAnswer.NotDone(UNEXPECTED)
+                    else -> CommandAnswer.NotDone(UNEXPECTED)
                 }
             }
         }

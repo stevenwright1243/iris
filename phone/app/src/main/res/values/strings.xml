@@ -30,6 +30,15 @@
     <string name="open">Open</string>
     <string name="project_heading">The project</string>
     <string name="look_again">Look again</string>
+    <string name="browse">Browse the PC\'s folders</string>
+    <string name="pick_folder">Pick a folder on the PC</string>
+    <string name="close">Close</string>
+    <string name="this_pc">This PC</string>
+    <string name="up">Up</string>
+    <string name="no_folders">No folders in here.</string>
+    <string name="try_again">Try again</string>
+    <string name="use_folder">Use this folder</string>
+    <string name="add_as_project_folder">Add as a project folder</string>
     <string name="nothing_found">Nothing found. Add the folders your projects are in under Settings, or type a folder and command below.</string>
     <string name="already_added">Already a project: %1$s</string>
     <string name="command">Command that starts it</string>

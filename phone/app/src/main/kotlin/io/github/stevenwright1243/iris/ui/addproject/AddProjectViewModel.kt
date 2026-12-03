@@ -5,8 +5,10 @@ import androidx.lifecycle.viewModelScope
 import io.github.stevenwright1243.iris.data.Candidate
 import io.github.stevenwright1243.iris.data.CommandAnswer
 import io.github.stevenwright1243.iris.data.FoldStore
+import io.github.stevenwright1243.iris.data.FolderListing
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.ScanAnswer
+import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -17,8 +19,8 @@ import kotlinx.coroutines.launch
 
 // Holds the Add project screen's state: what the PC app found in its project
 // folders (folded away or not, some hidden), the form being filled in (from
-// a found folder, or typed), and adding it. Kept in a ViewModel so it all
-// survives a rotation.
+// a found folder, picked in the folder browser, or typed), and adding it.
+// Kept in a ViewModel so it all survives a rotation.
 class AddProjectViewModel(
     private val pcLink: PcLink,
     private val foldStore: FoldStore,
@@ -123,6 +125,29 @@ class AddProjectViewModel(
                 }
             }
         }
+    }
+
+    /** The folder browser, to pick the project's folder by tapping through the PC's. */
+    val browser = FolderBrowser(pcLink, viewModelScope)
+
+    /** Opens the folder browser at the folder in the form, or at the drives if there's none. */
+    fun browse() = browser.open(_form.value.folder)
+
+    /**
+     * Fills the form from the folder picked in the browser: its path, its
+     * name, and the commands found in it (the first chosen, unless there are
+     * none, when what's typed stays). The browser then closes.
+     */
+    fun useFolder(listing: FolderListing) {
+        _form.update {
+            it.copy(
+                name = listing.folder.trimEnd('\\').substringAfterLast('\\'),
+                folder = listing.folder,
+                command = listing.commands.firstOrNull() ?: it.command,
+                choices = listing.commands,
+            )
+        }
+        browser.close()
     }
 
     /** The form as the user has changed it. */

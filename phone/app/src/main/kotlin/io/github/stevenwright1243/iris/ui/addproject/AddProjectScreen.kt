@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.Candidate
+import io.github.stevenwright1243.iris.ui.folderbrowser.BrowseButton
+import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowserDialog
 import io.github.stevenwright1243.iris.ui.theme.IrisTheme
 
 // The Add project screen: the folders the PC app found, and a form (filled
@@ -62,8 +64,20 @@ fun AddProjectScreen(
     val form by viewModel.form.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val added by viewModel.added.collectAsStateWithLifecycle()
+    val browsing by viewModel.browser.state.collectAsStateWithLifecycle()
     // Once added, back to the list (where the new project now shows).
     LaunchedEffect(added) { if (added) onDone() }
+    // `?.let`: only while the browser is open.
+    browsing?.let {
+        FolderBrowserDialog(
+            browsing = it,
+            useLabel = stringResource(R.string.use_folder),
+            onGo = viewModel.browser::go,
+            onUse = viewModel::useFolder,
+            onRetry = viewModel.browser::retry,
+            onClose = viewModel.browser::close,
+        )
+    }
     AddProjectScreen(
         found = found,
         form = form,
@@ -77,6 +91,7 @@ fun AddProjectScreen(
         onOpenHidden = viewModel::openHidden,
         onSetHidden = viewModel::setHidden,
         onEdit = viewModel::edit,
+        onBrowse = viewModel::browse,
         onAdd = viewModel::add,
         onMessageShown = viewModel::messageShown,
     )
@@ -98,6 +113,7 @@ internal fun AddProjectScreen(
     onOpenHidden: (Boolean) -> Unit = {},
     onSetHidden: (Candidate, Boolean) -> Unit = { _, _ -> },
     onEdit: (Form) -> Unit = {},
+    onBrowse: () -> Unit = {},
     onAdd: () -> Unit = {},
     onMessageShown: () -> Unit = {},
 ) {
@@ -152,7 +168,7 @@ internal fun AddProjectScreen(
                 }
             }
             item { Heading(stringResource(R.string.project_heading)) }
-            item { ProjectForm(form, onEdit, onAdd) }
+            item { ProjectForm(form, onEdit, onBrowse, onAdd) }
         }
     }
 }
@@ -301,11 +317,13 @@ private fun CandidateRow(
 }
 
 // The project being added: its command (picked from the folder's scripts,
-// or typed), name and folder, and the Add button.
+// or typed), name and folder (typed, or picked with the folder button at the
+// field's end, [onBrowse]), and the Add button.
 @Composable
 private fun ProjectForm(
     form: Form,
     onEdit: (Form) -> Unit,
+    onBrowse: () -> Unit,
     onAdd: () -> Unit,
 ) {
     Column(
@@ -347,6 +365,7 @@ private fun ProjectForm(
             onValueChange = { onEdit(form.copy(folder = it, choices = emptyList())) },
             label = { Text(stringResource(R.string.folder)) },
             supportingText = { Text(stringResource(R.string.folder_help)) },
+            trailingIcon = { BrowseButton(onBrowse) },
             singleLine = true,
             keyboardOptions = plain.copy(imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth(),

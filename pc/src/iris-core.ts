@@ -23,6 +23,7 @@ import {
   type FullState,
 } from './contract';
 import { readHandOff } from './artemis-hand-off';
+import { listFolder, type ListingAnswer } from './folder-browser';
 import { createLaunches, type Status } from './launches';
 import { findCandidates } from './project-finder';
 import {
@@ -67,6 +68,11 @@ export interface IrisCore {
   stop(projectId: string): Promise<Answer>;
   /** What the project finder offers from the project folders. */
   scan(): Candidates;
+  /**
+   * The folders in a folder on the PC, a full path (`''`: the drives), for
+   * the phone app's folder browser; or why they can't be listed.
+   */
+  listFolder(folder: string): ListingAnswer;
   /**
    * Adds a project (one per folder), saving it before it's shown; named
    * after its folder if `name` is blank.
@@ -564,6 +570,13 @@ export const createIrisCore = (
         (folder) => hasFolder(settings.hiddenFolders, folder),
       ),
     }),
+    listFolder: (typed) => {
+      const folder = typed.trim();
+      if (folder !== '' && folderProblem(folder) === NOT_A_FULL_PATH) {
+        return { ok: false, error: NOT_A_FULL_PATH };
+      }
+      return listFolder(folder);
+    },
     addProject: ({ name, folder: typed, command }) => {
       const folder = typed.trim();
       const problem = !command.trim() ? NO_COMMAND : folderProblem(folder);

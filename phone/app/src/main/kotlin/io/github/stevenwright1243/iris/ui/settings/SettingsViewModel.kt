@@ -3,9 +3,11 @@ package io.github.stevenwright1243.iris.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.stevenwright1243.iris.data.CommandAnswer
+import io.github.stevenwright1243.iris.data.FolderListing
 import io.github.stevenwright1243.iris.data.PcAddressStore
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
+import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +46,18 @@ class SettingsViewModel(
 
     /** Asks the PC app to look in another folder for projects. */
     fun addProjectFolder(folder: String) = change { pcLink.addProjectFolder(folder.trim()) }
+
+    /** The folder browser, to pick a project folder by tapping through the PC's. */
+    val browser = FolderBrowser(pcLink, viewModelScope)
+
+    /** Opens the folder browser at the drives. */
+    fun browse() = browser.open("")
+
+    /** Adds the folder picked in the browser as a project folder, and closes the browser. */
+    fun useFolder(listing: FolderListing) {
+        addProjectFolder(listing.folder)
+        browser.close()
+    }
 
     /** Asks the PC app to stop looking in a project folder. */
     fun removeProjectFolder(folder: String) = change { pcLink.removeProjectFolder(folder) }

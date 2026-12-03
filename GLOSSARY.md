@@ -30,6 +30,10 @@ _Avoid_: workspace, root, search path
 A folder the project finder offers as a project to add: any folder just inside a project folder, with the commands found there to choose from (a package.json's scripts, then launcher files such as `start-comfyui.bat`), or none, when the user types one. Iris keeps one project per folder.
 _Avoid_: suggestion, match
 
+**Folder browser**:
+The phone app's picker for a folder on the PC: it taps from the drives through the folders (listed by the PC app, never files) to the one wanted, instead of typing its path. Add project uses it for a project's folder, Settings for a project folder.
+_Avoid_: file picker, explorer
+
 ## Inside the PC app
 
 **Iris core**:

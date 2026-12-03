@@ -43,7 +43,8 @@ export const commandIn = (body: unknown): Command | undefined => {
     (type === 'addProjectFolder' ||
       type === 'removeProjectFolder' ||
       type === 'hideFolder' ||
-      type === 'showFolder') &&
+      type === 'showFolder' ||
+      type === 'listFolder') &&
     isText(folder)
   ) {
     return { type, folder };
@@ -68,7 +69,8 @@ export const commandIn = (body: unknown): Command | undefined => {
 
 /**
  * What a command answers: the full state after it, or the candidates for a
- * scan (`body`), or the error saying why not.
+ * scan, or the folder listing for listFolder (`body`), or the error saying
+ * why not.
  */
 export type Reply =
   | { ok: true; body: object }
@@ -89,6 +91,10 @@ export const replyTo = async (
       return fromAnswer(await core.stop(command.projectId));
     case 'scan':
       return { ok: true, body: core.scan() };
+    case 'listFolder': {
+      const answer = core.listFolder(command.folder);
+      return answer.ok ? { ok: true, body: answer.listing } : answer;
+    }
     case 'addProject':
       return fromAnswer(core.addProject(command));
     case 'addProjectFolder':

@@ -70,6 +70,36 @@ export interface Candidates {
   candidates: Candidate[];
 }
 
+/** A folder in a folder listing: its name, and its full path to go into it. */
+export interface FolderEntry {
+  name: string;
+  folder: string;
+}
+
+/**
+ * The answer to listFolder: the folders in a folder on the PC, for the
+ * phone app's folder browser. The drives (`C:\`, `D:\`) are the listing of
+ * `''`, whose `parent` is null; a drive's parent is `''`.
+ */
+export interface FolderListing {
+  type: 'folderListing';
+  folder: string;
+  parent: string | null;
+  /** The folders in it, by name, leaving out hidden ones; never files. */
+  folders: FolderEntry[];
+  /** The commands found in it, as the project finder finds them. */
+  commands: string[];
+}
+
+/**
+ * List the folders in a folder (`''`: the drives). Answered with the
+ * folder listing; only reads.
+ */
+export interface ListFolderCommand {
+  type: 'listFolder';
+  folder: string;
+}
+
 /** Start a project (`POST /commands`). Answered with the new full state. */
 export interface StartCommand {
   type: 'start';
@@ -161,6 +191,7 @@ export type Command =
   | StartCommand
   | StopCommand
   | ScanCommand
+  | ListFolderCommand
   | AddProjectCommand
   | AddProjectFolderCommand
   | RemoveProjectFolderCommand
@@ -203,6 +234,10 @@ export const NOT_A_FULL_PATH = badCommand(
 
 export const NO_SUCH_FOLDER = badCommand(
   "That folder doesn't exist on the PC.",
+);
+
+export const CANT_OPEN_FOLDER = badCommand(
+  "Windows won't let the PC app look inside that folder.",
 );
 
 export const FOLDER_TAKEN = badCommand(
