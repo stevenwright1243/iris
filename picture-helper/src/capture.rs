@@ -24,13 +24,15 @@ use windows::core::{IInspectable, Interface};
 use crate::FRAME_RATE;
 use crate::gpu::Lg;
 
-/// How many frames' credit can build up (see `run`).
-const CREDIT_CAP: f64 = 1.5;
-/// While the LG is still, the last frame is sent again after this many
-/// ticks without a new one (then every tick), so the phone's view of it
-/// keeps moving smoothly: the phone can't draw a frame again by itself.
-/// Not after just one, or a game's frame a little late would lose its
-/// place to a repeat.
+/// How many frames' credit can build up (see `run`): enough that the wait
+/// before the first repeat never wastes any, so the count stays at
+/// FRAME_RATE. (At 1.5, with a video playing, 55 a second went.)
+const CREDIT_CAP: f64 = 2.5;
+/// While the LG is still, the last frame is sent again once this many
+/// ticks have passed without a new one (then as the credit allows, a tick
+/// apart), so the phone's view of it keeps moving smoothly: the phone can't
+/// draw a frame again by itself. Not after just one, or a game's frame a
+/// little late would lose its place to a repeat.
 const FIRST_REPEAT_TICKS: f64 = 1.5;
 
 /// What `run` hands over at each tick.
@@ -108,9 +110,10 @@ impl Capture {
     /// credit that grows by one frame each 1/FRAME_RATE s, up to
     /// CREDIT_CAP: a game at 60 a second gets all its frames even when
     /// one comes up to half a tick early, and the desktop at the LG's
-    /// 165 Hz gets 60 evenly spread. (A fixed 60 Hz timer of our own beat
-    /// against a game's 60: some ticks found two frames and dropped one,
-    /// others none, 41 to 61 a second.)
+    /// 165 Hz gets 60 evenly spread. Repeats are paid from the same credit,
+    /// so they keep to its pace however late this thread wakes. (A fixed
+    /// 60 Hz timer of our own beat against a game's 60: some ticks found
+    /// two frames and dropped one, others none, 41 to 61 a second.)
     pub fn run(
         &self,
         keep_going: impl Fn() -> bool,
@@ -119,19 +122,21 @@ impl Capture {
         let period = 1.0 / FRAME_RATE as f64;
         let mut credit = 1.0f64;
         let mut credited = Instant::now();
-        // When the last tick went, and whether it was a repeat.
-        let mut last: Option<(Instant, bool)> = None;
+        // When the last new frame went: repeats start FIRST_REPEAT_TICKS
+        // after it (none before the first).
+        let mut last_new: Option<Instant> = None;
         let mut newest = None;
         while keep_going() {
             {
                 let now = Instant::now();
-                // With a frame waiting, until the credit pays for it;
-                // otherwise until a frame comes or a repeat is due.
+                // Until the credit pays for a frame; with none waiting, also
+                // until a frame comes or the first repeat is due.
+                let paid = Duration::from_secs_f64(((1.0 - credit) * period).max(0.0));
                 let wait = if newest.is_some() {
-                    Duration::from_secs_f64(((1.0 - credit) * period).max(0.0))
-                } else if let Some((at, repeat)) = last {
-                    let after = period * if repeat { 1.0 } else { FIRST_REPEAT_TICKS };
-                    (at + Duration::from_secs_f64(after)).saturating_duration_since(now)
+                    paid
+                } else if let Some(at) = last_new {
+                    let first = at + Duration::from_secs_f64(period * FIRST_REPEAT_TICKS);
+                    paid.max(first.saturating_duration_since(now))
                 } else {
                     Duration::from_millis(100)
                 }
@@ -169,14 +174,12 @@ impl Capture {
                 }
                 credit -= 1.0;
                 each(Tick::New(&texture))?;
-                last = Some((now, false));
-            } else if let Some((at, repeat)) = last {
-                let after = period * if repeat { 1.0 } else { FIRST_REPEAT_TICKS };
-                if now >= at + Duration::from_secs_f64(after) {
-                    credit -= 1.0;
-                    each(Tick::Repeat)?;
-                    last = Some((now, true));
-                }
+                last_new = Some(now);
+            } else if let Some(at) = last_new
+                && now >= at + Duration::from_secs_f64(period * FIRST_REPEAT_TICKS)
+            {
+                credit -= 1.0;
+                each(Tick::Repeat)?;
             }
         }
         Ok(())
