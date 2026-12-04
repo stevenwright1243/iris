@@ -1,0 +1,24 @@
+# The picture helper's checks (picture-helper/, Rust: the GPU trial). Runs
+# only when something under picture-helper/, or this file, changes, on
+# pushes and pull requests.
+name: Check picture helper
+
+on:
+  push:
+    paths: ['picture-helper/**', '.github/workflows/check-helper.yml']
+  pull_request:
+    paths: ['picture-helper/**', '.github/workflows/check-helper.yml']
+
+jobs:
+  helper:
+    # Windows: it's built on Windows' capture and Direct3D.
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: picture-helper
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --release --locked -- -D warnings
+      - run: cargo build --release --locked

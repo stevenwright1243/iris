@@ -13,6 +13,10 @@ Electron Forge + Vite + TypeScript, set up like Hermit Purple's (`C:\AI\hermit-p
 
 Data: `Documents\Apps\Iris` (`pc/src/app-data.ts`, the `app-data-safety` way). `IRIS_DATA_DIR` points a run elsewhere; every test gets a fresh temporary folder through it (`pc/src/test-data-folder.ts`).
 
+## The picture helper: `picture-helper/` (the GPU trial)
+
+Rust: captures the LG and encodes it on the graphics card, and sends it by WebRTC (`iris-picture serve`, which the PC app starts when it's been built; `iris-picture measure` only measures). `vendor/nvenc` is the nvenc crate with a few changes marked `Iris:`. Run these in `picture-helper/`: `cargo build --release`; checks `cargo fmt --check`, `cargo clippy --release -- -D warnings`.
+
 ## The contract: `contract/`
 
 What the two halves exchange, as example JSON files that both halves' tests read (its README has the routes and the protocol version). A change to a message changes the example, `pc/src/contract.ts` and the phone app's `data/Contract.kt` together.
@@ -29,7 +33,7 @@ Signing: the app's own key is `Documents\Keys\Iris\iris-phone.jks`, with its pas
 
 ## Git workflow
 
-Follows the user's git workflow in ~/.claude/CLAUDE.md. A worktree (e.g. a trial branch's) needs `pc\node_modules` as a junction to the main checkout's and a copy of `phone\local.properties`; through the junction it runs the same `electron.exe`, firewall rules and all. The checks are the PC app's three (and the `tools/` lint) and the phone app's three above; two Check workflows run them on GitHub, each only when its own folders change: `.github/workflows/check-pc.yml` (on Windows; `pc/`, `contract/`, `tools/`) and `check-phone.yml` (on Linux). Nobody waits on them: before each commit, look at the latest run of each (`gh run list -L 4`) and fix a red one first.
+Follows the user's git workflow in ~/.claude/CLAUDE.md. A worktree (e.g. a trial branch's) needs `pc\node_modules` as a junction to the main checkout's and a copy of `phone\local.properties`; through the junction it runs the same `electron.exe`, firewall rules and all. The checks are the PC app's three (and the `tools/` lint), the picture helper's two and the phone app's three above; three Check workflows run them on GitHub, each only when its own folders change: `.github/workflows/check-pc.yml` (on Windows; `pc/`, `contract/`, `tools/`), `check-helper.yml` (on Windows; `picture-helper/`) and `check-phone.yml` (on Linux). Nobody waits on them: before each commit, look at the latest run of each (`gh run list -L 4`) and fix a red one first.
 
 ## Reviews
 
