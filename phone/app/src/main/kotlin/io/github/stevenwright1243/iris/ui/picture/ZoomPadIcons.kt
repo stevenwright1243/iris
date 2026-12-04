@@ -50,8 +50,8 @@ object ZoomPadIcons {
     val Res4k = lineIcon("res4k", "M2 12h7M6 9l3 3-3 3M22 12h-7M18 9l-3 3 3 3M12 6v12")
     val Res5k2k = lineIcon("res5k2k", "M10 12H2M5 9l-3 3 3 3M14 12h8M19 9l3 3-3 3M12 6v12")
 
-    /** A mouse pointer with motion lines, for hover mode (moving the cursor without clicking). */
-    val Hover = lineIcon("hover", "M5 3l13 7-5.5 1.5L10 17zM15 16l2 2M18 13h3M13 19v2")
+    /** A plain mouse pointer, for hover mode (moving the cursor without clicking). */
+    val Hover = lineIcon("hover", "M6 3v15l4-3.5 2.8 6 2.6-1.2-2.8-5.8H18z")
 
     /** A film camera (two reels on a body, the lens to the right), for theater. */
     val Theater =

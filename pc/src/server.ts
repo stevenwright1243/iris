@@ -61,6 +61,8 @@ interface ServerOptions {
   retryMs?: number;
   /** How long a silent drag lasts before it's ended (tests make it short). */
   dragIdleMs?: number;
+  /** How long the cursor lingers after hover mode (tests make it short). */
+  parkDelayMs?: number;
   /**
    * Whether a 5K2K LG goes to 4K while there's a viewer, and how long after
    * the last viewer leaves it goes back (the real app does; tests ask).
@@ -181,6 +183,7 @@ export const startServer = ({
   port: givenPort,
   retryMs = RETRY_MS,
   dragIdleMs,
+  parkDelayMs,
   lgWhileViewing,
   appOptions,
   videosFolder,
@@ -314,6 +317,7 @@ export const startServer = ({
   // Its clicks and keys, done on the PC in order.
   const input = pictureInputs(windows, {
     dragIdleMs,
+    parkDelayMs,
     onModifiers: (states) => toViewer({ type: 'modifiers', ...states }),
     onNotice: (message) => toViewer({ type: 'notice', message }),
   });

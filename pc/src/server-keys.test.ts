@@ -146,6 +146,22 @@ describe("the zoom pad's middle button", () => {
   });
 });
 
+describe('hover mode turned off', () => {
+  it('lets the cursor linger, then parks it whatever happens meanwhile', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'parkCursor' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Not parked yet: it lingers.
+    expect(fake.input).toEqual([]);
+    viewer.send(example('picture-hover.json'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fake.input).toEqual([
+      { move: true, x: 3840, y: 1620 },
+      { park: true },
+    ]);
+  });
+});
+
 describe('hover mode', () => {
   it('moves the cursor without clicking, and parks it on the other monitor when off', async () => {
     const viewer = await openViewer();

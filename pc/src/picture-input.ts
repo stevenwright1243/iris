@@ -65,6 +65,9 @@ const F_FOR_FULL_SCREEN = ['chrome', 'vlc'];
  */
 export const DRAG_IDLE_MS = 60_000;
 
+/** How long the cursor lingers after hover mode is turned off, before it goes to the HP. */
+export const PARK_DELAY_MS = 5000;
+
 /** Two minutes with a modifier on and nothing pressed lets them all go. */
 export const MODIFIERS_IDLE_MS = 120_000;
 
@@ -99,12 +102,15 @@ export const pictureInputs = (
   {
     // `= ...`: the default when none (or undefined) is given.
     dragIdleMs = DRAG_IDLE_MS,
+    parkDelayMs = PARK_DELAY_MS,
     modifiersIdleMs = MODIFIERS_IDLE_MS,
     onModifiers = () => {},
     onNotice = () => {},
     now = () => performance.now(),
   }: {
     dragIdleMs?: number;
+    /** How long the cursor lingers after hover mode is turned off. */
+    parkDelayMs?: number;
     modifiersIdleMs?: number;
     /** Told the sticky modifiers' states whenever they change. */
     onModifiers?: (states: ModifierStates) => void;
@@ -274,6 +280,9 @@ export const pictureInputs = (
     }
   };
 
+  // A park of the cursor waiting out its linger.
+  let parkTimer: ReturnType<typeof setTimeout> | undefined;
+
   return {
     take: (input) => {
       switch (input.type) {
@@ -300,8 +309,15 @@ export const pictureInputs = (
             }
           });
           break;
+        // Hover mode turned off: the cursor lingers where it is a few
+        // seconds (the user's ask, 2026-12-03), then goes to the HP,
+        // whatever is done meanwhile (their correction).
         case 'parkCursor':
-          enqueue('Parking the cursor', () => windows.parkCursor());
+          clearTimeout(parkTimer);
+          parkTimer = setTimeout(
+            () => enqueue('Parking the cursor', () => windows.parkCursor()),
+            parkDelayMs,
+          );
           break;
         case 'text':
           enqueue('Typing', () => windows.typeText(input.text));

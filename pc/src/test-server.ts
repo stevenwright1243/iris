@@ -605,6 +605,8 @@ const serverOnly = () =>
     retryMs: POLL_MS,
     // A silent drag ends after this long (a minute in the real app).
     dragIdleMs: 200,
+    // The cursor lingers this long after hover mode (5 s in the real app).
+    parkDelayMs: 50,
     // Iris's own switch of a 5K2K LG to 4K, only in the tests that ask.
     lgWhileViewing: fake.lgWhileViewing ? { putBackMs: 200 } : undefined,
     // A started app has this long to open its window (20 s in the real app).
