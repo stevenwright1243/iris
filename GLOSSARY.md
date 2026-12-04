@@ -47,7 +47,7 @@ One conversation with a coding agent in T3 Code on the PC. Not part of Iris: Iri
 _Avoid_: chat, session, task, job
 
 **Thread watch**:
-The PC app reading T3 Code's threads every few seconds, while its switch in the phone app's Settings is on, so the phone app can notify the user; the phone app's main screen then says how the threads stand, beside its name. Off, Iris asks T3 Code nothing.
+The PC app reading T3 Code's threads every few seconds, while its switch in the phone app's Settings is on, so the phone app can notify the user; the phone app's main screen then says how the threads stand, in T3 Code's row at the top of its list, which opens into the threads. Off, Iris asks T3 Code nothing.
 _Avoid_: monitor, service, poller, listener
 
 **Thread news**:
@@ -59,6 +59,10 @@ _Avoid_: event, alert, update
 **Picture**:
 The PC's screen (the LG, or part of it) and the PC's sound, as the phone app shows and plays them: sent by the PC app itself by WebRTC over Tailscale (ADR 0002), taking over from Apollo and Artemis.
 _Avoid_: stream (on its own), video, cast
+
+**Hermit Purple (the page)**:
+The phone app's page that shows the picture and drives the PC, opened from its row under T3 Code's on the main screen (the user's name for it since 2026-12-04; called the Picture page before, and `ui/picture` in the code). It takes its name from the older separate Hermit Purple app it replaces; elsewhere in these docs, Hermit Purple on its own means that app.
+_Avoid_: Picture page (in what the user sees)
 
 **View**:
 The part of the LG the picture shows, always the LG's own shape: the whole LG, one of its quarters (Q1 top left to Q4 bottom right), or any part between 1× and 8× in, as Hermit Purple's zoom pad, slides and pinches set it. The PC app sends the whole LG and the phone app cuts its view from it, so moving the view never waits on the network.

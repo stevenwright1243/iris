@@ -81,7 +81,6 @@ fun ProjectsScreen(
         onTapShortcut = viewModel::tapShortcut,
         onStart = viewModel::start,
         onStop = viewModel::stop,
-        onOpenArtemis = viewModel::openArtemis,
         onOpenPicture = onOpenPicture,
         onOpenWebPage = viewModel::openWebPage,
         onAddProject = onAddProject,
@@ -102,7 +101,6 @@ internal fun ProjectsScreen(
     onTapShortcut: (shortcutId: String) -> Unit = {},
     onStart: (projectId: String) -> Unit = {},
     onStop: (projectId: String) -> Unit = {},
-    onOpenArtemis: () -> Unit = {},
     onOpenPicture: () -> Unit = {},
     onOpenWebPage: (address: String) -> Unit = {},
     onAddProject: () -> Unit = {},
@@ -124,40 +122,21 @@ internal fun ProjectsScreen(
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbars) },
-        // Under the list: the shortcut grid (greyed with the list while the
-        // PC is out of reach), then Open Artemis, full width within the
-        // thumb's reach, while the PC app is connected: the way from
-        // starting something to seeing it.
+        // Under the list: the shortcut grid, greyed with the list while the
+        // PC is out of reach. (Hermit Purple, the way to the PC's screen, is
+        // a row at the top of the list.)
         bottomBar = {
-            if (state is ProjectsUiState.Projects && (state.shortcuts.isNotEmpty() || connected)) {
+            if (state is ProjectsUiState.Projects && state.shortcuts.isNotEmpty()) {
                 Surface(tonalElevation = 2.dp) {
-                    Column(
-                        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (state.shortcuts.isNotEmpty()) {
-                            ShortcutGrid(
-                                state.shortcuts,
-                                onTapShortcut,
-                                Modifier.alpha(if (connected) 1f else 0.5f),
-                            )
-                        }
-                        // Side by side while the picture page is tried
-                        // beside Artemis, which it is to take over from.
-                        if (connected) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilledTonalButton(
-                                    onClick = onOpenPicture,
-                                    modifier = Modifier.weight(1f).height(52.dp),
-                                ) {
-                                    Text(stringResource(R.string.picture))
-                                }
-                                Button(onClick = onOpenArtemis, modifier = Modifier.weight(1f).height(52.dp)) {
-                                    Text(stringResource(R.string.open_artemis))
-                                }
-                            }
-                        }
-                    }
+                    ShortcutGrid(
+                        state.shortcuts,
+                        onTapShortcut,
+                        Modifier
+                            .alpha(if (connected) 1f else 0.5f)
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
                 }
             }
         },
@@ -201,13 +180,13 @@ internal fun ProjectsScreen(
             }
 
             is ProjectsUiState.Projects -> {
-                ProjectList(state, inner, onStart, onStop, onOpenWebPage, onEditProject, onOpenSettings)
+                ProjectList(state, inner, onStart, onStop, onOpenWebPage, onEditProject, onOpenSettings, onOpenPicture)
             }
         }
     }
 }
 
-// The list of projects, under T3 Code's row; while the PC is out of reach,
+// The list of projects, under T3 Code's and Hermit Purple's rows; while the PC is out of reach,
 // the last one known, greyed, under a banner saying since when.
 @Composable
 private fun ProjectList(
@@ -218,6 +197,7 @@ private fun ProjectList(
     onOpenWebPage: (address: String) -> Unit,
     onEditProject: (projectId: String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenPicture: () -> Unit,
 ) {
     Column(modifier) {
         state.offlineSince?.let { since ->
@@ -231,60 +211,65 @@ private fun ProjectList(
         }
         // The rest of the height (`weight`); half see-through while offline.
         val list = Modifier.weight(1f).alpha(if (state.offlineSince == null) 1f else 0.5f)
-        if (state.projects.isEmpty() && state.threads == null) {
-            Message(list, stringResource(R.string.no_projects))
-        } else {
-            LazyColumn(list, contentPadding = PaddingValues(bottom = 8.dp)) {
-                // T3 Code's row first, where the first project was.
-                // (`?.let`: only when there is one.)
-                state.threads?.let { card ->
-                    item(key = "t3") {
-                        ThreadsBanner(
-                            card,
-                            onOpenThread = onOpenWebPage,
-                            onOpenSettings = onOpenSettings,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-                if (state.projects.isEmpty()) {
-                    item(key = "none") { Message(Modifier.fillMaxWidth(), stringResource(R.string.no_projects)) }
-                }
-                items(state.projects, key = { it.id }) { project ->
-                    ListItem(
-                        headlineContent = { Text(project.name) },
-                        supportingContent = {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                StateBadge(project.state)
-                                project.failure?.let {
-                                    Text(
-                                        it,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                }
-                            }
-                        },
-                        // Open (its web page, while running), then Start or Stop.
-                        trailingContent = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                project.webAddress?.let { address ->
-                                    TextButton(onClick = { onOpenWebPage(address) }) {
-                                        Text(stringResource(R.string.open))
-                                    }
-                                }
-                                ProjectButton(project, onStart, onStop)
-                            }
-                        },
-                        // Tapping the project (not its button) opens it to
-                        // rename, move or remove.
-                        modifier = Modifier.clickable { onEditProject(project.id) },
+        val connected = state.offlineSince == null
+        LazyColumn(list, contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp)) {
+            // T3 Code's row first, where the first project was.
+            // (`?.let`: only when there is one.)
+            state.threads?.let { card ->
+                item(key = "t3") {
+                    ThreadsBanner(
+                        card,
+                        onOpenThread = onOpenWebPage,
+                        onOpenSettings = onOpenSettings,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     )
-                    HorizontalDivider()
                 }
+            }
+            // Then Hermit Purple's, the way to the PC's screen.
+            item(key = "hermit-purple") {
+                HermitPurpleBanner(
+                    connected,
+                    onOpenPicture,
+                    Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+                )
+            }
+            if (state.projects.isEmpty()) {
+                item(key = "none") { Message(Modifier.fillMaxWidth(), stringResource(R.string.no_projects)) }
+            }
+            items(state.projects, key = { it.id }) { project ->
+                ListItem(
+                    headlineContent = { Text(project.name) },
+                    supportingContent = {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            StateBadge(project.state)
+                            project.failure?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    },
+                    // Open (its web page, while running), then Start or Stop.
+                    trailingContent = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            project.webAddress?.let { address ->
+                                TextButton(onClick = { onOpenWebPage(address) }) {
+                                    Text(stringResource(R.string.open))
+                                }
+                            }
+                            ProjectButton(project, onStart, onStop)
+                        }
+                    },
+                    // Tapping the project (not its button) opens it to
+                    // rename, move or remove.
+                    modifier = Modifier.clickable { onEditProject(project.id) },
+                )
+                HorizontalDivider()
             }
         }
     }

@@ -3,6 +3,7 @@ package io.github.stevenwright1243.iris.ui.projects
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,8 +41,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.ui.theme.IrisTheme
@@ -52,28 +55,46 @@ import io.github.stevenwright1243.iris.ui.theme.IrisTheme
 // open into a dropdown under it. T3 Code's row is the first; projects can
 // take the same look later, each with its own icon and artwork.
 
-// The band's colour: near black, whatever the phone's theme, so the white
-// text and the artwork read the same in light and dark.
+// The band's usual colour: near black, whatever the phone's theme, so the
+// white text and the artwork read the same in light and dark.
 private val BAND = Color(0xFF121417)
 
 // A soft dark shadow under the white text, so it stands out over the art.
 private val TEXT_SHADOW = Shadow(Color.Black, Offset(0f, 2f), blurRadius = 6f)
 
 /**
+ * A row's artwork: [painter], drawn [width] by [height] (either may be more
+ * than the band, which cuts it) at the band's right end, pushed [past] that
+ * end by so much, at [alpha]. It fades in from its left edge, see-through
+ * there and solid from [solidFrom] (a fraction of its width) on.
+ */
+internal data class BannerArt(
+    val painter: Painter,
+    val width: Dp,
+    val height: Dp,
+    val past: Dp = 0.dp,
+    val alpha: Float = 1f,
+    val solidFrom: Float = 0.7f,
+)
+
+/**
  * A styled row: [icon] in a square, [title] and [subtitle] beside it, and
- * [art] (the icon unless said otherwise) large and faded behind its right
- * side. [subtitleWarns] colours the subtitle as a problem. While [expanded]
- * isn't null there's a chevron, and while it's true, [dropdown] shows under
- * the band. [onClick], if any, runs on a tap on the band; [clickLabel] says
- * what it does, for TalkBack.
+ * [art] behind its right side, on a band of [band]'s colour, with a shadow
+ * over its left side so the text reads over the art. [titleFont], if any,
+ * is the title's typeface. [subtitleWarns] colours the subtitle as a
+ * problem. While [expanded] isn't null there's a chevron, and while it's
+ * true, [dropdown] shows under the band. [onClick], if any, runs on a tap
+ * on the band; [clickLabel] says what it does, for TalkBack.
  */
 @Composable
 internal fun BannerRow(
     icon: Painter,
     title: String,
     subtitle: String,
+    art: BannerArt,
     modifier: Modifier = Modifier,
-    art: Painter = icon,
+    band: Color = BAND,
+    titleFont: FontFamily? = null,
     subtitleWarns: Boolean = false,
     expanded: Boolean? = null,
     onClick: (() -> Unit)? = null,
@@ -84,7 +105,7 @@ internal fun BannerRow(
     // it's always on a dark band.
     IrisTheme(darkTheme = true) {
         // The Surface's shape also clips what's drawn inside it (the art).
-        Surface(shape = RoundedCornerShape(16.dp), color = BAND, modifier = modifier.fillMaxWidth()) {
+        Surface(shape = RoundedCornerShape(16.dp), color = band, modifier = modifier.fillMaxWidth()) {
             Column {
                 val tap =
                     if (onClick == null) Modifier else Modifier.clickable(onClickLabel = clickLabel, onClick = onClick)
@@ -97,31 +118,42 @@ internal fun BannerRow(
                         .clipToBounds()
                         .then(tap),
                 ) {
-                    // The art, bigger than the band (`requiredSize` ignores
-                    // the band's height) and pushed past its right edge, so
-                    // only part of it shows. It fades in from its left
-                    // edge: drawn on a layer of its own (`Offscreen`), then
-                    // a gradient from see-through to solid keeps (`DstIn`)
-                    // only as much of it as the gradient is solid.
+                    // The art, perhaps bigger than the band (`requiredSize`
+                    // ignores the band's height) and pushed past its right
+                    // edge, so only part of it shows. It fades in from its
+                    // left edge: drawn on a layer of its own (`Offscreen`),
+                    // then a gradient from see-through to solid keeps
+                    // (`DstIn`) only as much of it as the gradient is solid.
                     Image(
-                        art,
+                        art.painter,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier =
                             Modifier
                                 .align(Alignment.CenterEnd)
-                                .offset(x = 40.dp)
-                                .requiredSize(170.dp)
+                                .offset(x = art.past)
+                                .requiredSize(art.width, art.height)
                                 .graphicsLayer {
-                                    alpha = 0.45f
+                                    alpha = art.alpha
                                     compositingStrategy = CompositingStrategy.Offscreen
                                 }.drawWithContent {
                                     drawContent()
                                     drawRect(
-                                        Brush.horizontalGradient(0f to Color.Transparent, 0.7f to Color.Black),
+                                        Brush.horizontalGradient(0f to Color.Transparent, art.solidFrom to Color.Black),
                                         blendMode = BlendMode.DstIn,
                                     )
                                 },
+                    )
+                    // A shadow over the left side, under the text, so the
+                    // text stands out wherever the art reaches it.
+                    Box(
+                        Modifier.matchParentSize().background(
+                            Brush.horizontalGradient(
+                                0f to Color.Black.copy(alpha = 0.6f),
+                                0.5f to Color.Black.copy(alpha = 0.45f),
+                                0.85f to Color.Transparent,
+                            ),
+                        ),
                     )
                     Row(
                         Modifier.fillMaxSize().padding(start = 10.dp, end = 12.dp),
@@ -140,6 +172,7 @@ internal fun BannerRow(
                                 title,
                                 style = MaterialTheme.typography.titleMedium.copy(shadow = TEXT_SHADOW),
                                 fontWeight = FontWeight.Bold,
+                                fontFamily = titleFont,
                                 color = Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,

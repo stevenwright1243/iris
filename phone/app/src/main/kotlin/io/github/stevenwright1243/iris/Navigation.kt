@@ -96,7 +96,6 @@ fun MainNavigation() {
                                 viewModel {
                                     ProjectsViewModel(
                                         app.pcLink,
-                                        app.artemis,
                                         app.warningWatch,
                                         app.webPages,
                                     )

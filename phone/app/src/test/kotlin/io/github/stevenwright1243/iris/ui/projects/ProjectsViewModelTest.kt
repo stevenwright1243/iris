@@ -56,9 +56,8 @@ class ProjectsViewModelTest {
     private var hasBrowser = true
 
     private fun TestScope.watchedViewModel(): ProjectsViewModel {
-        // `{ _, _ -> true }`: an Artemis that always opens (these tests don't tap it).
         val viewModel =
-            ProjectsViewModel(link, { _, _ -> true }) { address ->
+            ProjectsViewModel(link) { address ->
                 opened += address
                 hasBrowser
             }
@@ -436,7 +435,7 @@ class ShortcutGridViewModelTest {
     fun restoreMainDispatcher() = Dispatchers.resetMain()
 
     private fun TestScope.watchedViewModel(): ProjectsViewModel {
-        val viewModel = ProjectsViewModel(link, { _, _ -> true }) { true }
+        val viewModel = ProjectsViewModel(link) { true }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         return viewModel
     }
@@ -473,7 +472,7 @@ class ShortcutGridViewModelTest {
     fun `asks for the background watch when a switch that can warn comes on, and shows its warning`() =
         runTest {
             var asked = 0
-            val viewModel = ProjectsViewModel(link, { _, _ -> true }, { asked++ }) { true }
+            val viewModel = ProjectsViewModel(link, { asked++ }) { true }
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
             link.state.value = PcLinkState.Connected(example)
             assertEquals(0, asked)
@@ -651,7 +650,7 @@ class ThreadsCardViewModelTest {
     private val asked = mutableListOf<Boolean>()
 
     private fun TestScope.watchedViewModel(): ProjectsViewModel {
-        val viewModel = ProjectsViewModel(link, { _, _ -> true }, { forThreads -> asked += forThreads }) { true }
+        val viewModel = ProjectsViewModel(link, { forThreads -> asked += forThreads }) { true }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         return viewModel
     }

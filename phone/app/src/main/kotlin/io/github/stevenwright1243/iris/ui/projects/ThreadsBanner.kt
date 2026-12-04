@@ -52,6 +52,8 @@ internal fun ThreadsBanner(
         icon = logo,
         title = stringResource(R.string.t3_code),
         subtitle = card.summary,
+        // The logo itself, large and faint, past the band's right end.
+        art = BannerArt(logo, 170.dp, 170.dp, past = 40.dp, alpha = 0.45f),
         // Dimmed while the watch is off.
         modifier = modifier.alpha(if (off) 0.7f else 1f),
         subtitleWarns = card.look == ThreadsCardLook.Problem,

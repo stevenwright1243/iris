@@ -18,7 +18,6 @@
     <string name="start">Start</string>
     <string name="stop">Stop</string>
     <string name="state_stopping">Stopping</string>
-    <string name="open_artemis">Open Artemis</string>
     <string name="shortcut_on">On</string>
     <string name="shortcut_off">Off</string>
     <string name="shortcut_unknown">Can\'t tell</string>
@@ -39,6 +38,10 @@
     <string name="fold">Fold</string>
     <string name="open">Open</string>
     <string name="t3_code">T3 Code</string>
+    <string name="hermit_purple">Hermit Purple</string>
+    <string name="hermit_purple_info">See and drive the PC\'s screen</string>
+    <string name="hermit_purple_offline">Opens once the PC is back in reach</string>
+    <string name="hermit_purple_open">Open Hermit Purple</string>
     <string name="t3_threads_show">Show the threads</string>
     <string name="t3_threads_hide">Hide the threads</string>
     <string name="t3_no_threads">No threads working, waiting or finished lately.</string>
@@ -111,7 +114,6 @@
     <string name="threads_silent">Silent notifications</string>
     <string name="threads_silent_help">Thread news shows in the notification list with no sound, vibration or pop-up.</string>
     <!-- The picture page: the PC's screen and sound. -->
-    <string name="picture">Picture</string>
     <string name="picture_sound">PC sound</string>
     <string name="picture_low_latency">Low-latency decoding</string>
     <string name="picture_low_latency_detail">Asks the phone\'s decoder to show each frame at once. Changing it starts the picture afresh.</string>
