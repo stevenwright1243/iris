@@ -10,6 +10,7 @@ import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PictureKeyName
 import io.github.stevenwright1243.iris.data.PictureSession
 import io.github.stevenwright1243.iris.data.PictureTransport
+import io.github.stevenwright1243.iris.data.ProtonVpnDo
 import io.github.stevenwright1243.iris.data.Quadrant
 import io.github.stevenwright1243.iris.data.ShortcutName
 import io.github.stevenwright1243.iris.data.View
@@ -35,7 +36,8 @@ class PictureViewModel(
     warningWatch: WarningWatch,
 ) : ViewModel(),
     PictureTouchActions,
-    KeysBarActions {
+    KeysBarActions,
+    PanelRowActions {
     private val session = PictureSession(pcAddress, transport, picture)
 
     /** The shortcut switch shown in the zoom pad (Voice), under the LG's resolution button. */
@@ -117,6 +119,22 @@ class PictureViewModel(
     fun placeAll() = session.placeAll()
 
     fun askQuadrantChoices() = session.askQuadrantChoices()
+
+    val webAddresses = session.webAddresses
+    val protonVpn = session.protonVpn
+    val watchHistory = session.watchHistory
+
+    override fun openWebAddress(
+        address: String,
+        save: Boolean,
+        name: String,
+    ) = session.openWebAddress(address, save, name)
+
+    override fun removeWebAddress(id: String) = session.removeWebAddress(id)
+
+    override fun protonVpn(what: ProtonVpnDo) = session.protonVpn(what)
+
+    override fun playWatched(file: String) = session.playWatched(file)
 
     fun setQuadrantApp(
         quadrant: Quadrant,

@@ -20,7 +20,10 @@ import {
   SETTINGS_BUSY,
   type ErrorMessage,
   type Quadrant,
+  type WatchedVideo,
+  type WebAddressInfo,
 } from './contract';
+import { webAddress } from './web-address';
 
 /** One of the user's projects: a folder and the command that starts it. */
 export interface Project {
@@ -128,7 +131,40 @@ export interface Settings {
   // Picture page; undefined while none has been saved, when they're copied
   // once from Hermit Purple's settings.
   quadrantApps?: QuadrantApps;
+  // The web addresses the Picture page's panel opens in Chrome, in order;
+  // undefined while none have been saved (then copied from Hermit Purple's).
+  webAddresses?: WebAddressInfo[];
+  // The last videos played in VLC, newest first (at most 20); undefined
+  // while none have been saved (then copied from Hermit Purple's).
+  watchHistory?: WatchedVideo[];
 }
+
+// A saved web address: an id, a name, and a plain http(s) address of a site.
+const readWebAddress = (saved: unknown): WebAddressInfo | undefined =>
+  isObject(saved) &&
+  isText(saved.id) &&
+  typeof saved.name === 'string' &&
+  typeof saved.url === 'string' &&
+  webAddress(saved.url) === saved.url
+    ? { id: saved.id, name: saved.name, url: saved.url }
+    : undefined;
+
+// A video in the watch history: its file, VLC's name for it, and when (an
+// ISO time that reads as a date).
+const readWatched = (saved: unknown): WatchedVideo | undefined =>
+  isObject(saved) &&
+  isText(saved.file) &&
+  typeof saved.name === 'string' &&
+  typeof saved.watchedAt === 'string' &&
+  !Number.isNaN(Date.parse(saved.watchedAt))
+    ? { file: saved.file, name: saved.name, watchedAt: saved.watchedAt }
+    : undefined;
+
+// The entries of a saved list that `read` can use; undefined if it isn't a list.
+const readList = <T>(saved: unknown, read: (entry: unknown) => T | undefined) =>
+  Array.isArray(saved)
+    ? saved.map(read).filter((entry) => entry !== undefined)
+    : undefined;
 
 /** A quadrant's app: a program, by its `.exe`, and its name. */
 export interface QuadrantApp {
@@ -373,6 +409,8 @@ const known = (saved: Saved): Settings => ({
   threadWatch: saved.threadWatch === true,
   t3Folder: isText(saved.t3Folder) ? saved.t3Folder : DEFAULTS.t3Folder,
   quadrantApps: readQuadrantApps(saved.quadrantApps),
+  webAddresses: readList(saved.webAddresses, readWebAddress),
+  watchHistory: readList(saved.watchHistory, readWatched),
 });
 
 // What a save writes back of the known settings. Not the lists (projects,
@@ -387,6 +425,8 @@ const knownToWrite = (saved: Saved): Partial<Settings> => {
   delete settings.shortcuts;
   // Nor the quadrants' apps: their own changes write them.
   delete settings.quadrantApps;
+  delete settings.webAddresses;
+  delete settings.watchHistory;
   // Nor T3 Code's folder unless the file names one: its default is in the
   // PC's own user folder, and a file copied to another PC should find that
   // PC's.
@@ -658,22 +698,35 @@ export const settingQuadrantApp =
     },
   });
 
-/** The change that sets every quadrant's app at once (copied from Hermit Purple). */
-export const settingQuadrantApps =
-  (apps: QuadrantApps): Change =>
-  (saved) => ({ saved: { ...saved, quadrantApps: apps } });
+/** The Picture page's picks, which are copied once from Hermit Purple. */
+export interface Picks {
+  quadrantApps: QuadrantApps;
+  webAddresses: WebAddressInfo[];
+  watchHistory: WatchedVideo[];
+}
+
+/** The change that sets one of the picks whole (a copy, or a list's new state). */
+export const settingPick =
+  <K extends keyof Picks>(key: K, value: Picks[K]): Change =>
+  (saved) => ({ saved: { ...saved, [key]: value } });
 
 /**
- * The quadrants' apps Hermit Purple has saved in its data folder (its
- * `apps` and each quadrant's app id there), for Iris to copy once; none
- * for a quadrant whose app can't be read, and all none without the file
- * (or while it can't be read). Hermit Purple's file is only read, never
- * moved aside or written.
+ * The picks Hermit Purple has saved in its data folder, for Iris to copy
+ * once: each quadrant's app (by its `apps` and each quadrant's app id
+ * there; none for one that can't be read), its web addresses and its watch
+ * history. All empty without the file (or while it can't be read). Hermit
+ * Purple's file is only read, never moved aside or written.
  */
-export const hermitPurpleQuadrantApps = (
-  hermitFolder: string,
-): QuadrantApps => {
+export const hermitPurplePicks = (hermitFolder: string): Picks => {
   const saved = readSavedIfWhole(settingsFile(hermitFolder)) ?? {};
+  return {
+    quadrantApps: hermitQuadrantApps(saved),
+    webAddresses: readList(saved.webAddresses, readWebAddress) ?? [],
+    watchHistory: readList(saved.watchHistory, readWatched) ?? [],
+  };
+};
+
+const hermitQuadrantApps = (saved: Saved): QuadrantApps => {
   const apps = Array.isArray(saved.apps) ? saved.apps.filter(isObject) : [];
   const quadrants = isObject(saved.quadrants) ? saved.quadrants : {};
   // Hermit Purple names them `top-left` and so on.

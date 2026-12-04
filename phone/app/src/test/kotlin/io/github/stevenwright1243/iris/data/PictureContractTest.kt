@@ -96,6 +96,35 @@ class PictureContractTest {
     }
 
     @Test
+    fun `reads the panel's web addresses, Proton VPN and watch history`() {
+        assertEquals(
+            PictureWebAddresses(
+                listOf(
+                    WebAddress(
+                        "7c1e2b3a-0d4f-4a5b-9c6d-1e2f3a4b5c6d",
+                        "Iris on GitHub",
+                        "https://github.com/stevenwright1243/iris",
+                    ),
+                ),
+            ),
+            decodePictureFromPc(ContractExamples.text("picture-web-addresses.json")),
+        )
+        assertEquals(
+            PictureProtonVpn(installed = true, running = false),
+            decodePictureFromPc(ContractExamples.text("picture-proton-vpn.json")),
+        )
+        val history = decodePictureFromPc(ContractExamples.text("picture-watch-history.json")) as PictureWatchHistory
+        assertEquals(
+            WatchedVideo(
+                "D:\\Torrents\\Show S01\\Show.S01E02.1080p.mkv",
+                "Show - S01E02 - The Second One",
+                "2026-12-03T09:38:48.615Z",
+            ),
+            history.videos.first(),
+        )
+    }
+
+    @Test
     fun `reads a notice`() {
         assertEquals(
             PictureNotice("Starting Discord…"),
@@ -121,6 +150,11 @@ class PictureContractTest {
                 "picture-drag.json" to PictureDrag(DragStage.Start, 0.25, 0.25),
                 "picture-lg-resolution.json" to PictureLgResolution(LgMode.FourK),
                 "picture-shortcut.json" to PictureShortcut(ShortcutName.Copy),
+                "picture-open-web-address.json" to
+                    PictureOpenWebAddress("github.com/stevenwright1243/iris", save = true, name = "Iris on GitHub"),
+                "picture-remove-web-address.json" to PictureRemoveWebAddress("7c1e2b3a-0d4f-4a5b-9c6d-1e2f3a4b5c6d"),
+                "picture-proton-vpn-do.json" to PictureProtonVpnDo(ProtonVpnDo.Start),
+                "picture-play-watched.json" to PicturePlayWatched("D:\\Torrents\\Show S01\\Show.S01E01.1080p.mkv"),
                 "picture-modifier.json" to PictureModifier(ModifierName.Shift),
                 "picture-quadrant-app.json" to PictureQuadrantApp(Quadrant.TopRight),
                 "picture-maximize.json" to PictureMaximize,

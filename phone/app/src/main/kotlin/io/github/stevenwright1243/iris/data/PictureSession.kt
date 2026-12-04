@@ -184,6 +184,47 @@ class PictureSession(
         exe: String?,
     ) = sendControl(PictureSetQuadrantApp(quadrant, exe))
 
+    // The panel's other rows, as the PC app last said (null until it has).
+    private val mutableWebAddresses = MutableStateFlow<List<WebAddress>?>(null)
+    val webAddresses: StateFlow<List<WebAddress>?> = mutableWebAddresses.asStateFlow()
+    private val mutableProtonVpn = MutableStateFlow<PictureProtonVpn?>(null)
+    val protonVpn: StateFlow<PictureProtonVpn?> = mutableProtonVpn.asStateFlow()
+    private val mutableWatchHistory = MutableStateFlow<List<WatchedVideo>?>(null)
+    val watchHistory: StateFlow<List<WatchedVideo>?> = mutableWatchHistory.asStateFlow()
+
+    /**
+     * Opens [address] in Chrome on the PC (saved first as [name] if [save]);
+     * if Chrome is a quadrant's app, that quadrant is brought forward and
+     * shown, as Hermit Purple did.
+     */
+    fun openWebAddress(
+        address: String,
+        save: Boolean,
+        name: String,
+    ) {
+        sendControl(PictureOpenWebAddress(address, save, name))
+        val chrome =
+            Quadrant.entries.firstOrNull { quadrant ->
+                mutableQuadrantChoices.value
+                    ?.quadrants
+                    ?.get(quadrant)
+                    ?.exe
+                    ?.substringAfterLast('\\')
+                    .equals("chrome.exe", ignoreCase = true)
+            }
+        chrome?.let { bringQuadrantApp(it) }
+    }
+
+    fun removeWebAddress(id: String) = sendControl(PictureRemoveWebAddress(id))
+
+    /** Starts or quits Proton VPN; [protonVpn] says how it stands once done. */
+    fun protonVpn(what: ProtonVpnDo) {
+        mutableProtonVpn.value = null
+        sendControl(PictureProtonVpnDo(what))
+    }
+
+    fun playWatched(file: String) = sendControl(PicturePlayWatched(file))
+
     // The controls for the LG's apps go whenever the PC app is connected,
     // picture or not: the PC app answers what they did in words.
     private fun sendControl(message: PictureFromPhone) {
@@ -298,6 +339,18 @@ class PictureSession(
 
             is PictureModifiers -> {
                 mutableModifiers.value = message
+            }
+
+            is PictureWebAddresses -> {
+                mutableWebAddresses.value = message.addresses
+            }
+
+            is PictureProtonVpn -> {
+                mutableProtonVpn.value = message
+            }
+
+            is PictureWatchHistory -> {
+                mutableWatchHistory.value = message.videos
             }
 
             // Only `pictureFailed` stops the picture; any other error (the

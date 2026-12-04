@@ -25,6 +25,8 @@ import {
   type FullState,
   type Quadrant,
   type ShortcutDo,
+  type WatchedVideo,
+  type WebAddressInfo,
   type ShortcutInfo,
   type ThreadWatchInfo,
 } from './contract';
@@ -47,15 +49,16 @@ import {
   rereadSettings,
   samePath,
   saveOneChange,
-  hermitPurpleQuadrantApps,
+  hermitPurplePicks,
   settingAllowedPhone,
+  settingPick,
   settingQuadrantApp,
-  settingQuadrantApps,
   settingThreadWatch,
   showingFolder,
   unusableEntries,
   type AllowedPhone,
   type Change,
+  type Picks,
   type Project,
   type QuadrantApp,
   type QuadrantApps,
@@ -163,6 +166,16 @@ export interface IrisCore {
   quadrantApps(): QuadrantApps;
   /** Sets one quadrant's app (null: none), saving it; or answers why not. */
   setQuadrantApp(quadrant: Quadrant, app: QuadrantApp | null): Answer;
+  /** The saved web addresses, in order (copied once from Hermit Purple, as above). */
+  webAddresses(): WebAddressInfo[];
+  /** Saves a web address at the end of the list; or answers why not. */
+  addWebAddress(entry: WebAddressInfo): Answer;
+  /** Removes a saved web address; or answers why not. */
+  removeWebAddress(id: string): Answer;
+  /** The last videos played in VLC, newest first (copied once from Hermit Purple). */
+  watchHistory(): WatchedVideo[];
+  /** Puts a video at the top of the watch history, once, keeping the last 20. */
+  recordWatched(video: WatchedVideo): Answer;
   /** Stops watching the settings file, the process list and the threads. */
   close(): void;
 }
@@ -230,6 +243,9 @@ const CHECK_TIMEOUT_MS = 10_000;
 const THREADS_MS = 5000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// How many videos the watch history keeps (Hermit Purple's number, the user's).
+const WATCH_HISTORY_KEPT = 20;
 
 // The PC app's own process and those above it (whatever started it), by id:
 // never closed or ended by a stop, even if a project's folder names them
@@ -477,6 +493,22 @@ export const createIrisCore = (
     adopt(latest);
     logUnusableEntries();
     publish();
+  };
+
+  // One of the Picture page's picks. The first time, with none saved, it's
+  // copied from Hermit Purple's settings (only read) and saved, unless the
+  // file has some by now; if it can't be saved just now, it's copied again
+  // next time.
+  const pick = <K extends keyof Picks>(key: K): Picks[K] => {
+    const saved = settings[key];
+    if (saved) {
+      return saved as Picks[K];
+    }
+    const copied = hermitPurplePicks(hermitPurpleFolder)[key];
+    save((file, now) =>
+      now[key] ? { saved: file } : settingPick(key, copied)(file, now),
+    );
+    return (settings[key] as Picks[K] | undefined) ?? copied;
   };
 
   // Saves one change to the settings file, and only then shows it; a save
@@ -829,19 +861,38 @@ export const createIrisCore = (
       }
       return answer;
     },
-    quadrantApps: () => {
-      if (settings.quadrantApps) {
-        return settings.quadrantApps;
-      }
-      const copied = hermitPurpleQuadrantApps(hermitPurpleFolder);
-      // Saved unless the file has some by now (a save from elsewhere); if
-      // it can't be saved just now, it's copied again next time.
-      save((saved, now) =>
-        now.quadrantApps ? { saved } : settingQuadrantApps(copied)(saved, now),
-      );
-      return settings.quadrantApps ?? copied;
+    quadrantApps: () => pick('quadrantApps'),
+    setQuadrantApp: (quadrant, app) => {
+      pick('quadrantApps');
+      return save(settingQuadrantApp(quadrant, app));
     },
-    setQuadrantApp: (quadrant, app) => save(settingQuadrantApp(quadrant, app)),
+    webAddresses: () => pick('webAddresses'),
+    addWebAddress: (entry) => {
+      const list = pick('webAddresses');
+      return save(settingPick('webAddresses', [...list, entry]));
+    },
+    removeWebAddress: (id) => {
+      const list = pick('webAddresses');
+      return save(
+        settingPick(
+          'webAddresses',
+          list.filter((each) => each.id !== id),
+        ),
+      );
+    },
+    watchHistory: () => pick('watchHistory'),
+    recordWatched: (video) => {
+      // Once (an earlier entry for the same file goes), newest first, the
+      // last 20.
+      const list = pick('watchHistory');
+      const history = [
+        video,
+        ...list.filter(
+          (each) => each.file.toLowerCase() !== video.file.toLowerCase(),
+        ),
+      ].slice(0, WATCH_HISTORY_KEPT);
+      return save(settingPick('watchHistory', history));
+    },
     close: () => {
       closed = true;
       shortcuts.close();

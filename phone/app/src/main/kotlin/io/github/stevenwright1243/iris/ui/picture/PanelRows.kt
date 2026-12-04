@@ -1,0 +1,299 @@
+package io.github.stevenwright1243.iris.ui.picture
+
+import android.text.format.DateUtils
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.data.PictureProtonVpn
+import io.github.stevenwright1243.iris.data.ProtonVpnDo
+import io.github.stevenwright1243.iris.data.WatchedVideo
+import io.github.stevenwright1243.iris.data.WebAddress
+import java.net.URI
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+// The Quadrants' apps panel's rows under the tiles, from Hermit Purple's
+// settings panel: the web addresses (opened in Chrome on the PC), Proton
+// VPN's row, and the watch history (played again in VLC), folded away.
+
+private val ROW_SHAPE = RoundedCornerShape(12.dp)
+
+/** What the rows under the tiles do on the PC. */
+interface PanelRowActions {
+    fun openWebAddress(
+        address: String,
+        save: Boolean,
+        name: String,
+    )
+
+    fun removeWebAddress(id: String)
+
+    fun protonVpn(what: ProtonVpnDo)
+
+    fun playWatched(file: String)
+}
+
+/**
+ * The rows under the tiles. Each list is null until the PC app has said;
+ * [protonVpn] is null while it's being looked up (or started or quit).
+ * [onOpened] is told when a web address is opened, so the panel can close.
+ */
+@Composable
+fun PanelRows(
+    webAddresses: List<WebAddress>?,
+    protonVpn: PictureProtonVpn?,
+    watchHistory: List<WatchedVideo>?,
+    actions: PanelRowActions,
+    onOpened: () -> Unit,
+) {
+    var showAddresses by rememberSaveable { mutableStateOf(false) }
+    if (showAddresses) {
+        WebAddresses(
+            webAddresses.orEmpty(),
+            actions,
+            onBack = { showAddresses = false },
+            onOpened = {
+                showAddresses = false
+                onOpened()
+            },
+        )
+        return
+    }
+    FilledTonalButton(onClick = { showAddresses = true }, shape = ROW_SHAPE, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                stringResource(R.string.web_addresses),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(stringResource(R.string.web_addresses_detail), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    ProtonVpnRow(protonVpn, actions)
+    WatchHistory(watchHistory, actions)
+}
+
+// The saved web addresses, each its name over its short address, with ✕
+// to remove it; then a box to type a new one. The phone's own keyboard
+// types here (Hermit Purple had to take focus on the PC for this).
+@Composable
+private fun WebAddresses(
+    addresses: List<WebAddress>,
+    actions: PanelRowActions,
+    onBack: () -> Unit,
+    onOpened: () -> Unit,
+) {
+    var address by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.web_addresses), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        OutlinedButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+    }
+    if (addresses.isEmpty()) {
+        Text(stringResource(R.string.no_web_addresses), style = MaterialTheme.typography.bodyMedium)
+    }
+    for (saved in addresses) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalButton(
+                onClick = {
+                    actions.openWebAddress(saved.url, save = false, name = "")
+                    onOpened()
+                },
+                shape = ROW_SHAPE,
+                modifier = Modifier.weight(1f),
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    Text(
+                        saved.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        shortAddress(saved.url),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            val removeLabel = stringResource(R.string.remove_web_address, saved.name)
+            IconButton(
+                onClick = { actions.removeWebAddress(saved.id) },
+                modifier = Modifier.semantics { contentDescription = removeLabel },
+            ) {
+                Text("✕")
+            }
+        }
+    }
+    Text(stringResource(R.string.new_web_address), style = MaterialTheme.typography.titleSmall)
+    OutlinedTextField(
+        value = address,
+        onValueChange = { address = it },
+        label = { Text(stringResource(R.string.panel_web_address)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    val open = { save: Boolean ->
+        actions.openWebAddress(address, save, name)
+        address = ""
+        name = ""
+        onOpened()
+    }
+    OutlinedTextField(
+        value = name,
+        onValueChange = { name = it },
+        label = { Text(stringResource(R.string.web_address_name)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { if (address.isNotBlank()) open(true) }),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { open(false) }, enabled = address.isNotBlank(), modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.open_once))
+        }
+        Button(onClick = { open(true) }, enabled = address.isNotBlank(), modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.save_and_open))
+        }
+    }
+}
+
+// Proton VPN: whether it's running, with Start and Quit.
+@Composable
+private fun ProtonVpnRow(
+    state: PictureProtonVpn?,
+    actions: PanelRowActions,
+) {
+    val words =
+        stringResource(
+            when {
+                state == null -> R.string.proton_checking
+                !state.installed -> R.string.proton_not_installed
+                state.running -> R.string.proton_running
+                else -> R.string.proton_not_running
+            },
+        )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.proton_vpn),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(words, style = MaterialTheme.typography.bodyMedium)
+        }
+        val ready = state?.installed == true
+        FilledTonalButton(
+            onClick = { actions.protonVpn(ProtonVpnDo.Start) },
+            enabled = ready && state?.running == false,
+        ) {
+            Text(stringResource(R.string.start))
+        }
+        FilledTonalButton(
+            onClick = { actions.protonVpn(ProtonVpnDo.Quit) },
+            enabled = ready && state?.running == true,
+        ) {
+            Text(stringResource(R.string.quit))
+        }
+    }
+}
+
+// The watch history, folded away under its heading (how many while
+// folded); a tap on a video plays it again in VLC.
+@Composable
+private fun WatchHistory(
+    videos: List<WatchedVideo>?,
+    actions: PanelRowActions,
+) {
+    var unfolded by rememberSaveable { mutableStateOf(false) }
+    val count = videos?.size ?: 0
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button) { unfolded = !unfolded }
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (unfolded) "▾" else "▸",
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(end = 12.dp),
+        )
+        Text(
+            stringResource(R.string.watch_history),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(" ($count)", style = MaterialTheme.typography.bodyMedium)
+    }
+    if (!unfolded) return
+    if (count == 0) {
+        Text(stringResource(R.string.watch_history_empty), style = MaterialTheme.typography.bodyMedium)
+    }
+    for (video in videos.orEmpty()) {
+        FilledTonalButton(onClick = {
+            actions.playWatched(video.file)
+        }, shape = ROW_SHAPE, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    video.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                whenWatched(video.watchedAt)?.let { Text(it.toString(), style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+    }
+}
+
+// "3 days ago" for an ISO time as the PC app writes it (JavaScript's
+// toISOString, always in UTC); null if it doesn't read.
+private fun whenWatched(iso: String): CharSequence? {
+    val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+    format.timeZone = TimeZone.getTimeZone("UTC")
+    val time = runCatching { format.parse(iso)?.time }.getOrNull() ?: return null
+    return DateUtils.getRelativeTimeSpanString(time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+}
+
+/** An address as the list shows it: its site and path, e.g. github.com/me (Hermit Purple's). */
+fun shortAddress(address: String): String =
+    runCatching {
+        val uri = URI(address)
+        val site = (uri.host ?: return@runCatching address).removePrefix("www.")
+        val port = if (uri.port != -1) ":${uri.port}" else ""
+        site + port + (uri.path ?: "").removeSuffix("/")
+    }.getOrDefault(address)

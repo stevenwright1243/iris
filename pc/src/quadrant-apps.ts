@@ -7,7 +7,9 @@
 // and keys (picture-input.ts); waiting for a started app's window doesn't,
 // so taps go on meanwhile. What the user should know comes back to the
 // viewer as notices, in Hermit Purple's words.
+import { randomUUID } from 'node:crypto';
 import { nameOf, sameProgram } from './app-windows';
+import { webAddress } from './web-address';
 import {
   QUADRANTS,
   type PictureAppControl,
@@ -93,7 +95,15 @@ export const appControls = (
   }: {
     windows: WindowsPort;
     inTurn: PictureInputs['inTurn'];
-    core: Pick<IrisCore, 'quadrantApps' | 'setQuadrantApp'>;
+    core: Pick<
+      IrisCore,
+      | 'quadrantApps'
+      | 'setQuadrantApp'
+      | 'webAddresses'
+      | 'addWebAddress'
+      | 'removeWebAddress'
+      | 'watchHistory'
+    >;
     toViewer: (message: PictureFromPc) => void;
   },
   {
@@ -249,6 +259,63 @@ export const appControls = (
     toViewer(choices());
   };
 
+  const sendWebAddresses = () =>
+    toViewer({ type: 'webAddresses', addresses: core.webAddresses() });
+  const sendWatchHistory = () =>
+    toViewer({ type: 'watchHistory', videos: core.watchHistory() });
+  const sendProtonVpn = async () =>
+    toViewer({ type: 'protonVpn', ...(await windows.protonVpn()) });
+
+  // Opens what was typed in Chrome as a new tab (saved first if asked): the
+  // Chrome that's a quadrant's app, or else the one installed. Chrome given
+  // an address on its command line opens it as a new tab in its open
+  // window, or starts with it. The phone app then brings Chrome's quadrant
+  // forward, if it has one.
+  const openWebAddress = async (typed: string, save: boolean, name: string) => {
+    // What reaches Chrome's command line is only ever a plain web address.
+    const url = webAddress(typed);
+    if (!url) {
+      notify("That isn't a web address");
+      return;
+    }
+    if (save) {
+      const answer = core.addWebAddress({
+        id: randomUUID(),
+        name: name.trim() || url,
+        url,
+      });
+      if (!answer.ok) {
+        toViewer(answer.error);
+      }
+      sendWebAddresses();
+    }
+    const chrome =
+      Object.values(core.quadrantApps()).find(
+        (app) => app && nameOf(app.exe).toLowerCase() === 'chrome',
+      )?.exe ?? windows.installedChrome();
+    if (!chrome) {
+      notify("Chrome isn't installed");
+    } else if (!(await windows.startProgram(chrome, [url]))) {
+      notify("Chrome couldn't be started");
+    }
+  };
+
+  // Plays a video from the watch history again: only one in it, so the
+  // phone can't ask for just any file to be opened.
+  const playWatched = async (file: string) => {
+    const video = core
+      .watchHistory()
+      .find((each) => each.file.toLowerCase() === file.toLowerCase());
+    if (!video) {
+      return;
+    }
+    if (!windows.fileExists(video.file)) {
+      notify(`${video.name} isn't there any more`);
+    } else if (!(await windows.playInVlc(video.file))) {
+      notify("VLC couldn't be started");
+    }
+  };
+
   // Logged rather than lost: nothing waits on these.
   const run = (what: string, action: () => Promise<void>) =>
     void action().catch((error: unknown) =>
@@ -270,7 +337,34 @@ export const appControls = (
         case 'maximize':
           return run('Maximizing the app in focus', maximize);
         case 'askQuadrantChoices':
-          return toViewer(choices());
+          // The panel's contents; Proton VPN's once looked up (it runs two
+          // commands).
+          toViewer(choices());
+          sendWebAddresses();
+          sendWatchHistory();
+          return run("Looking up Proton VPN's state", sendProtonVpn);
+        case 'openWebAddress':
+          return run('Opening a web address', () =>
+            openWebAddress(message.address, message.save, message.name),
+          );
+        case 'removeWebAddress': {
+          const answer = core.removeWebAddress(message.id);
+          if (!answer.ok) {
+            toViewer(answer.error);
+          }
+          return sendWebAddresses();
+        }
+        case 'protonVpnDo':
+          return run(`Proton VPN's ${message.do}`, async () => {
+            await (message.do === 'start'
+              ? windows.startProtonVpn()
+              : windows.quitProtonVpn());
+            await sendProtonVpn();
+          });
+        case 'playWatched':
+          return run('Playing a watched video', () =>
+            playWatched(message.file),
+          );
         case 'setQuadrantApp':
           return pick(message.quadrant, message.exe);
       }

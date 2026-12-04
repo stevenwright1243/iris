@@ -33,6 +33,57 @@ export const quadrantArea = (
 };
 
 /**
+ * A window of `size` in the middle of `area` (whole pixels), each side
+ * shrunk if need be to leave at least `margin` pixels to the area's edges.
+ */
+export const centeredIn = (
+  area: PixelRect,
+  size: { width: number; height: number },
+  margin = 0,
+): PixelRect => {
+  const width = Math.min(size.width, area.width - 2 * margin);
+  const height = Math.min(size.height, area.height - 2 * margin);
+  return {
+    x: area.x + Math.round((area.width - width) / 2),
+    y: area.y + Math.round((area.height - height) / 2),
+    width,
+    height,
+  };
+};
+
+/**
+ * Where a window goes in the middle of the PC's other monitor (Proton VPN,
+ * which belongs on the PC's own screen): at the size it will have there.
+ * Its size now is in the pixels of the monitor it's on: on the LG (at 150%)
+ * half as big again as on a monitor at 100%, where Windows rescales it; so
+ * it's scaled first (Hermit Purple found it overfilling the HP otherwise).
+ * A margin of 5% of the monitor's width is kept from its edges.
+ */
+export const middleOfMonitor = (
+  work: PixelRect,
+  monitorScale: number,
+  frame: PixelRect,
+  windowScale: number,
+) => {
+  const scale = monitorScale / windowScale;
+  return centeredIn(
+    work,
+    {
+      width: Math.round(frame.width * scale),
+      height: Math.round(frame.height * scale),
+    },
+    Math.round(work.width * 0.05),
+  );
+};
+
+/** Whether `frame` lies wholly inside `area` (touching its edges counts). */
+export const whollyIn = (frame: PixelRect, area: PixelRect) =>
+  frame.x >= area.x &&
+  frame.y >= area.y &&
+  frame.x + frame.width <= area.x + area.width &&
+  frame.y + frame.height <= area.y + area.height;
+
+/**
  * Whether a window is full screen (F11 in a browser or Discord, a game's
  * full screen): covering its monitor exactly, not maximized, with no frame
  * (title bar or resizing border). Such a program holds its window there

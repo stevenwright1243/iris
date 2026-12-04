@@ -257,6 +257,12 @@ interface Fake {
   moveOutcome: WindowMove;
   // How many File Explorer windows are open.
   explorerWindows: number;
+  // The Chrome installed, if any.
+  installedChrome: string | undefined;
+  // Whether Proton VPN is running.
+  protonRunning: boolean;
+  // Files that aren't there (any other is).
+  missingFiles: string[];
 }
 
 /** One thing the fake Windows port was asked to do with the mouse or keys. */
@@ -272,7 +278,9 @@ export type FakeInput =
   | { keys: KeyPress[] }
   | { desktop: true }
   | { closeExplorer: true }
-  | { start: string }
+  | { start: string; args?: string[] }
+  | { proton: 'start' | 'quit' }
+  | { play: string }
   | { place: Quadrant; exe: string }
   | { maximize: true };
 
@@ -316,6 +324,9 @@ const freshFake = (): Fake => ({
   startOpens: 'window',
   moveOutcome: 'moved',
   explorerWindows: 2,
+  installedChrome: CHROME.exe,
+  protonRunning: false,
+  missingFiles: [],
 });
 
 /** Chrome and Discord, open in the fake PC unless a test says otherwise. */
@@ -433,9 +444,26 @@ const windows: WindowsPort = {
   openPrograms: () => fake.programs,
   hasWindow: (exe) =>
     fake.programs.some((program) => sameProgram(program.exe, exe)),
+  installedChrome: () => fake.installedChrome,
+  protonVpn: async () => ({ installed: true, running: fake.protonRunning }),
+  startProtonVpn: async () => {
+    fake.input.push({ proton: 'start' });
+    fake.protonRunning = true;
+  },
+  quitProtonVpn: async () => {
+    fake.input.push({ proton: 'quit' });
+    fake.protonRunning = false;
+  },
+  vlcTitle: () => undefined,
+  vlcOpenFile: async () => undefined,
+  playInVlc: async (file) => {
+    fake.input.push({ play: file });
+    return true;
+  },
+  fileExists: (file) => !fake.missingFiles.includes(file),
   // Recorded; the program opens a window if the test says it will.
-  startProgram: async (exe) => {
-    fake.input.push({ start: exe });
+  startProgram: async (exe, args) => {
+    fake.input.push(args ? { start: exe, args } : { start: exe });
     if (fake.startOpens === 'refused') {
       return false;
     }

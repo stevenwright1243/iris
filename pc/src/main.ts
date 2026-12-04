@@ -14,6 +14,7 @@ import { createIrisCore } from './iris-core';
 import { PICTURE_SWITCHES, realPictureSender } from './picture-sender';
 import { realWindowsPort } from './real-windows-port';
 import { LG_PUT_BACK_MS, startServer } from './server';
+import { watchVlcVideos } from './vlc-watch';
 import { settingsWindowCalls } from './settings-window-calls';
 import { createTray, openFolder } from './tray';
 // The window's icon (the packaged .exe has it too, from forge.config.mts;
@@ -148,9 +149,18 @@ app.whenReady().then(() => {
     sendEvent('onStatus', status);
   });
 
+  // The watch history: each video VLC plays, recorded as it starts.
+  const stopWatchingVlc = watchVlcVideos(windows, (video) => {
+    const answer = core.recordWatched(video);
+    if (!answer.ok) {
+      console.error(`A watched video wasn't saved: ${answer.error.message}`);
+    }
+  });
+
   app.on('will-quit', () => {
     // Not waited for: Electron doesn't wait here, and the process ending
     // closes whatever's left.
+    stopWatchingVlc();
     void server.close();
     core.close();
     windows.close();

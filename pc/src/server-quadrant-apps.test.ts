@@ -279,14 +279,34 @@ describe("Hermit Purple's quadrants' apps", () => {
   };
 
   it('are copied once, the first time they are needed', async () => {
-    writeHermitPurple(HERMIT_PURPLE);
+    const { videos } = example('picture-watch-history.json') as {
+      videos: unknown[];
+    };
+    const { addresses } = example('picture-web-addresses.json') as {
+      addresses: unknown[];
+    };
+    writeHermitPurple({
+      ...HERMIT_PURPLE,
+      webAddresses: [
+        ...addresses,
+        { id: 'x', name: 'bad', url: '--incognito' },
+      ],
+      watchHistory: videos,
+    });
     fake.programs = [CHROME];
     const viewer = await openViewer();
     viewer.send({ type: 'askQuadrantChoices' });
     expect(await viewer.next()).toEqual(
       example('picture-quadrant-choices.json'),
     );
-    expect(savedSettings().quadrantApps).toEqual(EXAMPLE_APPS);
+    expect(await viewer.next()).toEqual(example('picture-web-addresses.json'));
+    expect(await viewer.next()).toEqual(example('picture-watch-history.json'));
+    expect(await viewer.next()).toEqual(example('picture-proton-vpn.json'));
+    expect(savedSettings()).toMatchObject({
+      quadrantApps: EXAMPLE_APPS,
+      webAddresses: addresses,
+      watchHistory: videos,
+    });
     // A change in Hermit Purple's afterwards isn't copied.
     writeHermitPurple({ ...HERMIT_PURPLE, quadrants: { 'top-left': 'c' } });
     viewer.send({ type: 'askQuadrantChoices' });

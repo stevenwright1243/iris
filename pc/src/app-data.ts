@@ -76,6 +76,12 @@ written by its PC app.
     \`exe\`, picked on the phone's Picture page. The phone's quadrant
     buttons bring it forward into its quarter, starting it if need be. Copied
     once from Hermit Purple's settings when first needed.
+  - \`webAddresses\`: the web addresses the Picture page opens in Chrome,
+    each an \`id\`, a \`name\` and a plain http or https \`url\`, in order.
+    Copied once from Hermit Purple's, likewise.
+  - \`watchHistory\`: the last 20 videos played in VLC, newest first, each
+    its \`file\`, VLC's \`name\` for it and when (\`watchedAt\`), recorded
+    while the PC app runs. Copied once from Hermit Purple's, likewise.
 - \`settings.json.broken-<date>\`: a settings file the app couldn't read, set
   aside instead of written over (if there is one).
 - \`logs\\<project id>.log\`: what a project printed the last time the PC app

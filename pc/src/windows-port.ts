@@ -230,7 +230,31 @@ export interface WindowsPort {
    * outlives the PC app (its newest version's copy, if it has updated into
    * a new folder since). Resolves whether it started.
    */
-  startProgram(exe: string): Promise<boolean>;
+  startProgram(exe: string, args?: string[]): Promise<boolean>;
+  /** The Chrome installed (for every user, or for this one), or undefined. */
+  installedChrome(): string | undefined;
+  /** Whether Proton VPN is installed, and running (its app, or its service still). */
+  protonVpn(): Promise<{ installed: boolean; running: boolean }>;
+  /**
+   * Starts Proton VPN if it isn't running, and once its window opens, moves
+   * it to the middle of the PC's other monitor (it belongs on the PC's own
+   * screen), held there a few seconds against it moving itself back.
+   */
+  startProtonVpn(): Promise<void>;
+  /** Quits Proton VPN as its tray menu's Exit does: the app ended, its service stopped (disconnecting). */
+  quitProtonVpn(): Promise<void>;
+  /** VLC's window title ("<video> - VLC media player"), or undefined with none open. */
+  vlcTitle(): string | undefined;
+  /**
+   * The file VLC has open, asked over its rc interface: undefined when VLC
+   * isn't answering or has no file open (a stream), `paused` while paused
+   * (it won't say then, and isn't unpaused for this).
+   */
+  vlcOpenFile(): Promise<string | 'paused' | undefined>;
+  /** Plays a file in VLC (added to its playlist), or starts VLC with it; resolves whether it went. */
+  playInVlc(file: string): Promise<boolean>;
+  /** Whether a file is there. */
+  fileExists(file: string): boolean;
   /**
    * Brings the front-most window of the program at `exe` forward to fill
    * `quadrant` of the LG's work area (less the taskbar), in front with

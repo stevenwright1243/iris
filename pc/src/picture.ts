@@ -32,6 +32,8 @@ export interface PictureSender {
 // for.
 const MAX_PRESSES = 200;
 const MAX_NOTCHES = 10;
+// The longest web address or name taken.
+const MAX_TEXT = 2000;
 
 // A number from 0 to 1. (`value is number`: once it says yes, TypeScript
 // lets the value be used as a number.)
@@ -55,7 +57,11 @@ export const isAppControl = (
   message.type === 'maximize' ||
   message.type === 'placeAll' ||
   message.type === 'askQuadrantChoices' ||
-  message.type === 'setQuadrantApp';
+  message.type === 'setQuadrantApp' ||
+  message.type === 'openWebAddress' ||
+  message.type === 'removeWebAddress' ||
+  message.type === 'protonVpnDo' ||
+  message.type === 'playWatched';
 
 /**
  * The message in a viewer's WebSocket text, or undefined if it isn't one
@@ -90,6 +96,12 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     exe,
     shortcut,
     modifier,
+    address,
+    save,
+    name,
+    id,
+    do: does,
+    file,
   } = body as Record<string, unknown>;
   if (type === 'answer' && typeof sdp === 'string') {
     return { type, sdp };
@@ -164,6 +176,25 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     type === 'askQuadrantChoices'
   ) {
     return { type };
+  }
+  if (
+    type === 'openWebAddress' &&
+    typeof address === 'string' &&
+    address.length <= MAX_TEXT &&
+    typeof save === 'boolean' &&
+    typeof name === 'string' &&
+    name.length <= MAX_TEXT
+  ) {
+    return { type, address, save, name };
+  }
+  if (type === 'removeWebAddress' && typeof id === 'string') {
+    return { type, id };
+  }
+  if (type === 'protonVpnDo' && (does === 'start' || does === 'quit')) {
+    return { type, do: does };
+  }
+  if (type === 'playWatched' && typeof file === 'string') {
+    return { type, file };
   }
   if (
     type === 'setQuadrantApp' &&

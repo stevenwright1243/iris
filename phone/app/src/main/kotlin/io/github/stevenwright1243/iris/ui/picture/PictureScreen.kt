@@ -83,6 +83,9 @@ fun PictureScreen(
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val quadrantChoices by viewModel.quadrantChoices.collectAsStateWithLifecycle()
     val modifiers by viewModel.modifiers.collectAsStateWithLifecycle()
+    val webAddresses by viewModel.webAddresses.collectAsStateWithLifecycle()
+    val protonVpn by viewModel.protonVpn.collectAsStateWithLifecycle()
+    val watchHistory by viewModel.watchHistory.collectAsStateWithLifecycle()
     // Whether the Quadrants' apps panel is open (closed each time the page opens).
     var panelOpen by rememberSaveable { mutableStateOf(false) }
     val pageSwitch by viewModel.pageShortcut.state.collectAsStateWithLifecycle()
@@ -168,7 +171,15 @@ fun PictureScreen(
                     onClose = { panelOpen = false },
                     onPick = viewModel::setQuadrantApp,
                     modifier = Modifier.padding(horizontal = 16.dp),
-                )
+                ) {
+                    PanelRows(
+                        webAddresses = webAddresses,
+                        protonVpn = protonVpn,
+                        watchHistory = watchHistory,
+                        actions = viewModel,
+                        onOpened = { panelOpen = false },
+                    )
+                }
                 return@Column
             }
             TypingRow(

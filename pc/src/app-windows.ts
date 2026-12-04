@@ -132,6 +132,17 @@ export const appWindow = (windows: WindowFacts[], exe: string) =>
 // A path's file name: "C:\Windows\notepad.exe" → "notepad.exe".
 const fileNameOf = (exe: string) => exe.split('\\').at(-1) ?? exe;
 
+/**
+ * A program's front-most window by its .exe's file name alone (e.g.
+ * "ProtonVPN.Client.exe", whose folder changes with each version), or
+ * undefined when it has none open.
+ */
+export const windowOfProgramNamed = (windows: WindowFacts[], file: string) =>
+  windows.find(
+    (window) =>
+      isProgramWindow(window) && samePath(fileNameOf(window.exe), file),
+  );
+
 /** A program's name from its path: the file name without `.exe`. */
 export const nameOf = (exe: string) => fileNameOf(exe).replace(/\.exe$/i, '');
 

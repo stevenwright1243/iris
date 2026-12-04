@@ -141,8 +141,10 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     LG.
   - `picture-place-all.json`: every quadrant's app in turn, then a notice
     saying how many were placed, or what went wrong.
-  - `picture-ask-quadrant-choices.json`: answered with
-    `picture-quadrant-choices.json`: each quadrant's app (null: none), its
+  - `picture-ask-quadrant-choices.json`: asks for the panel's contents,
+    answered with `picture-quadrant-choices.json`, then
+    `picture-web-addresses.json`, `picture-watch-history.json`, and, once
+    looked up, `picture-proton-vpn.json`. The choices: each quadrant's app (null: none), its
     `exe` being the open program's own path while it's `open` (so it
     matches one listed), and the `programs` with a window open now, front
     first (not Store apps).
@@ -151,7 +153,26 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     with a notice), or null for none; saved in the PC app's
     `quadrantApps` setting, then answered with the choices again (or a
     `settingsBusy` or `saveFailed` error first). The first time they're
-    needed with none saved, the PC app copies Hermit Purple's once.
+    needed with none saved, the PC app copies Hermit Purple's once (and
+    likewise its web addresses and watch history).
+  - `picture-open-web-address.json`: what was typed, tidied by the PC app
+    into a plain http or https address of a site (https:// added if
+    there's none; anything else refused with a notice), opened in Chrome
+    as a new tab (the Chrome that's a quadrant's app, else the one
+    installed); first saved, if `save`, with `name` (blank: the address),
+    answered with `picture-web-addresses.json` (each its `id`, `name` and
+    `url`). The phone app then brings Chrome's quadrant forward, if it has
+    one. `picture-remove-web-address.json` removes one, answered the same.
+  - `picture-proton-vpn-do.json`: `start` (its window then moved to the
+    middle of the PC's other monitor) or `quit` (as its tray menu's Exit:
+    the app ended and its service stopped, disconnecting); answered, once
+    done, with `picture-proton-vpn.json` (`installed`, `running`).
+  - `picture-play-watched.json`: plays a video from the watch history
+    again in VLC (one not in it is ignored; one whose file has gone gets a
+    notice). The watch history (`picture-watch-history.json`, at most 20,
+    newest first, each its `file`, VLC's `name` for it and `watchedAt`) is
+    recorded by the PC app from VLC's window title and rc interface,
+    whether or not there's a viewer.
 - **The readout** (`picture-sender-stats.json`): once a second while
   connected, what the PC app's encoder is doing (see `SenderStats` in
   `pc/src/contract.ts`).

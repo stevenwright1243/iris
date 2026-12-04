@@ -26,6 +26,8 @@ import {
   turnWheel,
   typeUnicode,
 } from './win32';
+import { protonVpnPort } from './proton-vpn';
+import { playInVlc, vlcOpenFile } from './vlc';
 import { windowMover } from './window-mover';
 import type {
   KeyName,
@@ -650,5 +652,8 @@ export const realWindowsPort = (): RealWindowsPort => {
     ...t3Code(),
     ...inputPort,
     ...windowMover(lgMonitor),
+    ...protonVpnPort,
+    vlcOpenFile,
+    playInVlc,
   };
 };

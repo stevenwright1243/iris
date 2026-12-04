@@ -584,7 +584,11 @@ export interface PicturePlaceAll {
   type: 'placeAll';
 }
 
-/** Asks for the quadrants' apps and the programs open now (`quadrantChoices`). */
+/**
+ * Asks for the Quadrants' apps panel's contents: answered with
+ * `quadrantChoices`, `webAddresses`, `watchHistory` and, once looked up,
+ * `protonVpn`.
+ */
 export interface PictureAskQuadrantChoices {
   type: 'askQuadrantChoices';
 }
@@ -632,13 +636,79 @@ export interface PictureNotice {
   message: string;
 }
 
+/** A saved web address: its `id`, `name`, and `url` (always plain http or https). */
+export interface WebAddressInfo {
+  id: string;
+  name: string;
+  url: string;
+}
+
+/** The saved web addresses, in order, whenever asked or changed. */
+export interface PictureWebAddresses {
+  type: 'webAddresses';
+  addresses: WebAddressInfo[];
+}
+
+/**
+ * Opens what was typed (`address`, tidied by the PC app) in Chrome as a new
+ * tab; saved first with `name` if `save` (a blank name becomes the address).
+ */
+export interface PictureOpenWebAddress {
+  type: 'openWebAddress';
+  address: string;
+  save: boolean;
+  name: string;
+}
+
+/** Removes a saved web address. */
+export interface PictureRemoveWebAddress {
+  type: 'removeWebAddress';
+  id: string;
+}
+
+/** Whether Proton VPN is installed and running (its app or its service). */
+export interface PictureProtonVpn {
+  type: 'protonVpn';
+  installed: boolean;
+  running: boolean;
+}
+
+/** Proton VPN's row: `start` (its window then goes to the middle of the HP) or `quit` (disconnecting it). */
+export interface PictureProtonVpnDo {
+  type: 'protonVpnDo';
+  do: 'start' | 'quit';
+}
+
+/** A video played in VLC: its `file`, VLC's `name` for it, and when (ISO). */
+export interface WatchedVideo {
+  file: string;
+  name: string;
+  watchedAt: string;
+}
+
+/** The last videos played in VLC (at most 20), newest first. */
+export interface PictureWatchHistory {
+  type: 'watchHistory';
+  videos: WatchedVideo[];
+}
+
+/** Plays a video from the watch history again in VLC (only one in it). */
+export interface PicturePlayWatched {
+  type: 'playWatched';
+  file: string;
+}
+
 /** The Picture page's controls for the LG's apps, which answer with notices. */
 export type PictureAppControl =
   | PictureQuadrantApp
   | PictureMaximize
   | PicturePlaceAll
   | PictureAskQuadrantChoices
-  | PictureSetQuadrantApp;
+  | PictureSetQuadrantApp
+  | PictureOpenWebAddress
+  | PictureRemoveWebAddress
+  | PictureProtonVpnDo
+  | PicturePlayWatched;
 
 /** What the phone app does on the PC through the picture: clicks and keys. */
 export type PictureInput =
@@ -686,6 +756,9 @@ export type PictureFromPc =
   | SenderStats
   | PictureLg
   | QuadrantChoices
+  | PictureWebAddresses
+  | PictureProtonVpn
+  | PictureWatchHistory
   | PictureNotice
   | PictureModifiers
   | ErrorMessage;

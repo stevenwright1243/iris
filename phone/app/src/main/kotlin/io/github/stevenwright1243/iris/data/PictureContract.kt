@@ -485,6 +485,84 @@ data class QuadrantChoices(
     val programs: List<OpenProgram> = emptyList(),
 ) : PictureFromPc
 
+/** A saved web address. */
+@Serializable
+data class WebAddress(
+    val id: String = "",
+    val name: String = "",
+    val url: String = "",
+)
+
+/** The saved web addresses, in order. */
+@Serializable
+@SerialName("webAddresses")
+data class PictureWebAddresses(
+    val addresses: List<WebAddress> = emptyList(),
+) : PictureFromPc
+
+/** Opens what was typed in Chrome as a new tab; saved first, with [name], if [save]. */
+@Serializable
+@SerialName("openWebAddress")
+data class PictureOpenWebAddress(
+    val address: String,
+    val save: Boolean,
+    val name: String,
+) : PictureFromPhone
+
+/** Removes a saved web address. */
+@Serializable
+@SerialName("removeWebAddress")
+data class PictureRemoveWebAddress(
+    val id: String,
+) : PictureFromPhone
+
+/** Whether Proton VPN is installed and running. */
+@Serializable
+@SerialName("protonVpn")
+data class PictureProtonVpn(
+    val installed: Boolean = false,
+    val running: Boolean = false,
+) : PictureFromPc
+
+/** What Proton VPN's row asks for. */
+@Serializable
+enum class ProtonVpnDo {
+    @SerialName("start")
+    Start,
+
+    @SerialName("quit")
+    Quit,
+}
+
+/** Starts or quits Proton VPN. */
+@Serializable
+@SerialName("protonVpnDo")
+data class PictureProtonVpnDo(
+    @SerialName("do") val what: ProtonVpnDo,
+) : PictureFromPhone
+
+/** A video played in VLC: its [file], VLC's [name] for it, and when ([watchedAt], ISO). */
+@Serializable
+data class WatchedVideo(
+    val file: String = "",
+    val name: String = "",
+    val watchedAt: String = "",
+)
+
+/** The last videos played in VLC, newest first. */
+@Serializable
+@SerialName("watchHistory")
+data class PictureWatchHistory(
+    val videos: List<WatchedVideo> = emptyList(),
+) : PictureFromPc
+
+/** Plays a video from the watch history again in VLC. */
+@Serializable
+@SerialName("playWatched")
+data class PicturePlayWatched(
+    val file: String,
+) : PictureFromPhone
+
 /** Something to tell the user over the picture ("Starting Discord…"). */
 @Serializable
 @SerialName("notice")

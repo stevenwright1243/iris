@@ -194,6 +194,24 @@
     <string name="shortcut_close_explorer">Close Explorer</string>
     <string name="shortcut_task_manager">Task Manager</string>
     <string name="shortcut_screenshot">Screenshot</string>
+    <!-- The Quadrants' apps panel's rows under the tiles (Hermit Purple's). -->
+    <string name="web_addresses">Web addresses</string>
+    <string name="web_addresses_detail">Open one in Chrome, or type a new one</string>
+    <string name="no_web_addresses">None saved yet.</string>
+    <string name="remove_web_address">Remove %1$s</string>
+    <string name="new_web_address">New address</string>
+    <string name="panel_web_address">Address</string>
+    <string name="web_address_name">Name (optional)</string>
+    <string name="open_once">Open</string>
+    <string name="save_and_open">Save and open</string>
+    <string name="proton_vpn">Proton VPN</string>
+    <string name="proton_checking">Checking…</string>
+    <string name="proton_not_installed">Not installed</string>
+    <string name="proton_running">Running</string>
+    <string name="proton_not_running">Not running</string>
+    <string name="quit">Quit</string>
+    <string name="watch_history">Watch history</string>
+    <string name="watch_history_empty">Nothing played in VLC yet.</string>
     <string name="keys_lg_only">LG only</string>
     <string name="keys_all_windows">All its windows</string>
 </resources>

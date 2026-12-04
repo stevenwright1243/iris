@@ -676,6 +676,34 @@ const TOKEN_QUERY = 0x0008;
 // Asks for a TOKEN_ELEVATION: one number, non-zero when run as admin.
 const TOKEN_ELEVATION_CLASS = 20;
 
+const GetDpiForWindow = user32.func(
+  'uint32_t __stdcall GetDpiForWindow(intptr_t hwnd)',
+);
+koffi.struct('POINT', { x: 'long', y: 'long' });
+// `POINT pt` (no `*`): the point is passed by value.
+const MonitorFromPoint = user32.func(
+  'intptr_t __stdcall MonitorFromPoint(POINT pt, uint32_t dwFlags)',
+);
+const MONITOR_DEFAULTTONEAREST = 2;
+const shcore = koffi.load('shcore.dll');
+const GetDpiForMonitor = shcore.func(
+  'long __stdcall GetDpiForMonitor(intptr_t hmonitor, int dpiType, _Out_ uint32_t *dpiX, _Out_ uint32_t *dpiY)',
+);
+
+/** The display scaling a window is drawn at (1 for 100%, 1.5 for 150%). */
+export const windowScale = (hwnd: number) => GetDpiForWindow(hwnd) / 96 || 1;
+
+/** The display scaling of the monitor at (or nearest) a point, in real pixels. */
+export const monitorScaleAt = (x: number, y: number) => {
+  const monitor = MonitorFromPoint(
+    { x: Math.round(x), y: Math.round(y) },
+    MONITOR_DEFAULTTONEAREST,
+  );
+  const dpi = [0];
+  // 0: the effective DPI, the one Windows' scaling setting gives.
+  return GetDpiForMonitor(monitor, 0, dpi, [0]) === 0 ? dpi[0]! / 96 : 1;
+};
+
 /** Whether a process runs as admin ("elevated"); null if Windows won't say. */
 export const isElevated = (processId: number): boolean | null => {
   const handle = Number(

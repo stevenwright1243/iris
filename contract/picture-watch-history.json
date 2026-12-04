@@ -1,0 +1,15 @@
+{
+  "type": "watchHistory",
+  "videos": [
+    {
+      "file": "D:\\Torrents\\Show S01\\Show.S01E02.1080p.mkv",
+      "name": "Show - S01E02 - The Second One",
+      "watchedAt": "2026-12-03T09:38:48.615Z"
+    },
+    {
+      "file": "D:\\Torrents\\Show S01\\Show.S01E01.1080p.mkv",
+      "name": "Show.S01E01.1080p.mkv",
+      "watchedAt": "2026-12-02T21:05:10.000Z"
+    }
+  ]
+}

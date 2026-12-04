@@ -9,7 +9,6 @@
 // Windows only lets a program take the front in some cases ("foreground
 // rules"). If `SetForegroundWindow` is refused, AutoHotkey's way: two taps
 // of Alt (as input from this app), then ask again.
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -17,16 +16,22 @@ import {
   currentCopy,
   focusedProgram,
   openPrograms,
+  windowOfProgramNamed,
   windowsToMinimize,
 } from './app-windows';
 import type { Quadrant } from './contract';
 import {
   isFullScreen,
+  middleOfMonitor,
   outerRectFor,
   quadrantArea,
   sameRect,
+  whollyIn,
 } from './placement';
+import { startDetached } from './vlc';
 import {
+  monitorScaleAt,
+  windowScale,
   bringToFront,
   closeWindow,
   foregroundRoot,
@@ -220,6 +225,92 @@ const foldersIn = (folder: string) => {
   }
 };
 
+// The LG: the monitor with the most pixels (as the picture sender picks
+// it); the other, the PC's own.
+const otherMonitor = () => {
+  const all = monitors();
+  const lg = all.reduce<Monitor | undefined>(
+    (best, each) =>
+      !best || each.width * each.height > best.width * best.height
+        ? each
+        : best,
+    undefined,
+  );
+  // The biggest of the rest: the HP, not a phone-sized virtual display.
+  return all
+    .filter((each) => each !== lg)
+    .reduce<Monitor | undefined>(
+      (best, each) =>
+        !best || each.width * each.height > best.width * best.height
+          ? each
+          : best,
+      undefined,
+    );
+};
+
+// Places a window in the middle of the PC's other monitor, at the size it
+// will have there; answers whether there was one.
+const placeOnOther = async (hwnd: number) => {
+  const other = otherMonitor();
+  if (!other) {
+    return false;
+  }
+  await unMaximize(hwnd);
+  const { x, y } = middleOf(other);
+  await place(
+    hwnd,
+    middleOfMonitor(
+      other.work,
+      monitorScaleAt(x, y),
+      visibleBounds(hwnd),
+      windowScale(hwnd),
+    ),
+  );
+  return true;
+};
+
+/**
+ * Moves a window to the middle of the PC's other monitor (Proton VPN), then
+ * watches it for 10 seconds and moves it back, at most 3 times, whenever
+ * it leaves that monitor: Proton VPN puts its window back where it last
+ * saved it a moment after opening (Hermit Purple's user saw it go back to
+ * the LG). Not waited for past the first move.
+ */
+export const moveToOtherMonitor = async (hwnd: number) => {
+  if (!windowExists(hwnd) || outOfReach(hwnd) || !(await placeOnOther(hwnd))) {
+    return;
+  }
+  void (async () => {
+    for (let waited = 0, moves = 0; waited < 10_000 && moves < 3;) {
+      await sleep(250);
+      waited += 250;
+      const other = otherMonitor();
+      if (!windowExists(hwnd) || !other) {
+        return;
+      }
+      if (!whollyIn(visibleBounds(hwnd), other.work)) {
+        await placeOnOther(hwnd);
+        moves++;
+      }
+    }
+  })().catch((error: unknown) =>
+    console.error('Holding a window in place failed:', error),
+  );
+};
+
+// Where Chrome's installer puts it: for every user, or for one.
+const installedChrome = () =>
+  [
+    process.env.ProgramFiles,
+    process.env['ProgramFiles(x86)'],
+    process.env.LOCALAPPDATA,
+  ]
+    .filter((folder): folder is string => Boolean(folder))
+    .map((folder) =>
+      path.join(folder, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    )
+    .find((exe) => fs.existsSync(exe));
+
 // The windows the LG's Show desktop last minimized, front first.
 let minimizedForDesktop: number[] = [];
 
@@ -235,7 +326,13 @@ export const windowMover = (
   | 'maximizeFocused'
   | 'showLgDesktop'
   | 'closeExplorerWindows'
+  | 'installedChrome'
+  | 'vlcTitle'
+  | 'fileExists'
 > => ({
+  installedChrome,
+  vlcTitle: () => windowOfProgramNamed(topLevelWindows(), 'vlc.exe')?.title,
+  fileExists: (file) => fs.existsSync(file),
   // Those it minimized come back if they're still minimized, the back one
   // first so the front one ends up in front again.
   showLgDesktop: () => {
@@ -277,23 +374,8 @@ export const windowMover = (
   hasWindow: (exe) => appWindow(topLevelWindows(), exe) !== undefined,
   // In its own folder (as some programs expect); `detached` and `unref()`
   // let it run on after the PC app.
-  startProgram: (exe) =>
-    new Promise<boolean>((resolve) => {
-      const file = currentCopy(exe, foldersIn, fs.existsSync);
-      const program = spawn(file, [], {
-        cwd: path.dirname(file),
-        detached: true,
-        stdio: 'ignore',
-      });
-      program.once('spawn', () => resolve(true));
-      // Without a listener, a failed start (a moved .exe, or one that must
-      // run as admin) would crash the main process.
-      program.once('error', (error) => {
-        console.error(`Starting ${file} failed:`, error);
-        resolve(false);
-      });
-      program.unref();
-    }),
+  startProgram: (exe, args) =>
+    startDetached(currentCopy(exe, foldersIn, fs.existsSync), args),
   placeApp: async (exe, quadrant) => {
     const hwnd = appWindow(topLevelWindows(), exe);
     return hwnd === undefined
