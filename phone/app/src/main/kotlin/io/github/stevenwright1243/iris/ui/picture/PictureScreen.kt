@@ -5,6 +5,7 @@ import android.media.AudioManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,6 +71,7 @@ import kotlin.math.abs
 fun PictureScreen(
     viewModel: PictureViewModel,
     picture: WebRtcPicture,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -130,8 +132,15 @@ fun PictureScreen(
     // Theater (Hermit Purple's): the controls hidden but keeping their room,
     // so the picture stays where it was, the whole LG shown, on a blurred,
     // darkened copy of it; any tap leaves, and does nothing else.
-    var theater by rememberSaveable { mutableStateOf(false) }
+    val theater by viewModel.theater.collectAsStateWithLifecycle()
     val inTheater = theater && !floating
+    // Back in theater leaves the page but not the picture: it floats over
+    // the rest of the app (the user's ask, 2026-12-03), rather than theater
+    // having to be left first.
+    BackHandler(enabled = inTheater) {
+        viewModel.floatInApp()
+        onBack()
+    }
     val hidden = Modifier.alpha(if (inTheater) 0f else 1f)
     Box(modifier) {
         if (inTheater) TheaterBackdrop(picture, Modifier.matchParentSize())
@@ -161,7 +170,9 @@ fun PictureScreen(
                             }
                         }
                     }
-                PictureView(picture, state, view, viewModel::showHere, touch, dragMode)
+                // Leaving the app floats the picture only in theater (the
+                // user's ask, 2026-12-03).
+                PictureView(picture, state, view, viewModel::showHere, touch, dragMode, floats = theater)
                 if (floating) return@Column
                 Column(hidden, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuadrantRow(
@@ -236,8 +247,7 @@ fun PictureScreen(
                                     Key(theaterLabel) {
                                         panelOpen = false
                                         vlcOpen = false
-                                        viewModel.chooseView(View.WHOLE)
-                                        theater = true
+                                        viewModel.setTheater(true)
                                     }
                                 },
                                 {
@@ -270,7 +280,7 @@ fun PictureScreen(
                 }
             }
         }
-        if (inTheater) LeavesTheater(Modifier.matchParentSize()) { theater = false }
+        if (inTheater) LeavesTheater(Modifier.matchParentSize()) { viewModel.setTheater(false) }
     }
 }
 
@@ -309,6 +319,7 @@ private fun PictureView(
     onShowHere: () -> Unit,
     touch: PictureTouchActions,
     dragMode: Boolean = false,
+    floats: Boolean = false,
 ) {
     var shape by remember { mutableFloatStateOf(2560f / 1080f) }
     // The part of the LG shown, cut from each frame as it comes.
@@ -319,7 +330,7 @@ private fun PictureView(
             .aspectRatio(shape)
             .background(Color.Black)
             // Leaving the app floats it, while it shows (theater mode).
-            .floatsWhenLeft(enabled = state is PictureState.Showing, shape = shape),
+            .floatsWhenLeft(enabled = floats && state is PictureState.Showing, shape = shape),
         contentAlignment = Alignment.Center,
     ) {
         AndroidView(
@@ -446,7 +457,7 @@ private fun StateOverPicture(
 // (its power saving held packets back, bunching them, which made one
 // developer's jitter buffer grow to 85-150 ms; the research note, 4.2).
 @Composable
-private fun WhileShowing() {
+internal fun WhileShowing() {
     val context = LocalContext.current
     DisposableEffect(Unit) {
         val activity = context as? Activity

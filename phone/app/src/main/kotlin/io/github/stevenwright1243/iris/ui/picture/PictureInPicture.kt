@@ -22,8 +22,9 @@ import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.util.Consumer
 import kotlin.math.roundToInt
 
-// Theater mode: leaving the app (the home gesture, another app) while the
-// picture shows floats it in a small window, like YouTube's, playing on
+// Leaving the app (the home gesture, another app) while the picture shows
+// in theater (or in the in-app floating player; the user's ask, 2026-12-03)
+// floats it in a small window, like YouTube's, playing on
 // with its sound. Android's picture-in-picture: the window takes no taps
 // (one shows Android's own buttons, including one to come back full size).
 // Done as Android's Compose guide shows (developer.android.com/develop/ui/
@@ -85,26 +86,35 @@ fun Modifier.floatsWhenLeft(
     val enabledNow by rememberUpdatedState(enabled)
     val shapeNow by rememberUpdatedState(shape)
     var bounds by remember { mutableStateOf<Rect?>(null) }
+    // This picture, as the one whose settings the window floats by: the
+    // page's and the in-app floating player's can both be there for a
+    // moment (as one hands over to the other), and only the latest to float
+    // speaks for the window.
+    val me = remember { Any() }
 
     DisposableEffect(activity) {
         // Before Android 12, it's floated when the user leaves
         // (`onUserLeaveHint`); later ones float it by themselves.
         val onLeave =
             Runnable {
-                if (enabledNow && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                if (floatOwner === me && enabledNow && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                     activity.enterPictureInPictureMode(floatingParams(shapeNow, bounds, floats = true))
                 }
             }
         activity.addOnUserLeaveHintListener(onLeave)
         onDispose {
             activity.removeOnUserLeaveHintListener(onLeave)
-            // Off when the page goes: leaving from another page floats nothing.
-            activity.setPictureInPictureParams(floatingParams(shapeNow, null, floats = false))
+            // Off when it goes, unless another picture floats now.
+            if (floatOwner === me) {
+                floatOwner = null
+                activity.setPictureInPictureParams(floatingParams(shapeNow, null, floats = false))
+            }
         }
     }
     // Kept up to date as the picture starts and stops or changes shape.
     DisposableEffect(enabled, shape) {
-        activity.setPictureInPictureParams(floatingParams(shape, bounds, enabled))
+        if (enabled) floatOwner = me
+        if (floatOwner === me) activity.setPictureInPictureParams(floatingParams(shape, bounds, enabled))
         onDispose {}
     }
     // `this.`: added to the modifiers it was called on.
@@ -112,7 +122,10 @@ fun Modifier.floatsWhenLeft(
         val now = coordinates.boundsInWindow()
         if (now != bounds) {
             bounds = now
-            activity.setPictureInPictureParams(floatingParams(shapeNow, now, enabledNow))
+            if (floatOwner === me) activity.setPictureInPictureParams(floatingParams(shapeNow, now, enabledNow))
         }
     }
 }
+
+// The picture whose settings the floating window follows now (above).
+private var floatOwner: Any? = null

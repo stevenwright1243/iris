@@ -54,7 +54,10 @@ class PictureViewModel(
     val lowLatency = mutableLowLatency.asStateFlow()
 
     init {
-        // Ends (and with it the call) when the page leaves the back stack.
+        // Out of sight until the page or the floating player shows it
+        // (`resume`): this state holder lives as long as the app's screen,
+        // and the call runs only while something shows the picture.
+        session.pause()
         viewModelScope.launch { session.run() }
     }
 
@@ -164,10 +167,46 @@ class PictureViewModel(
         exe: String?,
     ) = session.setQuadrantApp(quadrant, exe)
 
-    /** The picture out of sight: the call ends until [resume]. */
-    fun pause() = session.pause()
+    // How many places show the picture now (the page, the in-app floating
+    // player): it goes out of sight only when none does, so handing it from
+    // the page to the floating player doesn't end the call.
+    private var showing = 0
 
-    fun resume() = session.resume()
+    /** One place showing the picture has gone out of sight: the call ends once none shows it. */
+    fun pause() {
+        showing = (showing - 1).coerceAtLeast(0)
+        if (showing == 0) session.pause()
+    }
+
+    /** A place shows the picture again: it starts afresh if it had stopped. */
+    fun resume() {
+        showing++
+        session.resume()
+    }
+
+    // Theater (the keys bar's button), kept here rather than on the page so
+    // the page opens in it again from the in-app floating player; and that
+    // floating player, which Back from theater leaves over the rest of the
+    // app (the user's ask, 2026-12-03).
+    private val mutableTheater = MutableStateFlow(false)
+    val theater = mutableTheater.asStateFlow()
+    private val mutableFloatingInApp = MutableStateFlow(false)
+    val floatingInApp = mutableFloatingInApp.asStateFlow()
+
+    fun setTheater(on: Boolean) {
+        if (on) chooseView(View.WHOLE)
+        mutableTheater.value = on
+    }
+
+    /** Back from theater: the picture floats over the app instead of ending. */
+    fun floatInApp() {
+        mutableFloatingInApp.value = true
+    }
+
+    /** The floating player tapped (back to the page, in theater) or closed. */
+    fun stopFloatingInApp() {
+        mutableFloatingInApp.value = false
+    }
 
     /** What a change to the typing box sends: Backspaces, then the new text. */
     fun typed(change: TypingChange) {
