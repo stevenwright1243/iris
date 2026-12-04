@@ -219,6 +219,30 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     `picture-play-from-library.json` plays one with up to 40 after it in
     its folder queued, answered with a notice; only a video inside the
     folder is ever played.
+- **The app button** (the keys bar's button that opens the menu of the app
+  in focus). `{"type":"watchFocusedApp"}` (sent by the viewer once it's
+  connected) is answered with `picture-focused-app.json`, the program with
+  keyboard focus on the PC (its `name` without `.exe`, its `exe`, and its
+  `icon` as a PNG in base64, null if it has none; all null with no app in
+  focus, the taskbar and the desktop counting as none), and again whenever
+  that changes, while it's the viewer. The menus (their messages answered
+  with notices, as the LG's apps' are):
+  - Chrome's: the web addresses above (`picture-open-web-address.json`).
+  - File Explorer's: folder shortcuts (the PC app's `explorerFolders`
+    setting; the Desktop, the videos folder and `C:\AI` until changed).
+    `{"type":"askExplorerFolders"}` is answered with
+    `picture-explorer-folders.json`: the shortcuts (`folders`, full paths,
+    in order) and `recent`, the folders of the videos last watched in VLC
+    (from the watch history: at most 5, newest first, each once, only ones
+    still there), which open as the shortcuts do.
+    `picture-add-explorer-folder.json` adds one picked on the phone (it must
+    be there), or without `folder` the one the File Explorer window in focus
+    shows (in its turn among the clicks); `picture-remove-explorer-folder.json`
+    removes one; both answered with the list.
+    `picture-open-explorer-folder.json` opens a saved one in the File
+    Explorer window in focus (its tab in front), or a new window when none
+    has focus, in its turn among the clicks.
+  - VLC's: the VLC panel above.
 - **The readout** (`picture-sender-stats.json`): once a second while
   connected, what the PC app's encoder is doing (see `SenderStats` in
   `pc/src/contract.ts`).

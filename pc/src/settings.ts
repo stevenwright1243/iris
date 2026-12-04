@@ -144,6 +144,9 @@ export interface Settings {
   // The last videos played in VLC, newest first (at most 20); undefined
   // while none have been saved (then copied from Hermit Purple's).
   watchHistory?: WatchedVideo[];
+  // File Explorer's menu's folder shortcuts, in order; undefined while none
+  // have been saved (Hermit Purple had none to copy).
+  explorerFolders?: string[];
 }
 
 // A saved web address: an id, a name, and a plain http(s) address of a site.
@@ -422,6 +425,9 @@ const known = (saved: Saved): Settings => ({
   quadrantApps: readQuadrantApps(saved.quadrantApps),
   webAddresses: readList(saved.webAddresses, readWebAddress),
   watchHistory: readList(saved.watchHistory, readWatched),
+  explorerFolders: readList(saved.explorerFolders, (entry) =>
+    isText(entry) ? entry : undefined,
+  ),
 });
 
 // What a save writes back of the known settings. Not the lists (projects,
@@ -438,6 +444,7 @@ const knownToWrite = (saved: Saved): Partial<Settings> => {
   delete settings.quadrantApps;
   delete settings.webAddresses;
   delete settings.watchHistory;
+  delete settings.explorerFolders;
   // Nor T3 Code's folder unless the file names one: its default is in the
   // PC's own user folder, and a file copied to another PC should find that
   // PC's.
@@ -714,6 +721,7 @@ export interface Picks {
   quadrantApps: QuadrantApps;
   webAddresses: WebAddressInfo[];
   watchHistory: WatchedVideo[];
+  explorerFolders: string[];
 }
 
 /** The change that sets one of the picks whole (a copy, or a list's new state). */
@@ -734,6 +742,8 @@ export const hermitPurplePicks = (hermitFolder: string): Picks => {
     quadrantApps: hermitQuadrantApps(saved),
     webAddresses: readList(saved.webAddresses, readWebAddress) ?? [],
     watchHistory: readList(saved.watchHistory, readWatched) ?? [],
+    // Hermit Purple had no folder shortcuts.
+    explorerFolders: [],
   };
 };
 

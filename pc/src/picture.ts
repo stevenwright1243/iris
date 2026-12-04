@@ -76,7 +76,11 @@ export const isAppControl = (
   message.type === 'vlcTrack' ||
   message.type === 'askLibrary' ||
   message.type === 'askTitle' ||
-  message.type === 'playFromLibrary';
+  message.type === 'playFromLibrary' ||
+  message.type === 'askExplorerFolders' ||
+  message.type === 'addExplorerFolder' ||
+  message.type === 'removeExplorerFolder' ||
+  message.type === 'openExplorerFolder';
 
 /**
  * The message in a viewer's WebSocket text, or undefined if it isn't one
@@ -120,6 +124,7 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     kind,
     path,
     held,
+    folder,
   } = body as Record<string, unknown>;
   if (type === 'answer' && typeof sdp === 'string') {
     return { type, sdp };
@@ -149,7 +154,7 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
   if (type === 'hover' && isFraction(x) && isFraction(y)) {
     return { type, x, y };
   }
-  if (type === 'parkCursor') {
+  if (type === 'parkCursor' || type === 'watchFocusedApp') {
     return { type };
   }
   if (type === 'text' && typeof text === 'string' && text !== '') {
@@ -232,8 +237,24 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
   ) {
     return { type, file };
   }
-  if (type === 'askVlc' || type === 'askLibrary') {
+  if (
+    type === 'askVlc' ||
+    type === 'askLibrary' ||
+    type === 'askExplorerFolders'
+  ) {
     return { type };
+  }
+  if (
+    type === 'addExplorerFolder' &&
+    (folder === undefined || (typeof folder === 'string' && folder !== ''))
+  ) {
+    return folder === undefined ? { type } : { type, folder };
+  }
+  if (
+    (type === 'removeExplorerFolder' || type === 'openExplorerFolder') &&
+    typeof folder === 'string'
+  ) {
+    return { type, folder };
   }
   if (type === 'vlcButton' && VLC_BUTTONS.includes(button as VlcButtonName)) {
     return { type, button: button as VlcButtonName };

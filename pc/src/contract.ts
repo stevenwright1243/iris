@@ -875,6 +875,67 @@ export interface PicturePlayFromLibrary {
   file: string;
 }
 
+/**
+ * The app in focus on the PC, to the viewer whenever it changes (and when
+ * the viewer joins): its program's `name` (no `.exe`), its `exe`, and its
+ * icon as a PNG in base64 (null if it couldn't be read); `null` fields all
+ * round with no app in focus. The phone's app button follows it.
+ */
+export interface PictureFocusedApp {
+  type: 'focusedApp';
+  name: string | null;
+  exe: string | null;
+  icon: string | null;
+}
+
+/**
+ * Asks the PC app to tell the viewer the app in focus now (`focusedApp`),
+ * and from then on whenever it changes, while it's the viewer.
+ */
+export interface PictureWatchFocusedApp {
+  type: 'watchFocusedApp';
+}
+
+/**
+ * File Explorer's menu, whenever asked or changed: the folder shortcuts
+ * (`folders`), and the folders of the videos last watched in VLC
+ * (`recent`: at most 5, newest first, each once, only ones still there).
+ */
+export interface PictureExplorerFolders {
+  type: 'explorerFolders';
+  folders: string[];
+  recent: string[];
+}
+
+/** Asks for the folder shortcuts (`explorerFolders`). */
+export interface PictureAskExplorerFolders {
+  type: 'askExplorerFolders';
+}
+
+/**
+ * Adds a folder shortcut: `folder` (a full path that exists), or, without
+ * one, the folder the File Explorer window in focus shows.
+ */
+export interface PictureAddExplorerFolder {
+  type: 'addExplorerFolder';
+  folder?: string;
+}
+
+/** Removes a folder shortcut. */
+export interface PictureRemoveExplorerFolder {
+  type: 'removeExplorerFolder';
+  folder: string;
+}
+
+/**
+ * Opens a folder shortcut: in the File Explorer window in focus, or a new
+ * one when none is (only a saved one).
+ */
+export interface PictureOpenExplorerFolder {
+  type: 'openExplorerFolder';
+  folder: string;
+}
+
 /** The Picture page's controls for the LG's apps, which answer with notices. */
 export type PictureAppControl =
   | PictureQuadrantApp
@@ -893,7 +954,11 @@ export type PictureAppControl =
   | PictureVlcTrack
   | PictureAskLibrary
   | PictureAskTitle
-  | PicturePlayFromLibrary;
+  | PicturePlayFromLibrary
+  | PictureAskExplorerFolders
+  | PictureAddExplorerFolder
+  | PictureRemoveExplorerFolder
+  | PictureOpenExplorerFolder;
 
 /** What the phone app does on the PC through the picture: clicks and keys. */
 export type PictureInput =
@@ -935,7 +1000,8 @@ export type PictureToSender = PictureAnswer | PictureCandidate;
 export type PictureFromPhone =
   | PictureToSender
   | PictureInput
-  | PictureAppControl;
+  | PictureAppControl
+  | PictureWatchFocusedApp;
 
 /** What the PC app sends on `/picture`. */
 export type PictureFromPc =
@@ -945,6 +1011,8 @@ export type PictureFromPc =
   | PictureLg
   | QuadrantChoices
   | PictureFocusedWindow
+  | PictureFocusedApp
+  | PictureExplorerFolders
   | PictureWebAddresses
   | PictureProtonVpn
   | PictureWatchHistory

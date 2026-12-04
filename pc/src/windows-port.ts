@@ -238,6 +238,26 @@ export interface WindowsPort {
    */
   programInFront(): string | undefined;
   /**
+   * The program with keyboard focus (its window's root: a dialog's owner),
+   * its `name` (its file's, without `.exe`) and `exe`; undefined with none,
+   * when Windows won't say, or for the taskbar and the desktop.
+   */
+  focusedProgram(): { name: string; exe: string } | undefined;
+  /**
+   * The folder the File Explorer window in focus shows (its tab in front),
+   * as a full path; undefined when no File Explorer window has focus, or it
+   * shows something that isn't a folder on disk (This PC, say).
+   */
+  explorerFolder(): Promise<string | undefined>;
+  /**
+   * Opens a folder in the File Explorer window in focus (in its tab in
+   * front), or in a new File Explorer window when none has focus; resolves
+   * whether it went.
+   */
+  openInExplorer(folder: string): Promise<boolean>;
+  /** Whether a folder is there. */
+  folderExists(folder: string): boolean;
+  /**
    * Sets the LG's resolution and refresh rate (saved, as Windows' Display
    * settings do), and waits up to a few seconds for the LG to take it.
    * Resolves undefined once it has, or why not, in words for the user.

@@ -46,9 +46,9 @@ import io.github.stevenwright1243.iris.data.ShortcutName
 // scroll (a coloured edge); a quick second tap locks it, held down on the
 // PC until tapped off (filled). The PC app keeps their state and says it.
 
-private val KEY_SHAPE = RoundedCornerShape(10.dp)
+internal val KEY_SHAPE = RoundedCornerShape(10.dp)
 private val GAP = 6.dp
-private val KEY_HEIGHT = 44.dp
+internal val KEY_HEIGHT = 44.dp
 
 /** What the keys bar does on the PC. */
 interface KeysBarActions {

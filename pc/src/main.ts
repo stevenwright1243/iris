@@ -14,6 +14,7 @@ import { createIrisCore } from './iris-core';
 import { PICTURE_SWITCHES, realPictureSender } from './picture-sender';
 import { realWindowsPort } from './real-windows-port';
 import { LG_PUT_BACK_MS, startServer } from './server';
+import { VIDEOS_FOLDER } from './video-library';
 import { watchVlcVideos } from './vlc-watch';
 import { settingsWindowCalls } from './settings-window-calls';
 import { createTray, openFolder } from './tray';
@@ -103,6 +104,8 @@ app.whenReady().then(() => {
       'Apps',
       'Hermit Purple',
     ),
+    // File Explorer's menu starts with these (the user's ask, 2026-12-04).
+    startingFolders: [app.getPath('desktop'), VIDEOS_FOLDER, 'C:\\AI'],
   });
   // Listens on the PC's Tailscale address once there is one.
   // The picture helper sends the picture when it's been built

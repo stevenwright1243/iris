@@ -271,6 +271,10 @@ interface Fake {
   playPauseNotice: string | undefined;
   // The middle of the window in focus, in real pixels.
   focusedMiddle: { x: number; y: number } | undefined;
+  // The program in focus, for the app button.
+  focusedProgram: { name: string; exe: string } | undefined;
+  // The folder the File Explorer window in focus shows, if one has focus.
+  explorerFolder: string | undefined;
 }
 
 /** One thing the fake Windows port was asked to do with the mouse or keys. */
@@ -298,6 +302,7 @@ export type FakeInput =
   | { vlcButton: VlcButtonName }
   | { vlcForward: true }
   | { place: Quadrant; exe: string }
+  | { explorer: string }
   | { maximize: true };
 
 // The fake PC as every test finds it. `Object.assign` below copies these
@@ -346,6 +351,8 @@ const freshFake = (): Fake => ({
   vlc: { state: 'noVlc' },
   playPauseNotice: undefined,
   focusedMiddle: undefined,
+  focusedProgram: { name: DISCORD.name, exe: DISCORD.exe },
+  explorerFolder: undefined,
 });
 
 /** Chrome and Discord, open in the fake PC unless a test says otherwise. */
@@ -474,6 +481,13 @@ const windows: WindowsPort = {
   focusedWindowMiddle: () => fake.focusedMiddle,
   releaseLeft: (x, y) => void fake.input.push({ release: 'left', x, y }),
   programInFront: () => fake.programInFront,
+  focusedProgram: () => fake.focusedProgram,
+  explorerFolder: async () => fake.explorerFolder,
+  openInExplorer: async (folder) => {
+    fake.input.push({ explorer: folder });
+    return true;
+  },
+  folderExists: (folder) => !fake.missingFiles.includes(folder),
   openPrograms: () => fake.programs,
   hasWindow: (exe) =>
     fake.programs.some((program) => sameProgram(program.exe, exe)),
@@ -607,6 +621,7 @@ const serverOnly = () =>
     dragIdleMs: 200,
     // The cursor lingers this long after hover mode (5 s in the real app).
     parkDelayMs: 50,
+    focusEveryMs: 20,
     // Iris's own switch of a 5K2K LG to 4K, only in the tests that ask.
     lgWhileViewing: fake.lgWhileViewing ? { putBackMs: 200 } : undefined,
     // A started app has this long to open its window (20 s in the real app).
@@ -630,7 +645,11 @@ const startCore = () =>
     threadsMs: POLL_MS,
     // In the test's own folder: none unless a test writes one.
     hermitPurpleFolder: path.join(fake.folder, 'Hermit Purple'),
+    startingFolders: STARTING_FOLDERS,
   });
+
+/** File Explorer's menu's folders until the user changes them, in tests. */
+export const STARTING_FOLDERS = ['C:\\Users\\me\\Desktop', 'D:\\Torrents'];
 
 // The project folders in the contract's full-state examples: a path no PC
 // has, so nothing ever looks in a real folder unless a test says so.

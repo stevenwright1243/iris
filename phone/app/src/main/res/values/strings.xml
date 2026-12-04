@@ -211,7 +211,6 @@
     <string name="shortcut_screenshot">Screenshot</string>
     <!-- The Quadrants' apps panel's rows under the tiles (Hermit Purple's). -->
     <string name="web_addresses">Web addresses</string>
-    <string name="web_addresses_detail">Open one in Chrome, or type a new one</string>
     <string name="no_web_addresses">None saved yet.</string>
     <string name="remove_web_address">Remove %1$s</string>
     <string name="new_web_address">New address</string>
@@ -229,7 +228,18 @@
     <string name="watch_history_empty">Nothing played in VLC yet.</string>
     <string name="picture_settings">Picture settings and stats</string>
     <!-- The VLC panel (Hermit Purple's). -->
-    <string name="key_vlc">VLC</string>
+    <string name="app_button">%1$s\'s menu</string>
+    <string name="app_button_none">No menu for %1$s</string>
+    <string name="app_button_nothing">No app in focus</string>
+    <string name="app_none_short">App</string>
+    <string name="chrome">Chrome</string>
+    <string name="file_explorer">File Explorer</string>
+    <string name="no_explorer_folders">No folders saved yet.</string>
+    <string name="recently_watched_folders">Recently watched</string>
+    <string name="remove_explorer_folder">Remove %1$s</string>
+    <string name="add_shown_folder">Add the folder it\'s showing</string>
+    <string name="add_picked_folder">Pick a folder</string>
+    <string name="add_this_folder">Add this folder</string>
     <string name="vlc">VLC</string>
     <string name="vlc_videos">Videos</string>
     <string name="vlc_back_5">−5 s</string>

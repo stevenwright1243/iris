@@ -84,6 +84,9 @@ written by its PC app.
   - \`watchHistory\`: the last 20 videos played in VLC, newest first, each
     its \`file\`, VLC's \`name\` for it and when (\`watchedAt\`), recorded
     while the PC app runs. Copied once from Hermit Purple's, likewise.
+  - \`explorerFolders\`: File Explorer's menu's folder shortcuts on the
+    Picture page, full paths, in order (the Desktop, the videos folder and
+    C:\\AI until first changed).
 - \`settings.json.broken-<date>\`: a settings file the app couldn't read, set
   aside instead of written over (if there is one).
 - \`logs\\<project id>.log\`: what a project printed the last time the PC app

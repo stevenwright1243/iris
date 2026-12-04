@@ -14,6 +14,7 @@ import path from 'node:path';
 import { t3Code } from './t3-code';
 import {
   closeWindow,
+  foregroundRoot,
   monitors,
   mouseButton,
   moveCursorTo,
@@ -25,7 +26,13 @@ import {
   terminateIfSame,
   turnWheel,
   typeUnicode,
+  windowClassName,
 } from './win32';
+import {
+  explorerFolderCommand,
+  folderIn,
+  openInExplorerCommand,
+} from './explorer-folder';
 import { appVolumeCommand, volumeNotice } from './app-volume';
 import { playPauseWay, togglePlayPauseCommand } from './media-session';
 import { protonVpnPort } from './proton-vpn';
@@ -36,6 +43,7 @@ import {
   setVlcTrack,
   vlcOpenFile,
   vlcState,
+  startDetached,
   withVlc,
 } from './vlc';
 import { windowMover } from './window-mover';
@@ -622,12 +630,84 @@ interface Listed {
   t: number;
 }
 
+// File Explorer's windows' class (the taskbar's is Shell_TrayWnd, the
+// desktop's Progman or WorkerW, all explorer.exe's too).
+const EXPLORER_CLASS = 'CabinetWClass';
+
+// The File Explorer window in focus, or undefined.
+const explorerInFocus = () => {
+  const root = foregroundRoot();
+  return root !== 0 && windowClassName(root) === EXPLORER_CLASS
+    ? root
+    : undefined;
+};
+
+const isFolder = (folder: string) => {
+  try {
+    return fs.statSync(folder).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
 export const realWindowsPort = (): RealWindowsPort => {
   const powerShell = powerShellSession();
-  // A second one for media sessions, so a slow one never holds up the
-  // process list (asked every 2 s).
+  // A second one for media sessions and File Explorer's windows, so a slow
+  // one never holds up the process list (asked every 2 s).
   const mediaShell = powerShellSession();
+  const askMedia = (command: string, what: string) =>
+    mediaShell.ask(command).catch((error: unknown) => {
+      console.error(`${what} went wrong:`, error);
+      return '';
+    });
   return {
+    // explorer.exe is also the taskbar and the desktop, which aren't apps.
+    focusedProgram: () => {
+      const exe = programInFront();
+      if (!exe) {
+        return undefined;
+      }
+      const name = path.win32.basename(exe).replace(/\.exe$/i, '');
+      if (name.toLowerCase() === 'explorer' && !explorerInFocus()) {
+        return undefined;
+      }
+      return { name, exe };
+    },
+    explorerFolder: async () => {
+      const hwnd = explorerInFocus();
+      if (hwnd === undefined) {
+        return undefined;
+      }
+      const answer = await askMedia(
+        explorerFolderCommand(hwnd),
+        "Reading File Explorer's folder",
+      );
+      const folder = folderIn(answer);
+      if (answer.includes('error ')) {
+        console.error(
+          `File Explorer's folder couldn't be read: ${answer.trim()}`,
+        );
+      }
+      return folder && isFolder(folder) ? folder : undefined;
+    },
+    openInExplorer: async (folder) => {
+      const hwnd = explorerInFocus();
+      if (hwnd !== undefined) {
+        const answer = await askMedia(
+          openInExplorerCommand(hwnd, folder),
+          'Opening a folder in File Explorer',
+        );
+        if (/^ok$/m.test(answer)) {
+          return true;
+        }
+        console.error(`File Explorer didn't open ${folder}: ${answer.trim()}`);
+      }
+      return startDetached(
+        path.join(process.env.SystemRoot ?? 'C:\\Windows', 'explorer.exe'),
+        [folder],
+      );
+    },
+    folderExists: isFolder,
     appVolume: async (what) => {
       const program = programInFront()
         ?.split('\\')

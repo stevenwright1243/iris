@@ -1,0 +1,209 @@
+// Seam 1: the PC app's server, driven the way the phone app drives it. These
+// tests are the Picture page's app button, on `/picture`: the app in focus,
+// told live, and File Explorer's menu of folder shortcuts. The fake Windows
+// port says what's in focus and records the folders opened (test-server.ts).
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  CHROME,
+  example,
+  fake,
+  inputRecords,
+  openPicture,
+  PHONE,
+  restart,
+  STARTING_FOLDERS,
+  useServerHarness,
+  writeSettings,
+} from './test-server';
+
+useServerHarness();
+
+const openViewer = async () => {
+  const opened = await openPicture();
+  if (opened.status !== 'open') {
+    throw new Error(`the picture's WebSocket was refused (${opened.status})`);
+  }
+  expect(await opened.next()).toEqual(example('picture-lg.json'));
+  const send = (message: unknown) =>
+    opened.socket.send(JSON.stringify(message));
+  return { ...opened, send };
+};
+
+const notice = (message: string) => ({ type: 'notice', message });
+const folders = (list: string[], recent: string[] = []) => ({
+  type: 'explorerFolders',
+  folders: list,
+  recent,
+});
+const DESKTOP = STARTING_FOLDERS[0]!;
+const TORRENTS = STARTING_FOLDERS[1]!;
+
+// A watch history of three episodes of one series, then two films, newest
+// first, saved before the PC app starts.
+const GURREN = 'D:\\Torrents\\Gurren Lagann (2007)\\Season 1';
+const SPIRITED = 'D:\\Torrents\\Spirited Away (2001)';
+const MONONOKE = 'D:\\Torrents\\Princess Mononoke (1997)';
+const watched = (file: string) => ({
+  file,
+  name: path.win32.basename(file),
+  watchedAt: '2026-12-04T00:00:00.000Z',
+});
+const withWatchHistory = async (files: string[]) => {
+  writeSettings({ allowedPhone: PHONE, watchHistory: files.map(watched) });
+  await restart();
+};
+const HISTORY = [
+  `${GURREN}\\Episode 3.mkv`,
+  `${GURREN}\\Episode 2.mkv`,
+  `${SPIRITED}\\Spirited Away.mkv`,
+  `${GURREN}\\Episode 1.mkv`,
+  `${MONONOKE}\\Princess Mononoke.mkv`,
+];
+
+const savedFolders = () =>
+  (
+    JSON.parse(
+      fs.readFileSync(path.join(fake.folder, 'settings.json'), 'utf8'),
+    ) as { explorerFolders?: string[] }
+  ).explorerFolders;
+
+describe('the app in focus', () => {
+  it('is told once asked, with its icon, and again when it changes', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'watchFocusedApp' });
+    expect(await viewer.next()).toEqual(example('picture-focused-app.json'));
+    fake.focusedProgram = { name: 'chrome', exe: CHROME.exe };
+    expect(await viewer.next()).toEqual({
+      type: 'focusedApp',
+      name: 'chrome',
+      exe: CHROME.exe,
+      icon: Buffer.from(`icon 0 of ${CHROME.exe}`).toString('base64'),
+    });
+    fake.focusedProgram = undefined;
+    expect(await viewer.next()).toEqual({
+      type: 'focusedApp',
+      name: null,
+      exe: null,
+      icon: null,
+    });
+  });
+
+  it("makes each program's icon once", async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'watchFocusedApp' });
+    await viewer.next();
+    fake.focusedProgram = undefined;
+    await viewer.next();
+    fake.focusedProgram = { name: 'Discord', exe: fake.programs[1]!.exe };
+    expect(await viewer.next()).toEqual(example('picture-focused-app.json'));
+    expect(fake.iconRequests).toHaveLength(1);
+  });
+
+  it("isn't told unless the viewer asks", async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'askExplorerFolders' });
+    // The first message after asking is the answer, not the app in focus.
+    expect(await viewer.next()).toEqual(folders(STARTING_FOLDERS));
+  });
+});
+
+describe("File Explorer's menu", () => {
+  it("starts with the starting folders, and the last watched videos' folders", async () => {
+    await withWatchHistory(HISTORY);
+    const viewer = await openViewer();
+    viewer.send({ type: 'askExplorerFolders' });
+    // Three episodes of one series and two films: three folders.
+    expect(await viewer.next()).toEqual(
+      folders(STARTING_FOLDERS, [GURREN, SPIRITED, MONONOKE]),
+    );
+  });
+
+  it('keeps five of the last watched folders, only ones still there', async () => {
+    const more = ['E:\\A', 'E:\\B', 'E:\\C', 'E:\\D'].map(
+      (folder) => `${folder}\\video.mkv`,
+    );
+    await withWatchHistory([...HISTORY, ...more]);
+    fake.missingFiles = [SPIRITED];
+    const viewer = await openViewer();
+    viewer.send({ type: 'askExplorerFolders' });
+    expect(await viewer.next()).toEqual(
+      folders(STARTING_FOLDERS, [GURREN, MONONOKE, 'E:\\A', 'E:\\B', 'E:\\C']),
+    );
+  });
+
+  it('opens a last watched folder as it does a shortcut', async () => {
+    await withWatchHistory(HISTORY);
+    const viewer = await openViewer();
+    viewer.send({ type: 'openExplorerFolder', folder: SPIRITED });
+    expect(await inputRecords(1)).toEqual([{ explorer: SPIRITED }]);
+  });
+
+  it('adds the folder the File Explorer window in focus shows', async () => {
+    const viewer = await openViewer();
+    fake.explorerFolder = 'C:\\AI';
+    viewer.send({ type: 'addExplorerFolder' });
+    expect(await viewer.next()).toEqual(
+      folders([...STARTING_FOLDERS, 'C:\\AI']),
+    );
+    expect(await viewer.next()).toEqual(notice('AI added'));
+    expect(savedFolders()).toEqual([...STARTING_FOLDERS, 'C:\\AI']);
+  });
+
+  it('says so when no File Explorer window is in focus', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'addExplorerFolder' });
+    expect(await viewer.next()).toEqual(
+      notice('No File Explorer window in focus shows a folder'),
+    );
+  });
+
+  it('adds a folder picked on the phone, tidied, only if it is there', async () => {
+    const viewer = await openViewer();
+    viewer.send({
+      type: 'addExplorerFolder',
+      folder: 'C:/Users/me/Downloads/',
+    });
+    expect(await viewer.next()).toEqual(
+      folders([...STARTING_FOLDERS, 'C:\\Users\\me\\Downloads']),
+    );
+    expect(await viewer.next()).toEqual(notice('Downloads added'));
+    fake.missingFiles = ['E:\\Gone'];
+    viewer.send({ type: 'addExplorerFolder', folder: 'E:\\Gone' });
+    expect(await viewer.next()).toEqual(notice("That folder isn't there"));
+    viewer.send({ type: 'addExplorerFolder', folder: 'relative\\folder' });
+    expect(await viewer.next()).toEqual(notice("That folder isn't there"));
+  });
+
+  it("doesn't add a folder twice", async () => {
+    const viewer = await openViewer();
+    viewer.send({ ...(example('picture-add-explorer-folder.json') as object) });
+    expect(await viewer.next()).toEqual(notice('Torrents is already there'));
+    expect(await viewer.next()).toEqual(folders(STARTING_FOLDERS));
+  });
+
+  it('removes one', async () => {
+    const viewer = await openViewer();
+    viewer.send(example('picture-remove-explorer-folder.json'));
+    expect(await viewer.next()).toEqual(folders([DESKTOP]));
+    expect(savedFolders()).toEqual([DESKTOP]);
+  });
+
+  it('opens a saved one, and only one the menu shows', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'openExplorerFolder', folder: 'C:\\Windows' });
+    viewer.send(example('picture-open-explorer-folder.json'));
+    expect(await inputRecords(1)).toEqual([{ explorer: TORRENTS }]);
+  });
+
+  it("says so when a saved one isn't there any more", async () => {
+    const viewer = await openViewer();
+    fake.missingFiles = [TORRENTS];
+    viewer.send(example('picture-open-explorer-folder.json'));
+    expect(await viewer.next()).toEqual(
+      notice("Torrents isn't there any more"),
+    );
+    expect(fake.input).toEqual([]);
+  });
+});

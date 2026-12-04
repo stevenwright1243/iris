@@ -3,6 +3,7 @@ package io.github.stevenwright1243.iris.ui.picture
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.stevenwright1243.iris.data.DragStage
+import io.github.stevenwright1243.iris.data.FolderListing
 import io.github.stevenwright1243.iris.data.LgMode
 import io.github.stevenwright1243.iris.data.ModifierName
 import io.github.stevenwright1243.iris.data.MouseButton
@@ -18,6 +19,7 @@ import io.github.stevenwright1243.iris.data.View
 import io.github.stevenwright1243.iris.data.VlcButton
 import io.github.stevenwright1243.iris.data.VlcTrackKind
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
+import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowser
 import io.github.stevenwright1243.iris.watch.WarningWatch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,7 +43,8 @@ class PictureViewModel(
     PictureTouchActions,
     KeysBarActions,
     PanelRowActions,
-    VlcPanelActions {
+    VlcPanelActions,
+    ExplorerMenuActions {
     private val session = PictureSession(pcAddress, transport, picture)
 
     /** The shortcut switch shown in the zoom pad (Voice), under the LG's resolution button. */
@@ -216,6 +219,28 @@ class PictureViewModel(
         quadrant: Quadrant,
         exe: String?,
     ) = session.setQuadrantApp(quadrant, exe)
+
+    // The app button: the app in focus on the PC, and File Explorer's menu,
+    // whose folders can be picked with the phone's folder browser.
+    val focusedApp = session.focusedApp
+    val explorerFolders = session.explorerFolders
+    val folderBrowser = FolderBrowser(pcLink, viewModelScope)
+
+    override fun askExplorerFolders() = session.askExplorerFolders()
+
+    override fun addExplorerFolder(folder: String?) = session.addExplorerFolder(folder)
+
+    override fun removeExplorerFolder(folder: String) = session.removeExplorerFolder(folder)
+
+    override fun openExplorerFolder(folder: String) = session.openExplorerFolder(folder)
+
+    override fun browseForFolder() = folderBrowser.open("")
+
+    /** The folder browser's pick: added to File Explorer's menu. */
+    fun useFolder(listing: FolderListing) {
+        folderBrowser.close()
+        session.addExplorerFolder(listing.folder)
+    }
 
     // How many places show the picture now (the page, the in-app floating
     // player): it goes out of sight only when none does, so handing it from

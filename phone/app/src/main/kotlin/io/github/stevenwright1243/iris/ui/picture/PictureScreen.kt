@@ -63,6 +63,7 @@ import io.github.stevenwright1243.iris.data.PictureKeyName
 import io.github.stevenwright1243.iris.data.PictureState
 import io.github.stevenwright1243.iris.data.View
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
+import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowserDialog
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
 import kotlin.math.abs
@@ -103,8 +104,24 @@ fun PictureScreen(
     val watchHistory by viewModel.watchHistory.collectAsStateWithLifecycle()
     // Whether the Quadrants' apps panel is open (closed each time the page opens).
     var panelOpen by rememberSaveable { mutableStateOf(false) }
-    // Whether the VLC panel is open (one panel at a time).
-    var vlcOpen by rememberSaveable { mutableStateOf(false) }
+    // The app button's menu open, if any (one panel at a time), and what
+    // the button shows: the app in focus on the PC.
+    var appMenu by rememberSaveable { mutableStateOf<AppMenu?>(null) }
+    val focusedApp by viewModel.focusedApp.collectAsStateWithLifecycle()
+    val explorerFolders by viewModel.explorerFolders.collectAsStateWithLifecycle()
+    val browsing by viewModel.folderBrowser.state.collectAsStateWithLifecycle()
+    // `?.let`: only while the folder browser is open (File Explorer's menu's
+    // Pick a folder).
+    browsing?.let {
+        FolderBrowserDialog(
+            browsing = it,
+            useLabel = stringResource(R.string.add_this_folder),
+            onGo = viewModel.folderBrowser::go,
+            onUse = viewModel::useFolder,
+            onRetry = viewModel.folderBrowser::retry,
+            onClose = viewModel.folderBrowser::close,
+        )
+    }
     val vlc by viewModel.vlc.collectAsStateWithLifecycle()
     val library by viewModel.library.collectAsStateWithLifecycle()
     val titleVideos by viewModel.titleVideos.collectAsStateWithLifecycle()
@@ -219,7 +236,7 @@ fun PictureScreen(
                                 onPanel = { open ->
                                     if (open) viewModel.askQuadrantChoices()
                                     panelOpen = open
-                                    vlcOpen = false
+                                    appMenu = null
                                 },
                                 // The gap to the picture is Hermit Purple's, 4%
                                 // of the width, less the column's own spacing.
@@ -278,11 +295,9 @@ fun PictureScreen(
                             modifier = Modifier.padding(horizontal = 16.dp),
                         ) {
                             PanelRows(
-                                webAddresses = webAddresses,
                                 protonVpn = protonVpn,
                                 watchHistory = watchHistory,
                                 actions = viewModel,
-                                onOpened = { panelOpen = false },
                             )
                             // The picture's settings and readout, folded away
                             // under the watch history (the user's ask,
@@ -301,16 +316,44 @@ fun PictureScreen(
                         }
                         return@Column
                     }
-                    if (vlcOpen) {
-                        VlcPanel(
-                            vlc = vlc,
-                            library = library,
-                            titleVideos = titleVideos,
-                            actions = viewModel,
-                            onClose = { vlcOpen = false },
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                        return@Column
+                    // The app button's menu, in the controls' place.
+                    val closeMenu = { appMenu = null }
+                    when (appMenu) {
+                        AppMenu.Chrome -> {
+                            ChromeMenu(
+                                addresses = webAddresses.orEmpty(),
+                                actions = viewModel,
+                                onClose = closeMenu,
+                                onOpened = closeMenu,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                            return@Column
+                        }
+
+                        AppMenu.Explorer -> {
+                            ExplorerMenu(
+                                menu = explorerFolders,
+                                actions = viewModel,
+                                onClose = closeMenu,
+                                onOpened = closeMenu,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                            return@Column
+                        }
+
+                        AppMenu.Vlc -> {
+                            VlcPanel(
+                                vlc = vlc,
+                                library = library,
+                                titleVideos = titleVideos,
+                                actions = viewModel,
+                                onClose = closeMenu,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                            return@Column
+                        }
+
+                        null -> {}
                     }
                     TypingRow(
                         text = typed,
@@ -327,7 +370,6 @@ fun PictureScreen(
                         bounds = bounds,
                         onMiddle = viewModel::centreOrWhole,
                     )
-                    val vlcLabel = stringResource(R.string.key_vlc)
                     val theaterLabel = stringResource(R.string.key_theater)
                     KeysBar(
                         modifiers,
@@ -338,17 +380,18 @@ fun PictureScreen(
                         leading = {
                             IconKey(ZoomPadIcons.Theater, theaterLabel) {
                                 panelOpen = false
-                                vlcOpen = false
+                                appMenu = null
                                 viewModel.setTheater(true)
                             }
                         },
                         extra =
                             listOf(
                                 {
-                                    // The VLC panel, in the controls' place.
-                                    Key(vlcLabel) {
+                                    // The app button, where VLC's button was:
+                                    // the menu of the app in focus.
+                                    AppKey(focusedApp, open = false) { menu ->
                                         panelOpen = false
-                                        vlcOpen = true
+                                        appMenu = menu
                                     }
                                 },
                             ),

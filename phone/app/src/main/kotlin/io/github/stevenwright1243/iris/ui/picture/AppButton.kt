@@ -1,0 +1,209 @@
+package io.github.stevenwright1243.iris.ui.picture
+
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.data.PictureExplorerFolders
+import io.github.stevenwright1243.iris.data.PictureFocusedApp
+
+// The app button (the user's ask, 2026-12-04): the keys bar's button that
+// follows the app in focus on the PC, showing its icon, and opens that app's
+// menu in the controls' place: Chrome's web addresses, File Explorer's
+// folders, VLC's panel. An app with no menu shows its icon greyed out.
+
+/** The apps with a menu on the app button. */
+enum class AppMenu { Chrome, Explorer, Vlc }
+
+/** The menu for the program named [name] (its file's name, no `.exe`), if it has one. */
+fun appMenuFor(name: String?): AppMenu? =
+    when (name?.lowercase()) {
+        "chrome" -> AppMenu.Chrome
+        "explorer" -> AppMenu.Explorer
+        "vlc" -> AppMenu.Vlc
+        else -> null
+    }
+
+// Greyed out: the icon's colours drained, and faded as a disabled button's
+// content is.
+private val GREY = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+
+/**
+ * The app button: [app]'s icon, opening its menu ([onOpen]) if it has one;
+ * greyed out, doing nothing, if not. [open] lights it while its menu shows.
+ */
+@Composable
+fun RowScope.AppKey(
+    app: PictureFocusedApp,
+    open: Boolean,
+    onOpen: (AppMenu) -> Unit,
+) {
+    val menu = appMenuFor(app.name)
+    // Decoded once per icon. (`runCatching`: a broken one shows no icon.)
+    val icon: ImageBitmap? =
+        remember(app.icon) {
+            app.icon?.let { text ->
+                runCatching {
+                    val bytes = Base64.decode(text, Base64.DEFAULT)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                }.getOrNull()
+            }
+        }
+    val label =
+        when {
+            app.name == null -> stringResource(R.string.app_button_nothing)
+            menu == null -> stringResource(R.string.app_button_none, app.name)
+            else -> stringResource(R.string.app_button, app.name)
+        }
+    val colors = if (open) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()
+    Button(
+        onClick = { menu?.let(onOpen) },
+        enabled = menu != null,
+        colors = colors,
+        shape = KEY_SHAPE,
+        contentPadding = PaddingValues(0.dp),
+        modifier = Modifier.weight(1f).height(KEY_HEIGHT).semantics { contentDescription = label },
+    ) {
+        val faded = if (menu == null) Modifier.alpha(0.5f) else Modifier
+        if (icon != null) {
+            Image(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(32.dp).then(faded),
+                colorFilter = if (menu == null) GREY else null,
+            )
+        } else {
+            Text(
+                app.name ?: stringResource(R.string.app_none_short),
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private val ROW_SHAPE = RoundedCornerShape(12.dp)
+
+/** What File Explorer's menu does on the PC. */
+interface ExplorerMenuActions {
+    fun askExplorerFolders()
+
+    /** Adds [folder], or (null) the folder File Explorer in focus shows. */
+    fun addExplorerFolder(folder: String?)
+
+    fun removeExplorerFolder(folder: String)
+
+    fun openExplorerFolder(folder: String)
+
+    /** Opens the phone's folder browser, to pick a folder to add. */
+    fun browseForFolder()
+}
+
+/**
+ * File Explorer's menu ([menu] null until the PC app has said): the folder
+ * shortcuts, each its name over its path with ✕ to remove it, then the
+ * folders of the videos last watched; each opens in the File Explorer
+ * window in focus ([onOpened] is told, so the menu can close). Then adding
+ * a shortcut: the folder File Explorer shows, or one picked.
+ */
+@Composable
+fun ExplorerMenu(
+    menu: PictureExplorerFolders?,
+    actions: ExplorerMenuActions,
+    onClose: () -> Unit,
+    onOpened: () -> Unit,
+    modifier: Modifier = Modifier,
+) = Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LaunchedEffect(Unit) { actions.askExplorerFolders() }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.file_explorer), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        OutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) }
+    }
+    val open = { folder: String ->
+        actions.openExplorerFolder(folder)
+        onOpened()
+    }
+    if (menu?.folders?.isEmpty() == true) {
+        Text(stringResource(R.string.no_explorer_folders), style = MaterialTheme.typography.bodyMedium)
+    }
+    for (folder in menu?.folders.orEmpty()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FolderButton(folder, Modifier.weight(1f)) { open(folder) }
+            val removeLabel = stringResource(R.string.remove_explorer_folder, folderName(folder))
+            IconButton(
+                onClick = { actions.removeExplorerFolder(folder) },
+                modifier = Modifier.semantics { contentDescription = removeLabel },
+            ) {
+                Text("✕")
+            }
+        }
+    }
+    val recent = menu?.recent.orEmpty()
+    if (recent.isNotEmpty()) {
+        Text(stringResource(R.string.recently_watched_folders), style = MaterialTheme.typography.titleMedium)
+        for (folder in recent) FolderButton(folder, Modifier.fillMaxWidth()) { open(folder) }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { actions.addExplorerFolder(null) }, modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.add_shown_folder), maxLines = 2)
+        }
+        Button(onClick = actions::browseForFolder, modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.add_picked_folder), maxLines = 2)
+        }
+    }
+}
+
+// A folder, its name over its path.
+@Composable
+private fun FolderButton(
+    folder: String,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    FilledTonalButton(onClick = onClick, shape = ROW_SHAPE, modifier = modifier) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(
+                folderName(folder),
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(folder, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** A folder's own name: its path's last part (a drive's `D:`). */
+fun folderName(folder: String): String = folder.split('\\').lastOrNull { it.isNotEmpty() } ?: folder

@@ -1,0 +1,80 @@
+// File Explorer's menu on the Picture page: the folder the File Explorer
+// window in focus shows, and opening a folder in it. Windows lists every
+// File Explorer window (each tab, since Windows 11 has tabs) through the
+// Shell's COM object, Shell.Application; a tab is matched to its window by
+// the window's handle, and the tab in front by its ShellTabWindowClass
+// child window (the first one is the tab shown), asked of each tab through
+// IServiceProvider and IShellBrowser (the way AutoHotkey's users find the
+// active tab). A small C# class does that, compiled once per PowerShell
+// session (Add-Type), on one line since the session takes one line a
+// command; it runs on PowerShell's own thread, which is single-threaded, as
+// the Shell's COM objects want.
+
+// Only the COM methods it calls are written out; `GetWindow` is the first
+// method of IShellBrowser (from IOleWindow), so the rest can be left off.
+const TABS = [
+  'using System; using System.Reflection; using System.Runtime.InteropServices;',
+  'namespace IrisExplorer {',
+  '[ComImport, Guid("6D5140C1-7436-11CE-8034-00AA006009FA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IComServiceProvider { [PreserveSig] int QueryService(ref Guid service, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object found); }',
+  '[ComImport, Guid("000214E2-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IShellBrowser { [PreserveSig] int GetWindow(out IntPtr hwnd); }',
+  'public static class Tabs {',
+  '[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);',
+  'static object Get(object o, string name) { return o.GetType().InvokeMember(name, BindingFlags.GetProperty, null, o, null); }',
+  'static object Call(object o, string name, params object[] args) { return o.GetType().InvokeMember(name, BindingFlags.InvokeMethod, null, o, args); }',
+  // The tab in front in the window `hwnd`, or null.
+  'static object Front(long hwnd) {',
+  'IntPtr shown = FindWindowEx(new IntPtr(hwnd), IntPtr.Zero, "ShellTabWindowClass", null);',
+  'object shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")); object windows = Call(shell, "Windows"); int count = (int)Get(windows, "Count");',
+  'var browser = new Guid("4C96BE40-915C-11CF-99D3-00AA004AE837"); var iid = typeof(IShellBrowser).GUID;',
+  'for (int i = 0; i < count; i++) { object tab; long at; try { tab = Call(windows, "Item", i); if (tab == null) continue; at = Convert.ToInt64(Get(tab, "HWND")); } catch { continue; }',
+  'if (at != hwnd) continue; if (shown == IntPtr.Zero) return tab;',
+  'object found; IntPtr its; if (((IComServiceProvider)tab).QueryService(ref browser, ref iid, out found) == 0 && ((IShellBrowser)found).GetWindow(out its) == 0 && its == shown) return tab; }',
+  'return null; }',
+  'public static string Folder(long hwnd) { object tab = Front(hwnd); if (tab == null) return "none"; try { return "path " + (string)Get(Get(Get(Get(tab, "Document"), "Folder"), "Self"), "Path"); } catch (Exception e) { return "error " + e.Message; } }',
+  'public static string Open(long hwnd, string path) { object tab = Front(hwnd); if (tab == null) return "none"; try { Call(tab, "Navigate2", path); return "ok"; } catch (Exception e) { return "error " + e.Message; } } } }',
+].join(' ');
+
+// PowerShell's single-quoted text: a quote inside is doubled.
+const quoted = (text: string) => `'${text.replaceAll("'", "''")}'`;
+
+const compile = `if (-not ('IrisExplorer.Tabs' -as [type])) { Add-Type -TypeDefinition ${quoted(TABS)} }`;
+
+/**
+ * The PowerShell line that answers the folder the File Explorer window
+ * `hwnd` shows in its tab in front: `path <folder>`, `none` with no such
+ * window, or `error <why>`.
+ */
+export const explorerFolderCommand = (hwnd: number) =>
+  `${compile}; [IrisExplorer.Tabs]::Folder(${Math.trunc(hwnd)})`;
+
+/**
+ * The PowerShell line that opens `folder` in the File Explorer window
+ * `hwnd`'s tab in front: answers `ok`, `none` with no such window, or
+ * `error <why>`.
+ */
+export const openInExplorerCommand = (hwnd: number, folder: string) =>
+  `${compile}; [IrisExplorer.Tabs]::Open(${Math.trunc(hwnd)}, ${quoted(folder)})`;
+
+/** The folder in the class's answer to `explorerFolderCommand`, if any. */
+export const folderIn = (answer: string) => {
+  const found = /^path (.+)$/m.exec(answer);
+  return found ? found[1]!.trim() : undefined;
+};
+
+/** A folder's own name, for notices: its last part (a drive's `D:`). */
+export const folderName = (folder: string) =>
+  folder.split('\\').filter(Boolean).pop() ?? folder;
+
+/**
+ * A folder as the menu keeps it: Windows' own form (backslashes), without a
+ * trailing one except a drive's (`D:\`); undefined unless it's a full path
+ * on a drive or a network share.
+ */
+export const folderPath = (typed: string) => {
+  const trimmed = typed.trim().replaceAll('/', '\\');
+  if (!/^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)/.test(trimmed)) {
+    return undefined;
+  }
+  const single = trimmed.replace(/(?<!^)\\{2,}/g, '\\');
+  return /^[A-Za-z]:\\$/.test(single) ? single : single.replace(/\\+$/, '');
+};

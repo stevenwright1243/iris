@@ -29,6 +29,7 @@ import {
 } from './picture';
 import { pictureInputs } from './picture-input';
 import { appControls, type AppControlsOptions } from './quadrant-apps';
+import { watchFocusedApp } from './focused-app';
 import { videoLibrary } from './video-library';
 import type { PixelRect, TailnetDevice, WindowsPort } from './windows-port';
 
@@ -72,6 +73,8 @@ interface ServerOptions {
   appOptions?: AppControlsOptions;
   /** The video library's folder (the user's torrents folder unless given). */
   videosFolder?: string;
+  /** How often the app in focus is looked at (tests make it short). */
+  focusEveryMs?: number;
 }
 
 /**
@@ -187,6 +190,7 @@ export const startServer = ({
   lgWhileViewing,
   appOptions,
   videosFolder,
+  focusEveryMs,
 }: ServerOptions): RunningServer => {
   // The caller at `address`, if it's the allowed phone. A lookup that fails
   // counts as no.
@@ -333,6 +337,9 @@ export const startServer = ({
     appOptions,
   );
 
+  // The app in focus, for the phone's app button, once the viewer asks.
+  const focusWatch = watchFocusedApp(windows, toViewer, focusEveryMs);
+
   // The zoom pad's resolution buttons. After the LG's resolution changes,
   // the picture starts afresh, captured at the new size.
   const changeLg = async (mode: LgMode) => {
@@ -413,6 +420,8 @@ export const startServer = ({
     // A new viewer starts with every modifier off (one may have been left
     // locked), as Hermit Purple's page did on loading.
     input.releaseModifiers();
+    // It asks for the app in focus itself, if it wants it.
+    focusWatch.stop();
     client.on('message', (data) => {
       const message = pictureMessageIn(String(data));
       if (viewer !== client || !message) {
@@ -424,6 +433,8 @@ export const startServer = ({
         apps.take(message);
       } else if (message.type === 'lgResolution') {
         void changeLg(message.mode);
+      } else if (message.type === 'watchFocusedApp') {
+        focusWatch.start();
       } else {
         input.take(message);
       }
@@ -433,6 +444,7 @@ export const startServer = ({
         viewer = undefined;
         picture.stop();
         input.stop();
+        focusWatch.stop();
         if (lgWhileViewing && !closed) {
           putBackTimer = setTimeout(
             () => void putLgBack(),
@@ -587,6 +599,7 @@ export const startServer = ({
         picture.stop();
       }
       input.stop();
+      focusWatch.stop();
       // The LG back as the user had it, straight away: the PC app quitting
       // doesn't wait for this, but Windows changes the mode before its
       // first wait.

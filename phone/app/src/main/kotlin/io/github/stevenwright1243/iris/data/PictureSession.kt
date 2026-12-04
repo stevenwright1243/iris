@@ -279,6 +279,22 @@ class PictureSession(
 
     fun playFromLibrary(file: String) = sendControl(PicturePlayFromLibrary(file))
 
+    // The app button: the app in focus on the PC (told live once connected),
+    // and File Explorer's menu of folder shortcuts.
+    private val mutableFocusedApp = MutableStateFlow(PictureFocusedApp())
+    val focusedApp: StateFlow<PictureFocusedApp> = mutableFocusedApp.asStateFlow()
+    private val mutableExplorerFolders = MutableStateFlow<PictureExplorerFolders?>(null)
+    val explorerFolders: StateFlow<PictureExplorerFolders?> = mutableExplorerFolders.asStateFlow()
+
+    fun askExplorerFolders() = sendControl(PictureAskExplorerFolders)
+
+    /** Adds [folder] (picked on the phone), or the folder File Explorer in focus shows (null). */
+    fun addExplorerFolder(folder: String?) = sendControl(PictureAddExplorerFolder(folder))
+
+    fun removeExplorerFolder(folder: String) = sendControl(PictureRemoveExplorerFolder(folder))
+
+    fun openExplorerFolder(folder: String) = sendControl(PictureOpenExplorerFolder(folder))
+
     // The controls for the LG's apps go whenever the PC app is connected,
     // picture or not: the PC app answers what they did in words.
     private fun sendControl(message: PictureFromPhone) {
@@ -340,6 +356,9 @@ class PictureSession(
         outgoing = out
         // The PC app lets go of every modifier for a new viewer.
         mutableModifiers.value = PictureModifiers()
+        // And tells the app in focus, once asked: first thing, so the app
+        // button follows it.
+        out.trySend(encodePictureFromPhone(PictureWatchFocusedApp))
         return try {
             val code =
                 supervisorScope {
@@ -397,6 +416,14 @@ class PictureSession(
 
             is PictureFocusedWindow -> {
                 centreOnFocused(message.middle)
+            }
+
+            is PictureFocusedApp -> {
+                mutableFocusedApp.value = message
+            }
+
+            is PictureExplorerFolders -> {
+                mutableExplorerFolders.value = message
             }
 
             is PictureWebAddresses -> {

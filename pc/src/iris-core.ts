@@ -176,6 +176,10 @@ export interface IrisCore {
   watchHistory(): WatchedVideo[];
   /** Puts a video at the top of the watch history, once, keeping the last 20. */
   recordWatched(video: WatchedVideo): Answer;
+  /** File Explorer's menu's folder shortcuts, in order. */
+  explorerFolders(): string[];
+  /** Saves the folder shortcuts (the whole list, as the menu changes it). */
+  setExplorerFolders(folders: string[]): Answer;
   /** Stops watching the settings file, the process list and the threads. */
   close(): void;
 }
@@ -204,6 +208,12 @@ export interface IrisCoreOptions {
    * scratch data folder finds none).
    */
   hermitPurpleFolder?: string;
+  /**
+   * File Explorer's menu's folder shortcuts until the user changes them
+   * (none unless given; the real app gives the Desktop, the videos folder
+   * and C:\AI, the user's ask, 2026-12-04).
+   */
+  startingFolders?: string[];
 }
 
 // How long to wait after the settings file changes before reading it, so
@@ -385,6 +395,7 @@ export const createIrisCore = (
     checkMs = CHECK_MS,
     threadsMs = THREADS_MS,
     hermitPurpleFolder = path.join(path.dirname(folder), 'Hermit Purple'),
+    startingFolders = [],
   }: IrisCoreOptions = {},
 ): IrisCore => {
   let settings = readSettings(folder);
@@ -498,13 +509,18 @@ export const createIrisCore = (
   // One of the Picture page's picks. The first time, with none saved, it's
   // copied from Hermit Purple's settings (only read) and saved, unless the
   // file has some by now; if it can't be saved just now, it's copied again
-  // next time.
+  // next time. (File Explorer's folders, which Hermit Purple hadn't, start
+  // as `startingFolders`.)
   const pick = <K extends keyof Picks>(key: K): Picks[K] => {
     const saved = settings[key];
     if (saved) {
       return saved as Picks[K];
     }
-    const copied = hermitPurplePicks(hermitPurpleFolder)[key];
+    const first: Picks = {
+      ...hermitPurplePicks(hermitPurpleFolder),
+      explorerFolders: startingFolders,
+    };
+    const copied = first[key];
     save((file, now) =>
       now[key] ? { saved: file } : settingPick(key, copied)(file, now),
     );
@@ -881,6 +897,9 @@ export const createIrisCore = (
       );
     },
     watchHistory: () => pick('watchHistory'),
+    explorerFolders: () => pick('explorerFolders'),
+    setExplorerFolders: (folders) =>
+      save(settingPick('explorerFolders', folders)),
     recordWatched: (video) => {
       // Once (an earlier entry for the same file goes), newest first, the
       // last 20.

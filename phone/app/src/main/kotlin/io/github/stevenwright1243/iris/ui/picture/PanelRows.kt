@@ -66,60 +66,42 @@ interface PanelRowActions {
 
 /**
  * The rows under the tiles. Each list is null until the PC app has said;
- * [protonVpn] is null while it's being looked up (or started or quit).
- * [onOpened] is told when a web address is opened, so the panel can close.
+ * [protonVpn] is null while it's being looked up (or started or quit). (The
+ * web addresses moved to Chrome's menu on the app button, the user's
+ * choice, 2026-12-04.)
  */
 @Composable
 fun PanelRows(
-    webAddresses: List<WebAddress>?,
     protonVpn: PictureProtonVpn?,
     watchHistory: List<WatchedVideo>?,
     actions: PanelRowActions,
-    onOpened: () -> Unit,
 ) {
-    var showAddresses by rememberSaveable { mutableStateOf(false) }
-    if (showAddresses) {
-        WebAddresses(
-            webAddresses.orEmpty(),
-            actions,
-            onBack = { showAddresses = false },
-            onOpened = {
-                showAddresses = false
-                onOpened()
-            },
-        )
-        return
-    }
-    FilledTonalButton(onClick = { showAddresses = true }, shape = ROW_SHAPE, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                stringResource(R.string.web_addresses),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(stringResource(R.string.web_addresses_detail), style = MaterialTheme.typography.bodyMedium)
-        }
-    }
     ProtonVpnRow(protonVpn, actions)
     WatchHistory(watchHistory, actions)
 }
 
-// The saved web addresses, each its name over its short address, with ✕
-// to remove it; then a box to type a new one. The phone's own keyboard
-// types here (Hermit Purple had to take focus on the PC for this).
+/**
+ * Chrome's menu on the app button (Hermit Purple's web addresses): the
+ * saved ones, each its name over its short address, with ✕ to remove it;
+ * then a box to type a new one. The phone's own keyboard types here (Hermit
+ * Purple had to take focus on the PC for this). Each opens in Chrome as a
+ * new tab; [onOpened] is told, so the menu can close.
+ */
 @Composable
-private fun WebAddresses(
+fun ChromeMenu(
     addresses: List<WebAddress>,
     actions: PanelRowActions,
-    onBack: () -> Unit,
+    onClose: () -> Unit,
     onOpened: () -> Unit,
-) {
+    modifier: Modifier = Modifier,
+) = Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     var address by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.web_addresses), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        OutlinedButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+        Text(stringResource(R.string.chrome), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        OutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) }
     }
+    Text(stringResource(R.string.web_addresses), style = MaterialTheme.typography.titleMedium)
     if (addresses.isEmpty()) {
         Text(stringResource(R.string.no_web_addresses), style = MaterialTheme.typography.bodyMedium)
     }

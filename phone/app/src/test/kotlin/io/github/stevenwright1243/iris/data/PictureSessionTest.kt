@@ -27,7 +27,11 @@ class PictureSessionTest {
         val host: String,
     ) {
         val toPhone = Channel<String>(Channel.UNLIMITED)
-        val sent = mutableListOf<String>()
+
+        // Everything sent but the ask for the app in focus, which every
+        // opening starts with (kept apart in `everything`).
+        val everything = mutableListOf<String>()
+        val sent get() = everything.filterNot { it.contains("\"watchFocusedApp\"") }
         val end = CompletableDeferred<Int?>()
     }
 
@@ -42,7 +46,7 @@ class PictureSessionTest {
             val connection = Connection(host)
             connections += connection
             return coroutineScope {
-                val sending = launch { for (text in outgoing) connection.sent += text }
+                val sending = launch { for (text in outgoing) connection.everything += text }
                 val reading = launch { for (text in connection.toPhone) onMessage(text) }
                 val code = connection.end.await()
                 sending.cancel()
@@ -362,6 +366,39 @@ class PictureSessionTest {
             assertTrue(session.view.value.same(View.quarter(right = false, bottom = false)))
             session.showWholeLg()
             assertTrue(session.bounds.value.same(View.WHOLE))
+        }
+
+    @Test
+    fun `asks for the app in focus first, follows it, and keeps File Explorer's folders`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            runCurrent()
+            assertEquals("""{"type":"watchFocusedApp"}""".asJson(), connection.everything.first().asJson())
+            connection.toPhone.send(ContractExamples.text("picture-focused-app.json"))
+            connection.toPhone.send(ContractExamples.text("picture-explorer-folders.json"))
+            runCurrent()
+            assertEquals("Discord", session.focusedApp.value.name)
+            assertTrue(session.focusedApp.value.icon != null)
+            assertEquals(listOf("C:\\Users\\me\\Desktop", "D:\\Torrents"), session.explorerFolders.value?.folders)
+            assertEquals(
+                listOf("D:\\Torrents\\Gurren Lagann (2007)\\Season 1", "D:\\Torrents\\Spirited Away (2001)"),
+                session.explorerFolders.value?.recent,
+            )
+            session.addExplorerFolder("D:\\Torrents")
+            session.removeExplorerFolder("D:\\Torrents")
+            session.openExplorerFolder("D:\\Torrents")
+            session.addExplorerFolder(null)
+            runCurrent()
+            assertEquals(
+                listOf(
+                    example("picture-add-explorer-folder.json"),
+                    example("picture-remove-explorer-folder.json"),
+                    example("picture-open-explorer-folder.json"),
+                    """{"type":"addExplorerFolder"}""".asJson(),
+                ),
+                connection.sentMessages,
+            )
         }
 
     @Test

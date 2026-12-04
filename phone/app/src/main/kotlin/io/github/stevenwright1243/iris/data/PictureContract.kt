@@ -806,6 +806,58 @@ data class PictureError(
     val message: String,
 ) : PictureFromPc
 
+/** Asks the PC app to tell the app in focus now and at each change, for the app button. */
+@Serializable
+@SerialName("watchFocusedApp")
+data object PictureWatchFocusedApp : PictureFromPhone
+
+/**
+ * The app in focus on the PC: its program's [name] (no `.exe`), its [exe],
+ * and its [icon] as a PNG in base64; all null with none in focus.
+ */
+@Serializable
+@SerialName("focusedApp")
+data class PictureFocusedApp(
+    val name: String? = null,
+    val exe: String? = null,
+    val icon: String? = null,
+) : PictureFromPc
+
+/**
+ * File Explorer's menu: its folder shortcuts, full paths, in order, and the
+ * folders of the videos last watched in VLC ([recent], newest first).
+ */
+@Serializable
+@SerialName("explorerFolders")
+data class PictureExplorerFolders(
+    val folders: List<String> = emptyList(),
+    val recent: List<String> = emptyList(),
+) : PictureFromPc
+
+@Serializable
+@SerialName("askExplorerFolders")
+data object PictureAskExplorerFolders : PictureFromPhone
+
+/** Adds a folder shortcut: [folder] picked on the phone, or (null) the one File Explorer in focus shows. */
+@Serializable
+@SerialName("addExplorerFolder")
+data class PictureAddExplorerFolder(
+    val folder: String? = null,
+) : PictureFromPhone
+
+@Serializable
+@SerialName("removeExplorerFolder")
+data class PictureRemoveExplorerFolder(
+    val folder: String,
+) : PictureFromPhone
+
+/** Opens a folder shortcut in the File Explorer window in focus. */
+@Serializable
+@SerialName("openExplorerFolder")
+data class PictureOpenExplorerFolder(
+    val folder: String,
+) : PictureFromPhone
+
 // As for the PC app's other messages: fields this version doesn't know are
 // skipped, and an unknown value in a field with a default becomes it.
 private val pictureJson =
