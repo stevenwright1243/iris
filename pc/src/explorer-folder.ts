@@ -31,7 +31,12 @@ const TABS = [
   'object found; IntPtr its; if (((IComServiceProvider)tab).QueryService(ref browser, ref iid, out found) == 0 && ((IShellBrowser)found).GetWindow(out its) == 0 && its == shown) return tab; }',
   'return null; }',
   'public static string Folder(long hwnd) { object tab = Front(hwnd); if (tab == null) return "none"; try { return "path " + (string)Get(Get(Get(Get(tab, "Document"), "Folder"), "Self"), "Path"); } catch (Exception e) { return "error " + e.Message; } }',
-  'public static string Open(long hwnd, string path) { object tab = Front(hwnd); if (tab == null) return "none"; try { Call(tab, "Navigate2", path); return "ok"; } catch (Exception e) { return "error " + e.Message; } } } }',
+  'public static string Open(long hwnd, string path) { object tab = Front(hwnd); if (tab == null) return "none"; try { Call(tab, "Navigate2", path); return "ok"; } catch (Exception e) { return "error " + e.Message; } }',
+  // The files selected, one `file <path>` line each, in the order the
+  // folder shows them (folders left out).
+  'public static string Selected(long hwnd) { object tab = Front(hwnd); if (tab == null) return "none"; try { object items = Call(Get(tab, "Document"), "SelectedItems"); int count = (int)Get(items, "Count"); var lines = new System.Text.StringBuilder("selected\\n");',
+  'for (int i = 0; i < count; i++) { object item = Call(items, "Item", i); if (item == null || (bool)Get(item, "IsFolder")) continue; lines.Append("file ").Append((string)Get(item, "Path")).Append("\\n"); }',
+  'return lines.ToString(); } catch (Exception e) { return "error " + e.Message; } } } }',
 ].join(' ');
 
 // PowerShell's single-quoted text: a quote inside is doubled.
@@ -54,6 +59,20 @@ export const explorerFolderCommand = (hwnd: number) =>
  */
 export const openInExplorerCommand = (hwnd: number, folder: string) =>
   `${compile}; [IrisExplorer.Tabs]::Open(${Math.trunc(hwnd)}, ${quoted(folder)})`;
+
+/**
+ * The PowerShell line that lists the files selected in the File Explorer
+ * window `hwnd`'s tab in front: `selected` then a `file <path>` line each,
+ * `none` with no such window, or `error <why>`.
+ */
+export const explorerSelectionCommand = (hwnd: number) =>
+  `${compile}; [IrisExplorer.Tabs]::Selected(${Math.trunc(hwnd)})`;
+
+/** The files in the class's answer to `explorerSelectionCommand`, or undefined if it isn't a list. */
+export const filesIn = (answer: string) =>
+  /^selected$/m.test(answer)
+    ? [...answer.matchAll(/^file (.+)$/gm)].map((found) => found[1]!.trim())
+    : undefined;
 
 /** The folder in the class's answer to `explorerFolderCommand`, if any. */
 export const folderIn = (answer: string) => {

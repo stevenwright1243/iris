@@ -129,6 +129,9 @@ interface ExplorerMenuActions {
 
     /** Opens the phone's folder browser, to pick a folder to add. */
     fun browseForFolder()
+
+    /** Plays the files selected in File Explorer in VLC, the first now and the rest queued. */
+    fun playExplorerSelection()
 }
 
 /**
@@ -154,6 +157,18 @@ fun ExplorerMenu(
     val open = { folder: String ->
         actions.openExplorerFolder(folder)
         onOpened()
+    }
+    // The files selected in File Explorer (Shift- or Ctrl-clicked there),
+    // played in VLC in the order File Explorer shows them.
+    Button(
+        onClick = {
+            actions.playExplorerSelection()
+            onOpened()
+        },
+        shape = ROW_SHAPE,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(stringResource(R.string.play_selection_in_vlc))
     }
     if (menu?.folders?.isEmpty() == true) {
         Text(stringResource(R.string.no_explorer_folders), style = MaterialTheme.typography.bodyMedium)

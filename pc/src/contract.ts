@@ -936,6 +936,14 @@ export interface PictureOpenExplorerFolder {
   folder: string;
 }
 
+/**
+ * Plays the files selected in the File Explorer window in focus in VLC, in
+ * the order File Explorer shows them: the first now, the rest queued.
+ */
+export interface PicturePlayExplorerSelection {
+  type: 'playExplorerSelection';
+}
+
 /** The Picture page's controls for the LG's apps, which answer with notices. */
 export type PictureAppControl =
   | PictureQuadrantApp
@@ -958,7 +966,8 @@ export type PictureAppControl =
   | PictureAskExplorerFolders
   | PictureAddExplorerFolder
   | PictureRemoveExplorerFolder
-  | PictureOpenExplorerFolder;
+  | PictureOpenExplorerFolder
+  | PicturePlayExplorerSelection;
 
 /** What the phone app does on the PC through the picture: clicks and keys. */
 export type PictureInput =

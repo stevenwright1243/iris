@@ -242,6 +242,9 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     `picture-open-explorer-folder.json` opens a saved one in the File
     Explorer window in focus (its tab in front), or a new window when none
     has focus, in its turn among the clicks.
+    `picture-play-explorer-selection.json` plays the files selected in the
+    File Explorer window in focus in VLC, in the order File Explorer shows
+    them (the first now, the rest queued), answered with a notice.
   - VLC's: the VLC panel above.
 - **The readout** (`picture-sender-stats.json`): once a second while
   connected, what the PC app's encoder is doing (see `SenderStats` in

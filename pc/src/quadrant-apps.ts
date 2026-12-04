@@ -481,6 +481,32 @@ export const appControls = (
     }
   };
 
+  // File Explorer's Play selected in VLC (the user's ask, 2026-12-04): the
+  // files selected there, read in their turn after any tap before, played
+  // in the order File Explorer shows them (the first now, the rest queued,
+  // as the video library's are).
+  const playExplorerSelection = async () => {
+    const files = await inTurn(
+      "Reading File Explorer's selection",
+      () => windows.explorerSelection(),
+      undefined,
+    );
+    if (!files) {
+      notify('No File Explorer window is in focus');
+    } else if (files.length === 0) {
+      notify('Select some videos in File Explorer first');
+    } else if (!(await windows.playVideosInVlc(files))) {
+      notify("VLC couldn't be started");
+    } else {
+      const queued = files.length - 1;
+      notify(
+        queued === 0
+          ? 'Playing in VLC'
+          : `Playing in VLC, ${queued} more queued`,
+      );
+    }
+  };
+
   // Logged rather than lost: nothing waits on these.
   const run = (what: string, action: () => Promise<void>) =>
     void action().catch((error: unknown) =>
@@ -603,6 +629,11 @@ export const appControls = (
         case 'openExplorerFolder':
           return run('Opening a folder shortcut', () =>
             openExplorerFolder(message.folder),
+          );
+        case 'playExplorerSelection':
+          return run(
+            "Playing File Explorer's selection",
+            playExplorerSelection,
           );
       }
     },

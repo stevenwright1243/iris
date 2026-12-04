@@ -30,6 +30,8 @@ import {
 } from './win32';
 import {
   explorerFolderCommand,
+  explorerSelectionCommand,
+  filesIn,
   folderIn,
   openInExplorerCommand,
 } from './explorer-folder';
@@ -708,6 +710,22 @@ export const realWindowsPort = (): RealWindowsPort => {
       );
     },
     folderExists: isFolder,
+    explorerSelection: async () => {
+      const hwnd = explorerInFocus();
+      if (hwnd === undefined) {
+        return undefined;
+      }
+      const answer = await askMedia(
+        explorerSelectionCommand(hwnd),
+        "Reading File Explorer's selection",
+      );
+      if (answer.includes('error ')) {
+        console.error(
+          `File Explorer's selection couldn't be read: ${answer.trim()}`,
+        );
+      }
+      return filesIn(answer);
+    },
     appVolume: async (what) => {
       const program = programInFront()
         ?.split('\\')

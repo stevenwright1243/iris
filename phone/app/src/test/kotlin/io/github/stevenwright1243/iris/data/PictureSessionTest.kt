@@ -389,6 +389,7 @@ class PictureSessionTest {
             session.removeExplorerFolder("D:\\Torrents")
             session.openExplorerFolder("D:\\Torrents")
             session.addExplorerFolder(null)
+            session.playExplorerSelection()
             runCurrent()
             assertEquals(
                 listOf(
@@ -396,6 +397,7 @@ class PictureSessionTest {
                     example("picture-remove-explorer-folder.json"),
                     example("picture-open-explorer-folder.json"),
                     """{"type":"addExplorerFolder"}""".asJson(),
+                    example("picture-play-explorer-selection.json"),
                 ),
                 connection.sentMessages,
             )

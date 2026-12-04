@@ -236,6 +236,7 @@
     <string name="file_explorer">File Explorer</string>
     <string name="no_explorer_folders">No folders saved yet.</string>
     <string name="recently_watched_folders">Recently watched</string>
+    <string name="play_selection_in_vlc">Play the selected videos in VLC</string>
     <string name="remove_explorer_folder">Remove %1$s</string>
     <string name="add_shown_folder">Add the folder it\'s showing</string>
     <string name="add_picked_folder">Pick a folder</string>

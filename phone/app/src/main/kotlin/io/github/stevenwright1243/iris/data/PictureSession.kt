@@ -295,6 +295,8 @@ class PictureSession(
 
     fun openExplorerFolder(folder: String) = sendControl(PictureOpenExplorerFolder(folder))
 
+    fun playExplorerSelection() = sendControl(PicturePlayExplorerSelection)
+
     // The controls for the LG's apps go whenever the PC app is connected,
     // picture or not: the PC app answers what they did in words.
     private fun sendControl(message: PictureFromPhone) {

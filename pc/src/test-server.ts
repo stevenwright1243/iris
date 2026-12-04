@@ -275,6 +275,9 @@ interface Fake {
   focusedProgram: { name: string; exe: string } | undefined;
   // The folder the File Explorer window in focus shows, if one has focus.
   explorerFolder: string | undefined;
+  // The files selected in the File Explorer window in focus; undefined
+  // with none in focus.
+  explorerSelection: string[] | undefined;
 }
 
 /** One thing the fake Windows port was asked to do with the mouse or keys. */
@@ -353,6 +356,7 @@ const freshFake = (): Fake => ({
   focusedMiddle: undefined,
   focusedProgram: { name: DISCORD.name, exe: DISCORD.exe },
   explorerFolder: undefined,
+  explorerSelection: undefined,
 });
 
 /** Chrome and Discord, open in the fake PC unless a test says otherwise. */
@@ -488,6 +492,7 @@ const windows: WindowsPort = {
     return true;
   },
   folderExists: (folder) => !fake.missingFiles.includes(folder),
+  explorerSelection: async () => fake.explorerSelection,
   openPrograms: () => fake.programs,
   hasWindow: (exe) =>
     fake.programs.some((program) => sameProgram(program.exe, exe)),

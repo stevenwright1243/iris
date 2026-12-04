@@ -197,6 +197,31 @@ describe("File Explorer's menu", () => {
     expect(await inputRecords(1)).toEqual([{ explorer: TORRENTS }]);
   });
 
+  it("plays File Explorer's selection in VLC, in its order", async () => {
+    const viewer = await openViewer();
+    const episodes = [1, 2, 3].map((n) => `${GURREN}\\Episode ${n}.mkv`);
+    fake.explorerSelection = episodes;
+    viewer.send(example('picture-play-explorer-selection.json'));
+    expect(await viewer.next()).toEqual(
+      notice('Playing in VLC, 2 more queued'),
+    );
+    expect(fake.input).toEqual([{ playAll: episodes }]);
+  });
+
+  it('says so when nothing is selected, or no File Explorer is in focus', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'playExplorerSelection' });
+    expect(await viewer.next()).toEqual(
+      notice('No File Explorer window is in focus'),
+    );
+    fake.explorerSelection = [];
+    viewer.send({ type: 'playExplorerSelection' });
+    expect(await viewer.next()).toEqual(
+      notice('Select some videos in File Explorer first'),
+    );
+    expect(fake.input).toEqual([]);
+  });
+
   it("says so when a saved one isn't there any more", async () => {
     const viewer = await openViewer();
     fake.missingFiles = [TORRENTS];

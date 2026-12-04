@@ -80,7 +80,8 @@ export const isAppControl = (
   message.type === 'askExplorerFolders' ||
   message.type === 'addExplorerFolder' ||
   message.type === 'removeExplorerFolder' ||
-  message.type === 'openExplorerFolder';
+  message.type === 'openExplorerFolder' ||
+  message.type === 'playExplorerSelection';
 
 /**
  * The message in a viewer's WebSocket text, or undefined if it isn't one
@@ -240,7 +241,8 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
   if (
     type === 'askVlc' ||
     type === 'askLibrary' ||
-    type === 'askExplorerFolders'
+    type === 'askExplorerFolders' ||
+    type === 'playExplorerSelection'
   ) {
     return { type };
   }

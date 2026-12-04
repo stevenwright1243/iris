@@ -258,6 +258,12 @@ export interface WindowsPort {
   /** Whether a folder is there. */
   folderExists(folder: string): boolean;
   /**
+   * The files selected in the File Explorer window in focus (its tab in
+   * front), full paths in the order it shows them, folders left out;
+   * undefined when no File Explorer window has focus.
+   */
+  explorerSelection(): Promise<string[] | undefined>;
+  /**
    * Sets the LG's resolution and refresh rate (saved, as Windows' Display
    * settings do), and waits up to a few seconds for the LG to take it.
    * Resolves undefined once it has, or why not, in words for the user.

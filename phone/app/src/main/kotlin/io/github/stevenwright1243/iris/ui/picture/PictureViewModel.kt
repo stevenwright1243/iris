@@ -236,6 +236,8 @@ class PictureViewModel(
 
     override fun browseForFolder() = folderBrowser.open("")
 
+    override fun playExplorerSelection() = session.playExplorerSelection()
+
     /** The folder browser's pick: added to File Explorer's menu. */
     fun useFolder(listing: FolderListing) {
         folderBrowser.close()

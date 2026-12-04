@@ -858,6 +858,11 @@ data class PictureOpenExplorerFolder(
     val folder: String,
 ) : PictureFromPhone
 
+/** Plays the files selected in File Explorer in focus in VLC: the first now, the rest queued. */
+@Serializable
+@SerialName("playExplorerSelection")
+data object PicturePlayExplorerSelection : PictureFromPhone
+
 // As for the PC app's other messages: fields this version doesn't know are
 // skipped, and an unknown value in a field with a default becomes it.
 private val pictureJson =
