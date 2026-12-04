@@ -1,13 +1,19 @@
 // Apps' windows (pure logic, from Hermit Purple's app-windows.ts; the
 // Windows port asks Windows for the facts, in win32.ts's
 // `topLevelWindows`): which window is an app's, which programs are open to
-// pick a quadrant's app from, and which program window is in focus.
+// pick a quadrant's app from, which program window is in focus, and which
+// windows the LG's Show desktop minimizes.
+import type { PixelRect } from './windows-port';
 
 /** What Windows says about one top-level window. Rectangles in real pixels. */
 export interface WindowFacts {
   hwnd: number;
   visible: boolean;
   minimized: boolean;
+  /** Has a minimize button (programs' windows do; the desktop and taskbar don't). */
+  minimizable: boolean;
+  /** Its place and size, invisible borders included. */
+  rect: PixelRect;
   /** Has a maximize button (most programs' windows; not the desktop, the taskbar or a fixed-size window). */
   maximizable: boolean;
   /** Belongs to another window (a dialog), which goes with it. */
@@ -176,3 +182,31 @@ export const focusedProgram = (
     ? { hwnd: window.hwnd, name: nameOf(window.exe) }
     : undefined;
 };
+
+/**
+ * The windows the LG's Show desktop minimizes (Hermit Purple's
+ * lg-windows.ts): programs' own windows showing on the LG (their middle on
+ * it: a maximized window's edges hang past its monitor), not the PC app's.
+ * Front first, as given. Windows' own Show desktop (Win+D) hides every
+ * window on every monitor, and doesn't mark them minimized.
+ */
+export const windowsToMinimize = (windows: WindowFacts[], lg: PixelRect) =>
+  windows
+    .filter((window) => {
+      const x = window.rect.x + window.rect.width / 2;
+      const y = window.rect.y + window.rect.height / 2;
+      return (
+        window.visible &&
+        !window.minimized &&
+        window.minimizable &&
+        !window.owned &&
+        !window.toolWindow &&
+        !window.cloaked &&
+        !window.ours &&
+        x >= lg.x &&
+        x < lg.x + lg.width &&
+        y >= lg.y &&
+        y < lg.y + lg.height
+      );
+    })
+    .map(({ hwnd }) => hwnd);

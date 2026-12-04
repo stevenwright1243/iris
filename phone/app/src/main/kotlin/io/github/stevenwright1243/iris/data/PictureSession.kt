@@ -243,6 +243,8 @@ class PictureSession(
     private suspend fun follow(host: String): PictureState? {
         val out = Channel<String>(Channel.UNLIMITED)
         outgoing = out
+        // The PC app lets go of every modifier for a new viewer.
+        mutableModifiers.value = PictureModifiers()
         return try {
             val code =
                 supervisorScope {
@@ -292,6 +294,10 @@ class PictureSession(
 
             is PictureNotice -> {
                 mutableNotice.value = message.message
+            }
+
+            is PictureModifiers -> {
+                mutableModifiers.value = message
             }
 
             // Only `pictureFailed` stops the picture; any other error (the
@@ -430,6 +436,16 @@ class PictureSession(
             left -= now
         }
     }
+
+    // The sticky modifiers' states, as the PC app last said (all off at first).
+    private val mutableModifiers = MutableStateFlow(PictureModifiers())
+    val modifiers: StateFlow<PictureModifiers> = mutableModifiers.asStateFlow()
+
+    /** A tap on a sticky modifier: once, locked on a quick second tap, or off. */
+    fun tapModifier(modifier: ModifierName) = sendInput(PictureModifier(modifier))
+
+    /** A shortcut (Copy, Paste, the shortcuts menu's), with the modifiers that are on. */
+    fun pressShortcut(shortcut: ShortcutName) = sendInput(PictureShortcut(shortcut))
 
     // Clicks and keys go only while a call shows the picture: without one,
     // the user can't see where they'd land.

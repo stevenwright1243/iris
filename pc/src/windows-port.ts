@@ -2,6 +2,7 @@
 // the operating system, Tailscale and T3 Code. Tests use a fake; the real
 // one is in real-windows-port.ts (its T3 Code part in t3-code.ts).
 import type { OpenProgramInfo, Quadrant } from './contract';
+import type { KeyPress } from './keys';
 
 /** A rectangle on the desktop, in real pixels (Windows' own, not scaled). */
 export interface PixelRect {
@@ -172,6 +173,19 @@ export interface WindowsPort {
   typeText(text: string): void;
   /** Presses a key `times` times, for the program with keyboard focus. */
   pressKey(key: KeyName, times: number): void;
+  /**
+   * Sends key presses (keys.ts) as real input, in one go so nothing comes
+   * between them, for the program with keyboard focus.
+   */
+  sendKeys(presses: KeyPress[]): void;
+  /**
+   * The shortcuts menu's Show desktop, for the LG only: minimizes the
+   * programs' windows on the LG; the next time, brings back those it
+   * minimized that are still minimized.
+   */
+  showLgDesktop(): void;
+  /** Asks every File Explorer window to close; answers how many there were. */
+  closeExplorerWindows(): number;
   /**
    * Turns the mouse wheel at a point on the desktop (real pixels) by
    * `notches` (positive is up); the cursor is left there.

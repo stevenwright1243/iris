@@ -82,6 +82,7 @@ fun PictureScreen(
     val lgMode by viewModel.lgMode.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val quadrantChoices by viewModel.quadrantChoices.collectAsStateWithLifecycle()
+    val modifiers by viewModel.modifiers.collectAsStateWithLifecycle()
     // Whether the Quadrants' apps panel is open (closed each time the page opens).
     var panelOpen by rememberSaveable { mutableStateOf(false) }
     val pageSwitch by viewModel.pageShortcut.state.collectAsStateWithLifecycle()
@@ -183,6 +184,7 @@ fun PictureScreen(
                 Modifier.padding(horizontal = 16.dp),
                 left = leftGrid(viewModel, dragMode, scrollTaps, lgMode, pageSwitch),
             )
+            KeysBar(modifiers, viewModel, Modifier.padding(horizontal = 16.dp))
             ListItem(
                 headlineContent = { Text(stringResource(R.string.picture_sound)) },
                 trailingContent = { Switch(checked = soundOn, onCheckedChange = viewModel::setSoundOn) },

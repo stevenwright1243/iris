@@ -4,12 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.stevenwright1243.iris.data.DragStage
 import io.github.stevenwright1243.iris.data.LgMode
+import io.github.stevenwright1243.iris.data.ModifierName
 import io.github.stevenwright1243.iris.data.MouseButton
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PictureKeyName
 import io.github.stevenwright1243.iris.data.PictureSession
 import io.github.stevenwright1243.iris.data.PictureTransport
 import io.github.stevenwright1243.iris.data.Quadrant
+import io.github.stevenwright1243.iris.data.ShortcutName
 import io.github.stevenwright1243.iris.data.View
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
 import io.github.stevenwright1243.iris.watch.WarningWatch
@@ -32,7 +34,8 @@ class PictureViewModel(
     pcLink: PcLink,
     warningWatch: WarningWatch,
 ) : ViewModel(),
-    PictureTouchActions {
+    PictureTouchActions,
+    KeysBarActions {
     private val session = PictureSession(pcAddress, transport, picture)
 
     /** The shortcut switch shown in the zoom pad (Voice), under the LG's resolution button. */
@@ -131,7 +134,15 @@ class PictureViewModel(
         session.type(change.text)
     }
 
-    fun pressKey(key: PictureKeyName) = session.pressKey(key)
+    override fun pressKey(key: PictureKeyName) = session.pressKey(key)
+
+    // The keys bar: its sticky modifiers' states (from the PC app), taps on
+    // them, and its shortcuts.
+    val modifiers = session.modifiers
+
+    override fun tapModifier(modifier: ModifierName) = session.tapModifier(modifier)
+
+    override fun pressShortcut(shortcut: ShortcutName) = session.pressShortcut(shortcut)
 
     /** Android's low-latency decoding on or off, for the next call, which starts now. */
     fun setLowLatency(on: Boolean) {

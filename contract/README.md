@@ -84,10 +84,29 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     that moment.
   - `picture-text.json`: text for the program with keyboard focus (any
     language, emoji too).
-  - `picture-key.json`: `enter`, `backspace` or `fullScreen`, pressed
-    `times` times (1 to 200). `fullScreen` is the zoom pad's button: F11,
-    or F when the program with keyboard focus is Chrome or VLC (their video
-    players' full-screen key).
+  - `picture-key.json`: `enter`, `backspace` or `fullScreen`, or one of
+    the keys bar's (`esc`, `tab`, `delete`, the arrows `left`, `up`,
+    `right`, `down`, `home`, `end`, `pageUp`, `pageDown`, `insert`,
+    `printScreen`, `pause`, `f1` to `f12`), pressed `times` times (1 to
+    200). `fullScreen` is the zoom pad's button: F11, or F when the program
+    with keyboard focus is Chrome or VLC (their video players' full-screen
+    key).
+  - `picture-shortcut.json`: a shortcut of the keys bar: `copy`, `cut`,
+    `paste`, `undo`, `redo`, `selectAll`, `save`, `find`, `refresh` (F5),
+    `fullScreen` (F11), `newTab`, `closeTab`, `reopenTab`, `switchWindow`
+    (Alt+Tab), `closeWindow` (Alt+F4), `fileExplorer` (Win+E),
+    `taskManager` (Ctrl+Shift+Esc), `screenshot` (Win+Shift+S); and two the
+    PC app does itself: `showLgDesktop` (the programs' windows on the LG
+    minimized; the next time, those brought back) and `closeExplorer`
+    (every File Explorer window asked to close, with a notice saying how
+    many).
+  - `picture-modifier.json`: a tap on a sticky modifier (`shift`, `ctrl`,
+    `alt`, `win`): on for the next key, shortcut, click, drag or scroll
+    (`once`), then off; a second tap within 400 ms locks it (held down on
+    the PC until tapped off); a tap on one that's on turns it off. The PC
+    app sends each one's state (`picture-modifiers.json`) whenever one
+    changes, and lets go of them all for a new viewer, when the viewer
+    leaves, and after 2 minutes on with nothing pressed.
   - `picture-scroll.json`: the zoom pad's scroll buttons: the mouse wheel
     turned `notches` notches (1 to 10 either way, positive up) at `x`, `y`
     on the LG (fractions), where the phone app says (the user's last aim if

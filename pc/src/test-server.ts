@@ -23,6 +23,7 @@ import type {
   Quadrant,
 } from './contract';
 import { createIrisCore, type IrisCore } from './iris-core';
+import type { KeyPress } from './keys';
 import type { PictureSender } from './picture';
 import { startServer, type RunningServer } from './server';
 import {
@@ -254,6 +255,8 @@ interface Fake {
   startOpens: 'window' | 'nothing' | 'refused';
   // How moving a window (placing an app, maximizing) goes.
   moveOutcome: WindowMove;
+  // How many File Explorer windows are open.
+  explorerWindows: number;
 }
 
 /** One thing the fake Windows port was asked to do with the mouse or keys. */
@@ -266,6 +269,9 @@ export type FakeInput =
   | { move: true; x: number; y: number }
   | { release: 'left'; x: number; y: number }
   | { resolution: [number, number, number] }
+  | { keys: KeyPress[] }
+  | { desktop: true }
+  | { closeExplorer: true }
   | { start: string }
   | { place: Quadrant; exe: string }
   | { maximize: true };
@@ -309,6 +315,7 @@ const freshFake = (): Fake => ({
   programs: [CHROME, DISCORD],
   startOpens: 'window',
   moveOutcome: 'moved',
+  explorerWindows: 2,
 });
 
 /** Chrome and Discord, open in the fake PC unless a test says otherwise. */
@@ -412,6 +419,12 @@ const windows: WindowsPort = {
   },
   typeText: (text) => void fake.input.push({ text }),
   pressKey: (key, times) => void fake.input.push({ key, times }),
+  sendKeys: (presses) => void fake.input.push({ keys: presses }),
+  showLgDesktop: () => void fake.input.push({ desktop: true }),
+  closeExplorerWindows: () => {
+    fake.input.push({ closeExplorer: true });
+    return fake.explorerWindows;
+  },
   scroll: (x, y, notches) => void fake.input.push({ scroll: notches, x, y }),
   pressLeft: async (x, y) => void fake.input.push({ press: 'left', x, y }),
   moveCursor: (x, y) => void fake.input.push({ move: true, x, y }),

@@ -1,0 +1,233 @@
+// The keys bar's keys (pure logic, from Hermit Purple's keys.ts): which keys
+// and shortcuts there are, the key presses that send each, and the sticky
+// modifiers' state. The Windows port sends the presses (`sendKeys`).
+import type { ExtendedKeyName, ModifierName, ShortcutName } from './contract';
+
+// Each key's Windows "virtual-key code" (Microsoft's list, "Virtual-Key
+// Codes"), and whether Windows counts it as an "extended" key: the arrows
+// and navigation keys have twins on the number pad, and the extended flag
+// says it's the separate key, not the number pad's; Print Screen is
+// extended too. `scan` gives the scan code (which physical key) for a key
+// Windows can't look one up for: Pause, whose real key sends E1 1D 45, so
+// its key messages carry 0x45.
+interface KeySpec {
+  code: number;
+  extended: boolean;
+  scan?: number;
+}
+
+const EXTENDED_KEYS: Record<ExtendedKeyName, KeySpec> = {
+  esc: { code: 0x1b, extended: false },
+  tab: { code: 0x09, extended: false },
+  delete: { code: 0x2e, extended: true },
+  left: { code: 0x25, extended: true },
+  up: { code: 0x26, extended: true },
+  right: { code: 0x27, extended: true },
+  down: { code: 0x28, extended: true },
+  home: { code: 0x24, extended: true },
+  end: { code: 0x23, extended: true },
+  pageUp: { code: 0x21, extended: true },
+  pageDown: { code: 0x22, extended: true },
+  insert: { code: 0x2d, extended: true },
+  printScreen: { code: 0x2c, extended: true },
+  pause: { code: 0x13, extended: false, scan: 0x45 },
+  f1: { code: 0x70, extended: false },
+  f2: { code: 0x71, extended: false },
+  f3: { code: 0x72, extended: false },
+  f4: { code: 0x73, extended: false },
+  f5: { code: 0x74, extended: false },
+  f6: { code: 0x75, extended: false },
+  f7: { code: 0x76, extended: false },
+  f8: { code: 0x77, extended: false },
+  f9: { code: 0x78, extended: false },
+  f10: { code: 0x79, extended: false },
+  f11: { code: 0x7a, extended: false },
+  f12: { code: 0x7b, extended: false },
+};
+
+/** One key going down or up (with its scan code when Windows can't look it up). */
+export interface KeyPress {
+  code: number;
+  up: boolean;
+  extended: boolean;
+  scan?: number;
+}
+
+/** The presses that send a key: down, then up. */
+export const pressesFor = (key: ExtendedKeyName): KeyPress[] => {
+  const { code, extended, scan } = EXTENDED_KEYS[key];
+  // `...(...)` adds `scan` only when given.
+  const given = scan === undefined ? {} : { scan };
+  return [
+    { code, up: false, extended, ...given },
+    { code, up: true, extended, ...given },
+  ];
+};
+
+/** A key by its virtual-key code alone, down then up (Enter, Backspace, F). */
+export const pressesOfCode = (code: number): KeyPress[] => [
+  { code, up: false, extended: false },
+  { code, up: true, extended: false },
+];
+
+// --- Sticky modifiers ----------------------------------------------------------
+
+// The keys bar's modifiers, in the order they're pressed (and let go in
+// reverse), with their keys: Shift, Ctrl and Alt (whichever side), and the
+// left Windows key, which is extended.
+const MODIFIER_KEYS: Record<ModifierName, KeySpec> = {
+  shift: { code: 0x10, extended: false },
+  ctrl: { code: 0x11, extended: false },
+  alt: { code: 0x12, extended: false },
+  win: { code: 0x5b, extended: true },
+};
+const MODIFIERS: ModifierName[] = ['shift', 'ctrl', 'alt', 'win'];
+
+/** Off; on for the next action only ("once"); or on until tapped off ("locked", held down on the PC meanwhile). */
+export type ModifierState = 'off' | 'once' | 'locked';
+
+/** Every modifier's state. */
+export type ModifierStates = Record<ModifierName, ModifierState>;
+
+// A second tap within this long locks a modifier, as a double-tap on the
+// picture double-clicks.
+const LOCK_TAP_MS = 400;
+
+const modifierPress = (modifier: ModifierName, up: boolean): KeyPress => ({
+  ...MODIFIER_KEYS[modifier],
+  up,
+});
+
+// Modifiers going down in the fixed order, or let go in reverse.
+const pressDown = (modifiers: ModifierName[]) =>
+  modifiers.map((modifier) => modifierPress(modifier, false));
+const letGo = (modifiers: ModifierName[]) =>
+  modifiers.toReversed().map((modifier) => modifierPress(modifier, true));
+
+/**
+ * The sticky modifiers' state. A tap turns a modifier on once, a quick
+ * second tap locks it (held down on the PC), and a tap on a locked or once
+ * one turns it off. Each change answers with the presses to send now.
+ * Times are ms, passed in.
+ */
+export const createModifiers = () => {
+  const state: ModifierStates = {
+    shift: 'off',
+    ctrl: 'off',
+    alt: 'off',
+    win: 'off',
+  };
+  // When each modifier was last turned on once, to spot a quick second tap.
+  const onceAt: Partial<Record<ModifierName, number>> = {};
+
+  // The modifiers on once, which an action uses up: turned off.
+  const takeOnce = () => {
+    const once = MODIFIERS.filter((m) => state[m] === 'once');
+    for (const modifier of once) {
+      state[modifier] = 'off';
+    }
+    return once;
+  };
+
+  return {
+    states: (): ModifierStates => ({ ...state }),
+
+    /** Whether any is on, once or locked. */
+    anyOn: () => MODIFIERS.some((m) => state[m] !== 'off'),
+
+    tap: (modifier: ModifierName, time: number): KeyPress[] => {
+      const quick = time - (onceAt[modifier] ?? -Infinity) < LOCK_TAP_MS;
+      switch (state[modifier]) {
+        case 'off':
+          state[modifier] = 'once';
+          onceAt[modifier] = time;
+          return [];
+        case 'once':
+          state[modifier] = quick ? 'locked' : 'off';
+          return quick ? [modifierPress(modifier, false)] : [];
+        case 'locked':
+          state[modifier] = 'off';
+          return [modifierPress(modifier, true)];
+      }
+    },
+
+    /**
+     * The presses for an action (a key or a shortcut) with the modifiers
+     * that are on: the once ones pressed around it (in a fixed order, and
+     * not twice when the action presses one itself), then turned off.
+     * Locked ones are already held, so the action's own presses of them are
+     * left out, or they'd be let go.
+     */
+    around: (presses: KeyPress[]): KeyPress[] => {
+      const held = MODIFIERS.filter((m) => state[m] === 'locked').map(
+        (m) => MODIFIER_KEYS[m].code,
+      );
+      const body = presses.filter(({ code }) => !held.includes(code));
+      const own = body.map(({ code }) => code);
+      const wrap = takeOnce().filter(
+        (m) => !own.includes(MODIFIER_KEYS[m].code),
+      );
+      return [...pressDown(wrap), ...body, ...letGo(wrap)];
+    },
+
+    /**
+     * For a click, drag or scroll on the LG: the once modifiers' presses to
+     * send before it and after it; they're then off. (Locked ones are held
+     * already.)
+     */
+    forMouse: () => {
+      const once = takeOnce();
+      return { before: pressDown(once), after: letGo(once) };
+    },
+
+    /** Lets go of the locked modifiers and turns them all off. */
+    releaseAll: (): KeyPress[] => {
+      const locked = MODIFIERS.filter((m) => state[m] === 'locked');
+      for (const modifier of MODIFIERS) {
+        state[modifier] = 'off';
+      }
+      return letGo(locked);
+    },
+  };
+};
+
+/** The sticky modifiers, as `createModifiers` makes them. */
+export type Modifiers = ReturnType<typeof createModifiers>;
+
+// --- Shortcuts ---------------------------------------------------------------------
+
+// Named key combinations, for Copy and Paste and the shortcuts menu: the
+// modifiers held, and the key (a letter's virtual-key code is its capital's
+// character code, 'C' = 0x43; F4 is 0x73, F5 0x74, F11 0x7a). Show desktop
+// and Close Explorer aren't keys: the PC app does them itself.
+const SHORTCUTS: Record<
+  Exclude<ShortcutName, 'showLgDesktop' | 'closeExplorer'>,
+  { modifiers: ModifierName[]; code: number }
+> = {
+  copy: { modifiers: ['ctrl'], code: 0x43 },
+  cut: { modifiers: ['ctrl'], code: 0x58 },
+  paste: { modifiers: ['ctrl'], code: 0x56 },
+  undo: { modifiers: ['ctrl'], code: 0x5a },
+  redo: { modifiers: ['ctrl'], code: 0x59 },
+  selectAll: { modifiers: ['ctrl'], code: 0x41 },
+  save: { modifiers: ['ctrl'], code: 0x53 },
+  find: { modifiers: ['ctrl'], code: 0x46 },
+  refresh: { modifiers: [], code: 0x74 },
+  fullScreen: { modifiers: [], code: 0x7a },
+  newTab: { modifiers: ['ctrl'], code: 0x54 },
+  closeTab: { modifiers: ['ctrl'], code: 0x57 },
+  reopenTab: { modifiers: ['ctrl', 'shift'], code: 0x54 },
+  switchWindow: { modifiers: ['alt'], code: 0x09 },
+  closeWindow: { modifiers: ['alt'], code: 0x73 },
+  fileExplorer: { modifiers: ['win'], code: 0x45 },
+  taskManager: { modifiers: ['ctrl', 'shift'], code: 0x1b },
+  screenshot: { modifiers: ['win', 'shift'], code: 0x53 },
+};
+
+/** The presses for a shortcut that is keys: its modifiers down, its key, modifiers up. */
+export const pressesForShortcut = (
+  shortcut: keyof typeof SHORTCUTS,
+): KeyPress[] => {
+  const { modifiers, code } = SHORTCUTS[shortcut];
+  return [...pressDown(modifiers), ...pressesOfCode(code), ...letGo(modifiers)];
+};

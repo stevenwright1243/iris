@@ -1,0 +1,147 @@
+// Seam 1: the PC app's server, driven the way the phone app drives it. These
+// tests are the Picture page's keys bar, on `/picture`: the extended keys,
+// the shortcuts, and the sticky modifiers around keys and clicks. The fake
+// Windows port records the key presses it's asked to send (test-server.ts).
+import { describe, expect, it } from 'vitest';
+import {
+  example,
+  fake,
+  inputRecords,
+  openPicture,
+  useServerHarness,
+} from './test-server';
+
+useServerHarness();
+
+const openViewer = async () => {
+  const opened = await openPicture();
+  if (opened.status !== 'open') {
+    throw new Error(`the picture's WebSocket was refused (${opened.status})`);
+  }
+  expect(await opened.next()).toEqual(example('picture-lg.json'));
+  const send = (message: unknown) =>
+    opened.socket.send(JSON.stringify(message));
+  return { ...opened, send };
+};
+
+// A key going down and up, as keys.ts gives them.
+const down = (code: number, extended = false) => ({
+  code,
+  up: false,
+  extended,
+});
+const up = (code: number, extended = false) => ({ code, up: true, extended });
+const SHIFT = 0x10;
+const CTRL = 0x11;
+
+const modifiers = (states: object) => ({
+  type: 'modifiers',
+  shift: 'off',
+  ctrl: 'off',
+  alt: 'off',
+  win: 'off',
+  ...states,
+});
+
+describe('the keys bar', () => {
+  it('presses an extended key, with its extended flag', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'key', key: 'pageDown', times: 2 });
+    expect(await inputRecords(1)).toEqual([
+      {
+        keys: [
+          down(0x22, true),
+          up(0x22, true),
+          down(0x22, true),
+          up(0x22, true),
+        ],
+      },
+    ]);
+  });
+
+  it('presses a shortcut', async () => {
+    const viewer = await openViewer();
+    viewer.send(example('picture-shortcut.json'));
+    expect(await inputRecords(1)).toEqual([
+      { keys: [down(CTRL), down(0x43), up(0x43), up(CTRL)] },
+    ]);
+  });
+
+  it("shows the LG's desktop, and closes File Explorer saying how many", async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'shortcut', shortcut: 'showLgDesktop' });
+    viewer.send({ type: 'shortcut', shortcut: 'closeExplorer' });
+    expect(await viewer.next()).toEqual({
+      type: 'notice',
+      message: 'Closing 2 File Explorer windows',
+    });
+    expect(fake.input).toEqual([{ desktop: true }, { closeExplorer: true }]);
+  });
+});
+
+describe('the sticky modifiers', () => {
+  it('turn on once, go around the next key, then off, telling the viewer', async () => {
+    const viewer = await openViewer();
+    viewer.send(example('picture-modifier.json'));
+    expect(await viewer.next()).toEqual(example('picture-modifiers.json'));
+    viewer.send({ type: 'key', key: 'end', times: 1 });
+    expect(await viewer.next()).toEqual(modifiers({}));
+    expect(await inputRecords(1)).toEqual([
+      {
+        keys: [down(SHIFT), down(0x23, true), up(0x23, true), up(SHIFT)],
+      },
+    ]);
+  });
+
+  it('go around Enter from the typing row too', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'modifier', modifier: 'ctrl' });
+    viewer.send({ type: 'key', key: 'enter', times: 1 });
+    expect(await inputRecords(1)).toEqual([
+      { keys: [down(CTRL), down(0x0d), up(0x0d), up(CTRL)] },
+    ]);
+  });
+
+  it('go around a click, and a shortcut leaves out its own', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'modifier', modifier: 'shift' });
+    viewer.send(example('picture-click.json'));
+    viewer.send({ type: 'modifier', modifier: 'ctrl' });
+    viewer.send({ type: 'shortcut', shortcut: 'paste' });
+    const [before, click, after, paste] = await inputRecords(4);
+    expect(before).toEqual({ keys: [down(SHIFT)] });
+    expect(click).toHaveProperty('click', 'left');
+    expect(after).toEqual({ keys: [up(SHIFT)] });
+    expect(paste).toEqual({
+      keys: [down(CTRL), down(0x56), up(0x56), up(CTRL)],
+    });
+  });
+
+  it('lock with a quick second tap, held until tapped off', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'modifier', modifier: 'shift' });
+    viewer.send({ type: 'modifier', modifier: 'shift' });
+    await viewer.next();
+    expect(await viewer.next()).toEqual(modifiers({ shift: 'locked' }));
+    viewer.send({ type: 'key', key: 'tab', times: 1 });
+    viewer.send({ type: 'modifier', modifier: 'shift' });
+    expect(await viewer.next()).toEqual(modifiers({}));
+    expect(await inputRecords(3)).toEqual([
+      { keys: [down(SHIFT)] },
+      { keys: [down(0x09), up(0x09)] },
+      { keys: [up(SHIFT)] },
+    ]);
+  });
+
+  it('are let go when the viewer leaves', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'modifier', modifier: 'ctrl' });
+    viewer.send({ type: 'modifier', modifier: 'ctrl' });
+    await inputRecords(1);
+    viewer.socket.close();
+    expect(await inputRecords(2)).toEqual([
+      { keys: [down(CTRL)] },
+      { keys: [up(CTRL)] },
+    ]);
+  });
+});

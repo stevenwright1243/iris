@@ -400,8 +400,103 @@ export interface PictureText {
  * `fullScreen` is the zoom pad's: F11, or F in programs whose full-screen
  * key is F (Chrome's video players, VLC).
  */
-export const PICTURE_KEYS = ['enter', 'backspace', 'fullScreen'] as const;
+export const EXTENDED_KEYS = [
+  'esc',
+  'tab',
+  'delete',
+  'left',
+  'up',
+  'right',
+  'down',
+  'home',
+  'end',
+  'pageUp',
+  'pageDown',
+  'insert',
+  'printScreen',
+  'pause',
+  'f1',
+  'f2',
+  'f3',
+  'f4',
+  'f5',
+  'f6',
+  'f7',
+  'f8',
+  'f9',
+  'f10',
+  'f11',
+  'f12',
+] as const;
+/** The keys bar's extended keys and the F keys. */
+export type ExtendedKeyName = (typeof EXTENDED_KEYS)[number];
+export const PICTURE_KEYS = [
+  'enter',
+  'backspace',
+  'fullScreen',
+  ...EXTENDED_KEYS,
+] as const;
 export type PictureKeyName = (typeof PICTURE_KEYS)[number];
+
+/** The keys bar's sticky modifiers, in the order they're pressed. */
+export const MODIFIERS = ['shift', 'ctrl', 'alt', 'win'] as const;
+export type ModifierName = (typeof MODIFIERS)[number];
+
+/**
+ * A tap on a sticky modifier: on for the next key, shortcut, click, drag or
+ * scroll ("once"); a second tap within 400 ms locks it (held down on the PC
+ * until tapped off); a tap on one that's on turns it off.
+ */
+export interface PictureModifier {
+  type: 'modifier';
+  modifier: ModifierName;
+}
+
+/** Each sticky modifier's state, to the viewer whenever one changes. */
+export interface PictureModifiers {
+  type: 'modifiers';
+  shift: ModifierStateName;
+  ctrl: ModifierStateName;
+  alt: ModifierStateName;
+  win: ModifierStateName;
+}
+export type ModifierStateName = 'off' | 'once' | 'locked';
+
+/**
+ * The keys bar's shortcuts (Copy, Paste and the shortcuts menu), each a
+ * combination of keys, but `showLgDesktop` (the LG's windows minimized, or
+ * brought back) and `closeExplorer` (every File Explorer window asked to
+ * close), which the PC app does itself.
+ */
+export const SHORTCUTS = [
+  'copy',
+  'cut',
+  'paste',
+  'undo',
+  'redo',
+  'selectAll',
+  'save',
+  'find',
+  'refresh',
+  'fullScreen',
+  'newTab',
+  'closeTab',
+  'reopenTab',
+  'switchWindow',
+  'closeWindow',
+  'showLgDesktop',
+  'fileExplorer',
+  'closeExplorer',
+  'taskManager',
+  'screenshot',
+] as const;
+export type ShortcutName = (typeof SHORTCUTS)[number];
+
+/** A shortcut, with the sticky modifiers that are on. */
+export interface PictureShortcut {
+  type: 'shortcut';
+  shortcut: ShortcutName;
+}
 
 /** A key pressed `times` times (1 to 200) on the PC. */
 export interface PictureKey {
@@ -550,6 +645,8 @@ export type PictureInput =
   | PictureClick
   | PictureText
   | PictureKey
+  | PictureShortcut
+  | PictureModifier
   | PictureScroll
   | PictureDrag
   | PictureLgResolution;
@@ -590,6 +687,7 @@ export type PictureFromPc =
   | PictureLg
   | QuadrantChoices
   | PictureNotice
+  | PictureModifiers
   | ErrorMessage;
 
 /** Why the picture can't be sent, in words for the user. */

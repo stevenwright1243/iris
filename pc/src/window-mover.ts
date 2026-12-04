@@ -17,6 +17,7 @@ import {
   currentCopy,
   focusedProgram,
   openPrograms,
+  windowsToMinimize,
 } from './app-windows';
 import type { Quadrant } from './contract';
 import {
@@ -27,7 +28,10 @@ import {
 } from './placement';
 import {
   bringToFront,
+  closeWindow,
   foregroundRoot,
+  minimizeWindow,
+  windowClassName,
   hasFrame,
   isElevated,
   isMaximized,
@@ -216,13 +220,59 @@ const foldersIn = (folder: string) => {
   }
 };
 
+// The windows the LG's Show desktop last minimized, front first.
+let minimizedForDesktop: number[] = [];
+
 /** The Windows port's part for the LG's apps; `lg` finds the LG now. */
 export const windowMover = (
   lg: () => Monitor | undefined,
 ): Pick<
   WindowsPort,
-  'openPrograms' | 'hasWindow' | 'startProgram' | 'placeApp' | 'maximizeFocused'
+  | 'openPrograms'
+  | 'hasWindow'
+  | 'startProgram'
+  | 'placeApp'
+  | 'maximizeFocused'
+  | 'showLgDesktop'
+  | 'closeExplorerWindows'
 > => ({
+  // Those it minimized come back if they're still minimized, the back one
+  // first so the front one ends up in front again.
+  showLgDesktop: () => {
+    const back = minimizedForDesktop.filter(
+      (hwnd) => windowExists(hwnd) && isMinimized(hwnd),
+    );
+    minimizedForDesktop = [];
+    if (back.length > 0) {
+      for (const hwnd of back.toReversed()) {
+        restoreWindow(hwnd);
+      }
+      return;
+    }
+    const monitor = lg();
+    if (monitor) {
+      minimizedForDesktop = windowsToMinimize(topLevelWindows(), monitor);
+      for (const hwnd of minimizedForDesktop) {
+        minimizeWindow(hwnd);
+      }
+    }
+  },
+  // Each is asked to close, as its ✕ does, never ended: explorer.exe is also
+  // the taskbar and the desktop. File Explorer's windows are told apart by
+  // their class, CabinetWClass (the taskbar's is Shell_TrayWnd); only shown
+  // ones, since Windows keeps a hidden one about.
+  closeExplorerWindows: () => {
+    const explorers = topLevelWindows().filter(
+      (window) =>
+        window.visible &&
+        window.exe?.toLowerCase().endsWith('\\explorer.exe') &&
+        windowClassName(window.hwnd) === 'CabinetWClass',
+    );
+    for (const { hwnd } of explorers) {
+      closeWindow(hwnd);
+    }
+    return explorers.length;
+  },
   openPrograms: () => openPrograms(topLevelWindows()),
   hasWindow: (exe) => appWindow(topLevelWindows(), exe) !== undefined,
   // In its own folder (as some programs expect); `detached` and `unref()`

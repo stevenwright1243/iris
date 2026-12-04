@@ -9,9 +9,11 @@ import type {
   PictureFromPhone,
   PictureKeyName,
   PictureToSender,
+  ModifierName,
   Quadrant,
+  ShortcutName,
 } from './contract';
-import { PICTURE_KEYS, QUADRANTS } from './contract';
+import { MODIFIERS, PICTURE_KEYS, QUADRANTS, SHORTCUTS } from './contract';
 
 /** What sends the picture: the real one captures the LG; tests' only record. */
 export interface PictureSender {
@@ -86,6 +88,8 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     mode,
     quadrant,
     exe,
+    shortcut,
+    modifier,
   } = body as Record<string, unknown>;
   if (type === 'answer' && typeof sdp === 'string') {
     return { type, sdp };
@@ -144,6 +148,12 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
   }
   if (type === 'lgResolution' && (mode === '4k' || mode === '5k2k')) {
     return { type, mode };
+  }
+  if (type === 'shortcut' && SHORTCUTS.includes(shortcut as ShortcutName)) {
+    return { type, shortcut: shortcut as ShortcutName };
+  }
+  if (type === 'modifier' && MODIFIERS.includes(modifier as ModifierName)) {
+    return { type, modifier: modifier as ModifierName };
   }
   if (type === 'quadrantApp' && isQuadrant(quadrant)) {
     return { type, quadrant };

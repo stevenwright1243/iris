@@ -80,6 +80,22 @@ class PictureContractTest {
     }
 
     @Test
+    fun `reads the sticky modifiers' states`() {
+        assertEquals(
+            PictureModifiers(shift = ModifierState.Once),
+            decodePictureFromPc(ContractExamples.text("picture-modifiers.json")),
+        )
+    }
+
+    @Test
+    fun `writes an extended key by the PC app's name for it`() {
+        assertEquals(
+            Json.parseToJsonElement("""{"type":"key","key":"pageDown","times":1}"""),
+            Json.parseToJsonElement(encodePictureFromPhone(PictureKey(PictureKeyName.PageDown, 1))),
+        )
+    }
+
+    @Test
     fun `reads a notice`() {
         assertEquals(
             PictureNotice("Starting Discord…"),
@@ -104,6 +120,8 @@ class PictureContractTest {
                 "picture-scroll.json" to PictureScroll(0.5, 0.5, -3),
                 "picture-drag.json" to PictureDrag(DragStage.Start, 0.25, 0.25),
                 "picture-lg-resolution.json" to PictureLgResolution(LgMode.FourK),
+                "picture-shortcut.json" to PictureShortcut(ShortcutName.Copy),
+                "picture-modifier.json" to PictureModifier(ModifierName.Shift),
                 "picture-quadrant-app.json" to PictureQuadrantApp(Quadrant.TopRight),
                 "picture-maximize.json" to PictureMaximize,
                 "picture-place-all.json" to PicturePlaceAll,

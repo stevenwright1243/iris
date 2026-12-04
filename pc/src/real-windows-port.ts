@@ -19,6 +19,7 @@ import {
   moveCursorTo,
   pressVirtualKey,
   programInFront,
+  sendKeyPresses,
   setDisplayMode,
   shownWindowsOf,
   terminateIfSame,
@@ -528,6 +529,7 @@ const inputPort: Pick<
   | 'click'
   | 'typeText'
   | 'pressKey'
+  | 'sendKeys'
   | 'scroll'
   | 'pressLeft'
   | 'moveCursor'
@@ -576,6 +578,7 @@ const inputPort: Pick<
   typeText: (text) => warnIfBlocked('typing', typeUnicode(text)),
   pressKey: (key, times) =>
     warnIfBlocked(key, pressVirtualKey(VIRTUAL_KEYS[key], times)),
+  sendKeys: (presses) => warnIfBlocked('keys', sendKeyPresses(presses)),
   scroll: (x, y, notches) => {
     moveCursorTo(x, y);
     turnWheel(notches * NOTCH);

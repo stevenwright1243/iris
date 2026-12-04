@@ -308,7 +308,11 @@ export const startServer = ({
   };
 
   // Its clicks and keys, done on the PC in order.
-  const input = pictureInputs(windows, { dragIdleMs });
+  const input = pictureInputs(windows, {
+    dragIdleMs,
+    onModifiers: (states) => toViewer({ type: 'modifiers', ...states }),
+    onNotice: (message) => toViewer({ type: 'notice', message }),
+  });
   // Its controls for the LG's apps, whose moves wait their turn among them.
   const apps = appControls(
     { windows, inTurn: input.inTurn, core, toViewer },
@@ -392,6 +396,9 @@ export const startServer = ({
   const takeViewer = (client: WebSocket) => {
     viewer?.close(REPLACED, 'The picture was opened somewhere newer.');
     viewer = client;
+    // A new viewer starts with every modifier off (one may have been left
+    // locked), as Hermit Purple's page did on loading.
+    input.releaseModifiers();
     client.on('message', (data) => {
       const message = pictureMessageIn(String(data));
       if (viewer !== client || !message) {

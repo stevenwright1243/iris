@@ -1,0 +1,322 @@
+package io.github.stevenwright1243.iris.ui.picture
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.data.Direction
+import io.github.stevenwright1243.iris.data.ModifierName
+import io.github.stevenwright1243.iris.data.ModifierState
+import io.github.stevenwright1243.iris.data.PictureKeyName
+import io.github.stevenwright1243.iris.data.PictureModifiers
+import io.github.stevenwright1243.iris.data.ShortcutName
+
+// Hermit Purple's keys bar, laid out as TeamViewer's: Copy, Paste and the
+// sticky modifiers always shown, and the extended keys behind the more keys
+// button (•••), among them the buttons for the F keys menu and the
+// shortcuts menu. Keys go to the program with keyboard focus on the LG.
+// A modifier tap turns it on for the next key, shortcut, click, drag or
+// scroll (a coloured edge); a quick second tap locks it, held down on the
+// PC until tapped off (filled). The PC app keeps their state and says it.
+
+private val KEY_SHAPE = RoundedCornerShape(10.dp)
+private val GAP = 6.dp
+private val KEY_HEIGHT = 44.dp
+
+/** What the keys bar does on the PC. */
+interface KeysBarActions {
+    fun pressKey(key: PictureKeyName)
+
+    fun pressShortcut(shortcut: ShortcutName)
+
+    fun tapModifier(modifier: ModifierName)
+}
+
+// The extended keys' menus: the F keys, or the shortcuts by name.
+private enum class Menu { FKeys, Shortcuts }
+
+/**
+ * The keys bar. [modifiers] is each sticky modifier's state; [extra] are
+ * more buttons for the top row, before the more keys button (Theater, VLC).
+ */
+@Composable
+fun KeysBar(
+    modifiers: PictureModifiers,
+    actions: KeysBarActions,
+    modifier: Modifier = Modifier,
+    extra: List<@Composable RowScope.() -> Unit> = emptyList(),
+) {
+    // Whether the extended keys show (hidden each time the page opens), and
+    // which of their menus is open, if any.
+    var more by rememberSaveable { mutableStateOf(false) }
+    var menu by rememberSaveable { mutableStateOf<Menu?>(null) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(GAP)) {
+        KeyRow {
+            Key(stringResource(R.string.key_copy)) { actions.pressShortcut(ShortcutName.Copy) }
+            Key(stringResource(R.string.key_paste)) { actions.pressShortcut(ShortcutName.Paste) }
+            ModifierKey(ModifierName.Shift, stringResource(R.string.key_shift), modifiers, actions)
+            ModifierKey(ModifierName.Ctrl, stringResource(R.string.key_ctrl), modifiers, actions)
+            for (button in extra) button()
+            Key(stringResource(R.string.key_more), lit = more, label = stringResource(R.string.more_keys)) {
+                more = !more
+                menu = null
+            }
+        }
+        if (!more) return@Column
+        KeyRow {
+            Key(stringResource(R.string.key_esc)) { actions.pressKey(PictureKeyName.Esc) }
+            Key(stringResource(R.string.key_tab)) { actions.pressKey(PictureKeyName.Tab) }
+            Key(stringResource(R.string.key_print_screen)) { actions.pressKey(PictureKeyName.PrintScreen) }
+            ModifierKey(ModifierName.Alt, stringResource(R.string.key_alt), modifiers, actions)
+            Key(stringResource(R.string.key_pause)) { actions.pressKey(PictureKeyName.Pause) }
+            // Switch window: Alt+Tab, one tap away.
+            Key(stringResource(R.string.key_alt_tab), label = stringResource(R.string.shortcut_switch_window)) {
+                actions.pressShortcut(ShortcutName.SwitchWindow)
+            }
+            ModifierKey(ModifierName.Win, stringResource(R.string.key_win), modifiers, actions)
+        }
+        KeyRow {
+            Key(stringResource(R.string.key_f_keys), weight = 3f, lit = menu == Menu.FKeys) {
+                menu = if (menu == Menu.FKeys) null else Menu.FKeys
+            }
+            Key(stringResource(R.string.key_shortcuts), weight = 4f, lit = menu == Menu.Shortcuts) {
+                menu = if (menu == Menu.Shortcuts) null else Menu.Shortcuts
+            }
+        }
+        // A menu takes the place of the keys under it, and closes after one use.
+        when (menu) {
+            Menu.FKeys -> {
+                FKeysMenu { key ->
+                    actions.pressKey(key)
+                    menu = null
+                }
+            }
+
+            Menu.Shortcuts -> {
+                ShortcutsMenu { shortcut ->
+                    actions.pressShortcut(shortcut)
+                    menu = null
+                }
+            }
+
+            null -> {
+                NavigationKeys(actions)
+            }
+        }
+    }
+}
+
+// Insert, Home and Page Up over Delete, End and Page Down, and the arrows,
+// as on a keyboard.
+@Composable
+private fun NavigationKeys(actions: KeysBarActions) {
+    KeyRow {
+        Key(stringResource(R.string.key_insert)) { actions.pressKey(PictureKeyName.Insert) }
+        Key(stringResource(R.string.key_home)) { actions.pressKey(PictureKeyName.Home) }
+        Key(stringResource(R.string.key_page_up)) { actions.pressKey(PictureKeyName.PageUp) }
+        Gap()
+        Gap()
+        ArrowKey(Direction.Up, PictureKeyName.Up, R.string.key_up, actions)
+        Gap()
+    }
+    KeyRow {
+        Key(stringResource(R.string.key_delete)) { actions.pressKey(PictureKeyName.Delete) }
+        Key(stringResource(R.string.key_end)) { actions.pressKey(PictureKeyName.End) }
+        Key(stringResource(R.string.key_page_down)) { actions.pressKey(PictureKeyName.PageDown) }
+        Gap()
+        ArrowKey(Direction.Left, PictureKeyName.Left, R.string.key_left, actions)
+        ArrowKey(Direction.Down, PictureKeyName.Down, R.string.key_down, actions)
+        ArrowKey(Direction.Right, PictureKeyName.Right, R.string.key_right, actions)
+    }
+}
+
+// F1 to F12, four across (a keyboard's groups).
+@Composable
+private fun FKeysMenu(onKey: (PictureKeyName) -> Unit) {
+    val keys =
+        listOf(
+            PictureKeyName.F1,
+            PictureKeyName.F2,
+            PictureKeyName.F3,
+            PictureKeyName.F4,
+            PictureKeyName.F5,
+            PictureKeyName.F6,
+            PictureKeyName.F7,
+            PictureKeyName.F8,
+            PictureKeyName.F9,
+            PictureKeyName.F10,
+            PictureKeyName.F11,
+            PictureKeyName.F12,
+        )
+    for (row in keys.chunked(4)) {
+        KeyRow {
+            for (key in row) Key("F${keys.indexOf(key) + 1}") { onKey(key) }
+        }
+    }
+}
+
+// The shortcuts by name, each with its keys in small text, two across.
+@Composable
+private fun ShortcutsMenu(onShortcut: (ShortcutName) -> Unit) {
+    val shortcuts =
+        listOf(
+            ShortcutName.Copy to (R.string.shortcut_copy to "Ctrl+C"),
+            ShortcutName.Cut to (R.string.shortcut_cut to "Ctrl+X"),
+            ShortcutName.Paste to (R.string.shortcut_paste to "Ctrl+V"),
+            ShortcutName.Undo to (R.string.shortcut_undo to "Ctrl+Z"),
+            ShortcutName.Redo to (R.string.shortcut_redo to "Ctrl+Y"),
+            ShortcutName.SelectAll to (R.string.shortcut_select_all to "Ctrl+A"),
+            ShortcutName.Save to (R.string.shortcut_save to "Ctrl+S"),
+            ShortcutName.Find to (R.string.shortcut_find to "Ctrl+F"),
+            ShortcutName.Refresh to (R.string.shortcut_refresh to "F5"),
+            ShortcutName.FullScreen to (R.string.shortcut_full_screen to "F11"),
+            ShortcutName.NewTab to (R.string.shortcut_new_tab to "Ctrl+T"),
+            ShortcutName.CloseTab to (R.string.shortcut_close_tab to "Ctrl+W"),
+            ShortcutName.ReopenTab to (R.string.shortcut_reopen_tab to "Ctrl+Shift+T"),
+            ShortcutName.SwitchWindow to (R.string.shortcut_switch_window to "Alt+Tab"),
+            ShortcutName.CloseWindow to (R.string.shortcut_close_window to "Alt+F4"),
+            ShortcutName.ShowLgDesktop to (R.string.shortcut_show_desktop to stringResource(R.string.keys_lg_only)),
+            ShortcutName.FileExplorer to (R.string.shortcut_file_explorer to "Win+E"),
+            ShortcutName.CloseExplorer to
+                (R.string.shortcut_close_explorer to stringResource(R.string.keys_all_windows)),
+            ShortcutName.TaskManager to (R.string.shortcut_task_manager to "Ctrl+Shift+Esc"),
+            ShortcutName.Screenshot to (R.string.shortcut_screenshot to "Win+Shift+S"),
+        )
+    for (row in shortcuts.chunked(2)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(GAP)) {
+            for ((shortcut, words) in row) {
+                val (name, keys) = words
+                FilledTonalButton(
+                    onClick = { onShortcut(shortcut) },
+                    shape = KEY_SHAPE,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(stringResource(name), style = MaterialTheme.typography.labelLarge)
+                        Text(keys, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A row of keys, each a seventh of the width unless weighted otherwise.
+@Composable
+private fun KeyRow(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GAP), content = content)
+}
+
+// An empty cell, keeping its place.
+@Composable
+private fun RowScope.Gap() = Box(Modifier.weight(1f))
+
+/** One key: its words, lit while [lit]; [label] is what a screen reader hears, if not the words. */
+@Composable
+fun RowScope.Key(
+    words: String,
+    weight: Float = 1f,
+    lit: Boolean = false,
+    label: String? = null,
+    onClick: () -> Unit,
+) {
+    val colors = if (lit) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()
+    Button(
+        onClick = onClick,
+        colors = colors,
+        shape = KEY_SHAPE,
+        contentPadding = PaddingValues(0.dp),
+        modifier =
+            Modifier.weight(weight).height(KEY_HEIGHT).let { base ->
+                if (label != null) base.semantics { contentDescription = label } else base
+            },
+    ) {
+        Text(words, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 1)
+    }
+}
+
+// A sticky modifier: its edge coloured while on once, filled while locked.
+@Composable
+private fun RowScope.ModifierKey(
+    modifier: ModifierName,
+    words: String,
+    states: PictureModifiers,
+    actions: KeysBarActions,
+) {
+    val state = states[modifier]
+    val stateWords =
+        stringResource(
+            when (state) {
+                ModifierState.Off -> R.string.modifier_off
+                ModifierState.Once -> R.string.modifier_once
+                ModifierState.Locked -> R.string.modifier_locked
+            },
+        )
+    val colors =
+        if (state == ModifierState.Locked) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()
+    Button(
+        onClick = { actions.tapModifier(modifier) },
+        colors = colors,
+        shape = KEY_SHAPE,
+        border = if (state == ModifierState.Once) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        contentPadding = PaddingValues(0.dp),
+        modifier = Modifier.weight(1f).height(KEY_HEIGHT).semantics { stateDescription = stateWords },
+    ) {
+        Text(words, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    }
+}
+
+// An arrow key, drawn as the zoom pad's chevrons.
+@Composable
+private fun RowScope.ArrowKey(
+    direction: Direction,
+    key: PictureKeyName,
+    label: Int,
+    actions: KeysBarActions,
+) {
+    IconKey(ZoomPadIcons.arrow(direction), stringResource(label)) { actions.pressKey(key) }
+}
+
+@Composable
+private fun RowScope.IconKey(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        shape = KEY_SHAPE,
+        contentPadding = PaddingValues(0.dp),
+        modifier = Modifier.weight(1f).height(KEY_HEIGHT),
+    ) {
+        Icon(icon, label)
+    }
+}

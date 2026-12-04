@@ -5,6 +5,7 @@
 // copied from Hermit Purple's win32.ts.
 import koffi from 'koffi';
 import type { WindowFacts } from './app-windows';
+import type { KeyPress } from './keys';
 import type { PixelRect } from './windows-port';
 
 const user32 = koffi.load('user32.dll');
@@ -428,6 +429,25 @@ export const typeUnicode = (text: string) => {
   return { taken: send(events), sent: events.length };
 };
 
+const KEYEVENTF_EXTENDEDKEY = 0x0001;
+
+/**
+ * Sends key presses (keys.ts) in one call, so nothing comes between them:
+ * each with its scan code (looked up unless given) and the extended flag
+ * (the arrows and navigation keys, not their number-pad twins). Gives back
+ * how many Windows took, and how many there were.
+ */
+export const sendKeyPresses = (presses: KeyPress[]) => {
+  const events = presses.map(({ code, up, extended, scan }) =>
+    keyEvent(
+      code,
+      scan ?? MapVirtualKey(code, 0),
+      (up ? KEYEVENTF_KEYUP : 0) | (extended ? KEYEVENTF_EXTENDEDKEY : 0),
+    ),
+  );
+  return { taken: send(events), sent: events.length };
+};
+
 /**
  * Presses a key (Windows' virtual-key code) `times` times. Gives back how
  * many of the presses Windows took, and how many there were.
@@ -453,6 +473,7 @@ const GetWindowLongPtr = user32.func(
 const GWL_STYLE = -16;
 const GWL_EXSTYLE = -20;
 const WS_MAXIMIZEBOX = 0x00010000;
+const WS_MINIMIZEBOX = 0x00020000;
 const WS_CAPTION = 0x00c00000;
 const WS_THICKFRAME = 0x00040000;
 const WS_EX_TOOLWINDOW = 0x00000080;
@@ -472,7 +493,23 @@ const ShowWindowAsync = user32.func(
   'bool __stdcall ShowWindowAsync(intptr_t hWnd, int nCmdShow)',
 );
 const SW_MAXIMIZE = 3;
+const SW_SHOWMINNOACTIVE = 7; // Minimize, leaving the active window active.
 const SW_RESTORE = 9;
+// Fills a buffer with the class name in UTF-16 and says how long it is.
+const GetClassName = user32.func(
+  'int __stdcall GetClassNameW(intptr_t hWnd, _Out_ uint8_t *lpClassName, int nMaxCount)',
+);
+
+/** A window's class name (what kind of window it is: File Explorer's is `CabinetWClass`). */
+export const windowClassName = (hwnd: number) => {
+  const buffer = Buffer.alloc(512);
+  const length = GetClassName(hwnd, buffer, 256);
+  return buffer.toString('utf16le', 0, length * 2);
+};
+
+/** Minimizes a window without making another one active. */
+export const minimizeWindow = (hwnd: number) =>
+  ShowWindowAsync(hwnd, SW_SHOWMINNOACTIVE);
 const SetWindowPos = user32.func(
   'bool __stdcall SetWindowPos(intptr_t hWnd, intptr_t hWndInsertAfter, int X, int Y, int cx, int cy, uint32_t uFlags)',
 );
@@ -552,6 +589,8 @@ export const topLevelWindows = (): WindowFacts[] => {
       hwnd,
       visible,
       minimized: IsIconic(hwnd),
+      minimizable: (style & WS_MINIMIZEBOX) !== 0,
+      rect: windowRect(hwnd),
       maximizable: (style & WS_MAXIMIZEBOX) !== 0,
       owned: Number(GetWindow(hwnd, GW_OWNER)) !== 0,
       toolWindow:

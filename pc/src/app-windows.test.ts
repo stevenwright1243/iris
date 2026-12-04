@@ -5,6 +5,7 @@ import {
   focusedProgram,
   openPrograms,
   sameProgram,
+  windowsToMinimize,
   type WindowFacts,
 } from './app-windows';
 
@@ -16,6 +17,8 @@ const ordinary: WindowFacts = {
   hwnd: 1,
   visible: true,
   minimized: false,
+  minimizable: true,
+  rect: { x: 100, y: 100, width: 800, height: 600 },
   maximizable: true,
   owned: false,
   toolWindow: false,
@@ -178,5 +181,41 @@ describe('focusedProgram', () => {
   it("gives nothing for the PC app's own windows, or with none in front", () => {
     expect(focusedProgram([{ ...ordinary, ours: true }], 1)).toBeUndefined();
     expect(focusedProgram([ordinary], 0)).toBeUndefined();
+  });
+});
+
+describe('windowsToMinimize', () => {
+  // The LG, right of a 2560-wide monitor.
+  const LG = { x: 2560, y: 0, width: 5120, height: 2160 };
+  const onLg = {
+    ...ordinary,
+    rect: { x: 3000, y: 100, width: 800, height: 600 },
+  };
+
+  it("gives the programs' windows on the LG, front first", () => {
+    const windows = [
+      { ...onLg, hwnd: 2 },
+      { ...ordinary, hwnd: 3 },
+      { ...onLg, hwnd: 4 },
+    ];
+    expect(windowsToMinimize(windows, LG)).toEqual([2, 4]);
+  });
+
+  it('counts a maximized window by its middle, past the edges', () => {
+    const maximized = {
+      ...ordinary,
+      rect: { x: 2552, y: -8, width: 5136, height: 2128 },
+    };
+    expect(windowsToMinimize([maximized], LG)).toEqual([1]);
+  });
+
+  it.each([
+    ['minimized already', { minimized: true }],
+    ['without a minimize button (the desktop)', { minimizable: false }],
+    ['a dialog', { owned: true }],
+    ['hidden', { visible: false }],
+    ["the PC app's own", { ours: true }],
+  ] as const)('leaves a window that is %s', (_why, change) => {
+    expect(windowsToMinimize([{ ...onLg, ...change }], LG)).toEqual([]);
   });
 });

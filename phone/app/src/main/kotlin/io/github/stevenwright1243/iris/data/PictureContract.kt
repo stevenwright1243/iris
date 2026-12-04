@@ -88,7 +88,214 @@ enum class PictureKeyName {
 
     @SerialName("fullScreen")
     FullScreen,
+
+    // The keys bar's extended keys and the F keys.
+    @SerialName("esc")
+    Esc,
+
+    @SerialName("tab")
+    Tab,
+
+    @SerialName("delete")
+    Delete,
+
+    @SerialName("left")
+    Left,
+
+    @SerialName("up")
+    Up,
+
+    @SerialName("right")
+    Right,
+
+    @SerialName("down")
+    Down,
+
+    @SerialName("home")
+    Home,
+
+    @SerialName("end")
+    End,
+
+    @SerialName("pageUp")
+    PageUp,
+
+    @SerialName("pageDown")
+    PageDown,
+
+    @SerialName("insert")
+    Insert,
+
+    @SerialName("printScreen")
+    PrintScreen,
+
+    @SerialName("pause")
+    Pause,
+
+    @SerialName("f1")
+    F1,
+
+    @SerialName("f2")
+    F2,
+
+    @SerialName("f3")
+    F3,
+
+    @SerialName("f4")
+    F4,
+
+    @SerialName("f5")
+    F5,
+
+    @SerialName("f6")
+    F6,
+
+    @SerialName("f7")
+    F7,
+
+    @SerialName("f8")
+    F8,
+
+    @SerialName("f9")
+    F9,
+
+    @SerialName("f10")
+    F10,
+
+    @SerialName("f11")
+    F11,
+
+    @SerialName("f12")
+    F12,
 }
+
+/** The keys bar's sticky modifiers. */
+@Serializable
+enum class ModifierName {
+    @SerialName("shift")
+    Shift,
+
+    @SerialName("ctrl")
+    Ctrl,
+
+    @SerialName("alt")
+    Alt,
+
+    @SerialName("win")
+    Win,
+}
+
+/** A sticky modifier: off, on for the next action only, or held until tapped off. */
+@Serializable
+enum class ModifierState {
+    @SerialName("off")
+    Off,
+
+    @SerialName("once")
+    Once,
+
+    @SerialName("locked")
+    Locked,
+}
+
+/** A tap on a sticky modifier (a quick second tap locks it). */
+@Serializable
+@SerialName("modifier")
+data class PictureModifier(
+    val modifier: ModifierName,
+) : PictureFromPhone
+
+/** Each sticky modifier's state, from the PC app whenever one changes. */
+@Serializable
+@SerialName("modifiers")
+data class PictureModifiers(
+    val shift: ModifierState = ModifierState.Off,
+    val ctrl: ModifierState = ModifierState.Off,
+    val alt: ModifierState = ModifierState.Off,
+    val win: ModifierState = ModifierState.Off,
+) : PictureFromPc {
+    operator fun get(modifier: ModifierName): ModifierState =
+        when (modifier) {
+            ModifierName.Shift -> shift
+            ModifierName.Ctrl -> ctrl
+            ModifierName.Alt -> alt
+            ModifierName.Win -> win
+        }
+}
+
+/**
+ * The keys bar's shortcuts: key combinations, but [ShowLgDesktop] and
+ * [CloseExplorer], which the PC app does itself.
+ */
+@Serializable
+enum class ShortcutName {
+    @SerialName("copy")
+    Copy,
+
+    @SerialName("cut")
+    Cut,
+
+    @SerialName("paste")
+    Paste,
+
+    @SerialName("undo")
+    Undo,
+
+    @SerialName("redo")
+    Redo,
+
+    @SerialName("selectAll")
+    SelectAll,
+
+    @SerialName("save")
+    Save,
+
+    @SerialName("find")
+    Find,
+
+    @SerialName("refresh")
+    Refresh,
+
+    @SerialName("fullScreen")
+    FullScreen,
+
+    @SerialName("newTab")
+    NewTab,
+
+    @SerialName("closeTab")
+    CloseTab,
+
+    @SerialName("reopenTab")
+    ReopenTab,
+
+    @SerialName("switchWindow")
+    SwitchWindow,
+
+    @SerialName("closeWindow")
+    CloseWindow,
+
+    @SerialName("showLgDesktop")
+    ShowLgDesktop,
+
+    @SerialName("fileExplorer")
+    FileExplorer,
+
+    @SerialName("closeExplorer")
+    CloseExplorer,
+
+    @SerialName("taskManager")
+    TaskManager,
+
+    @SerialName("screenshot")
+    Screenshot,
+}
+
+/** A shortcut, with the sticky modifiers that are on. */
+@Serializable
+@SerialName("shortcut")
+data class PictureShortcut(
+    val shortcut: ShortcutName,
+) : PictureFromPhone
 
 /**
  * The zoom pad's scroll buttons: the mouse wheel turned [notches] notches
