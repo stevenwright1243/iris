@@ -20,9 +20,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -62,8 +59,9 @@ import kotlin.math.abs
 /**
  * The picture page: the PC's picture (the part of the LG in view) and
  * sound, where a tap clicks the LG, a long press right-clicks, and slides
- * and pinches move the view; the typing row; Hermit Purple's zoom pad; the
- * quick views; and the readout under them.
+ * and pinches move the view; Hermit Purple's quadrant row (with its
+ * Quadrants' apps panel, in the controls' place while open); the typing
+ * row; its zoom pad; and the readout under them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,6 +81,9 @@ fun PictureScreen(
     val scrollTaps = remember { ScrollTaps() }
     val lgMode by viewModel.lgMode.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
+    val quadrantChoices by viewModel.quadrantChoices.collectAsStateWithLifecycle()
+    // Whether the Quadrants' apps panel is open (closed each time the page opens).
+    var panelOpen by rememberSaveable { mutableStateOf(false) }
     val pageSwitch by viewModel.pageShortcut.state.collectAsStateWithLifecycle()
     val switchMessage by viewModel.pageShortcut.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -142,6 +143,33 @@ fun PictureScreen(
                 }
             PictureView(picture, state, view, viewModel::showHere, touch, dragMode)
             if (floating) return@Column
+            QuadrantRow(
+                view = view,
+                panelOpen = panelOpen,
+                onQuadrant = viewModel::bringQuadrantApp,
+                onWhole = { viewModel.chooseView(View.WHOLE) },
+                onMaximize = viewModel::maximize,
+                onPanel = { open ->
+                    if (open) viewModel.askQuadrantChoices()
+                    panelOpen = open
+                },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            // The panel takes the controls' place, never the picture's, so
+            // the LG stays in sight (as in Hermit Purple).
+            if (panelOpen) {
+                QuadrantPanel(
+                    choices = quadrantChoices,
+                    onPlaceAll = {
+                        panelOpen = false
+                        viewModel.placeAll()
+                    },
+                    onClose = { panelOpen = false },
+                    onPick = viewModel::setQuadrantApp,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                return@Column
+            }
             TypingRow(
                 text = typed,
                 onTextChange = { typed = it },
@@ -155,7 +183,6 @@ fun PictureScreen(
                 Modifier.padding(horizontal = 16.dp),
                 left = leftGrid(viewModel, dragMode, scrollTaps, lgMode, pageSwitch),
             )
-            ViewButtons(view, viewModel::chooseView)
             ListItem(
                 headlineContent = { Text(stringResource(R.string.picture_sound)) },
                 trailingContent = { Switch(checked = soundOn, onCheckedChange = viewModel::setSoundOn) },
@@ -322,34 +349,6 @@ private fun StateOverPicture(
         Text(words, color = Color.White, style = MaterialTheme.typography.bodyMedium)
         if (state == PictureState.Replaced) {
             Button(onClick = onShowHere) { Text(stringResource(R.string.picture_show_here)) }
-        }
-    }
-}
-
-// Quick views: the whole LG and its four quarters, the one shown selected
-// (none, once zoomed or moved elsewhere).
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ViewButtons(
-    chosen: View,
-    onChoose: (View) -> Unit,
-) {
-    val labels =
-        listOf(
-            View.WHOLE to R.string.view_whole,
-            View.quarter(right = false, bottom = false) to R.string.view_q1,
-            View.quarter(right = true, bottom = false) to R.string.view_q2,
-            View.quarter(right = false, bottom = true) to R.string.view_q3,
-            View.quarter(right = true, bottom = true) to R.string.view_q4,
-        )
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        labels.forEachIndexed { index, (view, label) ->
-            SegmentedButton(
-                selected = view.same(chosen),
-                onClick = { onChoose(view) },
-                shape = SegmentedButtonDefaults.itemShape(index, labels.size),
-                label = { Text(stringResource(label)) },
-            )
         }
     }
 }

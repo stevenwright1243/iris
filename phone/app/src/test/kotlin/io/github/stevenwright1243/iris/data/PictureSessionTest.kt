@@ -307,6 +307,43 @@ class PictureSessionTest {
         }
 
     @Test
+    fun `a quadrant button shows its quarter and asks for its app, picture or not`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            runCurrent()
+            session.bringQuadrantApp(Quadrant.TopRight)
+            runCurrent()
+            assertTrue(session.view.value.same(View.quarter(right = true, bottom = false)))
+            assertEquals(listOf(example("picture-quadrant-app.json")), connection.sentMessages)
+            session.maximize()
+            runCurrent()
+            assertTrue(session.view.value.same(View.WHOLE))
+            assertEquals(example("picture-maximize.json"), connection.sentMessages.last())
+        }
+
+    @Test
+    fun `keeps the quadrants' choices, and shows the PC's notices`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            session.askQuadrantChoices()
+            runCurrent()
+            assertEquals(listOf(example("picture-ask-quadrant-choices.json")), connection.sentMessages)
+            connection.toPhone.send(ContractExamples.text("picture-quadrant-choices.json"))
+            connection.toPhone.send(ContractExamples.text("picture-notice.json"))
+            runCurrent()
+            assertEquals(
+                "chrome",
+                session.quadrantChoices.value
+                    ?.quadrants
+                    ?.get(Quadrant.TopLeft)
+                    ?.name,
+            )
+            assertEquals("Starting Discord…", session.notice.value)
+        }
+
+    @Test
     fun `ends the call while out of sight, and starts afresh when seen again`() =
         runTest {
             val session = session()

@@ -61,6 +61,33 @@ class PictureContractTest {
     }
 
     @Test
+    fun `reads the quadrants' apps and the programs open`() {
+        assertEquals(
+            QuadrantChoices(
+                QuadrantApps(
+                    topLeft = QuadrantAppInfo("chrome", CHROME, open = true),
+                    topRight =
+                        QuadrantAppInfo(
+                            "Discord",
+                            "C:\\Users\\me\\AppData\\Local\\Discord\\app-1.0.9268\\Discord.exe",
+                            open = false,
+                        ),
+                ),
+                listOf(OpenProgram(CHROME, "chrome", "New Tab - Google Chrome")),
+            ),
+            decodePictureFromPc(ContractExamples.text("picture-quadrant-choices.json")),
+        )
+    }
+
+    @Test
+    fun `reads a notice`() {
+        assertEquals(
+            PictureNotice("Starting Discord…"),
+            decodePictureFromPc(ContractExamples.text("picture-notice.json")),
+        )
+    }
+
+    @Test
     fun `writes its answer, candidates, clicks and keys as the examples show`() {
         val sent =
             mapOf(
@@ -77,6 +104,11 @@ class PictureContractTest {
                 "picture-scroll.json" to PictureScroll(0.5, 0.5, -3),
                 "picture-drag.json" to PictureDrag(DragStage.Start, 0.25, 0.25),
                 "picture-lg-resolution.json" to PictureLgResolution(LgMode.FourK),
+                "picture-quadrant-app.json" to PictureQuadrantApp(Quadrant.TopRight),
+                "picture-maximize.json" to PictureMaximize,
+                "picture-place-all.json" to PicturePlaceAll,
+                "picture-ask-quadrant-choices.json" to PictureAskQuadrantChoices,
+                "picture-set-quadrant-app.json" to PictureSetQuadrantApp(Quadrant.BottomLeft, CHROME),
             )
         for ((file, message) in sent) {
             assertEquals(
@@ -85,6 +117,10 @@ class PictureContractTest {
                 Json.parseToJsonElement(encodePictureFromPhone(message)),
             )
         }
+    }
+
+    private companion object {
+        const val CHROME = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
     }
 
     // The answer example's description, read as plain JSON (the phone app

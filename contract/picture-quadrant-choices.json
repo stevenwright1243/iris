@@ -1,0 +1,24 @@
+{
+  "type": "quadrantChoices",
+  "quadrants": {
+    "topLeft": {
+      "name": "chrome",
+      "exe": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+      "open": true
+    },
+    "topRight": {
+      "name": "Discord",
+      "exe": "C:\\Users\\me\\AppData\\Local\\Discord\\app-1.0.9268\\Discord.exe",
+      "open": false
+    },
+    "bottomLeft": null,
+    "bottomRight": null
+  },
+  "programs": [
+    {
+      "exe": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+      "name": "chrome",
+      "title": "New Tab - Google Chrome"
+    }
+  ]
+}

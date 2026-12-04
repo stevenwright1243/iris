@@ -1,6 +1,7 @@
 // The Windows port: the one interface between Iris core (and the server) and
 // the operating system, Tailscale and T3 Code. Tests use a fake; the real
 // one is in real-windows-port.ts (its T3 Code part in t3-code.ts).
+import type { OpenProgramInfo, Quadrant } from './contract';
 
 /** A rectangle on the desktop, in real pixels (Windows' own, not scaled). */
 export interface PixelRect {
@@ -200,7 +201,55 @@ export interface WindowsPort {
     height: number,
     refreshRate: number,
   ): Promise<string | undefined>;
+  /**
+   * Each program with a window open now, once, front first: not Store apps
+   * (their windows all share one program), nor the PC app's own.
+   */
+  openPrograms(): OpenProgramInfo[];
+  /**
+   * Whether the program at `exe` has a window open that can be brought
+   * forward (the same program updated into another version's folder counts).
+   */
+  hasWindow(exe: string): boolean;
+  /**
+   * Starts a program from its `.exe` in its own folder, on its own so it
+   * outlives the PC app (its newest version's copy, if it has updated into
+   * a new folder since). Resolves whether it started.
+   */
+  startProgram(exe: string): Promise<boolean>;
+  /**
+   * Brings the front-most window of the program at `exe` forward to fill
+   * `quadrant` of the LG's work area (less the taskbar), in front with
+   * keyboard focus: restored from minimized or maximized first, and taken
+   * out of full screen by F11 (left as it is if it stays full screen).
+   */
+  placeApp(exe: string, quadrant: Quadrant): Promise<WindowMove>;
+  /**
+   * Maximizes the program window in focus on the LG (moved onto the LG
+   * first, if it's elsewhere), keeping its focus; `noWindow` when nothing
+   * that can be maximized has focus. With the program's name, when found.
+   */
+  maximizeFocused(): Promise<{ outcome: WindowMove; name?: string }>;
 }
+
+/**
+ * How moving an app's window went:
+ * - moved: in place (and in front with focus, if asked);
+ * - noWindow: there was no window to move (closed, or none found);
+ * - noLg: the LG isn't connected;
+ * - admin: its program runs as administrator and the PC app doesn't, so
+ *   Windows won't let the PC app move it;
+ * - fullScreen: it's full screen, which only its program can leave, and
+ *   F11 didn't take it out, so it wasn't moved (it's left in front);
+ * - noFocus: in place, but Windows wouldn't bring it to the front.
+ */
+export type WindowMove =
+  | 'moved'
+  | 'noWindow'
+  | 'noLg'
+  | 'admin'
+  | 'fullScreen'
+  | 'noFocus';
 
 /** The keys the Windows port can press. */
 export type KeyName = 'enter' | 'backspace' | 'f11' | 'f';

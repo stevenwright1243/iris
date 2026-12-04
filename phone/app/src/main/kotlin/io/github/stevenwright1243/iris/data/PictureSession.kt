@@ -149,6 +149,47 @@ class PictureSession(
     /** The zoom pad's resolution buttons: the LG to [mode]; the picture then starts afresh. */
     fun setLgResolution(mode: LgMode) = sendInput(PictureLgResolution(mode))
 
+    // The quadrants' apps and the programs open on the PC, as the PC app
+    // last said (null until asked).
+    private val mutableQuadrantChoices = MutableStateFlow<QuadrantChoices?>(null)
+    val quadrantChoices: StateFlow<QuadrantChoices?> = mutableQuadrantChoices.asStateFlow()
+
+    /**
+     * A quadrant button: shows that quarter of the LG, and has the PC app
+     * bring the quadrant's app forward into it (any notice comes back).
+     */
+    fun bringQuadrantApp(quadrant: Quadrant) {
+        chooseView(View.quarter(right = quadrant.right, bottom = quadrant.bottom))
+        sendControl(PictureQuadrantApp(quadrant))
+    }
+
+    /** The maximize button: the whole LG, with the program in focus maximized on it. */
+    fun maximize() {
+        chooseView(View.WHOLE)
+        sendControl(PictureMaximize)
+    }
+
+    /** Place all: the whole LG, so the apps are seen landing in their quadrants. */
+    fun placeAll() {
+        chooseView(View.WHOLE)
+        sendControl(PicturePlaceAll)
+    }
+
+    /** Asks the PC app for [quadrantChoices] afresh. */
+    fun askQuadrantChoices() = sendControl(PictureAskQuadrantChoices)
+
+    /** Picks [quadrant]'s app: an open program's [exe], or null for none. */
+    fun setQuadrantApp(
+        quadrant: Quadrant,
+        exe: String?,
+    ) = sendControl(PictureSetQuadrantApp(quadrant, exe))
+
+    // The controls for the LG's apps go whenever the PC app is connected,
+    // picture or not: the PC app answers what they did in words.
+    private fun sendControl(message: PictureFromPhone) {
+        outgoing?.trySend(encodePictureFromPhone(message))
+    }
+
     // The call now, the way to the PC app now, the opening now, and the
     // PC's latest stats. (`CONFLATED`: a request waiting counts once.)
     private var call: PictureCall? = null
@@ -243,6 +284,14 @@ class PictureSession(
             is PictureLg -> {
                 mutableLgMode.value =
                     LgMode.entries.firstOrNull { it.width == message.width && it.height == message.height }
+            }
+
+            is QuadrantChoices -> {
+                mutableQuadrantChoices.value = message
+            }
+
+            is PictureNotice -> {
+                mutableNotice.value = message.message
             }
 
             // Only `pictureFailed` stops the picture; any other error (the

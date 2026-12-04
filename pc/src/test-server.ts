@@ -15,7 +15,13 @@ import path from 'node:path';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { dataFolder, prepareFolder } from './app-data';
-import type { PictureFromPc, PictureFromPhone } from './contract';
+import { nameOf, sameProgram } from './app-windows';
+import type {
+  OpenProgramInfo,
+  PictureFromPc,
+  PictureFromPhone,
+  Quadrant,
+} from './contract';
 import { createIrisCore, type IrisCore } from './iris-core';
 import type { PictureSender } from './picture';
 import { startServer, type RunningServer } from './server';
@@ -29,6 +35,7 @@ import type {
   TailnetDevice,
   TailnetPeer,
   ThreadsRead,
+  WindowMove,
   WindowsPort,
 } from './windows-port';
 
@@ -241,6 +248,12 @@ interface Fake {
   // Whether the server switches a 5K2K LG to 4K while there's a viewer
   // (read when it starts: `restart()` after setting it).
   lgWhileViewing: boolean;
+  // The programs with a window open, front first.
+  programs: OpenProgramInfo[];
+  // What starting a program does: opens a window, opens none, or is refused.
+  startOpens: 'window' | 'nothing' | 'refused';
+  // How moving a window (placing an app, maximizing) goes.
+  moveOutcome: WindowMove;
 }
 
 /** One thing the fake Windows port was asked to do with the mouse or keys. */
@@ -252,7 +265,10 @@ export type FakeInput =
   | { press: 'left'; x: number; y: number }
   | { move: true; x: number; y: number }
   | { release: 'left'; x: number; y: number }
-  | { resolution: [number, number, number] };
+  | { resolution: [number, number, number] }
+  | { start: string }
+  | { place: Quadrant; exe: string }
+  | { maximize: true };
 
 // The fake PC as every test finds it. `Object.assign` below copies these
 // fields onto `fake` before each test.
@@ -290,7 +306,22 @@ const freshFake = (): Fake => ({
   programInFront: 'Discord',
   resolutionRefused: undefined,
   lgWhileViewing: false,
+  programs: [CHROME, DISCORD],
+  startOpens: 'window',
+  moveOutcome: 'moved',
 });
+
+/** Chrome and Discord, open in the fake PC unless a test says otherwise. */
+export const CHROME: OpenProgramInfo = {
+  exe: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  name: 'chrome',
+  title: 'New Tab - Google Chrome',
+};
+export const DISCORD: OpenProgramInfo = {
+  exe: 'C:\\Users\\me\\AppData\\Local\\Discord\\app-1.0.9270\\Discord.exe',
+  name: 'Discord',
+  title: 'Discord | #general',
+};
 export const fake: Fake = freshFake();
 
 let core: IrisCore;
@@ -386,6 +417,33 @@ const windows: WindowsPort = {
   moveCursor: (x, y) => void fake.input.push({ move: true, x, y }),
   releaseLeft: (x, y) => void fake.input.push({ release: 'left', x, y }),
   programInFront: () => fake.programInFront,
+  openPrograms: () => fake.programs,
+  hasWindow: (exe) =>
+    fake.programs.some((program) => sameProgram(program.exe, exe)),
+  // Recorded; the program opens a window if the test says it will.
+  startProgram: async (exe) => {
+    fake.input.push({ start: exe });
+    if (fake.startOpens === 'refused') {
+      return false;
+    }
+    if (fake.startOpens === 'window') {
+      fake.programs = [
+        { exe, name: nameOf(exe), title: nameOf(exe) },
+        ...fake.programs,
+      ];
+    }
+    return true;
+  },
+  placeApp: async (exe, quadrant) => {
+    fake.input.push({ place: quadrant, exe });
+    return fake.moveOutcome;
+  },
+  maximizeFocused: async () => {
+    fake.input.push({ maximize: true });
+    return fake.moveOutcome === 'noWindow'
+      ? { outcome: 'noWindow' }
+      : { outcome: fake.moveOutcome, name: fake.programInFront };
+  },
   // Takes the new size at once, unless the test says Windows refuses.
   setLgResolution: async (width, height, refreshRate) => {
     fake.input.push({ resolution: [width, height, refreshRate] });
@@ -455,6 +513,8 @@ const serverOnly = () =>
     dragIdleMs: 200,
     // Iris's own switch of a 5K2K LG to 4K, only in the tests that ask.
     lgWhileViewing: fake.lgWhileViewing ? { putBackMs: 200 } : undefined,
+    // A started app has this long to open its window (20 s in the real app).
+    appOptions: { startMs: 100, lookMs: 5, settleMs: 0 },
   });
 
 // Starts the server and resolves once it listens.
@@ -470,6 +530,8 @@ const startCore = () =>
     openWindowMs: fake.openWindowMs,
     checkMs: POLL_MS,
     threadsMs: POLL_MS,
+    // In the test's own folder: none unless a test writes one.
+    hermitPurpleFolder: path.join(fake.folder, 'Hermit Purple'),
   });
 
 // The project folders in the contract's full-state examples: a path no PC

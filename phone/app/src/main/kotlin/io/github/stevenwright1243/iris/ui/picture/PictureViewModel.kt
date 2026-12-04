@@ -9,6 +9,7 @@ import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PictureKeyName
 import io.github.stevenwright1243.iris.data.PictureSession
 import io.github.stevenwright1243.iris.data.PictureTransport
+import io.github.stevenwright1243.iris.data.Quadrant
 import io.github.stevenwright1243.iris.data.View
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
 import io.github.stevenwright1243.iris.watch.WarningWatch
@@ -101,6 +102,23 @@ class PictureViewModel(
     fun setLgResolution(mode: LgMode) = session.setLgResolution(mode)
 
     fun noticeShown() = session.noticeShown()
+
+    // The quadrant buttons, the maximize button, and the Quadrants' apps
+    // panel (Hermit Purple's settings panel).
+    val quadrantChoices = session.quadrantChoices
+
+    fun bringQuadrantApp(quadrant: Quadrant) = session.bringQuadrantApp(quadrant)
+
+    fun maximize() = session.maximize()
+
+    fun placeAll() = session.placeAll()
+
+    fun askQuadrantChoices() = session.askQuadrantChoices()
+
+    fun setQuadrantApp(
+        quadrant: Quadrant,
+        exe: String?,
+    ) = session.setQuadrantApp(quadrant, exe)
 
     /** The picture out of sight: the call ends until [resume]. */
     fun pause() = session.pause()

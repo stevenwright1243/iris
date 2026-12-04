@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import {
+  appWindow,
+  currentCopy,
+  focusedProgram,
+  openPrograms,
+  sameProgram,
+  type WindowFacts,
+} from './app-windows';
+
+const DISCORD = 'C:\\Users\\me\\AppData\\Local\\Discord\\app-1.0\\Discord.exe';
+const NOTEPAD = 'C:\\Windows\\notepad.exe';
+
+// An ordinary program window; each test changes what it's about.
+const ordinary: WindowFacts = {
+  hwnd: 1,
+  visible: true,
+  minimized: false,
+  maximizable: true,
+  owned: false,
+  toolWindow: false,
+  cloaked: false,
+  ours: false,
+  exe: DISCORD,
+  title: 'Discord',
+};
+
+describe('appWindow', () => {
+  it("finds the front-most window of the app's program", () => {
+    const windows = [
+      { ...ordinary, hwnd: 2, exe: NOTEPAD },
+      { ...ordinary, hwnd: 3 },
+      { ...ordinary, hwnd: 4 },
+    ];
+    expect(appWindow(windows, DISCORD)).toBe(3);
+  });
+
+  it('takes a minimized window (it can be restored)', () => {
+    expect(appWindow([{ ...ordinary, minimized: true }], DISCORD)).toBe(1);
+  });
+
+  it("matches the path whatever its letters' case", () => {
+    expect(appWindow([ordinary], DISCORD.toUpperCase())).toBe(1);
+  });
+
+  it("finds the app after it updated into a new version's folder", () => {
+    const updated = {
+      ...ordinary,
+      exe: 'C:\\Users\\me\\AppData\\Local\\Discord\\app-1.1\\Discord.exe',
+    };
+    expect(appWindow([updated], DISCORD)).toBe(1);
+  });
+
+  it.each([
+    ['hidden (in the tray)', { visible: false }],
+    ['owned by another window (a dialog)', { owned: true }],
+    ['a tool window', { toolWindow: true }],
+    ['cloaked', { cloaked: true }],
+    ['untitled (a helper window)', { title: '' }],
+    ["of a program it can't read (run as admin)", { exe: null }],
+    ["the PC app's own", { ours: true }],
+  ] as const)('skips a window that is %s', (_why, change) => {
+    const skipped = { ...ordinary, hwnd: 5, ...change };
+    expect(appWindow([skipped, { ...ordinary, hwnd: 6 }], DISCORD)).toBe(6);
+    expect(appWindow([skipped], DISCORD)).toBeUndefined();
+  });
+});
+
+describe('sameProgram', () => {
+  it('is false for another file in the same folder, or another folder', () => {
+    expect(
+      sameProgram(DISCORD, DISCORD.replace('Discord.exe', 'Update.exe')),
+    ).toBe(false);
+    expect(sameProgram(NOTEPAD, 'C:\\Windows\\System32\\notepad.exe')).toBe(
+      false,
+    );
+  });
+});
+
+describe('currentCopy', () => {
+  const OLD = 'C:\\Discord\\app-1.0.9268\\Discord.exe';
+
+  it('keeps a path that is there', () => {
+    expect(
+      currentCopy(
+        OLD,
+        () => [],
+        () => true,
+      ),
+    ).toBe(OLD);
+  });
+
+  it("finds the newest version's copy after an update", () => {
+    const there = new Set([
+      'C:\\Discord\\app-1.0.9270\\Discord.exe',
+      'C:\\Discord\\app-1.0.10\\Discord.exe',
+    ]);
+    const folders = ['packages', 'app-1.0.9270', 'app-1.0.10'];
+    expect(
+      currentCopy(
+        OLD,
+        (folder) => (folder === 'C:\\Discord' ? folders : []),
+        (file) => there.has(file),
+      ),
+    ).toBe('C:\\Discord\\app-1.0.9270\\Discord.exe');
+  });
+
+  it('gives the path back when there is no copy, or no version in it', () => {
+    expect(
+      currentCopy(
+        OLD,
+        () => ['app-1.0.9270'],
+        () => false,
+      ),
+    ).toBe(OLD);
+    expect(
+      currentCopy(
+        NOTEPAD,
+        () => [],
+        () => false,
+      ),
+    ).toBe(NOTEPAD);
+  });
+});
+
+describe('openPrograms', () => {
+  it('lists each open program once, by its front-most window, front first', () => {
+    const windows = [
+      { ...ordinary, hwnd: 2, exe: NOTEPAD, title: 'notes.txt - Notepad' },
+      { ...ordinary, hwnd: 3, title: 'Discord | #general' },
+      { ...ordinary, hwnd: 4, exe: NOTEPAD, title: 'todo.txt - Notepad' },
+    ];
+    expect(openPrograms(windows)).toEqual([
+      { exe: NOTEPAD, name: 'notepad', title: 'notes.txt - Notepad' },
+      { exe: DISCORD, name: 'Discord', title: 'Discord | #general' },
+    ]);
+  });
+
+  it('leaves out Store apps, whose windows all share one host program', () => {
+    const store = {
+      ...ordinary,
+      exe: 'C:\\Windows\\System32\\ApplicationFrameHost.exe',
+      title: 'Calculator',
+    };
+    expect(openPrograms([store])).toEqual([]);
+  });
+
+  it("leaves out the PC app's own windows and ones it couldn't bring forward", () => {
+    const windows = [
+      { ...ordinary, hwnd: 2, ours: true },
+      { ...ordinary, hwnd: 3, visible: false },
+    ];
+    expect(openPrograms(windows)).toEqual([]);
+  });
+});
+
+describe('focusedProgram', () => {
+  it("gives the window in front and its program's name", () => {
+    const windows = [
+      { ...ordinary, hwnd: 2, exe: NOTEPAD },
+      { ...ordinary, hwnd: 3 },
+    ];
+    expect(focusedProgram(windows, 3)).toEqual({ hwnd: 3, name: 'Discord' });
+  });
+
+  it('gives nothing for the desktop, the taskbar or a fixed-size window', () => {
+    // The desktop (Progman) has a title and a program, but no maximize
+    // button.
+    const desktop = {
+      ...ordinary,
+      maximizable: false,
+      exe: 'C:\\Windows\\explorer.exe',
+      title: 'Program Manager',
+    };
+    expect(focusedProgram([desktop], 1)).toBeUndefined();
+  });
+
+  it("gives nothing for the PC app's own windows, or with none in front", () => {
+    expect(focusedProgram([{ ...ordinary, ours: true }], 1)).toBeUndefined();
+    expect(focusedProgram([ordinary], 0)).toBeUndefined();
+  });
+});

@@ -21,8 +21,14 @@ import { commandIn, replyTo } from './commands';
 import type { ErrorMessage, LgMode, PictureFromPc } from './contract';
 import { BAD_REQUEST, LG_MODES, lgResolutionFailed, REFUSED } from './contract';
 import type { IrisCore } from './iris-core';
-import { isForSender, pictureMessageIn, type PictureSender } from './picture';
+import {
+  isAppControl,
+  isForSender,
+  pictureMessageIn,
+  type PictureSender,
+} from './picture';
 import { pictureInputs } from './picture-input';
+import { appControls, type AppControlsOptions } from './quadrant-apps';
 import type { PixelRect, TailnetDevice, WindowsPort } from './windows-port';
 
 /** Whether, and where, the server is listening; the tray shows it. */
@@ -59,6 +65,8 @@ interface ServerOptions {
    * the last viewer leaves it goes back (the real app does; tests ask).
    */
   lgWhileViewing?: { putBackMs: number };
+  /** How long a started app's window is waited for (tests make it short). */
+  appOptions?: AppControlsOptions;
 }
 
 /**
@@ -171,6 +179,7 @@ export const startServer = ({
   retryMs = RETRY_MS,
   dragIdleMs,
   lgWhileViewing,
+  appOptions,
 }: ServerOptions): RunningServer => {
   // The caller at `address`, if it's the allowed phone. A lookup that fails
   // counts as no.
@@ -300,6 +309,11 @@ export const startServer = ({
 
   // Its clicks and keys, done on the PC in order.
   const input = pictureInputs(windows, { dragIdleMs });
+  // Its controls for the LG's apps, whose moves wait their turn among them.
+  const apps = appControls(
+    { windows, inTurn: input.inTurn, core, toViewer },
+    appOptions,
+  );
 
   // The zoom pad's resolution buttons. After the LG's resolution changes,
   // the picture starts afresh, captured at the new size.
@@ -385,6 +399,8 @@ export const startServer = ({
       }
       if (isForSender(message)) {
         picture.fromViewer(message);
+      } else if (isAppControl(message)) {
+        apps.take(message);
       } else if (message.type === 'lgResolution') {
         void changeLg(message.mode);
       } else {

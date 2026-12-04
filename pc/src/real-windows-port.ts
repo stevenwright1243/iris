@@ -25,9 +25,9 @@ import {
   turnWheel,
   typeUnicode,
 } from './win32';
+import { windowMover } from './window-mover';
 import type {
   KeyName,
-  PixelRect,
   ProcessInfo,
   TailnetDevice,
   TailnetPeer,
@@ -508,7 +508,7 @@ const warnIfBlocked = (
 // The LG: the monitor with the most pixels (as the picture sender picks
 // it), with its device name; undefined if Windows lists none.
 const lgMonitor = () =>
-  monitors().reduce<(PixelRect & { device: string }) | undefined>(
+  monitors().reduce<ReturnType<typeof monitors>[number] | undefined>(
     (best, each) =>
       !best || each.width * each.height > best.width * best.height
         ? each
@@ -541,7 +541,7 @@ const inputPort: Pick<
     if (!lg) {
       return undefined;
     }
-    const { device: _device, ...bounds } = lg;
+    const { device: _device, work: _work, ...bounds } = lg;
     return bounds;
   },
   setLgResolution: async (width, height, refreshRate) => {
@@ -646,5 +646,6 @@ export const realWindowsPort = (): RealWindowsPort => {
     ...tailscalePort,
     ...t3Code(),
     ...inputPort,
+    ...windowMover(lgMonitor),
   };
 };

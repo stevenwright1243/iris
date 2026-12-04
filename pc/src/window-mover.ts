@@ -1,0 +1,262 @@
+// Moving a program's window on the LG (main process, real Windows): the
+// Windows port's `placeApp`, `maximizeFocused` and `startProgram`, from
+// Hermit Purple's move-window.ts, quadrant-apps.ts and start-program.ts.
+// A window is restored from minimized or maximized, placed so the part
+// that shows fills its area (placement.ts), and brought to the front with
+// keyboard focus. The caller runs each in its turn among the clicks and
+// keys (picture-input.ts), so a tap just before has landed.
+//
+// Windows only lets a program take the front in some cases ("foreground
+// rules"). If `SetForegroundWindow` is refused, AutoHotkey's way: two taps
+// of Alt (as input from this app), then ask again.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  appWindow,
+  currentCopy,
+  focusedProgram,
+  openPrograms,
+} from './app-windows';
+import type { Quadrant } from './contract';
+import {
+  isFullScreen,
+  outerRectFor,
+  quadrantArea,
+  sameRect,
+} from './placement';
+import {
+  bringToFront,
+  foregroundRoot,
+  hasFrame,
+  isElevated,
+  isMaximized,
+  isMinimized,
+  maximizeWindow,
+  monitors,
+  placeWindow,
+  pressVirtualKey,
+  processIdOfWindow,
+  restoreWindow,
+  topLevelWindows,
+  visibleBounds,
+  windowExists,
+  windowRect,
+} from './win32';
+import type { PixelRect, WindowMove, WindowsPort } from './windows-port';
+
+type Monitor = ReturnType<typeof monitors>[number];
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Waits up to `ms` for `done` to be true, looking every `everyMs`; answers
+// whether it was.
+const waitFor = async (done: () => boolean, ms: number, everyMs = 20) => {
+  for (let waited = 0; waited < ms; waited += everyMs) {
+    if (done()) {
+      return true;
+    }
+    await sleep(everyMs);
+  }
+  return done();
+};
+
+// The monitor a point is on, if any.
+const monitorAt = (x: number, y: number) =>
+  monitors().find(
+    (each) =>
+      x >= each.x &&
+      x < each.x + each.width &&
+      y >= each.y &&
+      y < each.y + each.height,
+  );
+
+// A rectangle's middle.
+const middleOf = (rect: PixelRect) => ({
+  x: rect.x + rect.width / 2,
+  y: rect.y + rect.height / 2,
+});
+
+// Whether the PC app runs as admin, looked up once: then it can move and
+// focus programs run as admin too.
+let weAreElevated: boolean | null | undefined;
+// Whether Windows will stop the PC app moving a window: its program runs
+// as admin, and the PC app doesn't.
+const outOfReach = (hwnd: number) => {
+  // `??=` assigns only while it's still undefined or null (not known).
+  weAreElevated ??= isElevated(process.pid);
+  return !weAreElevated && isElevated(processIdOfWindow(hwnd)) === true;
+};
+
+// Whether a window is full screen, on the monitor its middle is on.
+const windowIsFullScreen = (hwnd: number) => {
+  const rect = windowRect(hwnd);
+  const { x, y } = middleOf(rect);
+  return isFullScreen({
+    rect,
+    monitor: monitorAt(x, y) ?? null,
+    maximized: isMaximized(hwnd),
+    framed: hasFrame(hwnd),
+  });
+};
+
+// Brings the window to the front with focus; answers whether it got there
+// (it, or a dialog of its own, in front).
+const focusWindow = async (hwnd: number) => {
+  const inFront = () => foregroundRoot() === hwnd;
+  bringToFront(hwnd);
+  if (await waitFor(inFront, 200)) {
+    return true;
+  }
+  // Twice, so a menu bar the first Alt opens is closed again.
+  pressVirtualKey(0x12, 2);
+  bringToFront(hwnd);
+  return waitFor(inFront, 300);
+};
+
+// Takes a full-screen window out of full screen the way the user did in
+// Hermit Purple (2026-11-18, Discord): F11, which leaves full screen in
+// most programs; it must be in front for the key to reach it. Up to 1.5 s
+// for it to leave; if it doesn't, no more keys are sent, since F11 may mean
+// something else to it.
+const leaveFullScreen = async (hwnd: number) => {
+  pressVirtualKey(0x7a, 1);
+  return waitFor(() => !windowIsFullScreen(hwnd), 1500);
+};
+
+// Restores a minimized or maximized window to a normal one, which can be
+// placed. Restoring a minimized window that was maximized brings it back
+// maximized, hence twice.
+const unMaximize = async (hwnd: number) => {
+  for (let tries = 0; tries < 2; tries++) {
+    if (!isMinimized(hwnd) && !isMaximized(hwnd)) {
+      return;
+    }
+    restoreWindow(hwnd);
+    await waitFor(() => !isMinimized(hwnd) && !isMaximized(hwnd), 1000);
+  }
+};
+
+// Places the window so the part that shows fills `area`. Checked after a
+// moment and placed again if it's off: a window moved onto a monitor with
+// other scaling resizes itself once it gets there, and a restore's
+// animation can still be under way.
+const place = async (hwnd: number, area: PixelRect) => {
+  for (let tries = 0; tries < 3; tries++) {
+    placeWindow(
+      hwnd,
+      outerRectFor(area, windowRect(hwnd), visibleBounds(hwnd)),
+    );
+    if (await waitFor(() => sameRect(visibleBounds(hwnd), area), 300)) {
+      return;
+    }
+  }
+};
+
+// Whether a window is maximized on the LG already (by its middle: a
+// maximized window's edges hang a few pixels past its monitor's).
+const maximizedOn = (hwnd: number, lg: Monitor) => {
+  const { x, y } = middleOf(visibleBounds(hwnd));
+  const on = monitorAt(x, y);
+  return isMaximized(hwnd) && on !== undefined && sameRect(on, lg);
+};
+
+/**
+ * Moves a window to a quadrant of the LG, or maximizes it there (`whole`),
+ * and brings it to the front with focus if asked.
+ */
+const moveWindow = async (
+  hwnd: number,
+  lg: Monitor | undefined,
+  to: Quadrant | 'whole',
+  focus: boolean,
+): Promise<WindowMove> => {
+  if (!lg) {
+    return 'noLg';
+  }
+  if (!windowExists(hwnd)) {
+    return 'noWindow';
+  }
+  if (outOfReach(hwnd)) {
+    return 'admin';
+  }
+  // Full screen holds it in place, so it's taken out first; if it stays,
+  // it's left where it is (in front, so the user can try its own key).
+  if (windowIsFullScreen(hwnd)) {
+    if (!(await focusWindow(hwnd))) {
+      return windowExists(hwnd) ? 'noFocus' : 'noWindow';
+    }
+    if (!(await leaveFullScreen(hwnd))) {
+      return 'fullScreen';
+    }
+  }
+  if (to !== 'whole' || !maximizedOn(hwnd, lg)) {
+    await unMaximize(hwnd);
+    await place(hwnd, to === 'whole' ? lg.work : quadrantArea(to, lg.work));
+    if (to === 'whole') {
+      maximizeWindow(hwnd);
+      await waitFor(() => isMaximized(hwnd), 1000);
+    }
+  }
+  if (focus && !(await focusWindow(hwnd))) {
+    return windowExists(hwnd) ? 'noFocus' : 'noWindow';
+  }
+  return 'moved';
+};
+
+// A folder's folders, or none if it can't be read.
+const foldersIn = (folder: string) => {
+  try {
+    return fs
+      .readdirSync(folder, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+  } catch {
+    return [];
+  }
+};
+
+/** The Windows port's part for the LG's apps; `lg` finds the LG now. */
+export const windowMover = (
+  lg: () => Monitor | undefined,
+): Pick<
+  WindowsPort,
+  'openPrograms' | 'hasWindow' | 'startProgram' | 'placeApp' | 'maximizeFocused'
+> => ({
+  openPrograms: () => openPrograms(topLevelWindows()),
+  hasWindow: (exe) => appWindow(topLevelWindows(), exe) !== undefined,
+  // In its own folder (as some programs expect); `detached` and `unref()`
+  // let it run on after the PC app.
+  startProgram: (exe) =>
+    new Promise<boolean>((resolve) => {
+      const file = currentCopy(exe, foldersIn, fs.existsSync);
+      const program = spawn(file, [], {
+        cwd: path.dirname(file),
+        detached: true,
+        stdio: 'ignore',
+      });
+      program.once('spawn', () => resolve(true));
+      // Without a listener, a failed start (a moved .exe, or one that must
+      // run as admin) would crash the main process.
+      program.once('error', (error) => {
+        console.error(`Starting ${file} failed:`, error);
+        resolve(false);
+      });
+      program.unref();
+    }),
+  placeApp: async (exe, quadrant) => {
+    const hwnd = appWindow(topLevelWindows(), exe);
+    return hwnd === undefined
+      ? 'noWindow'
+      : moveWindow(hwnd, lg(), quadrant, true);
+  },
+  // Focus stays with it (the phone never takes it).
+  maximizeFocused: async () => {
+    const program = focusedProgram(topLevelWindows(), foregroundRoot());
+    if (!program) {
+      return { outcome: 'noWindow' };
+    }
+    const outcome = await moveWindow(program.hwnd, lg(), 'whole', false);
+    return { outcome, name: program.name };
+  },
+});

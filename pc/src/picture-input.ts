@@ -21,6 +21,13 @@ export interface PictureInputs {
   take(input: Exclude<PictureInput, PictureLgResolution>): void;
   /** Sets the LG to `mode` in its turn, after what came before. */
   setLgMode(mode: LgMode): Promise<LgChange>;
+  /**
+   * Runs `action` in its turn among the clicks and keys (moving an app's
+   * window, so a tap just before it has landed and no click lands in the
+   * middle of it), and resolves with what it gives. If it throws, the error
+   * is logged and `fallback` given instead.
+   */
+  inTurn<T>(what: string, action: () => Promise<T>, fallback: T): Promise<T>;
   /** The viewer has gone (or the PC app quits): a drag under way ends where it is. */
   stop(): void;
 }
@@ -77,6 +84,24 @@ export const pictureInputs = (
     queue = queue
       .then(action)
       .catch((error: unknown) => console.error(`${what} went wrong:`, error));
+  };
+
+  // An action with an answer, in its turn; the next waits for it, however
+  // it went.
+  const inTurn = <T>(
+    what: string,
+    action: () => Promise<T>,
+    fallback: T,
+  ): Promise<T> => {
+    const done = queue.then(action);
+    queue = done.then(
+      () => {},
+      () => {},
+    );
+    return done.catch((error: unknown) => {
+      console.error(`${what} went wrong:`, error);
+      return fallback;
+    });
   };
 
   // A point on the LG in real pixels, looked up at its turn so a new
@@ -197,30 +222,25 @@ export const pictureInputs = (
       }
     },
     // In the queue, so it can't change the LG under a click or drag.
-    setLgMode: (mode) => {
-      const change = queue.then(async (): Promise<LgChange> => {
-        const { width, height, refreshRate } = LG_MODES[mode];
-        const lg = windows.lgBounds();
-        if (lg?.width === width && lg.height === height) {
-          return 'same';
-        }
-        const problem = await windows.setLgResolution(
-          width,
-          height,
-          refreshRate,
-        );
-        return problem === undefined ? 'changed' : { problem };
-      });
-      // The next action waits for this one, whatever happened to it.
-      queue = change.then(
-        () => {},
-        () => {},
-      );
-      return change.catch((error: unknown) => {
-        console.error("Changing the LG's resolution went wrong:", error);
-        return { problem: `something went wrong (${String(error)}).` };
-      });
-    },
+    setLgMode: (mode) =>
+      inTurn(
+        "Changing the LG's resolution",
+        async (): Promise<LgChange> => {
+          const { width, height, refreshRate } = LG_MODES[mode];
+          const lg = windows.lgBounds();
+          if (lg?.width === width && lg.height === height) {
+            return 'same';
+          }
+          const problem = await windows.setLgResolution(
+            width,
+            height,
+            refreshRate,
+          );
+          return problem === undefined ? 'changed' : { problem };
+        },
+        { problem: 'something went wrong (see the PC app’s log).' },
+      ),
+    inTurn,
     stop: () => {
       if (drag) {
         endDrag(drag);

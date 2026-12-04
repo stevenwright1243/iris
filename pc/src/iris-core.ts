@@ -23,6 +23,7 @@ import {
   type Candidates,
   type ErrorMessage,
   type FullState,
+  type Quadrant,
   type ShortcutDo,
   type ShortcutInfo,
   type ThreadWatchInfo,
@@ -46,13 +47,18 @@ import {
   rereadSettings,
   samePath,
   saveOneChange,
+  hermitPurpleQuadrantApps,
   settingAllowedPhone,
+  settingQuadrantApp,
+  settingQuadrantApps,
   settingThreadWatch,
   showingFolder,
   unusableEntries,
   type AllowedPhone,
   type Change,
   type Project,
+  type QuadrantApp,
+  type QuadrantApps,
   type Settings,
 } from './settings';
 import type { ProcessInfo, WindowsPort } from './windows-port';
@@ -150,6 +156,13 @@ export interface IrisCore {
    * been.
    */
   setThreadWatch(on: boolean): Answer;
+  /**
+   * Each quadrant's app. The first time, with none saved, they're copied
+   * from Hermit Purple's settings (only read) and saved, so it's once.
+   */
+  quadrantApps(): QuadrantApps;
+  /** Sets one quadrant's app (null: none), saving it; or answers why not. */
+  setQuadrantApp(quadrant: Quadrant, app: QuadrantApp | null): Answer;
   /** Stops watching the settings file, the process list and the threads. */
   close(): void;
 }
@@ -172,6 +185,12 @@ export interface IrisCoreOptions {
   checkMs?: number;
   /** How often the thread watch reads T3 Code's threads (tests make it short). */
   threadsMs?: number;
+  /**
+   * Hermit Purple's data folder, whose quadrants' apps are copied once;
+   * `Hermit Purple` beside the data folder unless given (so a run on a
+   * scratch data folder finds none).
+   */
+  hermitPurpleFolder?: string;
 }
 
 // How long to wait after the settings file changes before reading it, so
@@ -349,6 +368,7 @@ export const createIrisCore = (
     openWindowMs = OPEN_WINDOW_MS,
     checkMs = CHECK_MS,
     threadsMs = THREADS_MS,
+    hermitPurpleFolder = path.join(path.dirname(folder), 'Hermit Purple'),
   }: IrisCoreOptions = {},
 ): IrisCore => {
   let settings = readSettings(folder);
@@ -809,6 +829,19 @@ export const createIrisCore = (
       }
       return answer;
     },
+    quadrantApps: () => {
+      if (settings.quadrantApps) {
+        return settings.quadrantApps;
+      }
+      const copied = hermitPurpleQuadrantApps(hermitPurpleFolder);
+      // Saved unless the file has some by now (a save from elsewhere); if
+      // it can't be saved just now, it's copied again next time.
+      save((saved, now) =>
+        now.quadrantApps ? { saved } : settingQuadrantApps(copied)(saved, now),
+      );
+      return settings.quadrantApps ?? copied;
+    },
+    setQuadrantApp: (quadrant, app) => save(settingQuadrantApp(quadrant, app)),
     close: () => {
       closed = true;
       shortcuts.close();

@@ -182,6 +182,109 @@ data class SenderStats(
     val sound: String = "",
 ) : PictureFromPc
 
+/** The LG's four quarters, each of which can have an app; [right] and [bottom] say which. */
+@Serializable
+enum class Quadrant(
+    val right: Boolean,
+    val bottom: Boolean,
+) {
+    @SerialName("topLeft")
+    TopLeft(false, false),
+
+    @SerialName("topRight")
+    TopRight(true, false),
+
+    @SerialName("bottomLeft")
+    BottomLeft(false, true),
+
+    @SerialName("bottomRight")
+    BottomRight(true, true),
+}
+
+/**
+ * A quadrant button: the quadrant's app brought forward to fill its quarter
+ * of the LG, in front with keyboard focus (started first if it isn't open).
+ */
+@Serializable
+@SerialName("quadrantApp")
+data class PictureQuadrantApp(
+    val quadrant: Quadrant,
+) : PictureFromPhone
+
+/** The maximize button: the program window in focus maximized on the LG. */
+@Serializable
+@SerialName("maximize")
+data object PictureMaximize : PictureFromPhone
+
+/** Place all: every quadrant's app brought forward in turn. */
+@Serializable
+@SerialName("placeAll")
+data object PicturePlaceAll : PictureFromPhone
+
+/** Asks for the quadrants' apps and the programs open now ([QuadrantChoices]). */
+@Serializable
+@SerialName("askQuadrantChoices")
+data object PictureAskQuadrantChoices : PictureFromPhone
+
+/** Picks a quadrant's app: an open program's [exe], or null for none. Answered with [QuadrantChoices]. */
+@Serializable
+@SerialName("setQuadrantApp")
+data class PictureSetQuadrantApp(
+    val quadrant: Quadrant,
+    val exe: String?,
+) : PictureFromPhone
+
+/** A program with a window open on the PC: its [exe], [name] and front window's [title]. */
+@Serializable
+data class OpenProgram(
+    val exe: String = "",
+    val name: String = "",
+    val title: String = "",
+)
+
+/**
+ * A quadrant's app: its [name], its program's [exe] (the open program's own
+ * path while it's [open], so it matches one of the programs listed).
+ */
+@Serializable
+data class QuadrantAppInfo(
+    val name: String = "",
+    val exe: String = "",
+    val open: Boolean = false,
+)
+
+/** Each quadrant's app (null: none). */
+@Serializable
+data class QuadrantApps(
+    val topLeft: QuadrantAppInfo? = null,
+    val topRight: QuadrantAppInfo? = null,
+    val bottomLeft: QuadrantAppInfo? = null,
+    val bottomRight: QuadrantAppInfo? = null,
+) {
+    operator fun get(quadrant: Quadrant): QuadrantAppInfo? =
+        when (quadrant) {
+            Quadrant.TopLeft -> topLeft
+            Quadrant.TopRight -> topRight
+            Quadrant.BottomLeft -> bottomLeft
+            Quadrant.BottomRight -> bottomRight
+        }
+}
+
+/** The quadrants' apps and the programs open now, front first. */
+@Serializable
+@SerialName("quadrantChoices")
+data class QuadrantChoices(
+    val quadrants: QuadrantApps = QuadrantApps(),
+    val programs: List<OpenProgram> = emptyList(),
+) : PictureFromPc
+
+/** Something to tell the user over the picture ("Starting Discord…"). */
+@Serializable
+@SerialName("notice")
+data class PictureNotice(
+    val message: String = "",
+) : PictureFromPc
+
 /** Why the picture can't be sent (`pictureFailed`), in words for the user. */
 @Serializable
 @SerialName("error")

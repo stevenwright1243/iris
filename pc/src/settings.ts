@@ -15,9 +15,11 @@ import {
 } from './app-data';
 import {
   notAList,
+  QUADRANTS,
   SAVE_FAILED,
   SETTINGS_BUSY,
   type ErrorMessage,
+  type Quadrant,
 } from './contract';
 
 /** One of the user's projects: a folder and the command that starts it. */
@@ -122,7 +124,46 @@ export interface Settings {
   // T3 Code's own folder, where its command and its running server's
   // details are.
   t3Folder: string;
+  // Each quadrant's app on the LG (null: none), picked on the phone's
+  // Picture page; undefined while none has been saved, when they're copied
+  // once from Hermit Purple's settings.
+  quadrantApps?: QuadrantApps;
 }
+
+/** A quadrant's app: a program, by its `.exe`, and its name. */
+export interface QuadrantApp {
+  name: string;
+  exe: string;
+}
+
+/** Each quadrant's app, or null for none. */
+export type QuadrantApps = Record<Quadrant, QuadrantApp | null>;
+
+/** No quadrant with an app. */
+export const NO_QUADRANT_APPS: QuadrantApps = {
+  topLeft: null,
+  topRight: null,
+  bottomLeft: null,
+  bottomRight: null,
+};
+
+// A quadrant's app as saved, or null if it isn't one.
+const readQuadrantApp = (saved: unknown): QuadrantApp | null =>
+  isObject(saved) && isText(saved.name) && isText(saved.exe)
+    ? { name: saved.name, exe: saved.exe }
+    : null;
+
+/** The quadrants' apps as saved, or undefined if none are. */
+const readQuadrantApps = (saved: unknown): QuadrantApps | undefined => {
+  if (!isObject(saved)) {
+    return undefined;
+  }
+  const apps = { ...NO_QUADRANT_APPS };
+  for (const quadrant of QUADRANTS) {
+    apps[quadrant] = readQuadrantApp(saved[quadrant]);
+  }
+  return apps;
+};
 
 // What a setting is when nothing (or nothing usable) has been saved.
 export const DEFAULTS: Settings = {
@@ -331,6 +372,7 @@ const known = (saved: Saved): Settings => ({
   // On only if the file says exactly `true`.
   threadWatch: saved.threadWatch === true,
   t3Folder: isText(saved.t3Folder) ? saved.t3Folder : DEFAULTS.t3Folder,
+  quadrantApps: readQuadrantApps(saved.quadrantApps),
 });
 
 // What a save writes back of the known settings. Not the lists (projects,
@@ -343,6 +385,8 @@ const knownToWrite = (saved: Saved): Partial<Settings> => {
   delete settings.projectFolders;
   delete settings.hiddenFolders;
   delete settings.shortcuts;
+  // Nor the quadrants' apps: their own changes write them.
+  delete settings.quadrantApps;
   // Nor T3 Code's folder unless the file names one: its default is in the
   // PC's own user folder, and a file copied to another PC should find that
   // PC's.
@@ -597,6 +641,53 @@ export const settingAllowedPhone =
 export const settingThreadWatch =
   (on: boolean): Change =>
   (saved) => ({ saved: { ...saved, threadWatch: on } });
+
+/**
+ * The change that sets one quadrant's app (null: none), keeping the
+ * others as the file has them (all none if it has no quadrants' apps yet).
+ */
+export const settingQuadrantApp =
+  (quadrant: Quadrant, app: QuadrantApp | null): Change =>
+  (saved, now) => ({
+    saved: {
+      ...saved,
+      quadrantApps: {
+        ...(now.quadrantApps ?? NO_QUADRANT_APPS),
+        [quadrant]: app,
+      },
+    },
+  });
+
+/** The change that sets every quadrant's app at once (copied from Hermit Purple). */
+export const settingQuadrantApps =
+  (apps: QuadrantApps): Change =>
+  (saved) => ({ saved: { ...saved, quadrantApps: apps } });
+
+/**
+ * The quadrants' apps Hermit Purple has saved in its data folder (its
+ * `apps` and each quadrant's app id there), for Iris to copy once; none
+ * for a quadrant whose app can't be read, and all none without the file
+ * (or while it can't be read). Hermit Purple's file is only read, never
+ * moved aside or written.
+ */
+export const hermitPurpleQuadrantApps = (
+  hermitFolder: string,
+): QuadrantApps => {
+  const saved = readSavedIfWhole(settingsFile(hermitFolder)) ?? {};
+  const apps = Array.isArray(saved.apps) ? saved.apps.filter(isObject) : [];
+  const quadrants = isObject(saved.quadrants) ? saved.quadrants : {};
+  // Hermit Purple names them `top-left` and so on.
+  const hermitName = (quadrant: Quadrant) =>
+    quadrant.replace(/[A-Z]/, (letter) => `-${letter.toLowerCase()}`);
+  const copied = { ...NO_QUADRANT_APPS };
+  for (const quadrant of QUADRANTS) {
+    const id = quadrants[hermitName(quadrant)];
+    copied[quadrant] = readQuadrantApp(
+      apps.find((app) => isText(id) && app.id === id),
+    );
+  }
+  return copied;
+};
 
 /** The change that adds a folder at the end of the project folders. */
 export const addingProjectFolder = (folder: string): Change =>

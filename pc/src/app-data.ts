@@ -71,6 +71,11 @@ written by its PC app.
     Code for and keeps in memory, never in this folder.
   - \`t3Folder\`: T3 Code's own folder (\`.t3\` in the user's folder unless
     set), where the PC app finds T3 Code's command and its running server.
+  - \`quadrantApps\`: each quarter of the LG's app (\`topLeft\`, \`topRight\`,
+    \`bottomLeft\`, \`bottomRight\`; null for none), each its \`name\` and
+    \`exe\`, picked on the phone's Picture page. The phone's quadrant
+    buttons bring it forward into its quarter, starting it if need be. Copied
+    once from Hermit Purple's settings when first needed.
 - \`settings.json.broken-<date>\`: a settings file the app couldn't read, set
   aside instead of written over (if there is one).
 - \`logs\\<project id>.log\`: what a project printed the last time the PC app

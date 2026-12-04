@@ -107,6 +107,32 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   at that size (a new offer). If Windows won't, the viewer gets
   `picture-lg-failed.json` (code `lgResolutionFailed`) and the picture goes
   on as it was.
+- **The LG's apps** (Hermit Purple's quadrant buttons and Quadrants' apps
+  panel), from the viewer, answered with notices (`picture-notice.json`,
+  words for the user: "Starting Discord…", or why something couldn't be
+  done). They go whether or not the picture shows. Each window move waits
+  its turn among the clicks and keys; waiting for a started app's window
+  doesn't.
+  - `picture-quadrant-app.json`: a quadrant button (`topLeft`, `topRight`,
+    `bottomLeft`, `bottomRight`): the quadrant's app brought forward to
+    fill its quarter of the LG's work area, in front with keyboard focus;
+    started first if it has no window open (up to 20 s for one), and taken
+    out of full screen by F11. A quadrant with no app does nothing.
+  - `picture-maximize.json`: the program window in focus maximized on the
+    LG.
+  - `picture-place-all.json`: every quadrant's app in turn, then a notice
+    saying how many were placed, or what went wrong.
+  - `picture-ask-quadrant-choices.json`: answered with
+    `picture-quadrant-choices.json`: each quadrant's app (null: none), its
+    `exe` being the open program's own path while it's `open` (so it
+    matches one listed), and the `programs` with a window open now, front
+    first (not Store apps).
+  - `picture-set-quadrant-app.json`: picks a quadrant's app, an open
+    program's `exe` or the quadrant's own app (anything else is refused
+    with a notice), or null for none; saved in the PC app's
+    `quadrantApps` setting, then answered with the choices again (or a
+    `settingsBusy` or `saveFailed` error first). The first time they're
+    needed with none saved, the PC app copies Hermit Purple's once.
 - **The readout** (`picture-sender-stats.json`): once a second while
   connected, what the PC app's encoder is doing (see `SenderStats` in
   `pc/src/contract.ts`).

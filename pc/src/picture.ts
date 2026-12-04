@@ -4,12 +4,14 @@
 // window) captures and sends. This file is what the two agree on, so the
 // server's tests can stand a fake sender in for the real one.
 import type {
+  PictureAppControl,
   PictureFromPc,
   PictureFromPhone,
   PictureKeyName,
   PictureToSender,
+  Quadrant,
 } from './contract';
-import { PICTURE_KEYS } from './contract';
+import { PICTURE_KEYS, QUADRANTS } from './contract';
 
 /** What sends the picture: the real one captures the LG; tests' only record. */
 export interface PictureSender {
@@ -34,11 +36,24 @@ const MAX_NOTCHES = 10;
 const isFraction = (value: unknown): value is number =>
   typeof value === 'number' && value >= 0 && value <= 1;
 
+const isQuadrant = (value: unknown): value is Quadrant =>
+  QUADRANTS.includes(value as Quadrant);
+
 /** Whether a viewer's message is for the picture sender, not a click or key. */
 export const isForSender = (
   message: PictureFromPhone,
 ): message is PictureToSender =>
   message.type === 'answer' || message.type === 'candidate';
+
+/** Whether a viewer's message is one of the controls for the LG's apps. */
+export const isAppControl = (
+  message: PictureFromPhone,
+): message is PictureAppControl =>
+  message.type === 'quadrantApp' ||
+  message.type === 'maximize' ||
+  message.type === 'placeAll' ||
+  message.type === 'askQuadrantChoices' ||
+  message.type === 'setQuadrantApp';
 
 /**
  * The message in a viewer's WebSocket text, or undefined if it isn't one
@@ -69,6 +84,8 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     notches,
     stage,
     mode,
+    quadrant,
+    exe,
   } = body as Record<string, unknown>;
   if (type === 'answer' && typeof sdp === 'string') {
     return { type, sdp };
@@ -127,6 +144,23 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
   }
   if (type === 'lgResolution' && (mode === '4k' || mode === '5k2k')) {
     return { type, mode };
+  }
+  if (type === 'quadrantApp' && isQuadrant(quadrant)) {
+    return { type, quadrant };
+  }
+  if (
+    type === 'maximize' ||
+    type === 'placeAll' ||
+    type === 'askQuadrantChoices'
+  ) {
+    return { type };
+  }
+  if (
+    type === 'setQuadrantApp' &&
+    isQuadrant(quadrant) &&
+    (exe === null || (typeof exe === 'string' && exe !== ''))
+  ) {
+    return { type, quadrant, exe };
   }
   return undefined;
 };

@@ -460,6 +460,91 @@ export interface PictureLg {
   height: number;
 }
 
+/** The LG's four quarters, each of which can have an app. */
+export const QUADRANTS = [
+  'topLeft',
+  'topRight',
+  'bottomLeft',
+  'bottomRight',
+] as const;
+export type Quadrant = (typeof QUADRANTS)[number];
+
+/**
+ * A quadrant button: the quadrant's app brought forward to fill its quarter
+ * of the LG, in front with keyboard focus (started first if it has no
+ * window open). The phone app shows that quadrant itself.
+ */
+export interface PictureQuadrantApp {
+  type: 'quadrantApp';
+  quadrant: Quadrant;
+}
+
+/** The maximize button: the program window in focus maximized on the LG. */
+export interface PictureMaximize {
+  type: 'maximize';
+}
+
+/** Place all: every quadrant's app brought forward in turn, as its button does. */
+export interface PicturePlaceAll {
+  type: 'placeAll';
+}
+
+/** Asks for the quadrants' apps and the programs open now (`quadrantChoices`). */
+export interface PictureAskQuadrantChoices {
+  type: 'askQuadrantChoices';
+}
+
+/**
+ * Picks a quadrant's app: the `exe` of a program open now (or the
+ * quadrant's own app), or null for none. Answered with `quadrantChoices`.
+ */
+export interface PictureSetQuadrantApp {
+  type: 'setQuadrantApp';
+  quadrant: Quadrant;
+  exe: string | null;
+}
+
+/** A program with a window open on the PC, to pick a quadrant's app from. */
+export interface OpenProgramInfo {
+  exe: string;
+  /** The file name without `.exe`: "Discord", "chrome". */
+  name: string;
+  /** Its front-most window's title, to tell it by. */
+  title: string;
+}
+
+/**
+ * A quadrant's app: its name, its program's `exe` (the open program's own
+ * path while it's `open`, so it matches one of the programs listed), and
+ * whether it has a window open.
+ */
+export interface QuadrantAppInfo {
+  name: string;
+  exe: string;
+  open: boolean;
+}
+
+/** The quadrants' apps (null: none) and the programs open now, front first. */
+export interface QuadrantChoices {
+  type: 'quadrantChoices';
+  quadrants: Record<Quadrant, QuadrantAppInfo | null>;
+  programs: OpenProgramInfo[];
+}
+
+/** Something to tell the user over the picture ("Starting Discord…"). */
+export interface PictureNotice {
+  type: 'notice';
+  message: string;
+}
+
+/** The Picture page's controls for the LG's apps, which answer with notices. */
+export type PictureAppControl =
+  | PictureQuadrantApp
+  | PictureMaximize
+  | PicturePlaceAll
+  | PictureAskQuadrantChoices
+  | PictureSetQuadrantApp;
+
 /** What the phone app does on the PC through the picture: clicks and keys. */
 export type PictureInput =
   | PictureClick
@@ -492,7 +577,10 @@ export interface SenderStats {
 export type PictureToSender = PictureAnswer | PictureCandidate;
 
 /** What the phone app sends on `/picture`. */
-export type PictureFromPhone = PictureToSender | PictureInput;
+export type PictureFromPhone =
+  | PictureToSender
+  | PictureInput
+  | PictureAppControl;
 
 /** What the PC app sends on `/picture`. */
 export type PictureFromPc =
@@ -500,6 +588,8 @@ export type PictureFromPc =
   | PictureCandidate
   | SenderStats
   | PictureLg
+  | QuadrantChoices
+  | PictureNotice
   | ErrorMessage;
 
 /** Why the picture can't be sent, in words for the user. */

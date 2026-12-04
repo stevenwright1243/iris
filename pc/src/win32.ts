@@ -4,6 +4,7 @@
 // and close a project's windows, find the LG, and click and type on it,
 // copied from Hermit Purple's win32.ts.
 import koffi from 'koffi';
+import type { WindowFacts } from './app-windows';
 import type { PixelRect } from './windows-port';
 
 const user32 = koffi.load('user32.dll');
@@ -129,6 +130,20 @@ const RECT = koffi.struct('RECT', {
   right: 'long',
   bottom: 'long',
 });
+
+// A Win32 RECT (its edges) as a PixelRect (its corner and size).
+interface WinRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+const asRect = (rect: WinRect): PixelRect => ({
+  x: rect.left,
+  y: rect.top,
+  width: rect.right - rect.left,
+  height: rect.bottom - rect.top,
+});
 // With the monitor's device name (e.g. `\\.\DISPLAY2`), which setting its
 // resolution needs. `koffi.array(..., 'String')`: a fixed-size C text field
 // read as a JS string.
@@ -159,7 +174,11 @@ const GetMonitorInfo = user32.func(
  * process is aware of each monitor's scaling (Electron's main process is),
  * and its device name.
  */
-export const monitors = (): (PixelRect & { device: string })[] => {
+export const monitors = (): (PixelRect & {
+  device: string;
+  /** Its work area: the part windows are maximized into, less its taskbar. */
+  work: PixelRect;
+})[] => {
   const handles: number[] = [];
   // A plain function passed where Windows wants a callback: koffi makes it
   // one for the length of this call.
@@ -172,7 +191,7 @@ export const monitors = (): (PixelRect & { device: string })[] => {
     },
     0,
   );
-  const found: (PixelRect & { device: string })[] = [];
+  const found: (PixelRect & { device: string; work: PixelRect })[] = [];
   for (const monitor of handles) {
     const info = {
       cbSize: koffi.sizeof(MONITORINFOEXW),
@@ -182,13 +201,10 @@ export const monitors = (): (PixelRect & { device: string })[] => {
       szDevice: '',
     };
     if (GetMonitorInfo(monitor, info)) {
-      const r = info.rcMonitor;
       found.push({
-        x: r.left,
-        y: r.top,
-        width: r.right - r.left,
-        height: r.bottom - r.top,
+        ...asRect(info.rcMonitor),
         device: info.szDevice,
+        work: asRect(info.rcWork),
       });
     }
   }
@@ -424,4 +440,231 @@ export const pressVirtualKey = (code: number, times: number) => {
     events.push(keyEvent(code, scan, 0), keyEvent(code, scan, KEYEVENTF_KEYUP));
   }
   return { taken: send(events), sent: events.length };
+};
+
+// --- Apps' windows: listing, placing and focusing them ------------------------------
+// From Hermit Purple's win32.ts, for the quadrants' apps and the maximize
+// button (window-mover.ts). In the signatures, `_Out_` marks a pointer
+// Windows writes into (passed as an array or object koffi fills in).
+
+const GetWindowLongPtr = user32.func(
+  'intptr_t __stdcall GetWindowLongPtrW(intptr_t hWnd, int nIndex)',
+);
+const GWL_STYLE = -16;
+const GWL_EXSTYLE = -20;
+const WS_MAXIMIZEBOX = 0x00010000;
+const WS_CAPTION = 0x00c00000;
+const WS_THICKFRAME = 0x00040000;
+const WS_EX_TOOLWINDOW = 0x00000080;
+const WS_EX_APPWINDOW = 0x00040000;
+const IsIconic = user32.func('bool __stdcall IsIconic(intptr_t hWnd)');
+const IsZoomed = user32.func('bool __stdcall IsZoomed(intptr_t hWnd)');
+const IsWindow = user32.func('bool __stdcall IsWindow(intptr_t hWnd)');
+const GetWindowText = user32.func(
+  'int __stdcall GetWindowTextW(intptr_t hWnd, _Out_ uint8_t *lpString, int nMaxCount)',
+);
+const GetWindowRect = user32.func(
+  'bool __stdcall GetWindowRect(intptr_t hWnd, _Out_ RECT *lpRect)',
+);
+// Asks for a window's state without waiting on its program, so a program
+// that's stuck can't stall the PC app.
+const ShowWindowAsync = user32.func(
+  'bool __stdcall ShowWindowAsync(intptr_t hWnd, int nCmdShow)',
+);
+const SW_MAXIMIZE = 3;
+const SW_RESTORE = 9;
+const SetWindowPos = user32.func(
+  'bool __stdcall SetWindowPos(intptr_t hWnd, intptr_t hWndInsertAfter, int X, int Y, int cx, int cy, uint32_t uFlags)',
+);
+const SWP_NOZORDER = 0x0004;
+const SWP_NOACTIVATE = 0x0010;
+const SWP_ASYNCWINDOWPOS = 0x4000;
+const SetForegroundWindow = user32.func(
+  'bool __stdcall SetForegroundWindow(intptr_t hWnd)',
+);
+const dwmapi = koffi.load('dwmapi.dll');
+const DwmGetWindowAttribute = dwmapi.func(
+  'long __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32_t dwAttribute, _Out_ uint32_t *pvAttribute, uint32_t cbAttribute)',
+);
+// The same call asking for a rectangle instead (as Hermit Purple does it).
+const DwmGetWindowRect = dwmapi.func(
+  'long __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32_t dwAttribute, _Out_ RECT *pvAttribute, uint32_t cbAttribute)',
+);
+const DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+const DWMWA_CLOAKED = 14;
+
+/** The full path of a process's program; null if Windows won't say (one run as admin). */
+const exePathOfProcess = (processId: number): string | null => {
+  const handle = Number(
+    OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId),
+  );
+  if (handle === 0) {
+    return null;
+  }
+  try {
+    const name = new Uint16Array(1024);
+    const size = [name.length];
+    return QueryFullProcessImageName(handle, 0, name, size)
+      ? String.fromCharCode(...name.subarray(0, size[0]))
+      : null;
+  } finally {
+    CloseHandle(handle);
+  }
+};
+
+/** A window's title (`''` for none). */
+const windowTitle = (hwnd: number) => {
+  const buffer = Buffer.alloc(512 * 2);
+  const length = GetWindowText(hwnd, buffer, 512);
+  return buffer.toString('utf16le', 0, length * 2);
+};
+
+// Whether a window is cloaked: shown, as far as `IsWindowVisible` says, but
+// hidden by the system (a suspended Store app, the Start menu while closed).
+const isCloaked = (hwnd: number) => {
+  const cloaked = [0];
+  return DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, cloaked, 4) === 0
+    ? cloaked[0] !== 0
+    : false;
+};
+
+/**
+ * Every top-level window, front first, with what app-windows.ts needs. The
+ * program and title only for shown windows (hidden ones are never brought
+ * forward), each process's program looked up once.
+ */
+export const topLevelWindows = (): WindowFacts[] => {
+  const windows: WindowFacts[] = [];
+  const exes = new Map<number, string | null>();
+  // At most a few thousand, so a list that changes while walked can't loop.
+  let hwnd = Number(GetTopWindow(0));
+  for (let i = 0; hwnd !== 0 && i < 5000; i++) {
+    const style = Number(GetWindowLongPtr(hwnd, GWL_STYLE));
+    const exStyle = Number(GetWindowLongPtr(hwnd, GWL_EXSTYLE));
+    const owner = [0];
+    GetWindowThreadProcessId(hwnd, owner);
+    const pid = owner[0]!;
+    const visible = IsWindowVisible(hwnd);
+    if (visible && !exes.has(pid)) {
+      exes.set(pid, exePathOfProcess(pid));
+    }
+    windows.push({
+      hwnd,
+      visible,
+      minimized: IsIconic(hwnd),
+      maximizable: (style & WS_MAXIMIZEBOX) !== 0,
+      owned: Number(GetWindow(hwnd, GW_OWNER)) !== 0,
+      toolWindow:
+        (exStyle & WS_EX_TOOLWINDOW) !== 0 && (exStyle & WS_EX_APPWINDOW) === 0,
+      cloaked: visible && isCloaked(hwnd),
+      ours: pid === process.pid,
+      exe: visible ? (exes.get(pid) ?? null) : null,
+      title: visible ? windowTitle(hwnd) : '',
+    });
+    hwnd = Number(GetWindow(hwnd, GW_HWNDNEXT));
+  }
+  return windows;
+};
+
+/** The root of the window in front (a dialog's owner), or 0 for none. */
+export const foregroundRoot = () => {
+  const front = Number(GetForegroundWindow());
+  return front === 0 ? 0 : Number(GetAncestor(front, GA_ROOTOWNER)) || front;
+};
+
+/** A window's whole rectangle, invisible resizing borders included. */
+export const windowRect = (hwnd: number): PixelRect => {
+  const rect = { left: 0, top: 0, right: 0, bottom: 0 };
+  GetWindowRect(hwnd, rect);
+  return asRect(rect);
+};
+
+/** The part of a window that shows: its rectangle without the invisible borders. */
+export const visibleBounds = (hwnd: number): PixelRect => {
+  const rect = { left: 0, top: 0, right: 0, bottom: 0 };
+  // 0 means it worked (an HRESULT: 0 is "no error").
+  return DwmGetWindowRect(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, rect, 16) === 0
+    ? asRect(rect)
+    : windowRect(hwnd);
+};
+
+export const isMinimized = (hwnd: number): boolean => IsIconic(hwnd);
+export const isMaximized = (hwnd: number): boolean => IsZoomed(hwnd);
+/** Whether a window still exists (gone once its program closes it). */
+export const windowExists = (hwnd: number): boolean => IsWindow(hwnd);
+/** Whether a window has a title bar or resizing border (Chromium drops both while full screen). */
+export const hasFrame = (hwnd: number) =>
+  (Number(GetWindowLongPtr(hwnd, GWL_STYLE)) & (WS_CAPTION | WS_THICKFRAME)) !==
+  0;
+/** Brings a minimized or maximized window back to how it was before. */
+export const restoreWindow = (hwnd: number) =>
+  ShowWindowAsync(hwnd, SW_RESTORE);
+/** Maximizes a window on the monitor it's on. */
+export const maximizeWindow = (hwnd: number) =>
+  ShowWindowAsync(hwnd, SW_MAXIMIZE);
+
+/** Moves and sizes a window (real pixels), without bringing it forward or waiting on it. */
+export const placeWindow = (hwnd: number, to: PixelRect) =>
+  SetWindowPos(
+    hwnd,
+    0,
+    Math.round(to.x),
+    Math.round(to.y),
+    Math.round(to.width),
+    Math.round(to.height),
+    SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
+  );
+
+/** Asks Windows to bring a window to the front with focus; it may refuse (false). */
+export const bringToFront = (hwnd: number): boolean =>
+  SetForegroundWindow(hwnd);
+
+/** The process a window belongs to. */
+export const processIdOfWindow = (hwnd: number) => {
+  const owner = [0];
+  GetWindowThreadProcessId(hwnd, owner);
+  return owner[0]!;
+};
+
+const advapi32 = koffi.load('advapi32.dll');
+const OpenProcessToken = advapi32.func(
+  'bool __stdcall OpenProcessToken(intptr_t ProcessHandle, uint32_t DesiredAccess, _Out_ intptr_t *TokenHandle)',
+);
+const GetTokenInformation = advapi32.func(
+  'bool __stdcall GetTokenInformation(intptr_t TokenHandle, int TokenInformationClass, _Out_ uint32_t *TokenInformation, uint32_t TokenInformationLength, _Out_ uint32_t *ReturnLength)',
+);
+const TOKEN_QUERY = 0x0008;
+// Asks for a TOKEN_ELEVATION: one number, non-zero when run as admin.
+const TOKEN_ELEVATION_CLASS = 20;
+
+/** Whether a process runs as admin ("elevated"); null if Windows won't say. */
+export const isElevated = (processId: number): boolean | null => {
+  const handle = Number(
+    OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId),
+  );
+  if (handle === 0) {
+    return null;
+  }
+  try {
+    const token = [0];
+    if (!OpenProcessToken(handle, TOKEN_QUERY, token)) {
+      return null;
+    }
+    try {
+      const elevation = [0];
+      return GetTokenInformation(
+        token[0]!,
+        TOKEN_ELEVATION_CLASS,
+        elevation,
+        4,
+        [0],
+      )
+        ? elevation[0] !== 0
+        : null;
+    } finally {
+      CloseHandle(token[0]!);
+    }
+  } finally {
+    CloseHandle(handle);
+  }
 };
