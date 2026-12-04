@@ -96,7 +96,7 @@ app.whenReady().then(() => {
   const windows = realWindowsPort();
   const core = createIrisCore(folder, windows);
   // Listens on the PC's Tailscale address once there is one.
-  // The GPU trial's picture helper sends the picture when it's been built
+  // The picture helper sends the picture when it's been built
   // (`cargo build --release` in picture-helper/, beside pc/); otherwise
   // Chromium does. IRIS_PICTURE_HELPER names another helper, or `off`
   // keeps Chromium.

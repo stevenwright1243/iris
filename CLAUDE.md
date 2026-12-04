@@ -13,9 +13,9 @@ Electron Forge + Vite + TypeScript, set up like Hermit Purple's (`C:\AI\hermit-p
 
 Data: `Documents\Apps\Iris` (`pc/src/app-data.ts`, the `app-data-safety` way). `IRIS_DATA_DIR` points a run elsewhere; every test gets a fresh temporary folder through it (`pc/src/test-data-folder.ts`).
 
-## The picture helper: `picture-helper/` (the GPU trial)
+## The picture helper: `picture-helper/`
 
-Rust: captures the LG and encodes it on the graphics card, and sends it by WebRTC (`iris-picture serve`, which the PC app starts when it's been built; `iris-picture measure` only measures). `vendor/nvenc` is the nvenc crate with a few changes marked `Iris:`. Run these in `picture-helper/`: `cargo build --release`; checks `cargo fmt --check`, `cargo clippy --release -- -D warnings`.
+Rust: captures the LG and encodes it on the graphics card (AV1, H.264 the fallback), with the PC's sound, and sends them by WebRTC (`iris-picture serve`, which the PC app starts for each viewer when `target/release/iris-picture.exe` exists, else Chromium sends the picture; `iris-picture measure` only measures). `vendor/nvenc` is the nvenc crate with a few changes marked `Iris:`. Run these in `picture-helper/`: `cargo build --release`; checks `cargo fmt --check`, `cargo clippy --release -- -D warnings`.
 
 ## The contract: `contract/`
 

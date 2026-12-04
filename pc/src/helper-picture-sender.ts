@@ -1,4 +1,4 @@
-// The picture sender of the GPU trial (branch try/gpu-picture): the picture
+// The picture sender used when the picture helper is built: the picture
 // helper (picture-helper/, a Rust program) captures and encodes the LG on
 // the graphics card and sends it by WebRTC itself, the way Apollo does,
 // where Chromium's capture managed about 32 frames a second beside a game.

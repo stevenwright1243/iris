@@ -2,7 +2,7 @@
 name = "iris-picture"
 version = "0.1.0"
 edition = "2024"
-description = "Iris's picture helper: captures the LG and encodes it on the GPU (a trial, try/gpu-picture)"
+description = "Iris's picture helper: captures the LG and encodes it on the GPU, and sends it to the phone app"
 publish = false
 
 [dependencies]

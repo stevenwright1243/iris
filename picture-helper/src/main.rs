@@ -1,4 +1,4 @@
-//! Iris's picture helper (a trial, branch try/gpu-picture): captures the LG
+//! Iris's picture helper: captures the LG
 //! and encodes it on the graphics card, the way Apollo does, so a game
 //! using the card can't hold the picture back (Chromium's capture managed
 //! about 32 frames a second beside one; see research/gpu-capture.md).
