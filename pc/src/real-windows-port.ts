@@ -13,9 +13,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { t3Code } from './t3-code';
 import {
-  APPCOMMAND_MEDIA_PLAY_PAUSE,
-  foregroundRoot,
-  postAppCommand,
   closeWindow,
   monitors,
   mouseButton,
@@ -39,6 +36,7 @@ import {
   setVlcTrack,
   vlcOpenFile,
   vlcState,
+  withVlc,
 } from './vlc';
 import { windowMover } from './window-mover';
 import type {
@@ -657,9 +655,12 @@ export const realWindowsPort = (): RealWindowsPort => {
       if (!program) {
         return 'Nothing is in focus to play or pause';
       }
-      if (playPauseWay(program) === 'appCommand') {
-        postAppCommand(foregroundRoot(), APPCOMMAND_MEDIA_PLAY_PAUSE);
-        return undefined;
+      if (playPauseWay(program) === 'vlcRemote') {
+        // VLC's rc `pause`, which toggles (the VLC panel's play/pause).
+        const answer = await withVlc((ask) => ask(['pause']));
+        return answer === 'noVlc'
+          ? "VLC isn't answering (its remote control may be off)"
+          : undefined;
       }
       const answer = await mediaShell
         .ask(togglePlayPauseCommand(program))

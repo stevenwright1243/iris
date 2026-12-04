@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { playPauseWay, togglePlayPauseCommand } from './media-session';
 
 describe('play/pause for the app in focus', () => {
-  it("goes to VLC's window, and to every other app's own media session", () => {
-    expect(playPauseWay('vlc')).toBe('appCommand');
+  it("goes to VLC's remote control, and to every other app's own media session", () => {
+    expect(playPauseWay('vlc')).toBe('vlcRemote');
     expect(playPauseWay('chrome')).toBe('session');
     expect(playPauseWay('Spotify')).toBe('session');
   });

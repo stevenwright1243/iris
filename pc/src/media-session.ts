@@ -29,12 +29,13 @@ export const togglePlayPauseCommand = (name: string) => {
 };
 
 /** How play/pause goes for the app in focus, by its program's name. */
-export type PlayPauseWay = 'appCommand' | 'session';
+export type PlayPauseWay = 'vlcRemote' | 'session';
 
 /**
- * How to play or pause the app in focus: VLC takes Windows' media command
- * at its own window (it has no media session); every other app through its
- * own media session.
+ * How to play or pause the app in focus: VLC through its remote control
+ * (its rc `pause`, as the VLC panel does: it has no media session, and
+ * Windows' media command posted to its window made it crash, the user
+ * found, 2026-12-03); every other app through its own media session.
  */
 export const playPauseWay = (program: string): PlayPauseWay =>
-  program.toLowerCase() === 'vlc' ? 'appCommand' : 'session';
+  program.toLowerCase() === 'vlc' ? 'vlcRemote' : 'session';

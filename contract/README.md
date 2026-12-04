@@ -103,9 +103,9 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     `paste`, `undo`, `redo`, `selectAll`, `save`, `find`, `refresh` (F5),
     `fullScreen` (F11), `newTab`, `closeTab`, `reopenTab`, `switchWindow`
     (Alt+Tab), `closeWindow` (Alt+F4), `fileExplorer` (Win+E),
-    `playPause` (Windows' media play/pause command, WM_APPCOMMAND, sent to
-    the window in front; one that doesn't take it passes it to Windows,
-    which gives it to whatever is playing),
+    `playPause` (for the app in focus only: VLC through its remote
+    control's `pause`, any other app through its own Windows media
+    session, Chrome with none by YouTube's K; otherwise a notice),
     `taskManager` (Ctrl+Shift+Esc), `screenshot` (Win+Shift+S); and two the
     PC app does itself: `showLgDesktop` (the programs' windows on the LG
     minimized; the next time, those brought back) and `closeExplorer`

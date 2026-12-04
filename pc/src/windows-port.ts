@@ -189,7 +189,7 @@ export interface WindowsPort {
   closeExplorerWindows(): number;
   /**
    * Play/pause for the app in focus, never anything else (media-session.ts):
-   * VLC by Windows' media command to its window; another app through its
+   * VLC through its remote control (`pause`); another app through its
    * own Windows media session; Chrome with none by YouTube's own key, K.
    * Resolves with what to tell the user when there's nothing to play or
    * pause there, or undefined once done.
