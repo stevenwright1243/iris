@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,7 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -165,18 +163,9 @@ internal fun ProjectsScreen(
         },
         topBar = {
             TopAppBar(
-                // The app's name, and to its right, while the thread watch
-                // is on, how T3 Code's threads stand.
-                title = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // `alignByBaseline`: the small text sits on the same
-                        // line of writing as the name, not centred beside it.
-                        Text(stringResource(R.string.app_name), Modifier.alignByBaseline())
-                        // (`as?` gives null unless the list is showing, and
-                        // `?.` then stops there.)
-                        (state as? ProjectsUiState.Projects)?.threads?.let { ThreadsText(it, connected) }
-                    }
-                },
+                // How T3 Code's threads stand is in its row at the top of
+                // the list.
+                title = { Text(stringResource(R.string.app_name)) },
                 actions = {
                     // Adding needs the PC app, so only while connected.
                     if (connected) {
@@ -212,14 +201,14 @@ internal fun ProjectsScreen(
             }
 
             is ProjectsUiState.Projects -> {
-                ProjectList(state, inner, onStart, onStop, onOpenWebPage, onEditProject)
+                ProjectList(state, inner, onStart, onStop, onOpenWebPage, onEditProject, onOpenSettings)
             }
         }
     }
 }
 
-// The list of projects; while the PC is out of reach, the last one known,
-// greyed, under a banner saying since when.
+// The list of projects, under T3 Code's row; while the PC is out of reach,
+// the last one known, greyed, under a banner saying since when.
 @Composable
 private fun ProjectList(
     state: ProjectsUiState.Projects,
@@ -228,6 +217,7 @@ private fun ProjectList(
     onStop: (projectId: String) -> Unit,
     onOpenWebPage: (address: String) -> Unit,
     onEditProject: (projectId: String) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     Column(modifier) {
         state.offlineSince?.let { since ->
@@ -241,10 +231,25 @@ private fun ProjectList(
         }
         // The rest of the height (`weight`); half see-through while offline.
         val list = Modifier.weight(1f).alpha(if (state.offlineSince == null) 1f else 0.5f)
-        if (state.projects.isEmpty()) {
+        if (state.projects.isEmpty() && state.threads == null) {
             Message(list, stringResource(R.string.no_projects))
         } else {
             LazyColumn(list, contentPadding = PaddingValues(bottom = 8.dp)) {
+                // T3 Code's row first, where the first project was.
+                // (`?.let`: only when there is one.)
+                state.threads?.let { card ->
+                    item(key = "t3") {
+                        ThreadsBanner(
+                            card,
+                            onOpenThread = onOpenWebPage,
+                            onOpenSettings = onOpenSettings,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                if (state.projects.isEmpty()) {
+                    item(key = "none") { Message(Modifier.fillMaxWidth(), stringResource(R.string.no_projects)) }
+                }
                 items(state.projects, key = { it.id }) { project ->
                     ListItem(
                         headlineContent = { Text(project.name) },
@@ -283,27 +288,6 @@ private fun ProjectList(
             }
         }
     }
-}
-
-// How T3 Code's threads stand ("2 working · 1 waiting on you"), small, to
-// the right of the app's name; greyed while the PC is out of reach, as it's
-// then the last that was known. One line, cut short with "…" if the top
-// bar's buttons leave too little room. Its words say when something's
-// wrong; the colour only adds to them. (`RowScope.`: it's made for inside
-// a Row, whose `alignByBaseline` it uses.)
-@Composable
-private fun RowScope.ThreadsText(
-    line: ThreadsLine,
-    connected: Boolean,
-) {
-    Text(
-        line.text,
-        style = MaterialTheme.typography.labelLarge,
-        color = if (line.problem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.alignByBaseline().alpha(if (connected) 1f else 0.5f),
-    )
 }
 
 // A time of day as the phone shows it (12- or 24-hour, as set).
@@ -431,7 +415,7 @@ fun ProjectsScreenPreview() {
                         ShortcutTile("y", "ComfyUI", ShortcutKind.App, ShortcutState.Off, canTap = true, failed = true),
                         ShortcutTile("v", "Dump VRAM", ShortcutKind.Action, ShortcutState.Off, canTap = true),
                     ),
-                threads = ThreadsLine("2 working · 1 waiting on you"),
+                threads = ThreadsCard("2 working · 1 waiting on you", ThreadsCardLook.On),
             ),
             onOpenSettings = {},
         )

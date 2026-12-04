@@ -38,6 +38,12 @@
     <string name="show">Show</string>
     <string name="fold">Fold</string>
     <string name="open">Open</string>
+    <string name="t3_code">T3 Code</string>
+    <string name="t3_threads_show">Show the threads</string>
+    <string name="t3_threads_hide">Hide the threads</string>
+    <string name="t3_no_threads">No threads working, waiting or finished lately.</string>
+    <string name="thread_badge_waiting">Waiting</string>
+    <string name="thread_working">Working</string>
     <string name="project_heading">The project</string>
     <string name="look_again">Look again</string>
     <string name="browse">Browse the PC\'s folders</string>

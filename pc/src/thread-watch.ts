@@ -5,7 +5,7 @@
 // the user since the watch was turned on). The phone app turns the news
 // into notifications. Iris core owns the setting and hands it in; this owns
 // only what it has read.
-import type { ThreadNews, ThreadWatchInfo } from './contract';
+import type { ActiveThread, ThreadNews, ThreadWatchInfo } from './contract';
 import type { T3Thread, ThreadsRead, WindowsPort } from './windows-port';
 
 /** What the thread watch needs from the rest of Iris core. */
@@ -33,6 +33,8 @@ export interface ThreadWatch {
 // The most news the full state carries: the latest few are what a phone
 // app would still tell.
 const MOST_NEWS = 20;
+// The most working or waiting threads it lists (the counts count them all).
+const MOST_ACTIVE = 20;
 
 // T3 Code's words for a thread that's working, or about to.
 const WORKING = new Set([
@@ -109,7 +111,13 @@ export const createThreadWatch = (
   let lastKeys = new Map<string, string>();
   // What the latest look found; undefined while the watch is off.
   let latest:
-    | { working: number; waiting: number; news: ThreadNews[]; problem?: string }
+    | {
+        working: number;
+        waiting: number;
+        active: ActiveThread[];
+        news: ThreadNews[];
+        problem?: string;
+      }
     | undefined;
   let closed = false;
   let timer: NodeJS.Timeout | undefined;
@@ -147,9 +155,24 @@ export const createThreadWatch = (
       }
     }
     lastKeys = keys;
+    // The threads working or waiting now, as they're listed: those waiting
+    // on the user first, each kind in T3 Code's own order.
+    const activeOf = (what: ActiveThread['what']) =>
+      judged
+        .filter(({ now }) => now.kind === what)
+        .map(({ thread }) => ({
+          threadId: thread.id,
+          title: thread.title,
+          project: thread.project,
+          what,
+          ...(thread.link && { link: thread.link }),
+        }));
+    const waiting = activeOf('waiting');
+    const working = activeOf('working');
     latest = {
-      working: judged.filter(({ now }) => now.kind === 'working').length,
-      waiting: judged.filter(({ now }) => now.kind === 'waiting').length,
+      working: working.length,
+      waiting: waiting.length,
+      active: [...waiting, ...working].slice(0, MOST_ACTIVE),
       // Newest first (ISO times sort as text).
       news: news
         .toSorted((a, b) => b.at.localeCompare(a.at))
@@ -189,6 +212,7 @@ export const createThreadWatch = (
       latest = {
         working: latest?.working ?? 0,
         waiting: latest?.waiting ?? 0,
+        active: latest?.active ?? [],
         news: latest?.news ?? [],
         problem: read.problem,
       };
@@ -212,15 +236,17 @@ export const createThreadWatch = (
       if (!settings().on) {
         return { on: false };
       }
-      const { working, waiting, news, problem } = latest ?? {
+      const { working, waiting, active, news, problem } = latest ?? {
         working: 0,
         waiting: 0,
+        active: [],
         news: [],
       };
       return {
         on: true,
         working,
         waiting,
+        active,
         news,
         ...(problem && { problem }),
       };

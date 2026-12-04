@@ -328,7 +328,10 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   `threadWatch` is the PC app's watch on T3 Code's threads (each a
   conversation with a coding agent, in T3 Code on the PC): `on`, and while
   it's on, how many threads are `working` and how many are `waiting` on the
-  user now (helper threads that another thread started aren't counted), and
+  user now (helper threads that another thread started aren't counted),
+  those threads themselves (`active`, at most 20: the ones `waiting` first,
+  then those `working`, each with its `title`, `project` and, when it's
+  known, its `link`), and
   the `news`, newest first, at most 20: each thread that, since the watch
   was turned on, has `finished`, has `failed` (with a `detail`: why, in T3
   Code's words) or is `waiting` on the user (a question to answer,

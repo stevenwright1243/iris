@@ -1,5 +1,7 @@
 package io.github.stevenwright1243.iris.ui.projects
 
+import io.github.stevenwright1243.iris.data.ActiveThread
+import io.github.stevenwright1243.iris.data.ActiveThreadKind
 import io.github.stevenwright1243.iris.data.CommandAnswer
 import io.github.stevenwright1243.iris.data.ContractExamples
 import io.github.stevenwright1243.iris.data.FullState
@@ -14,6 +16,8 @@ import io.github.stevenwright1243.iris.data.Shortcut
 import io.github.stevenwright1243.iris.data.ShortcutKind
 import io.github.stevenwright1243.iris.data.ShortcutOutcome
 import io.github.stevenwright1243.iris.data.ShortcutState
+import io.github.stevenwright1243.iris.data.ThreadNews
+import io.github.stevenwright1243.iris.data.ThreadNewsKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -631,10 +635,10 @@ class ShortcutGridViewModelTest {
         }
 }
 
-// The same state holder's line about T3 Code's threads, shown beside the
-// app's name while the thread watch is on (its switch is in Settings).
+// The same state holder's row for T3 Code's threads, at the top of the list
+// (the thread watch's switch is in Settings).
 @OptIn(ExperimentalCoroutinesApi::class)
-class ThreadsLineViewModelTest {
+class ThreadsCardViewModelTest {
     private val link = FakePcLink()
 
     @Before
@@ -658,14 +662,76 @@ class ThreadsLineViewModelTest {
     private val off = ContractExamples.message("full-state.json") as FullState
     private val on = ContractExamples.message("full-state-threads.json") as FullState
 
+    // T3 Code's row for the example's threads: the one waiting, the two
+    // working, then the two that finished or failed (the one waiting is
+    // news too, but listed once), each opening its page if it has one.
+    private val onCard =
+        ThreadsCard(
+            "2 working · 1 waiting on you",
+            ThreadsCardLook.On,
+            listOf(
+                ThreadItem(
+                    "t-port",
+                    "Hermit Purple page port",
+                    "Iris",
+                    ThreadItemKind.Waiting,
+                    "https://app.t3.codes/threads/env-1/t-port",
+                ),
+                ThreadItem(
+                    "t-a",
+                    "Install the Basalt model",
+                    "basalt test",
+                    ThreadItemKind.Working,
+                    "https://app.t3.codes/threads/env-1/t-a",
+                ),
+                ThreadItem(
+                    "t-b",
+                    "T3 row on the home screen",
+                    "Iris",
+                    ThreadItemKind.Working,
+                    "https://app.t3.codes/threads/env-1/t-b",
+                ),
+                ThreadItem(
+                    "t-lag",
+                    "Fix laggy back navigation",
+                    "Iris",
+                    ThreadItemKind.Finished,
+                    "https://app.t3.codes/threads/env-1/t-lag",
+                ),
+                ThreadItem("t-notepad", "Type Hello in Notepad", "", ThreadItemKind.Failed, null),
+            ),
+        )
+
     @Test
-    fun `says nothing of the threads while the watch is off, and how they stand while it's on`() =
+    fun `says the watch is off while it is, and how the threads stand, with them, while it's on`() =
         runTest {
             val viewModel = watchedViewModel()
             link.state.value = PcLinkState.Connected(off)
-            assertEquals(null, viewModel.threads())
+            assertEquals(ThreadsCard("Thread watch off · tap to turn it on", ThreadsCardLook.Off), viewModel.threads())
             link.state.value = PcLinkState.Connected(on)
-            assertEquals(ThreadsLine("2 working · 1 waiting on you"), viewModel.threads())
+            assertEquals(onCard, viewModel.threads())
+        }
+
+    @Test
+    fun `lists only the last five that finished or failed, and opens only web pages`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            val finished =
+                (1..7).map {
+                    ThreadNews("n$it", "f$it", "Finished $it", what = ThreadNewsKind.Finished, link = "https://x/$it")
+                }
+            val watch =
+                on.threadWatch.copy(
+                    active =
+                        listOf(
+                            ActiveThread("w", "Working", what = ActiveThreadKind.Working, link = "file:///c:/x"),
+                        ),
+                    news = finished,
+                )
+            link.state.value = PcLinkState.Connected(on.copy(threadWatch = watch))
+            val threads = viewModel.threads()!!.threads
+            assertEquals(listOf("w", "f1", "f2", "f3", "f4", "f5"), threads.map { it.threadId })
+            assertEquals(null, threads.first().link)
         }
 
     @Test
@@ -674,7 +740,7 @@ class ThreadsLineViewModelTest {
             val viewModel = watchedViewModel()
             link.state.value =
                 PcLinkState.Connected(ContractExamples.message("full-state-threads-problem.json") as FullState)
-            assertEquals(ThreadsLine("Can't read T3 threads", problem = true), viewModel.threads())
+            assertEquals(ThreadsCard("Can't read T3 threads", ThreadsCardLook.Problem), viewModel.threads())
         }
 
     @Test
@@ -691,7 +757,7 @@ class ThreadsLineViewModelTest {
             // Out of reach (the background watch may have given up), then
             // back: asked again. Meanwhile the line keeps what it knew.
             link.state.value = PcLinkState.Unreachable("no route to host", SINCE)
-            assertEquals(ThreadsLine("2 working · 1 waiting on you"), viewModel.threads())
+            assertEquals(onCard, viewModel.threads())
             link.state.value = PcLinkState.Connected(on)
             assertEquals(listOf(true, true), asked)
         }

@@ -1,0 +1,185 @@
+package io.github.stevenwright1243.iris.ui.projects
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.ui.theme.IrisTheme
+
+// A styled row for the top of the projects screen, like a card in a deck
+// list: an icon in a square on the left, a white title and a line under it,
+// on a dark band with the row's artwork fading in from the right. It can
+// open into a dropdown under it. T3 Code's row is the first; projects can
+// take the same look later, each with its own icon and artwork.
+
+// The band's colour: near black, whatever the phone's theme, so the white
+// text and the artwork read the same in light and dark.
+private val BAND = Color(0xFF121417)
+
+// A soft dark shadow under the white text, so it stands out over the art.
+private val TEXT_SHADOW = Shadow(Color.Black, Offset(0f, 2f), blurRadius = 6f)
+
+/**
+ * A styled row: [icon] in a square, [title] and [subtitle] beside it, and
+ * [art] (the icon unless said otherwise) large and faded behind its right
+ * side. [subtitleWarns] colours the subtitle as a problem. While [expanded]
+ * isn't null there's a chevron, and while it's true, [dropdown] shows under
+ * the band. [onClick], if any, runs on a tap on the band; [clickLabel] says
+ * what it does, for TalkBack.
+ */
+@Composable
+internal fun BannerRow(
+    icon: Painter,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    art: Painter = icon,
+    subtitleWarns: Boolean = false,
+    expanded: Boolean? = null,
+    onClick: (() -> Unit)? = null,
+    clickLabel: String? = null,
+    dropdown: @Composable ColumnScope.() -> Unit = {},
+) {
+    // The app's dark colours inside the row, whatever the phone's theme, as
+    // it's always on a dark band.
+    IrisTheme(darkTheme = true) {
+        // The Surface's shape also clips what's drawn inside it (the art).
+        Surface(shape = RoundedCornerShape(16.dp), color = BAND, modifier = modifier.fillMaxWidth()) {
+            Column {
+                val tap =
+                    if (onClick == null) Modifier else Modifier.clickable(onClickLabel = clickLabel, onClick = onClick)
+                // `clipToBounds`: the art stays inside the band, not over
+                // the dropdown under it.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(76.dp)
+                        .clipToBounds()
+                        .then(tap),
+                ) {
+                    // The art, bigger than the band (`requiredSize` ignores
+                    // the band's height) and pushed past its right edge, so
+                    // only part of it shows. It fades in from its left
+                    // edge: drawn on a layer of its own (`Offscreen`), then
+                    // a gradient from see-through to solid keeps (`DstIn`)
+                    // only as much of it as the gradient is solid.
+                    Image(
+                        art,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier =
+                            Modifier
+                                .align(Alignment.CenterEnd)
+                                .offset(x = 40.dp)
+                                .requiredSize(170.dp)
+                                .graphicsLayer {
+                                    alpha = 0.45f
+                                    compositingStrategy = CompositingStrategy.Offscreen
+                                }.drawWithContent {
+                                    drawContent()
+                                    drawRect(
+                                        Brush.horizontalGradient(0f to Color.Transparent, 0.7f to Color.Black),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                },
+                    )
+                    Row(
+                        Modifier.fillMaxSize().padding(start = 10.dp, end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Image(
+                            icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(54.dp).clip(RoundedCornerShape(12.dp)),
+                        )
+                        // `weight(1f)`: the text takes the room the icon and
+                        // chevron leave.
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.titleMedium.copy(shadow = TEXT_SHADOW),
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                subtitle,
+                                style = MaterialTheme.typography.bodyMedium.copy(shadow = TEXT_SHADOW),
+                                color =
+                                    if (subtitleWarns) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        Color.White.copy(
+                                            alpha = 0.85f,
+                                        )
+                                    },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (expanded != null) {
+                            // The chevron turns to point up while open
+                            // (`animateFloatAsState`: smoothly, not at once).
+                            val turn by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
+                            Icon(
+                                painterResource(R.drawable.ic_expand_more),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.rotate(turn),
+                            )
+                        }
+                    }
+                }
+                // The dropdown slides open under the band.
+                AnimatedVisibility(visible = expanded == true) {
+                    Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+                        dropdown()
+                    }
+                }
+            }
+        }
+    }
+}

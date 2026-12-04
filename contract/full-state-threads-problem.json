@@ -34,6 +34,7 @@
     "on": true,
     "working": 0,
     "waiting": 0,
+    "active": [],
     "news": [],
     "problem": "T3 Code isn't running on the PC (Iris looks for it in C:\\Iris-test\\t3)."
   }

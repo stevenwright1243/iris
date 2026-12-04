@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { FullState } from './contract';
+import type { ActiveThread, FullState } from './contract';
 import type { T3Thread } from './windows-port';
 import {
   example,
@@ -36,14 +36,21 @@ const aThread = (id: string, fields: Partial<T3Thread> = {}): T3Thread => ({
   ...fields,
 });
 
+// Two threads that keep working throughout.
+const T_A = aThread('t-a', {
+  title: 'Install the Basalt model',
+  project: 'basalt test',
+});
+const T_B = aThread('t-b', { title: 'T3 row on the home screen' });
+
 // The threads as they are when the watch is turned on: five working (one
 // a helper), one that finished long ago, and one the user stopped.
 const AT_FIRST = [
   aThread('t-port', { title: 'Hermit Purple page port' }),
   aThread('t-lag', { title: 'Fix laggy back navigation' }),
   aThread('t-notepad', { title: 'Type Hello in Notepad', project: '' }),
-  aThread('t-a'),
-  aThread('t-b'),
+  T_A,
+  T_B,
   aThread('t-helper', { subagent: true }),
   aThread('t-old', {
     status: 'completed',
@@ -79,8 +86,8 @@ const LATER = [
     }),
     link: undefined,
   },
-  aThread('t-a'),
-  aThread('t-b'),
+  T_A,
+  T_B,
   aThread('t-helper', {
     subagent: true,
     status: 'completed',
@@ -108,6 +115,27 @@ const turnOnWith = async (threads: T3Thread[]) => {
 
 const exampleWatch = (name: string) => (example(name) as FullState).threadWatch;
 
+// How the full state lists a thread that's working or waiting.
+const listed = (thread: T3Thread, what: ActiveThread['what']) => ({
+  threadId: thread.id,
+  title: thread.title,
+  project: thread.project,
+  what,
+  ...(thread.link && { link: thread.link }),
+});
+
+// What the full state lists at first: the five working, not the helper.
+const FIRST_ACTIVE = AT_FIRST.slice(0, 5).map((thread) =>
+  listed(thread, 'working'),
+);
+
+// What it lists once the threads are as in LATER (as in the example).
+const exampleActive = () => {
+  const watch = exampleWatch('full-state-threads.json');
+  if (!watch.on) throw new Error('the example is off');
+  return watch.active;
+};
+
 describe('the thread watch', () => {
   it('is off until turned on, and then never asks T3 Code anything', async () => {
     expect(await threadWatchNow()).toEqual({ on: false });
@@ -132,6 +160,7 @@ describe('the thread watch', () => {
       on: true,
       working: 0,
       waiting: 0,
+      active: [],
       news: [],
     });
     await threadLooks();
@@ -141,6 +170,7 @@ describe('the thread watch', () => {
       on: true,
       working: 5,
       waiting: 0,
+      active: FIRST_ACTIVE,
       news: [],
     });
     expect(fake.threadReads[0]).toBe('C:\\Iris-test\\t3');
@@ -161,6 +191,7 @@ describe('the thread watch', () => {
       on: true,
       working: 5,
       waiting: 0,
+      active: FIRST_ACTIVE,
       news: [],
     });
   });
@@ -185,6 +216,7 @@ describe('the thread watch', () => {
       on: true,
       working: 2,
       waiting: 1,
+      active: exampleActive(),
       news: [],
     });
     // The second look says the same: now it's news.
@@ -215,6 +247,7 @@ describe('the thread watch', () => {
       on: true,
       working: 0,
       waiting: 0,
+      active: [],
       news: [],
     });
     await threadLooks(3);
@@ -268,6 +301,7 @@ describe('the thread watch', () => {
       on: true,
       working: 1,
       waiting: 0,
+      active: [listed(aThread('t-a'), 'working')],
       news: [],
     });
   });
@@ -327,6 +361,7 @@ describe('the thread watch', () => {
       on: true,
       working: 2,
       waiting: 1,
+      active: exampleActive(),
       news: [],
     });
   });

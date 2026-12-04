@@ -3,6 +3,7 @@ package io.github.stevenwright1243.iris.ui.projects
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.stevenwright1243.iris.data.ARTEMIS_PACKAGE
+import io.github.stevenwright1243.iris.data.ActiveThreadKind
 import io.github.stevenwright1243.iris.data.ArtemisHandOff
 import io.github.stevenwright1243.iris.data.ArtemisLauncher
 import io.github.stevenwright1243.iris.data.CommandAnswer
@@ -13,6 +14,7 @@ import io.github.stevenwright1243.iris.data.PcLinkState
 import io.github.stevenwright1243.iris.data.ProjectState
 import io.github.stevenwright1243.iris.data.ShortcutKind
 import io.github.stevenwright1243.iris.data.ShortcutState
+import io.github.stevenwright1243.iris.data.ThreadNewsKind
 import io.github.stevenwright1243.iris.data.ThreadWatch
 import io.github.stevenwright1243.iris.data.WebPageOpener
 import io.github.stevenwright1243.iris.data.isWebAddress
@@ -371,16 +373,44 @@ class ProjectsViewModel(
             )
         }
 
-    // What the top of the screen says of T3 Code's threads, beside the
-    // app's name: nothing while the thread watch is off; how they stand
-    // while it's on; or, while the PC app can't read them, that it can't
-    // (Settings says why: the PC app's own words are too long for there).
-    private fun threadsOf(watch: ThreadWatch) =
-        when {
-            !watch.on -> null
-            watch.problem != null -> ThreadsLine(CANT_READ_THREADS, problem = true)
-            else -> ThreadsLine(threadSummary(watch))
+    // T3 Code's row at the top of the list: that the thread watch is off;
+    // how the threads stand while it's on, or, while the PC app can't read
+    // them, that it can't (Settings says why: the PC app's own words are
+    // too long for here). Its dropdown lists the threads waiting on the
+    // user, then those working, then the last few that finished or failed.
+    private fun threadsOf(watch: ThreadWatch): ThreadsCard {
+        if (!watch.on) return ThreadsCard(THREADS_OFF, ThreadsCardLook.Off)
+
+        // Only a web page's address is ever opened, whatever the PC app sends.
+        fun page(link: String?) = link?.takeIf { isWebAddress(it) }
+        val active =
+            watch.active.map {
+                val kind = if (it.what == ActiveThreadKind.Waiting) ThreadItemKind.Waiting else ThreadItemKind.Working
+                ThreadItem(it.threadId, it.title, it.project, kind, page(it.link))
+            }
+        val listed = active.map { it.threadId }.toSet()
+        val recent =
+            watch.news
+                .filter { it.threadId !in listed }
+                .mapNotNull {
+                    val kind =
+                        when (it.what) {
+                            ThreadNewsKind.Finished -> ThreadItemKind.Finished
+
+                            ThreadNewsKind.Failed -> ThreadItemKind.Failed
+
+                            // A waiting thread is listed above; one this
+                            // version can't read isn't listed.
+                            else -> return@mapNotNull null
+                        }
+                    ThreadItem(it.threadId, it.title, it.project, kind, page(it.link))
+                }.take(MOST_RECENT)
+        return if (watch.problem != null) {
+            ThreadsCard(CANT_READ_THREADS, ThreadsCardLook.Problem, active + recent)
+        } else {
+            ThreadsCard(threadSummary(watch), ThreadsCardLook.On, active + recent)
         }
+    }
 
     // The shortcut grid's tiles, in the PC app's order, less those the
     // Picture page shows (Voice). While not [live], none can be tapped.
@@ -417,6 +447,10 @@ class ProjectsViewModel(
             "Artemis isn't installed on this phone ($ARTEMIS_PACKAGE). Install it to see the PC's screen."
         const val NO_BROWSER = "There's no web browser on this phone to open the page in."
         const val CANT_READ_THREADS = "Can't read T3 threads"
+        const val THREADS_OFF = "Thread watch off · tap to turn it on"
+
+        // The most threads that finished or failed the T3 row lists.
+        const val MOST_RECENT = 5
     }
 }
 
@@ -437,12 +471,30 @@ data class ProjectRow(
     val webAddress: String? = null,
 )
 
-/** How T3 Code's threads stand, in a few words, for beside the app's name at the top of the screen. */
-data class ThreadsLine(
-    val text: String,
-    /** Whether [text] says something's wrong (the PC app can't read the threads), not how they stand. */
-    val problem: Boolean = false,
+/** T3 Code's row at the top of the list: how its threads stand, and the threads it opens into. */
+data class ThreadsCard(
+    /** How the threads stand, in a few words ("2 working · 1 waiting on you"), or why that isn't known. */
+    val summary: String,
+    val look: ThreadsCardLook,
+    /** Waiting on the user, then working, then the last few that finished or failed. */
+    val threads: List<ThreadItem> = emptyList(),
 )
+
+/** What T3 Code's row says: how the threads stand, that the watch is off, or that they can't be read. */
+enum class ThreadsCardLook { On, Off, Problem }
+
+/** One thread in T3 Code's row's dropdown. */
+data class ThreadItem(
+    val threadId: String,
+    val title: String,
+    /** Its project's title in T3 Code; blank if T3 Code names none. */
+    val project: String,
+    val kind: ThreadItemKind,
+    /** Its page, which opens it in T3 Code's app; null if it can't be opened. */
+    val link: String?,
+)
+
+enum class ThreadItemKind { Waiting, Working, Finished, Failed }
 
 /** One tile of the shortcut grid. */
 data class ShortcutTile(
@@ -495,8 +547,8 @@ sealed interface ProjectsUiState {
         val offlineSince: Long? = null,
         /** The shortcut grid, in the PC app's order. */
         val shortcuts: List<ShortcutTile> = emptyList(),
-        /** How T3 Code's threads stand, while the thread watch is on; null while it's off. */
-        val threads: ThreadsLine? = null,
+        /** T3 Code's row at the top of the list; null for none. */
+        val threads: ThreadsCard? = null,
     ) : ProjectsUiState
 
     data class Refused(

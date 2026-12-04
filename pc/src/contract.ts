@@ -120,8 +120,23 @@ export interface ThreadNews {
 }
 
 /**
+ * A T3 Code thread that's working or waiting on the user now, for a phone
+ * app to list and open.
+ */
+export interface ActiveThread {
+  threadId: string;
+  /** The thread's title in T3 Code. */
+  title: string;
+  /** The title of its project in T3 Code; `''` if T3 Code names none. */
+  project: string;
+  what: 'working' | 'waiting';
+  /** The thread's own page (https), which a phone app opens; none if unknown. */
+  link?: string;
+}
+
+/**
  * The thread watch: off, or on with how many threads are working and how
- * many wait on the user now, and the news. While T3 Code's threads can't be
+ * many wait on the user now, those threads (`active`), and the news. While T3 Code's threads can't be
  * read, `problem` says why, in words for the user, beside what was last read.
  * (`|`: one or the other.)
  */
@@ -131,6 +146,8 @@ export type ThreadWatchInfo =
       on: true;
       working: number;
       waiting: number;
+      /** The threads waiting on the user, then those working; the first few. */
+      active: ActiveThread[];
       /** Newest first; the latest few. */
       news: ThreadNews[];
       problem?: string;

@@ -52,10 +52,38 @@ data class ThreadWatch(
     val on: Boolean = false,
     val working: Int = 0,
     val waiting: Int = 0,
+    /** The threads waiting on the user, then those working; none from an older PC app. */
+    val active: List<ActiveThread> = emptyList(),
     /** Newest first: the threads that have stopped since the watch was turned on. */
     val news: List<ThreadNews> = emptyList(),
     val problem: String? = null,
 )
+
+/** A thread working, or waiting on the user, now ([what]). */
+@Serializable
+data class ActiveThread(
+    val threadId: String,
+    /** The thread's title in T3 Code. */
+    val title: String,
+    /** Its project's title in T3 Code; blank if T3 Code names none. */
+    val project: String = "",
+    val what: ActiveThreadKind = ActiveThreadKind.Unknown,
+    /** The thread's own page (https), to open; null if the PC app doesn't know it. */
+    val link: String? = null,
+)
+
+/** Whether an active thread is working or waiting on the user. */
+@Serializable
+enum class ActiveThreadKind {
+    @SerialName("working")
+    Working,
+
+    @SerialName("waiting")
+    Waiting,
+
+    /** Never sent: what a kind this version can't read becomes. */
+    Unknown,
+}
 
 /** One piece of thread news: a thread that has stopped, and why ([what]). At most one per thread. */
 @Serializable

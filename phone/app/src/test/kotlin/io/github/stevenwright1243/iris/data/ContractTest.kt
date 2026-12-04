@@ -102,6 +102,30 @@ class ContractTest {
                 on = true,
                 working = 2,
                 waiting = 1,
+                active =
+                    listOf(
+                        ActiveThread(
+                            "t-port",
+                            "Hermit Purple page port",
+                            "Iris",
+                            ActiveThreadKind.Waiting,
+                            "https://app.t3.codes/threads/env-1/t-port",
+                        ),
+                        ActiveThread(
+                            "t-a",
+                            "Install the Basalt model",
+                            "basalt test",
+                            ActiveThreadKind.Working,
+                            "https://app.t3.codes/threads/env-1/t-a",
+                        ),
+                        ActiveThread(
+                            "t-b",
+                            "T3 row on the home screen",
+                            "Iris",
+                            ActiveThreadKind.Working,
+                            "https://app.t3.codes/threads/env-1/t-b",
+                        ),
+                    ),
                 news =
                     listOf(
                         ThreadNews(

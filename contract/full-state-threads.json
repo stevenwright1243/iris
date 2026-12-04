@@ -34,6 +34,29 @@
     "on": true,
     "working": 2,
     "waiting": 1,
+    "active": [
+      {
+        "threadId": "t-port",
+        "title": "Hermit Purple page port",
+        "project": "Iris",
+        "what": "waiting",
+        "link": "https://app.t3.codes/threads/env-1/t-port"
+      },
+      {
+        "threadId": "t-a",
+        "title": "Install the Basalt model",
+        "project": "basalt test",
+        "what": "working",
+        "link": "https://app.t3.codes/threads/env-1/t-a"
+      },
+      {
+        "threadId": "t-b",
+        "title": "T3 row on the home screen",
+        "project": "Iris",
+        "what": "working",
+        "link": "https://app.t3.codes/threads/env-1/t-b"
+      }
+    ],
     "news": [
       {
         "id": "t-port|waiting:request-7",
