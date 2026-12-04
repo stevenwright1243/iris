@@ -267,6 +267,8 @@ interface Fake {
   missingFiles: string[];
   // What VLC says of itself.
   vlc: VlcState;
+  // What play/pause says when the app in focus has nothing to play.
+  playPauseNotice: string | undefined;
 }
 
 /** One thing the fake Windows port was asked to do with the mouse or keys. */
@@ -338,6 +340,7 @@ const freshFake = (): Fake => ({
   protonRunning: false,
   missingFiles: [],
   vlc: { state: 'noVlc' },
+  playPauseNotice: undefined,
 });
 
 /** Chrome and Discord, open in the fake PC unless a test says otherwise. */
@@ -442,7 +445,10 @@ const windows: WindowsPort = {
   typeText: (text) => void fake.input.push({ text }),
   pressKey: (key, times) => void fake.input.push({ key, times }),
   sendKeys: (presses) => void fake.input.push({ keys: presses }),
-  playPause: () => void fake.input.push({ playPause: true }),
+  playPause: async () => {
+    fake.input.push({ playPause: true });
+    return fake.playPauseNotice;
+  },
   focusLgFront: async () => {
     fake.input.push({ focusLgFront: true });
     return true;

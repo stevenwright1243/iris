@@ -13,6 +13,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { t3Code } from './t3-code';
 import {
+  APPCOMMAND_MEDIA_PLAY_PAUSE,
+  foregroundRoot,
+  postAppCommand,
   closeWindow,
   monitors,
   mouseButton,
@@ -26,6 +29,7 @@ import {
   turnWheel,
   typeUnicode,
 } from './win32';
+import { playPauseWay, togglePlayPauseCommand } from './media-session';
 import { protonVpnPort } from './proton-vpn';
 import {
   playInVlc,
@@ -621,7 +625,39 @@ interface Listed {
 
 export const realWindowsPort = (): RealWindowsPort => {
   const powerShell = powerShellSession();
+  // A second one for media sessions, so a slow one never holds up the
+  // process list (asked every 2 s).
+  const mediaShell = powerShellSession();
   return {
+    playPause: async () => {
+      const program = programInFront()
+        ?.split('\\')
+        .pop()
+        ?.replace(/\.exe$/i, '');
+      if (!program) {
+        return 'Nothing is in focus to play or pause';
+      }
+      if (playPauseWay(program) === 'appCommand') {
+        postAppCommand(foregroundRoot(), APPCOMMAND_MEDIA_PLAY_PAUSE);
+        return undefined;
+      }
+      const answer = await mediaShell
+        .ask(togglePlayPauseCommand(program))
+        .catch((error: unknown) => {
+          console.error("Windows' media sessions couldn't be asked:", error);
+          return '';
+        });
+      if (answer.includes('toggled')) {
+        return undefined;
+      }
+      // Chrome registers a media session only while a page has media; with
+      // none, YouTube's own play/pause key.
+      if (program.toLowerCase() === 'chrome') {
+        warnIfBlocked('K', pressVirtualKey(0x4b, 1));
+        return undefined;
+      }
+      return `${program} has nothing to play or pause`;
+    },
     listProcesses: async (): Promise<ProcessInfo[]> => {
       const listed = JSON.parse(
         await powerShell.ask(LIST_PROCESSES),
@@ -652,7 +688,10 @@ export const realWindowsPort = (): RealWindowsPort => {
         terminateIfSame(id, created);
       }
     },
-    close: powerShell.close,
+    close: () => {
+      powerShell.close();
+      mediaShell.close();
+    },
     // `...`: the Tailscale half's two functions, copied in; T3 Code's; and
     // the picture's mouse and keyboard.
     ...tailscalePort,

@@ -92,6 +92,16 @@ describe('the media buttons', () => {
     ]);
   });
 
+  it('say when the app in focus has nothing to play or pause', async () => {
+    fake.playPauseNotice = 'notepad has nothing to play or pause';
+    const viewer = await openViewer();
+    viewer.send({ type: 'shortcut', shortcut: 'playPause' });
+    expect(await viewer.next()).toEqual({
+      type: 'notice',
+      message: 'notepad has nothing to play or pause',
+    });
+  });
+
   it('focus the front app on the LG for the whole-LG button', async () => {
     const viewer = await openViewer();
     viewer.send(example('picture-focus-lg-front.json'));
