@@ -15,7 +15,7 @@ Data: `Documents\Apps\Iris` (`pc/src/app-data.ts`, the `app-data-safety` way). `
 
 ## The picture helper: `picture-helper/`
 
-Rust: captures the LG and encodes it on the graphics card (AV1, H.264 the fallback), with the PC's sound, and sends them by WebRTC (`iris-picture serve`, which the PC app starts for each viewer when `target/release/iris-picture.exe` exists, else Chromium sends the picture; `iris-picture measure` only measures). `vendor/nvenc` is the nvenc crate with a few changes marked `Iris:`. Run these in `picture-helper/`: `cargo build --release`; checks `cargo fmt --check`, `cargo clippy --release -- -D warnings`.
+Rust: captures the LG and encodes it on the graphics card (AV1, H.264 the fallback), with the PC's sound, and sends them by WebRTC (`iris-picture serve`, which the PC app starts for each viewer when `target/release/iris-picture.exe` exists, else Chromium sends the picture; `iris-picture measure` only measures). To measure what a viewer gets (fps, loss, the sound and whether it's stereo) without the phone: `picture-helper/viewer/main.js`, which says how to run it; save its output to a file. While the phone views, the PC app runs the exe, so `cargo build` fails with "Access is denied": rename the running `iris-picture.exe` (Windows allows that), build, and delete the old one once it has stopped. `vendor/nvenc` is the nvenc crate with a few changes marked `Iris:`. Run these in `picture-helper/`: `cargo build --release`; checks `cargo fmt --check`, `cargo clippy --release -- -D warnings`.
 
 ## The contract: `contract/`
 

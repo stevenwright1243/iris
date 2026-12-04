@@ -1,0 +1,131 @@
+<!doctype html>
+<html><body>
+<script>
+// The viewer's page: answers the helper's offer, then each second logs the
+// picture and sound that arrived; on 'summarise', the whole run's figures.
+const { ipcRenderer } = require('electron');
+const log = (s) => ipcRenderer.send('log', s);
+const db = (p) => (p > 0 ? `${(20 * Math.log10(p)).toFixed(0)} dB` : 'silent');
+
+const pc = new RTCPeerConnection();
+pc.onicecandidate = (e) => {
+  if (e.candidate) ipcRenderer.send('toHelper', JSON.stringify({ type: 'candidate', candidate: e.candidate.candidate }));
+};
+pc.onconnectionstatechange = () => log(`viewer: ${pc.connectionState}`);
+pc.ontrack = (e) => {
+  log(`viewer: track ${e.track.kind}`);
+  // A muted element keeps the track playing; nothing reaches the speakers.
+  const v = document.createElement('video');
+  v.srcObject = new MediaStream([e.track]);
+  v.muted = true;
+  v.play();
+  document.body.append(v);
+  if (e.track.kind === 'audio') listen(new MediaStream([e.track]));
+};
+
+// The sound's loudest sample each second in the left channel, the right, and
+// left minus right: that last is silent if the two are the same (mono), so
+// it's the stereo test. Through a gain of 0, so nothing is heard.
+const peaks = [0, 0, 0];
+const loudest = [0, 0, 0];
+function listen(stream) {
+  const ctx = new AudioContext();
+  const source = ctx.createMediaStreamSource(stream);
+  const split = ctx.createChannelSplitter(2);
+  source.connect(split);
+  const meter = () => {
+    const a = ctx.createAnalyser();
+    a.fftSize = 2048;
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    a.connect(mute).connect(ctx.destination);
+    return a;
+  };
+  const left = meter();
+  const right = meter();
+  const diff = meter();
+  split.connect(left, 0);
+  split.connect(right, 1);
+  const invert = ctx.createGain();
+  invert.gain.value = -1;
+  split.connect(diff, 0);
+  split.connect(invert, 1).connect(diff);
+  const meters = [left, right, diff];
+  const buf = new Float32Array(2048);
+  setInterval(() => meters.forEach((a, i) => {
+    a.getFloatTimeDomainData(buf);
+    for (const v of buf) peaks[i] = Math.max(peaks[i], Math.abs(v));
+  }), 20);
+  setInterval(() => {
+    log(`viewer hears: left ${db(peaks[0])}, right ${db(peaks[1])}, left minus right ${db(peaks[2])}`);
+    peaks.forEach((p, i) => { loudest[i] = Math.max(loudest[i], p); });
+    peaks.fill(0);
+  }, 1000);
+}
+
+let senderStats = '';
+ipcRenderer.on('fromHelper', async (_e, line) => {
+  const m = JSON.parse(line);
+  if (m.type === 'offer') {
+    await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+    const a = await pc.createAnswer();
+    // As the phone app does (PictureSdp.kt): ask for the sound in stereo.
+    const opus = /a=rtpmap:(\d+) opus\/48000\/2/i.exec(a.sdp)?.[1];
+    if (opus) a.sdp = a.sdp.replace(new RegExp(`a=fmtp:${opus} ([^\\r\\n]*)`), (l) => (l.includes('stereo=1') ? l : `${l};stereo=1;sprop-stereo=1`));
+    await pc.setLocalDescription(a);
+    ipcRenderer.send('toHelper', JSON.stringify({ type: 'answer', sdp: a.sdp }));
+  } else if (m.type === 'senderStats') {
+    senderStats = line;
+  }
+});
+
+// Each 2 s: the picture's frames decoded and what was lost, and the sound's
+// packets; kept for the summary.
+const fpsSeen = [];
+let video;
+let audio;
+let codecs = {};
+let last;
+setInterval(async () => {
+  const s = await pc.getStats();
+  for (const r of s.values()) {
+    if (r.type !== 'inbound-rtp') continue;
+    const codec = s.get(r.codecId);
+    if (r.kind === 'audio') {
+      audio = r;
+      codecs.audio = `${codec?.mimeType} ${codec?.channels}ch ${codec?.sdpFmtpLine}`;
+      log(`viewer sound: ${r.packetsReceived} packets, lost ${r.packetsLost}, concealed ${r.concealedSamples} of ${r.totalSamplesReceived} samples, jitter buffer ${(r.jitterBufferDelay / r.jitterBufferEmittedCount * 1000).toFixed(1)} ms`);
+    } else {
+      video = r;
+      // Chromium names its decoder only to some pages; when it does, say it.
+      codecs.video = [codec?.mimeType, r.decoderImplementation].filter(Boolean).join(', ');
+      const fps = last ? (r.framesDecoded - last.framesDecoded) / ((r.timestamp - last.timestamp) / 1000) : 0;
+      if (last) fpsSeen.push(fps);
+      log(`viewer picture: ${fps.toFixed(1)} fps, ${r.frameWidth}x${r.frameHeight}, dropped ${r.framesDropped}, lost ${r.packetsLost}, key frames ${r.keyFramesDecoded}, asked ${r.pliCount}`);
+      log(`  sender: ${senderStats}`);
+      last = r;
+    }
+  }
+}, 2000);
+
+ipcRenderer.on('summarise', () => {
+  const lines = ['--- summary ---'];
+  if (video) {
+    const steady = fpsSeen.slice(1); // the first reading includes the start
+    const min = steady.length ? Math.min(...steady).toFixed(1) : '?';
+    const mean = steady.length ? (steady.reduce((a, b) => a + b, 0) / steady.length).toFixed(1) : '?';
+    lines.push(`picture: ${codecs.video}, ${video.frameWidth}x${video.frameHeight}, ${mean} fps on average (lowest ${min}), ${video.framesDecoded} frames, dropped ${video.framesDropped}, packets lost ${video.packetsLost}`);
+  } else {
+    lines.push('picture: none arrived');
+  }
+  if (audio) {
+    lines.push(`sound: ${codecs.audio}, ${audio.packetsReceived} packets, lost ${audio.packetsLost}, concealed ${audio.concealedSamples} of ${audio.totalSamplesReceived} samples`);
+    lines.push(`sound's loudest: left ${db(loudest[0])}, right ${db(loudest[1])}, left minus right ${db(loudest[2])} (${loudest[2] > 0 ? 'stereo' : 'mono or silent'})`);
+  } else {
+    lines.push('sound: none arrived');
+  }
+  lines.forEach(log);
+  ipcRenderer.send('summarised');
+});
+</script>
+</body></html>
