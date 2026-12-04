@@ -22,6 +22,10 @@ Plain HTTP and a WebSocket on the PC's Tailscale address, port `4870` by
 default (the PC app's `port` setting). Tailscale's WireGuard encrypts the
 traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
 `refused.json`'s body) unless Tailscale says it comes from the allowed phone.
+One with an `Origin` header is refused the same way, whatever device it
+comes from: a browser adds that header to what a web page sends, and a page
+open on the phone calls from the phone's own address. So the phone app must
+never send an `Origin`.
 
 - `GET /state`: the full state (`full-state.json`).
 - `GET /shortcuts/<id>/icon`: a shortcut's icon, a PNG 256 pixels square
@@ -37,7 +41,9 @@ traffic. Every request and WebSocket upgrade is refused (HTTP 403, with
   `hide-folder.json`, `show-folder.json`, `scan.json`, `list-folder.json`). Answered with the new full state (HTTP 200), which every open
   WebSocket has been sent by then; a scan instead with the candidates
   (`candidates.json`), and listFolder with the folder listing
-  (`folder-listing.json`). Or with an error: 400 `badRequest` (not a command),
+  (`folder-listing.json`). Or with an error: 400 `badRequest` (not a command,
+  or sent without `Content-Type: application/json`, which the phone app
+  always sends and a web page's form can't),
   404 `unknownProject` (including a reorder naming one), 409
   `alreadyRunning` (Start on a project running, starting or stopping), 409 `notRunning` (Stop on a project that isn't
   running), 400 `badCommand` (a project or project folder that can't be

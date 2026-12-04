@@ -790,8 +790,10 @@ export const url = (route: string) =>
 
 // Opens a WebSocket at `route`. Resolves with the open socket, a way to wait
 // for its next message and its close code once it's closed; or with the
-// HTTP status if the upgrade is refused.
-const openSocket = (route: string) =>
+// HTTP status if the upgrade is refused. With `origin`, it opens the way a
+// web page's would: a browser adds an `Origin` header saying which page
+// asked, and the phone app never sends one.
+const openSocket = (route: string, origin?: string) =>
   new Promise<
     | {
         status: 'open';
@@ -801,7 +803,11 @@ const openSocket = (route: string) =>
       }
     | { status: number; body: unknown }
   >((resolve, reject) => {
-    const socket = new WebSocket(`ws://127.0.0.1:${server.port()}${route}`);
+    const socket = new WebSocket(
+      `ws://127.0.0.1:${server.port()}${route}`,
+      // `ws` leaves the header out when `origin` is undefined.
+      { origin },
+    );
     const closed = new Promise<number>((resolveClosed) =>
       socket.on('close', (code) => resolveClosed(code)),
     );
@@ -835,11 +841,13 @@ const openSocket = (route: string) =>
     socket.on('error', reject);
   });
 
-// The live WebSocket, as the phone app opens it.
-export const openLive = () => openSocket('/live');
+// The live WebSocket, as the phone app opens it; with `origin`, as a web
+// page would.
+export const openLive = (origin?: string) => openSocket('/live', origin);
 
-// The picture's WebSocket, as the phone app opens it.
-export const openPicture = () => openSocket('/picture');
+// The picture's WebSocket, as the phone app opens it; with `origin`, as a
+// web page would.
+export const openPicture = (origin?: string) => openSocket('/picture', origin);
 
 // Resolves once the fake picture sender has recorded `count` things in all.
 export const pictureRecords = async (count: number) => {

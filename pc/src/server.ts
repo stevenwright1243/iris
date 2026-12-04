@@ -9,6 +9,9 @@
 // Tailscale (through the Windows port) which device is calling, and
 // anything but the allowed phone gets a 403 and nothing more; open
 // WebSockets from a device that's no longer the allowed phone are closed.
+// The device check can't tell the phone app from a web page open on the
+// same phone, so anything a web page sends is refused too (`fromWebPage`),
+// and a command must say it's JSON (`saysJson`).
 // The routes are in contract/README.md. It decides nothing about projects:
 // it reads each command, hands it to Iris core, and sends back Iris core's
 // answer (commands.ts). Nor about the picture: it passes messages between
@@ -122,6 +125,22 @@ const MAX_BODY = 64 * 1024;
 // A shortcut's icon: `/shortcuts/<id>/icon`, maybe with a `?v=<tag>`.
 const ICON_ROUTE = /^\/shortcuts\/([^/?]+)\/icon(?:\?.*)?$/;
 
+// Whether a web page sent this request or asked for this WebSocket. A
+// browser adds an `Origin` header, naming the page, to every WebSocket a
+// page opens and every POST it makes; the phone app never sends one. A page
+// open on the phone (in its browser, or shown inside an app) calls from the
+// phone's own address, so without this it could open `/picture` and click
+// and type on the PC.
+const fromWebPage = (request: http.IncomingMessage) =>
+  request.headers.origin !== undefined;
+
+// Whether a request says its body is JSON, as the phone app's commands do.
+// A second lock on `/commands`, should a page's POST ever come without an
+// `Origin`: a page can post plain text or a form to another address without
+// the browser asking that address first, but not JSON.
+const saysJson = (request: http.IncomingMessage) =>
+  /^application\/json\b/i.test(request.headers['content-type'] ?? '');
+
 // Reads a request's body as JSON; undefined if it isn't JSON or is too big.
 const readJson = (request: http.IncomingMessage) =>
   new Promise<unknown>((resolve) => {
@@ -213,7 +232,10 @@ export const startServer = ({
   };
 
   const server = http.createServer(async (request, response) => {
-    if (!(await phoneAt(request.socket.remoteAddress))) {
+    if (
+      fromWebPage(request) ||
+      !(await phoneAt(request.socket.remoteAddress))
+    ) {
       sendJson(response, 403, REFUSED);
     } else if (request.method === 'GET' && request.url === '/state') {
       sendJson(response, 200, core.fullState());
@@ -232,7 +254,10 @@ export const startServer = ({
         sendJson(response, 404, NOT_FOUND);
       }
     } else if (request.method === 'POST' && request.url === '/commands') {
-      const command = commandIn(await readJson(request));
+      // A body that doesn't say it's JSON is read and thrown away, so the
+      // connection is left clean for the next request.
+      const body = await readJson(request);
+      const command = saysJson(request) ? commandIn(body) : undefined;
       if (!command) {
         sendJson(response, STATUS.badRequest, BAD_REQUEST);
         return;
@@ -494,7 +519,10 @@ export const startServer = ({
     // and an error with no listener (the caller hanging up meanwhile) would
     // crash the PC app.
     socket.on('error', () => socket.destroy());
-    const phone = await phoneAt(request.socket.remoteAddress);
+    // A web page's WebSocket is refused before Tailscale is asked anything.
+    const phone = fromWebPage(request)
+      ? undefined
+      : await phoneAt(request.socket.remoteAddress);
     if (!phone) {
       refuseUpgrade(socket);
     } else if (request.url === '/live') {
