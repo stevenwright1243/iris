@@ -350,7 +350,9 @@ fun PictureScreen(
                             AppMenu.Explorer -> {
                                 ExplorerMenu(
                                     menu = explorerFolders,
+                                    modifiers = modifiers,
                                     actions = viewModel,
+                                    onModifier = viewModel::tapModifier,
                                     onClose = closeMenu,
                                     onOpened = closeMenu,
                                     modifier = Modifier.padding(horizontal = 16.dp),

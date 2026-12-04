@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -38,8 +39,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.AppLogos
+import io.github.stevenwright1243.iris.data.ModifierName
 import io.github.stevenwright1243.iris.data.PictureExplorerFolders
 import io.github.stevenwright1243.iris.data.PictureFocusedApp
+import io.github.stevenwright1243.iris.data.PictureModifiers
 
 // The app button (the user's ask, 2026-12-04): the keys bar's button that
 // follows the app in focus on the PC, showing its icon, and opens that app's
@@ -103,7 +106,7 @@ fun MenuTitle(
     modifier: Modifier = Modifier,
 ) = Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
     AppLogo(menu, 32.dp)
-    Text(words, style = MaterialTheme.typography.titleLarge)
+    Text(words, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 // Greyed out: the icon's colours drained, and faded as a disabled button's
@@ -162,6 +165,9 @@ fun RowScope.AppKey(
 
 private val ROW_SHAPE = RoundedCornerShape(12.dp)
 
+// Shift and Ctrl on File Explorer's menu: narrow, so the title still fits.
+private val MODIFIER_KEY = Modifier.width(52.dp)
+
 /** What File Explorer's menu does on the PC. */
 interface ExplorerMenuActions {
     fun askExplorerFolders()
@@ -190,14 +196,21 @@ interface ExplorerMenuActions {
 @Composable
 fun ExplorerMenu(
     menu: PictureExplorerFolders?,
+    modifiers: PictureModifiers,
     actions: ExplorerMenuActions,
+    onModifier: (ModifierName) -> Unit,
     onClose: () -> Unit,
     onOpened: () -> Unit,
     modifier: Modifier = Modifier,
 ) = Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     LaunchedEffect(Unit) { actions.askExplorerFolders() }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         MenuTitle(AppMenu.Explorer, stringResource(R.string.file_explorer), Modifier.weight(1f))
+        // The keys bar's Shift and Ctrl (the user's ask, 2026-12-04), for
+        // Shift- and Ctrl-clicking files on the picture without the menu
+        // closing: one tap for the next click, a quick second tap to lock.
+        ModifierKey(ModifierName.Shift, stringResource(R.string.key_shift), modifiers, onModifier, MODIFIER_KEY)
+        ModifierKey(ModifierName.Ctrl, stringResource(R.string.key_ctrl), modifiers, onModifier, MODIFIER_KEY)
         OutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) }
     }
     val open = { folder: String ->

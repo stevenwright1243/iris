@@ -283,15 +283,28 @@ fun RowScope.Key(
     }
 }
 
-// A sticky modifier: its edge coloured while on once, filled while locked.
+// A sticky modifier key in a row of keys, a seventh of its width.
 @Composable
 private fun RowScope.ModifierKey(
-    modifier: ModifierName,
+    key: ModifierName,
     words: String,
     states: PictureModifiers,
     actions: KeysBarActions,
+) = ModifierKey(key, words, states, actions::tapModifier, Modifier.weight(1f))
+
+/**
+ * A sticky modifier key ([key], showing [words]): its edge coloured while on
+ * once, filled while locked. Also on File Explorer's menu.
+ */
+@Composable
+fun ModifierKey(
+    key: ModifierName,
+    words: String,
+    states: PictureModifiers,
+    onTap: (ModifierName) -> Unit,
+    modifier: Modifier,
 ) {
-    val state = states[modifier]
+    val state = states[key]
     val stateWords =
         stringResource(
             when (state) {
@@ -303,12 +316,12 @@ private fun RowScope.ModifierKey(
     val colors =
         if (state == ModifierState.Locked) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()
     Button(
-        onClick = { actions.tapModifier(modifier) },
+        onClick = { onTap(key) },
         colors = colors,
         shape = KEY_SHAPE,
         border = if (state == ModifierState.Once) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         contentPadding = PaddingValues(0.dp),
-        modifier = Modifier.weight(1f).height(KEY_HEIGHT).semantics { stateDescription = stateWords },
+        modifier = modifier.height(KEY_HEIGHT).semantics { stateDescription = stateWords },
     ) {
         Text(words, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
