@@ -1,6 +1,6 @@
 // What the phone app's Hermit Purple row says of the PC (part of Iris
 // core; the user's ask, 2026-12-04): the video playing, or the last one
-// played, and Discord's voice panel. Read every few seconds, but only while
+// played while it's still open, and Discord's voice panel. Read every few seconds, but only while
 // a phone app is connected (`want`), since reading Discord's window keeps
 // its accessibility tree awake, which costs it some work.
 import type { DiscordInfo, NowPlaying } from './contract';
@@ -37,9 +37,9 @@ const VLC_SUFFIX = ' - VLC media player';
 /**
  * Picks what's playing from what each look finds (the videos open, each
  * playing or not): of those playing, the one that began playing last; with
- * none playing, the last one picked, as no longer playing, even once it's
- * closed, until something else plays. Before anything has played, a video
- * open but paused.
+ * none playing, the last one picked, paused, while it's still open; else a
+ * video open but paused, or nothing. A closed video isn't kept (the user's
+ * ask, 2026-12-04: VLC closed still showed its episode).
  */
 export const createNowPlayingPicker = () => {
   let picked: NowPlaying | undefined;
@@ -58,13 +58,9 @@ export const createNowPlayingPicker = () => {
     const newest = playing.toSorted(
       (a, b) => (now.get(keyOf(b)) ?? 0) - (now.get(keyOf(a)) ?? 0),
     )[0];
-    if (newest) {
-      picked = newest;
-    } else if (picked) {
-      picked = { ...picked, playing: false };
-    } else {
-      picked = open[0];
-    }
+    const before = picked;
+    const last = before && open.find((video) => keyOf(video) === keyOf(before));
+    picked = newest ?? last ?? open[0];
     return picked;
   };
 };
@@ -182,7 +178,7 @@ export const createPcStatus = (
           }
           // Discord's panel may change unseen from now on: dropped, rather
           // than shown stale to the next phone app. The video last played
-          // stays.
+          // stays until the next look.
           if (discord) {
             discord = undefined;
             publish();

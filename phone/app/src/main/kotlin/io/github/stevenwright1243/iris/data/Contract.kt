@@ -40,7 +40,7 @@ data class FullState(
     val threadWatch: ThreadWatch = ThreadWatch(),
     /** The LG, as its shortcut switch says; null without such a switch, or from an older PC app. */
     val lg: LgState? = null,
-    /** The video playing on the PC, or the last one played; null if none, or from an older PC app. */
+    /** The video playing on the PC, or the last one played while still open; null if none, or from an older PC app. */
     val nowPlaying: NowPlaying? = null,
     /** Discord on the PC, while its window is open; null otherwise, or from an older PC app. */
     val discord: DiscordInfo? = null,

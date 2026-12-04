@@ -133,20 +133,25 @@ describe('picking what plays', () => {
     expect(pick([vlc, chrome])).toEqual(vlc);
   });
 
-  it('keeps the last one, paused, even once it closes, until another plays', () => {
+  it('keeps the last one while it is open and paused, until another plays', () => {
     const pick = createNowPlayingPicker();
     pick([chrome]);
-    expect(pick([{ ...chrome, playing: false }])).toEqual({
-      ...chrome,
-      playing: false,
-    });
-    expect(pick([])).toEqual({ ...chrome, playing: false });
+    const chromePaused = { ...chrome, playing: false };
     // VLC open but paused isn't something else playing.
-    expect(pick([{ ...vlc, playing: false }])).toEqual({
-      ...chrome,
-      playing: false,
-    });
-    expect(pick([vlc])).toEqual(vlc);
+    expect(pick([chromePaused, { ...vlc, playing: false }])).toEqual(
+      chromePaused,
+    );
+    expect(pick([vlc, chromePaused])).toEqual(vlc);
+  });
+
+  it("drops the last one once it closes (the user's ask, 2026-12-04)", () => {
+    const pick = createNowPlayingPicker();
+    pick([vlc]);
+    expect(pick([])).toBeUndefined();
+    // Another video open but paused shows in its place.
+    pick([vlc]);
+    const chromePaused = { ...chrome, playing: false };
+    expect(pick([chromePaused])).toEqual(chromePaused);
   });
 
   it('shows a video open but paused before anything has played, and nothing with none', () => {

@@ -195,7 +195,7 @@ export interface FullState {
    */
   lg?: 'on' | 'off' | 'unknown';
   /**
-   * The video playing, or the last one played, since the PC app started;
+   * The video playing, or the last one played while it's still open (paused);
    * read only while a phone app is connected.
    */
   nowPlaying?: NowPlaying;
