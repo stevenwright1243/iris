@@ -71,6 +71,7 @@ fun KeysBar(
     modifiers: PictureModifiers,
     actions: KeysBarActions,
     modifier: Modifier = Modifier,
+    leading: (@Composable RowScope.() -> Unit)? = null,
     extra: List<@Composable RowScope.() -> Unit> = emptyList(),
 ) {
     // Whether the extended keys show (hidden each time the page opens), and
@@ -82,6 +83,7 @@ fun KeysBar(
         // app in focus (a quadrant button or the whole-LG button gives it
         // focus), and the PC's own volume up, down and mute.
         KeyRow {
+            leading?.invoke(this)
             IconKey(MediaIcons.PlayPause, stringResource(R.string.media_play_pause)) {
                 actions.pressShortcut(ShortcutName.PlayPause)
             }
@@ -324,7 +326,7 @@ private fun RowScope.ArrowKey(
 }
 
 @Composable
-private fun RowScope.IconKey(
+fun RowScope.IconKey(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,

@@ -124,6 +124,7 @@
     <string name="scroll_down">Scroll down</string>
     <string name="full_screen">Full screen (F11)</string>
     <string name="drag_mode">Drag mode</string>
+    <string name="hover_mode">Hover mode: taps move the cursor without clicking</string>
     <string name="lg_4k">Set the LG to 4K, 3840×2160 at 165 Hz</string>
     <string name="lg_5k2k">Set the LG to 5K2K, 5120×2160 at 165 Hz</string>
     <!-- (Move up and Move down are the edit screen's, above.) -->

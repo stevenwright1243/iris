@@ -291,6 +291,18 @@ export const pictureInputs = (
           });
           break;
         }
+        // Hover mode: the cursor only moves (no click), in its turn.
+        case 'hover':
+          enqueue('Moving the cursor', () => {
+            const at = onLg(input.x, input.y);
+            if (at) {
+              windows.moveCursor(at.x, at.y);
+            }
+          });
+          break;
+        case 'parkCursor':
+          enqueue('Parking the cursor', () => windows.parkCursor());
+          break;
         case 'text':
           enqueue('Typing', () => windows.typeText(input.text));
           break;

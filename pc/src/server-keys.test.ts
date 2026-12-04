@@ -124,6 +124,19 @@ describe('the media buttons', () => {
   });
 });
 
+describe('hover mode', () => {
+  it('moves the cursor without clicking, and parks it on the other monitor when off', async () => {
+    const viewer = await openViewer();
+    viewer.send(example('picture-hover.json'));
+    viewer.send({ type: 'parkCursor' });
+    // A quarter across and three quarters down the 5120 x 2160 LG at 2560.
+    expect(await inputRecords(2)).toEqual([
+      { move: true, x: 3840, y: 1620 },
+      { park: true },
+    ]);
+  });
+});
+
 describe('the sticky modifiers', () => {
   it('turn on once, go around the next key, then off, telling the viewer', async () => {
     const viewer = await openViewer();

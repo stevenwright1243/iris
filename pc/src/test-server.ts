@@ -283,6 +283,7 @@ export type FakeInput =
   | { resolution: [number, number, number] }
   | { keys: KeyPress[] }
   | { playPause: true }
+  | { park: true }
   | { appVolume: 'up' | 'down' | 'mute' }
   | { focusLgFront: true }
   | { desktop: true }
@@ -466,6 +467,7 @@ const windows: WindowsPort = {
   scroll: (x, y, notches) => void fake.input.push({ scroll: notches, x, y }),
   pressLeft: async (x, y) => void fake.input.push({ press: 'left', x, y }),
   moveCursor: (x, y) => void fake.input.push({ move: true, x, y }),
+  parkCursor: () => void fake.input.push({ park: true }),
   releaseLeft: (x, y) => void fake.input.push({ release: 'left', x, y }),
   programInFront: () => fake.programInFront,
   openPrograms: () => fake.programs,

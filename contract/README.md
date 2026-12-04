@@ -82,6 +82,10 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     whole LG from its top left. The phone app works them out from the view
     it shows; the PC app turns them into the LG's real pixels as it is at
     that moment.
+  - `picture-hover.json`: hover mode's tap: the cursor moved to `x`, `y`
+    on the LG (fractions), with no click, so hover effects show.
+    `{"type":"parkCursor"}` (hover mode turned off) moves it to the middle
+    of the PC's other monitor (the biggest that isn't the LG: the HP).
   - `picture-text.json`: text for the program with keyboard focus (any
     language, emoji too).
   - `picture-key.json`: `enter`, `backspace` or `fullScreen`, or one of

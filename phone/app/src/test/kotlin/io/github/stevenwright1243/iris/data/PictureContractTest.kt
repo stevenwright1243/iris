@@ -166,6 +166,7 @@ class PictureContractTest {
                 "picture-lg-resolution.json" to PictureLgResolution(LgMode.FourK),
                 "picture-shortcut.json" to PictureShortcut(ShortcutName.Copy),
                 "picture-focus-lg-front.json" to PictureFocusLgFront,
+                "picture-hover.json" to PictureHover(0.25, 0.75),
                 "picture-vlc-button.json" to PictureVlcButton(VlcButton.VolumeUp),
                 "picture-vlc-track.json" to PictureVlcTrack(VlcTrackKind.Subtitles, 4),
                 "picture-play-from-library.json" to

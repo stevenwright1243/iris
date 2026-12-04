@@ -488,6 +488,21 @@ class PictureSession(
     }
 
     /**
+     * Hover mode's tap at [x], [y] on the picture (fractions of it): the PC's
+     * cursor moves to that point on the LG, with no click.
+     */
+    fun hover(
+        x: Double,
+        y: Double,
+    ) {
+        val (lgX, lgY) = aimAt(x, y)
+        sendInput(PictureHover(lgX, lgY))
+    }
+
+    /** Hover mode turned off: the PC's cursor goes to the middle of its other monitor. */
+    fun parkCursor() = sendControl(PictureParkCursor)
+
+    /**
      * A drag in drag mode at [x], [y] on the picture (fractions of it): the
      * LG's left button goes down at its start, follows it, and comes up at
      * its end.

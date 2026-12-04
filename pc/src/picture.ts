@@ -144,6 +144,12 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
   ) {
     return { type, x, y, button };
   }
+  if (type === 'hover' && isFraction(x) && isFraction(y)) {
+    return { type, x, y };
+  }
+  if (type === 'parkCursor') {
+    return { type };
+  }
   if (type === 'text' && typeof text === 'string' && text !== '') {
     return { type, text };
   }

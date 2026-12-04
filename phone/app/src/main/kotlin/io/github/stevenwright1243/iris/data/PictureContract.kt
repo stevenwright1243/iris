@@ -66,6 +66,19 @@ data class PictureClick(
     val button: MouseButton,
 ) : PictureFromPhone
 
+/** Hover mode's tap: the PC's cursor moved to [x], [y] on the LG (fractions), no click. */
+@Serializable
+@SerialName("hover")
+data class PictureHover(
+    val x: Double,
+    val y: Double,
+) : PictureFromPhone
+
+/** Hover mode turned off: the PC's cursor parked in the middle of its other monitor (the HP). */
+@Serializable
+@SerialName("parkCursor")
+data object PictureParkCursor : PictureFromPhone
+
 /** Text typed on the phone, for the program with keyboard focus on the PC. */
 @Serializable
 @SerialName("text")

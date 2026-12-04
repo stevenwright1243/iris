@@ -32,6 +32,7 @@ import {
 import { startDetached, VLC } from './vlc';
 import {
   monitorScaleAt,
+  moveCursorTo,
   windowScale,
   bringToFront,
   closeWindow,
@@ -328,12 +329,26 @@ export const windowMover = (
   | 'showLgDesktop'
   | 'closeExplorerWindows'
   | 'installedChrome'
+  | 'parkCursor'
   | 'focusLgFront'
   | 'vlcTitle'
   | 'bringVlcForward'
   | 'fileExists'
 > => ({
   installedChrome,
+  parkCursor: () => {
+    const other = otherMonitor();
+    const monitor = lg();
+    if (other) {
+      const { x, y } = middleOf(other);
+      moveCursorTo(Math.round(x), Math.round(y));
+    } else if (monitor) {
+      moveCursorTo(
+        monitor.x + monitor.width - 1,
+        monitor.y + monitor.height - 1,
+      );
+    }
+  },
   focusLgFront: async () => {
     const monitor = lg();
     const hwnd = monitor && frontOnLg(topLevelWindows(), monitor);

@@ -68,11 +68,12 @@ class PictureViewModel(
     fun showHere() = session.showHere()
 
     // What fingers on the picture do (PictureTouch).
+    // In hover mode, a tap or long press only moves the PC's cursor there.
     override fun click(
         x: Double,
         y: Double,
         button: MouseButton,
-    ) = session.click(x, y, button)
+    ) = if (mutableHoverMode.value) session.hover(x, y) else session.click(x, y, button)
 
     override fun pan(
         byX: Double,
@@ -102,6 +103,17 @@ class PictureViewModel(
 
     fun setDragMode(on: Boolean) {
         mutableDragMode.value = on
+    }
+
+    // Hover mode (the user's ask, 2026-12-03): a tap moves the PC's cursor
+    // without clicking, so hover effects show; turned off, the cursor goes
+    // to the HP, out of the LG's way.
+    private val mutableHoverMode = MutableStateFlow(false)
+    val hoverMode = mutableHoverMode.asStateFlow()
+
+    fun setHoverMode(on: Boolean) {
+        if (!on && mutableHoverMode.value) session.parkCursor()
+        mutableHoverMode.value = on
     }
 
     /** The zoom pad's scroll buttons: [notches] of the wheel, positive up. */

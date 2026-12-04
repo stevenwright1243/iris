@@ -217,8 +217,14 @@ export interface WindowsPort {
    * the left button there, holding it: a drag's start. Resolves once down.
    */
   pressLeft(x: number, y: number): Promise<void>;
-  /** Moves the cursor to a point (real pixels): a drag's move. */
+  /** Moves the cursor to a point (real pixels): a drag's move, or hover mode's tap. */
   moveCursor(x: number, y: number): void;
+  /**
+   * Moves the cursor to the middle of the PC's other monitor (the biggest
+   * that isn't the LG: the HP), out of the LG's way; to the LG's corner
+   * with no other monitor.
+   */
+  parkCursor(): void;
   /** Moves the cursor to a point (real pixels) and lets go of the left button: a drag's end. */
   releaseLeft(x: number, y: number): void;
   /**

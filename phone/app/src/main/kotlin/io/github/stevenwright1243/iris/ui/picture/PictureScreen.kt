@@ -89,6 +89,7 @@ fun PictureScreen(
     // kept when the phone turns.)
     var typed by rememberSaveable { mutableStateOf("") }
     val dragMode by viewModel.dragMode.collectAsStateWithLifecycle()
+    val hoverMode by viewModel.hoverMode.collectAsStateWithLifecycle()
     val scrollTaps = remember { ScrollTaps() }
     val lgMode by viewModel.lgMode.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
@@ -317,23 +318,25 @@ fun PictureScreen(
                         view,
                         viewModel::chooseView,
                         Modifier.padding(horizontal = 16.dp),
-                        left =
-                            leftGrid(viewModel, dragMode, scrollTaps, lgMode, pageSwitch) {
-                                panelOpen = false
-                                vlcOpen = false
-                                viewModel.setTheater(true)
-                            },
+                        left = leftGrid(viewModel, dragMode, hoverMode, scrollTaps, lgMode, pageSwitch),
                     )
                     val vlcLabel = stringResource(R.string.key_vlc)
+                    val theaterLabel = stringResource(R.string.key_theater)
                     KeysBar(
                         modifiers,
                         viewModel,
                         Modifier.padding(horizontal = 16.dp),
+                        // Theater, left of play/pause (moved from the zoom
+                        // pad by the user's ask, 2026-12-03).
+                        leading = {
+                            IconKey(ZoomPadIcons.Theater, theaterLabel) {
+                                panelOpen = false
+                                vlcOpen = false
+                                viewModel.setTheater(true)
+                            }
+                        },
                         extra =
                             listOf(
-                                // Theater's old place, empty until the user
-                                // decides what goes there (2026-12-03).
-                                { Box(Modifier.weight(1f)) },
                                 {
                                     // The VLC panel, in the controls' place.
                                     Key(vlcLabel) {
@@ -476,10 +479,10 @@ private fun PictureView(
 }
 
 // The zoom pad's left grid, by row, beside its zoom buttons (the middle
-// column): the LG's resolution and scroll up; the shortcut switch the PC
-// app puts on this page (Voice, moved here from the shortcut grid by the
-// user's choice, 2026-12-03), drag mode and full screen; theater and
-// scroll down.
+// column): the LG's resolution and scroll up; hover mode, drag mode and
+// full screen; the shortcut switch the PC app puts on this page (Voice,
+// moved here from the shortcut grid by the user's choice, 2026-12-03, and
+// down a row for hover mode) and scroll down.
 // (Hermit Purple's mouse hold, middle left, is left out: it kept the cursor
 // off Apollo's virtual display, which Iris doesn't have. Its 4K and 5K2K
 // buttons are one, by the user's choice, 2026-12-03, to leave room.)
@@ -487,16 +490,16 @@ private fun PictureView(
 private fun leftGrid(
     viewModel: PictureViewModel,
     dragMode: Boolean,
+    hoverMode: Boolean,
     scrollTaps: ScrollTaps,
     lgMode: LgMode?,
     pageSwitch: PageSwitch?,
-    onTheater: () -> Unit,
 ): List<PadRow> {
-    val theaterLabel = stringResource(R.string.key_theater)
-    // Theater, bottom left (moved from the keys bar by the user's ask,
-    // 2026-12-03).
-    val theater: @Composable RowScope.() -> Unit = {
-        PadButton(ZoomPadIcons.Theater, theaterLabel, onClick = onTheater)
+    val hoverLabel = stringResource(R.string.hover_mode)
+    // Hover mode (the user's ask, 2026-12-03): taps move the PC's cursor
+    // without clicking; off, the cursor goes to the HP.
+    val hover: @Composable RowScope.() -> Unit = {
+        PadSwitch(ZoomPadIcons.Hover, hoverLabel, hoverMode, onChange = viewModel::setHoverMode)
     }
     val dragLabel = stringResource(R.string.drag_mode)
     val fullScreenLabel = stringResource(R.string.full_screen)
@@ -525,8 +528,8 @@ private fun leftGrid(
         }
     return listOf(
         listOf(resolution, null, scrollUp),
-        listOf(shortcutSwitch, drag, fullScreen),
-        listOf(theater, null, scrollDown),
+        listOf(hover, drag, fullScreen),
+        listOf(shortcutSwitch, null, scrollDown),
     )
 }
 

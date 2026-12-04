@@ -389,6 +389,21 @@ export interface PictureClick {
   button: 'left' | 'right';
 }
 
+/**
+ * Hover mode's tap: the cursor moved to `x`, `y` on the LG (fractions), no
+ * click, so a page's hover effects show.
+ */
+export interface PictureHover {
+  type: 'hover';
+  x: number;
+  y: number;
+}
+
+/** Hover mode turned off: the cursor parked in the middle of the PC's other monitor (the HP). */
+export interface PictureParkCursor {
+  type: 'parkCursor';
+}
+
 /** Text typed on the phone, for the program with keyboard focus on the PC. */
 export interface PictureText {
   type: 'text';
@@ -857,6 +872,8 @@ export type PictureAppControl =
 /** What the phone app does on the PC through the picture: clicks and keys. */
 export type PictureInput =
   | PictureClick
+  | PictureHover
+  | PictureParkCursor
   | PictureText
   | PictureKey
   | PictureShortcut
