@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.stevenwright1243.iris.data.ActiveThreadKind
 import io.github.stevenwright1243.iris.data.CommandAnswer
 import io.github.stevenwright1243.iris.data.FullState
+import io.github.stevenwright1243.iris.data.LgState
 import io.github.stevenwright1243.iris.data.PROTOCOL_VERSION
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
@@ -295,6 +296,7 @@ class ProjectsViewModel(
                     rowsOf(link.state, pending, live = true),
                     shortcuts = tilesOf(link.state, pendingShortcuts, icons, live = true),
                     threads = threadsOf(link.state.threadWatch),
+                    hermitPurple = hermitPurpleOf(link.state, icons),
                 )
             }
 
@@ -348,6 +350,43 @@ class ProjectsViewModel(
                     },
             )
         }
+
+    // What Hermit Purple's row says of the PC, while it's in reach (out of
+    // reach, the row says only that).
+    private fun hermitPurpleOf(
+        state: FullState,
+        icons: Map<String, ByteArray>,
+    ): HermitPurpleCard {
+        val video = state.nowPlaying?.let { VideoLine("${it.title} · ${it.app}", it.playing) }
+        val voice =
+            state.discord?.voice?.let {
+                val where = if (it.server.isBlank()) it.channel else "${it.channel} (${it.server})"
+                if (it.live) "Live in $where" else "In $where"
+            }
+        val second = listOfNotNull(LG_OFF.takeIf { state.lg == LgState.Off }, voice).joinToString(" · ")
+        val discordMic =
+            state.discord?.let {
+                when {
+                    it.deafened == true -> DiscordMic.Deafened
+                    it.muted == true -> DiscordMic.Muted
+                    it.muted == false -> DiscordMic.Live
+                    else -> null
+                }
+            }
+        // The Voice switch is the one on the Picture page.
+        val virtualMic =
+            state.shortcuts.firstOrNull { it.onPicturePage && it.kind == ShortcutKind.Switch }?.let { voice ->
+                VirtualMic(
+                    when {
+                        voice.state != ShortcutState.On -> VirtualMicState.Off
+                        voice.warning != null -> VirtualMicState.Disconnected
+                        else -> VirtualMicState.On
+                    },
+                    voice.icon?.let { tag -> icons["${voice.id}?$tag"] },
+                )
+            }
+        return HermitPurpleCard(video, second.ifEmpty { null }, discordMic, virtualMic)
+    }
 
     // T3 Code's row at the top of the list: that the thread watch is off;
     // how the threads stand while it's on, or, while the PC app can't read
@@ -420,6 +459,7 @@ class ProjectsViewModel(
         const val NO_BROWSER = "There's no web browser on this phone to open the page in."
         const val CANT_READ_THREADS = "Can't read T3 threads"
         const val THREADS_OFF = "Thread watch off · tap to turn it on"
+        const val LG_OFF = "LG off"
 
         // The most threads that finished or failed the T3 row lists.
         const val MOST_RECENT = 5
@@ -442,6 +482,45 @@ data class ProjectRow(
     /** The page its Open button opens; null when there's no button (no address, or not running). */
     val webAddress: String? = null,
 )
+
+/**
+ * What Hermit Purple's row says of the PC: the [video] playing or last
+ * played; a [note] (the LG when it's off, and Discord's voice channel); and
+ * two icons: Discord's mic, and the virtual mic (Voice). Each is left out
+ * when there's nothing to say.
+ */
+data class HermitPurpleCard(
+    val video: VideoLine? = null,
+    val note: String? = null,
+    val discordMic: DiscordMic? = null,
+    val virtualMic: VirtualMic? = null,
+)
+
+/** The video on Hermit Purple's row ("Show - 01.mkv · VLC"), and whether it's playing or paused. */
+data class VideoLine(
+    val text: String,
+    val playing: Boolean,
+)
+
+/** Discord's mic on the PC: live, muted, or deafened (which mutes too). */
+enum class DiscordMic { Live, Muted, Deafened }
+
+/**
+ * The virtual mic (the Voice switch: the phone's mic as the PC's, through
+ * AudioRelay): on and connected, on but AudioRelay disconnected, or off;
+ * with the switch's icon (AudioRelay's logo, a PNG) once fetched.
+ */
+data class VirtualMic(
+    val state: VirtualMicState,
+    val icon: ByteArray? = null,
+) {
+    // A ByteArray compares by identity, so the icon is compared by content.
+    override fun equals(other: Any?) = other is VirtualMic && state == other.state && icon.contentEquals(other.icon)
+
+    override fun hashCode() = state.hashCode()
+}
+
+enum class VirtualMicState { On, Disconnected, Off }
 
 /** T3 Code's row at the top of the list: how its threads stand, and the threads it opens into. */
 data class ThreadsCard(
@@ -521,6 +600,8 @@ sealed interface ProjectsUiState {
         val shortcuts: List<ShortcutTile> = emptyList(),
         /** T3 Code's row at the top of the list; null for none. */
         val threads: ThreadsCard? = null,
+        /** What Hermit Purple's row says of the PC. */
+        val hermitPurple: HermitPurpleCard = HermitPurpleCard(),
     ) : ProjectsUiState
 
     data class Refused(

@@ -4,8 +4,11 @@ import io.github.stevenwright1243.iris.data.ActiveThread
 import io.github.stevenwright1243.iris.data.ActiveThreadKind
 import io.github.stevenwright1243.iris.data.CommandAnswer
 import io.github.stevenwright1243.iris.data.ContractExamples
+import io.github.stevenwright1243.iris.data.DiscordInfo
 import io.github.stevenwright1243.iris.data.FullState
+import io.github.stevenwright1243.iris.data.LgState
 import io.github.stevenwright1243.iris.data.ListingAnswer
+import io.github.stevenwright1243.iris.data.NowPlaying
 import io.github.stevenwright1243.iris.data.PROTOCOL_VERSION
 import io.github.stevenwright1243.iris.data.PcError
 import io.github.stevenwright1243.iris.data.PcLink
@@ -759,6 +762,77 @@ class ThreadsCardViewModelTest {
             assertEquals(onCard, viewModel.threads())
             link.state.value = PcLinkState.Connected(on)
             assertEquals(listOf(true, true), asked)
+        }
+}
+
+// The same state holder's Hermit Purple row: what it says of the PC.
+@OptIn(ExperimentalCoroutinesApi::class)
+class HermitPurpleCardViewModelTest {
+    private val link = FakePcLink()
+
+    @Before
+    fun useTestMainDispatcher() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After
+    fun restoreMainDispatcher() = Dispatchers.resetMain()
+
+    private fun TestScope.cardFor(state: FullState): HermitPurpleCard {
+        val viewModel = ProjectsViewModel(link) { true }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        link.state.value = PcLinkState.Connected(state)
+        return (viewModel.uiState.value as ProjectsUiState.Projects).hermitPurple
+    }
+
+    private val example = ContractExamples.message("full-state-pc-status.json") as FullState
+
+    @Test
+    fun `says the video, the LG off and Discord's voice channel, with Discord's mic`() =
+        runTest {
+            assertEquals(
+                HermitPurpleCard(
+                    VideoLine("Frieren Episode 3 Reaction · Chrome", playing = true),
+                    "LG off · Live in General (serfer)",
+                    DiscordMic.Live,
+                ),
+                cardFor(example),
+            )
+        }
+
+    @Test
+    fun `says nothing with nothing to say, and a paused video on its own line`() =
+        runTest {
+            assertEquals(HermitPurpleCard(), cardFor(ContractExamples.message("full-state.json") as FullState))
+            val paused =
+                example.copy(
+                    lg = LgState.On,
+                    nowPlaying = NowPlaying("Show - 01.mkv", "VLC", playing = false),
+                    discord = DiscordInfo(muted = true, deafened = true),
+                )
+            assertEquals(
+                HermitPurpleCard(VideoLine("Show - 01.mkv · VLC", playing = false), discordMic = DiscordMic.Deafened),
+                cardFor(paused),
+            )
+        }
+
+    @Test
+    fun `shows the virtual mic from the Voice switch, and its warning as disconnected`() =
+        runTest {
+            val voice =
+                Shortcut("voice", "Voice", ShortcutKind.Switch, ShortcutState.On, onPicturePage = true, canWarn = true)
+            assertEquals(
+                VirtualMic(VirtualMicState.On),
+                cardFor(example.copy(shortcuts = listOf(voice))).virtualMic,
+            )
+            assertEquals(
+                VirtualMic(VirtualMicState.Disconnected),
+                cardFor(
+                    example.copy(shortcuts = listOf(voice.copy(warning = "AudioRelay is disconnected"))),
+                ).virtualMic,
+            )
+            assertEquals(
+                VirtualMic(VirtualMicState.Off),
+                cardFor(example.copy(shortcuts = listOf(voice.copy(state = ShortcutState.Off)))).virtualMic,
+            )
         }
 }
 

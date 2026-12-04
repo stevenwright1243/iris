@@ -31,6 +31,7 @@ import {
   type ThreadWatchInfo,
 } from './contract';
 import { createShortcuts } from './shortcuts';
+import { createPcStatus } from './pc-status';
 import { createThreadWatch } from './thread-watch';
 import { readHandOff } from './artemis-hand-off';
 import { listFolder, type ListingAnswer } from './folder-browser';
@@ -73,6 +74,11 @@ export interface IrisCore {
   fullState(): FullState;
   /** Calls `listener` with each new full state; returns a way to stop. */
   onChange(listener: (state: FullState) => void): () => void;
+  /**
+   * A phone app is connected: the PC's status (what's playing, Discord) is
+   * read and kept in the full state until the returned function is called.
+   */
+  watchPc(): () => void;
   /**
    * Starts a project. Answers with the new full state, which every listener
    * has had by then, or with why not.
@@ -202,6 +208,8 @@ export interface IrisCoreOptions {
   checkMs?: number;
   /** How often the thread watch reads T3 Code's threads (tests make it short). */
   threadsMs?: number;
+  /** How often the PC's status (what's playing, Discord) is read while a phone app is connected. */
+  pcStatusMs?: number;
   /**
    * Hermit Purple's data folder, whose quadrants' apps are copied once;
    * `Hermit Purple` beside the data folder unless given (so a run on a
@@ -251,6 +259,7 @@ const CHECK_TIMEOUT_MS = 10_000;
 // request to T3 Code on this PC, answered in about 20 ms. A thread is news
 // once two looks agree, so the phone hears within about twice this.
 const THREADS_MS = 5000;
+const PC_STATUS_MS = 5000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -328,6 +337,22 @@ const stateOf = (
   threadWatch,
 });
 
+// The LG's state for the full state, from its shortcut switch (the one with
+// `lgModeBeforeOff`); nothing without one.
+const lgOf = (
+  settings: Settings,
+  infos: readonly ShortcutInfo[],
+): Pick<FullState, 'lg'> => {
+  const shortcut = settings.shortcuts.find(
+    (each) => each.kind === 'switch' && each.lgModeBeforeOff !== undefined,
+  );
+  if (!shortcut) {
+    return {};
+  }
+  const state = infos.find((info) => info.id === shortcut.id)?.state;
+  return { lg: state === 'on' || state === 'off' ? state : 'unknown' };
+};
+
 // Whether `folder` is a folder on the PC (`?.`: a missing one gives
 // undefined, which isn't true). A path Windows can't take at all isn't one.
 const isFolder = (folder: string) => {
@@ -394,6 +419,7 @@ export const createIrisCore = (
     openWindowMs = OPEN_WINDOW_MS,
     checkMs = CHECK_MS,
     threadsMs = THREADS_MS,
+    pcStatusMs = PC_STATUS_MS,
     hermitPurpleFolder = path.join(path.dirname(folder), 'Hermit Purple'),
     startingFolders = [],
   }: IrisCoreOptions = {},
@@ -437,13 +463,19 @@ export const createIrisCore = (
     },
     threadsMs,
   );
-  const fullStateNow = () =>
-    stateOf(
-      settings,
-      statuses(),
-      shortcuts.infos(settings.shortcuts),
-      threadWatch.info(),
-    );
+  // What's playing and Discord's voice panel, while a phone app is connected.
+  const pcStatus = createPcStatus(
+    { windows, publish: () => publish() },
+    pcStatusMs,
+  );
+  const fullStateNow = () => {
+    const infos = shortcuts.infos(settings.shortcuts);
+    return {
+      ...stateOf(settings, statuses(), infos, threadWatch.info()),
+      ...lgOf(settings, infos),
+      ...pcStatus.info(),
+    };
+  };
   let state = fullStateNow();
   const listeners = new Set<(state: FullState) => void>();
   const phoneListeners = new Set<(phone: AllowedPhone | null) => void>();
@@ -689,6 +721,7 @@ export const createIrisCore = (
   return {
     settings: () => settings,
     fullState: () => state,
+    watchPc: () => pcStatus.want(),
     onChange: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -916,6 +949,7 @@ export const createIrisCore = (
       closed = true;
       shortcuts.close();
       threadWatch.close();
+      pcStatus.close();
       clearTimeout(settle);
       clearTimeout(poll);
       watcher?.close();

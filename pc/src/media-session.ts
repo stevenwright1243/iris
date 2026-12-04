@@ -6,7 +6,9 @@
 // name in its app id ("Chrome", "MSEdge", Spotify's
 // "SpotifyAB.SpotifyMusic_…!Spotify") and only that one is toggled, through
 // PowerShell's access to Windows' WinRT media API
-// (GlobalSystemMediaTransportControlsSessionManager).
+// (GlobalSystemMediaTransportControlsSessionManager). The same API lists
+// the sessions, for what's playing on the PC (pc-status.ts).
+import type { MediaSession } from './windows-port';
 
 /**
  * The PowerShell line that toggles play/pause on the media session whose
@@ -27,6 +29,62 @@ export const togglePlayPauseCommand = (name: string) => {
     "if ($session) { $toggled = $asTask.MakeGenericMethod([bool]).Invoke($null, @($session.TryTogglePlayPauseAsync())); $null = $toggled.Wait(3000); 'toggled' } else { 'none' }",
   ].join('; ');
 };
+
+/**
+ * The PowerShell line that lists Windows' media sessions as JSON: an array
+ * of `{app, title, artist, status}` (tried on this PC, 2026-12-04: Spotify's
+ * read as `"status":"Paused"`).
+ */
+export const listSessionsCommand = () =>
+  [
+    'Add-Type -AssemblyName System.Runtime.WindowsRuntime',
+    "$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1",
+    '$manager = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]',
+    '$props = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]',
+    '$asked = $asTask.MakeGenericMethod($manager).Invoke($null, @($manager::RequestAsync()))',
+    '$null = $asked.Wait(3000)',
+    '$list = foreach ($s in $asked.Result.GetSessions()) { $p = $asTask.MakeGenericMethod($props).Invoke($null, @($s.TryGetMediaPropertiesAsync())); $null = $p.Wait(3000); [pscustomobject]@{ app = [string]$s.SourceAppUserModelId; title = [string]$p.Result.Title; artist = [string]$p.Result.Artist; status = [string]$s.GetPlaybackInfo().PlaybackStatus } }',
+    'ConvertTo-Json -Compress -InputObject @($list)',
+  ].join('; ');
+
+/** The sessions in `listSessionsCommand`'s answer; none if it isn't what's expected. */
+export const sessionsIn = (answer: string): MediaSession[] => {
+  try {
+    const parsed: unknown = JSON.parse(answer.trim() || '[]');
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    const text = (value: unknown) => (typeof value === 'string' ? value : '');
+    return parsed
+      .filter(
+        (each): each is Record<string, unknown> =>
+          typeof each === 'object' && each !== null,
+      )
+      .map((each) => ({
+        app: text(each.app),
+        title: text(each.title),
+        artist: text(each.artist),
+        status: text(each.status),
+      }));
+  } catch {
+    return [];
+  }
+};
+
+// The web browsers whose media sessions count as video, each by a piece of
+// its app id (Firefox's is a hash of its folder; this is the usual one),
+// with its name for the user.
+const BROWSERS: [RegExp, string][] = [
+  [/chrome/i, 'Chrome'],
+  [/msedge/i, 'Edge'],
+  [/brave/i, 'Brave'],
+  [/opera/i, 'Opera'],
+  [/firefox|308046B0AF4A39CB/i, 'Firefox'],
+];
+
+/** A browser's name for the user, by its media session's app id; undefined for any other app. */
+export const browserOf = (app: string) =>
+  BROWSERS.find(([pattern]) => pattern.test(app))?.[1];
 
 /** How play/pause goes for the app in focus, by its program's name. */
 export type PlayPauseWay = 'vlcRemote' | 'session';

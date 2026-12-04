@@ -15,8 +15,18 @@
 // each opening durations down to "Forever"). Go Live's names ("Share Your
 // Screen", the picker's "Applications", "Go Live") are from Discord's help
 // pages, not yet seen on this PC (it needs a voice channel joined).
+//
+// Seen in a voice channel on this PC (2026-12-04, joined for a moment with
+// the user's leave, muted and deafened): the panel's button "Voice Details
+// Voice Connected", then a link "<channel> / <server>" ("General /
+// serfer"), a "Disconnect" button, and a "Share Your Screen" button (and
+// "Turn On Camera", "Start An Activity"). The Mute and Deafen buttons keep
+// those names whatever their state (their toggle state says it). The
+// status shows as a text right after "Manage profile and status" ("Idle",
+// "Online"). What the panel says while streaming wasn't seen (going live
+// wasn't tried).
 
-import type { DiscordAction } from './contract';
+import type { DiscordAction, DiscordInfo } from './contract';
 
 // The C# class. `State()` answers "state mute <on|off|unknown> deafen …";
 // `Toggle(name)` presses Mute or Deafen and answers the state; `Status`
@@ -44,6 +54,18 @@ const CLASS = [
   'static string Toggled(AutomationElement e) { object p; if (e != null && e.TryGetCurrentPattern(TogglePattern.Pattern, out p)) return ((TogglePattern)p).Current.ToggleState == ToggleState.On ? "on" : "off"; return "unknown"; }',
   'static AutomationElement Voice(AutomationElement w, string name) { return Find(w, ControlType.Button, n => n == name || n == "Un" + name.ToLower()); }',
   'public static string State() { var w = Window(); if (w == null) return "noDiscord"; return "state mute " + Toggled(Voice(w, "Mute")) + " deafen " + Toggled(Voice(w, "Deafen")); }',
+  // The voice panel in one walk of the window, the names and types fetched
+  // together (a CacheRequest) rather than one call each: the state, then
+  // " voice [live ]in <channel / server>" while in a voice channel.
+  'public static string Panel() { var w = Window(); if (w == null) return "noDiscord";',
+  'var cache = new CacheRequest(); cache.Add(AutomationElement.NameProperty); cache.Add(AutomationElement.ControlTypeProperty);',
+  'AutomationElementCollection all; try { using (cache.Activate()) { all = w.FindAll(TreeScope.Descendants, Condition.TrueCondition); } } catch (ElementNotAvailableException) { return "noDiscord"; }',
+  'AutomationElement mute = null, deafen = null; bool connected = false, live = false; string channel = null;',
+  'foreach (AutomationElement e in all) { string n = e.Cached.Name ?? ""; var t = e.Cached.ControlType; if (t == ControlType.Button) {',
+  'if (n == "Mute" && mute == null) mute = e; else if (n == "Deafen" && deafen == null) deafen = e; else if (n.StartsWith("Voice Details")) connected = true;',
+  'else if (n.StartsWith("Stop Streaming") || n.StartsWith("Stop Sharing")) live = true; }',
+  'else if (t == ControlType.Hyperlink && connected && channel == null && n.Contains(" / ")) channel = n; }',
+  'return "state mute " + Toggled(mute) + " deafen " + Toggled(deafen) + (connected ? " voice " + (live ? "live " : "") + "in " + (channel ?? "") : ""); }',
   'public static string Toggle(string name) { var w = Window(); if (w == null) return "noDiscord"; var b = Voice(w, name); if (b == null || !Press(b)) return "missing " + name; Thread.Sleep(300); return State(); }',
   'static void Close(AutomationElement e) { try { object p; if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p) && ((ExpandCollapsePattern)p).Current.ExpandCollapseState == ExpandCollapseState.Expanded) ((ExpandCollapsePattern)p).Collapse(); } catch {} }',
   'public static string Status(string which) { var w = Window(); if (w == null) return "noDiscord";',
@@ -79,6 +101,35 @@ const CALLS: Record<DiscordAction, string> = {
 /** The PowerShell line that reads whether Discord is muted and deafened. */
 export const discordStateCommand = () =>
   `${compile}; [IrisDiscord.Discord]::State()`;
+
+/** The PowerShell line that reads Discord's voice panel (`Panel`): the state, and the voice channel. */
+export const discordPanelCommand = () =>
+  `${compile}; [IrisDiscord.Discord]::Panel()`;
+
+/**
+ * Discord's voice panel, from the class's `Panel` answer: undefined
+ * without Discord's window. Whether it's live is from the name of the
+ * button that stops a stream ("Stop Streaming"), not yet seen on this PC.
+ */
+export const panelIn = (answer: string): DiscordInfo | undefined => {
+  const voice = voiceIn(answer);
+  if (!voice.found) {
+    return undefined;
+  }
+  const info: DiscordInfo = { muted: voice.muted, deafened: voice.deafened };
+  const inVoice = / voice (live )?in (.*)$/m.exec(answer);
+  if (inVoice) {
+    // "General / serfer": the channel, then the server, after the last " / ".
+    const where = (inVoice[2] ?? '').trim();
+    const cut = where.lastIndexOf(' / ');
+    info.voice = {
+      channel: cut === -1 ? where : where.slice(0, cut),
+      server: cut === -1 ? '' : where.slice(cut + 3),
+      live: inVoice[1] !== undefined,
+    };
+  }
+  return info;
+};
 
 /** The PowerShell line that does one of Discord's menu's actions. */
 export const discordCommand = (action: DiscordAction) =>

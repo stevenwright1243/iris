@@ -163,6 +163,22 @@ class ContractTest {
     }
 
     @Test
+    fun `reads the PC's status for the Hermit Purple row`() {
+        val state = ContractExamples.message("full-state-pc-status.json") as FullState
+        assertEquals(LgState.Off, state.lg)
+        assertEquals(NowPlaying("Frieren Episode 3 Reaction", "Chrome", playing = true), state.nowPlaying)
+        assertEquals(
+            DiscordInfo(muted = false, deafened = false, voice = DiscordVoiceChannel("General", "serfer", live = true)),
+            state.discord,
+        )
+        // From an older PC app: none of it.
+        val older = ContractExamples.message("full-state.json") as FullState
+        assertEquals(null, older.lg)
+        assertEquals(null, older.nowPlaying)
+        assertEquals(null, older.discord)
+    }
+
+    @Test
     fun `reads why the thread watch can't read T3 Code's threads`() {
         assertEquals(
             ThreadWatch(

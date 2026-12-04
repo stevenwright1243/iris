@@ -1,5 +1,6 @@
 package io.github.stevenwright1243.iris.ui.projects
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -77,25 +79,33 @@ internal data class BannerArt(
     val solidFrom: Float = 0.7f,
 )
 
+/** A line under a styled row's title: its [text], after a small [icon] (a drawable) if any. */
+internal data class BannerLine(
+    val text: String,
+    @param:DrawableRes val icon: Int? = null,
+)
+
 /**
- * A styled row: [icon] in a square, [title] and [subtitle] beside it, and
- * [art] behind its right side, on a band of [band]'s colour, with a shadow
- * over its left side so the text reads over the art. [titleFont], if any,
- * is the title's typeface. [subtitleWarns] colours the subtitle as a
- * problem. While [expanded] isn't null there's a chevron, and while it's
- * true, [dropdown] shows under the band. [onClick], if any, runs on a tap
- * on the band; [clickLabel] says what it does, for TalkBack.
+ * A styled row: [icon] in a square, [title] and under it up to two [lines]
+ * (none, too), and [art] behind its right side, on a band of [band]'s
+ * colour, with a shadow over its left side so the text reads over the art.
+ * [titleFont], if any, is the title's typeface. [subtitleWarns] colours the
+ * first line as a problem. [trailing] goes at the right end (small icons).
+ * While [expanded] isn't null there's a chevron, and while it's true,
+ * [dropdown] shows under the band. [onClick], if any, runs on a tap on the
+ * band; [clickLabel] says what it does, for TalkBack.
  */
 @Composable
 internal fun BannerRow(
     icon: Painter,
     title: String,
-    subtitle: String,
+    lines: List<BannerLine>,
     art: BannerArt,
     modifier: Modifier = Modifier,
     band: Color = BAND,
     titleFont: FontFamily? = null,
     subtitleWarns: Boolean = false,
+    trailing: @Composable RowScope.() -> Unit = {},
     expanded: Boolean? = null,
     onClick: (() -> Unit)? = null,
     clickLabel: String? = null,
@@ -114,7 +124,8 @@ internal fun BannerRow(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(76.dp)
+                        // A little taller for a second line under the title.
+                        .height(if (lines.size > 1) 90.dp else 76.dp)
                         .clipToBounds()
                         .then(tap),
                 ) {
@@ -177,21 +188,36 @@ internal fun BannerRow(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                subtitle,
-                                style = MaterialTheme.typography.bodyMedium.copy(shadow = TEXT_SHADOW),
-                                color =
-                                    if (subtitleWarns) {
+                            lines.forEachIndexed { index, line ->
+                                val colour =
+                                    if (index == 0 && subtitleWarns) {
                                         MaterialTheme.colorScheme.error
                                     } else {
-                                        Color.White.copy(
-                                            alpha = 0.85f,
+                                        Color.White.copy(alpha = 0.85f)
+                                    }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    line.icon?.let {
+                                        Icon(
+                                            painterResource(it),
+                                            contentDescription = null,
+                                            Modifier.size(16.dp),
+                                            tint = colour,
                                         )
-                                    },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                                    }
+                                    Text(
+                                        line.text,
+                                        style = MaterialTheme.typography.bodyMedium.copy(shadow = TEXT_SHADOW),
+                                        color = colour,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
+                        trailing()
                         if (expanded != null) {
                             // The chevron turns to point up while open
                             // (`animateFloatAsState`: smoothly, not at once).

@@ -529,6 +529,8 @@ export const startServer = ({
       live.handleUpgrade(request, socket, head, (client) => {
         keepTrack(client, phone.id);
         client.send(JSON.stringify(core.fullState()));
+        // While it's open, the PC's status (what's playing, Discord) is read.
+        client.once('close', core.watchPc());
         // The phone may have been changed while Tailscale was asked.
         closeUnlessPhone(client, phone.id);
       });

@@ -228,6 +228,7 @@ private fun ProjectList(
             // Then Hermit Purple's, the way to the PC's screen.
             item(key = "hermit-purple") {
                 HermitPurpleBanner(
+                    state.hermitPurple,
                     connected,
                     onOpenPicture,
                     Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),

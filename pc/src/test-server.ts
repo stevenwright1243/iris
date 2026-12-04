@@ -18,6 +18,7 @@ import { dataFolder, prepareFolder } from './app-data';
 import { nameOf, sameProgram } from './app-windows';
 import type {
   DiscordAction,
+  DiscordInfo,
   OpenProgramInfo,
   PictureFromPc,
   PictureFromPhone,
@@ -39,6 +40,7 @@ import type {
   ProcessInfo,
   TailnetDevice,
   TailnetPeer,
+  MediaSession,
   ThreadsRead,
   WindowMove,
   WindowsPort,
@@ -287,6 +289,14 @@ interface Fake {
   // whether Chrome quits when asked (its processes then end).
   chromeGpu: boolean | undefined;
   chromeQuits: boolean;
+  // Windows' media sessions; VLC's window title and what it says of its
+  // file; Discord's voice panel (undefined: Discord isn't open).
+  mediaSessions: MediaSession[];
+  vlcTitle: string | undefined;
+  vlcFile: string | 'paused' | undefined;
+  discordPanel: DiscordInfo | undefined;
+  // How many times the PC's status has been read.
+  pcLooks: number;
 }
 
 /** One thing the fake Windows port was asked to do with the mouse or keys. */
@@ -373,6 +383,11 @@ const freshFake = (): Fake => ({
   discordNotice: undefined,
   chromeGpu: true,
   chromeQuits: true,
+  mediaSessions: [],
+  vlcTitle: undefined,
+  vlcFile: undefined,
+  discordPanel: undefined,
+  pcLooks: 0,
 });
 
 /** Chrome and Discord, open in the fake PC unless a test says otherwise. */
@@ -395,6 +410,7 @@ let server: RunningServer;
 // next read of T3 Code's threads.
 let pollWaiters: (() => void)[] = [];
 let threadWaiters: (() => void)[] = [];
+let pcWaiters: (() => void)[] = [];
 
 // Ends the given processes and those below them, as a program closing its
 // window ends its own helpers: by each process's parent id as listed now.
@@ -548,8 +564,17 @@ const windows: WindowsPort = {
     fake.input.push({ proton: 'quit' });
     fake.protonRunning = false;
   },
-  vlcTitle: () => undefined,
-  vlcOpenFile: async () => undefined,
+  vlcTitle: () => fake.vlcTitle,
+  vlcOpenFile: async () => fake.vlcFile,
+  mediaSessions: async () => fake.mediaSessions,
+  discordPanel: async () => {
+    fake.pcLooks++;
+    const waiters = pcWaiters;
+    pcWaiters = [];
+    // Once the look's result is in the full state.
+    setTimeout(() => waiters.forEach((waiter) => waiter()), 0);
+    return fake.discordPanel;
+  },
   playInVlc: async (file) => {
     fake.input.push({ play: file });
     return true;
@@ -651,6 +676,14 @@ export const threadLooks = async (count = 1) => {
   }
 };
 
+// Resolves once the PC's status has been read `count` more times (each
+// read begun after this was called).
+export const pcLooks = async (count = 1) => {
+  for (let i = 0; i < count; i++) {
+    await new Promise<void>((resolve) => pcWaiters.push(resolve));
+  }
+};
+
 // How often Iris core looks at the fake process list, and the server at the
 // fake Tailscale address: often, so tests are quick.
 const POLL_MS = 5;
@@ -690,6 +723,7 @@ const startCore = () =>
     openWindowMs: fake.openWindowMs,
     checkMs: POLL_MS,
     threadsMs: POLL_MS,
+    pcStatusMs: POLL_MS,
     // In the test's own folder: none unless a test writes one.
     hermitPurpleFolder: path.join(fake.folder, 'Hermit Purple'),
     startingFolders: STARTING_FOLDERS,

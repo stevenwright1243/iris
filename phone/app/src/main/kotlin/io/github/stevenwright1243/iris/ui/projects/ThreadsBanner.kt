@@ -51,7 +51,7 @@ internal fun ThreadsBanner(
     BannerRow(
         icon = logo,
         title = stringResource(R.string.t3_code),
-        subtitle = card.summary,
+        lines = listOf(BannerLine(card.summary)),
         // The logo itself, large and faint, past the band's right end.
         art = BannerArt(logo, 170.dp, 170.dp, past = 40.dp, alpha = 0.45f),
         // Dimmed while the watch is off.

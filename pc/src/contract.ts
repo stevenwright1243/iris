@@ -153,6 +153,29 @@ export type ThreadWatchInfo =
       problem?: string;
     };
 
+/**
+ * The video playing on the PC, in a web browser or VLC (music apps left
+ * out), or the last one that played: its `title`, the `app` it's in, and
+ * whether it's `playing` now (false once paused, stopped or closed).
+ */
+export interface NowPlaying {
+  title: string;
+  /** The app's name for the user: "Chrome", "Edge", "Firefox", "VLC"... */
+  app: string;
+  playing: boolean;
+}
+
+/**
+ * Discord on the PC, read from its window: whether it's `muted` and
+ * `deafened` (null when that couldn't be told), and the voice channel it's
+ * in, if any, and whether it's streaming there (`live`).
+ */
+export interface DiscordInfo {
+  muted: boolean | null;
+  deafened: boolean | null;
+  voice?: { channel: string; server: string; live: boolean };
+}
+
 /** Everything the phone app shows, sent whole on every change. */
 export interface FullState {
   type: 'fullState';
@@ -165,6 +188,18 @@ export interface FullState {
   shortcuts: ShortcutInfo[];
   /** The PC app's watch on T3 Code's threads. */
   threadWatch: ThreadWatchInfo;
+  /**
+   * The LG, as its shortcut switch (the one with `lgModeBeforeOff`) says;
+   * none without such a switch.
+   */
+  lg?: 'on' | 'off' | 'unknown';
+  /**
+   * The video playing, or the last one played, since the PC app started;
+   * read only while a phone app is connected.
+   */
+  nowPlaying?: NowPlaying;
+  /** Discord on the PC, while its window is open; read only while a phone app is connected. */
+  discord?: DiscordInfo;
 }
 
 /** A folder the project finder offers as a project. */

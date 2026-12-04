@@ -344,6 +344,20 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   stopped is never news. A phone app shows a `what` it doesn't know as
   unknown. With the watch off, `threadWatch` is only `{ "on": false }`; an
   older PC app sends none, which reads as off.
+- `full-state-pc-status.json`: a full state with what the Hermit Purple row
+  says of the PC. `lg` is the LG's state as its shortcut switch (the one
+  with `lgModeBeforeOff`) has it: `on`, `off` or `unknown`; none without
+  such a switch. `nowPlaying` is the video playing in a web browser (from
+  Windows' media sessions: Chrome, Edge, Firefox, Brave, Opera) or VLC
+  (from its window title), the one that began playing last, or once none
+  plays, the last one that did (`playing` false), even after it's closed;
+  music apps aren't counted. `discord` is Discord's voice panel while its
+  window is open: `muted` and `deafened` (null when that couldn't be
+  told), and while in a voice channel, `voice`: its `channel`, `server`,
+  and whether it's streaming (`live`). `nowPlaying` and `discord` are read
+  only while a phone app has the live WebSocket open (every 5 s); once none
+  has, `discord` goes and `nowPlaying` stays as it was. An older PC app
+  sends none of the three.
 - `full-state-threads-problem.json`: a full state whose thread watch is on
   but can't read T3 Code's threads: `problem` says why, in words for the
   user, beside what was last read.

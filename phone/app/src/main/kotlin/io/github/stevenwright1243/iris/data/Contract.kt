@@ -38,7 +38,52 @@ data class FullState(
     val shortcuts: List<Shortcut> = emptyList(),
     /** The PC app's watch on T3 Code's threads; off from an older PC app, which doesn't send it. */
     val threadWatch: ThreadWatch = ThreadWatch(),
+    /** The LG, as its shortcut switch says; null without such a switch, or from an older PC app. */
+    val lg: LgState? = null,
+    /** The video playing on the PC, or the last one played; null if none, or from an older PC app. */
+    val nowPlaying: NowPlaying? = null,
+    /** Discord on the PC, while its window is open; null otherwise, or from an older PC app. */
+    val discord: DiscordInfo? = null,
 ) : PcMessage
+
+/** The LG's state, as its shortcut switch says. */
+@Serializable
+enum class LgState {
+    @SerialName("on")
+    On,
+
+    @SerialName("off")
+    Off,
+
+    /** Couldn't be told, or a word this version doesn't know. */
+    @SerialName("unknown")
+    Unknown,
+}
+
+/** A video on the PC, in a web browser or VLC: playing now, or the last one that played. */
+@Serializable
+data class NowPlaying(
+    val title: String,
+    /** The app it's in, for the user: "Chrome", "VLC"... */
+    val app: String,
+    val playing: Boolean,
+)
+
+/** Discord on the PC: muted and deafened (null when unknown), and the voice channel it's in, if any. */
+@Serializable
+data class DiscordInfo(
+    val muted: Boolean? = null,
+    val deafened: Boolean? = null,
+    val voice: DiscordVoiceChannel? = null,
+)
+
+/** The voice channel Discord is in, its server, and whether it's streaming there. */
+@Serializable
+data class DiscordVoiceChannel(
+    val channel: String,
+    val server: String = "",
+    val live: Boolean = false,
+)
 
 /**
  * The PC app's watch on T3 Code's threads (each a conversation with a coding

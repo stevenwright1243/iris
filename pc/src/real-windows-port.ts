@@ -40,10 +40,17 @@ import { localStateFile, readGpuSetting, writeGpuSetting } from './chrome-gpu';
 import {
   discordCommand,
   discordNotice,
+  discordPanelCommand,
   discordStateCommand,
+  panelIn,
   voiceIn,
 } from './discord';
-import { playPauseWay, togglePlayPauseCommand } from './media-session';
+import {
+  listSessionsCommand,
+  playPauseWay,
+  sessionsIn,
+  togglePlayPauseCommand,
+} from './media-session';
 import { protonVpnPort } from './proton-vpn';
 import {
   playInVlc,
@@ -727,6 +734,15 @@ export const realWindowsPort = (): RealWindowsPort => {
     folderExists: isFolder,
     discordVoice: async () =>
       voiceIn(await askUi(discordStateCommand(), "Reading Discord's state")),
+    discordPanel: async () =>
+      panelIn(await askUi(discordPanelCommand(), "Reading Discord's panel")),
+    mediaSessions: async () =>
+      sessionsIn(
+        await mediaShell.ask(listSessionsCommand()).catch((error: unknown) => {
+          console.error("Windows' media sessions couldn't be read:", error);
+          return '';
+        }),
+      ),
     discord: async (action) => {
       const answer = await askUi(discordCommand(action), `Discord's ${action}`);
       if (/error|missing/.test(answer)) {

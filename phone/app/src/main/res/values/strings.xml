@@ -39,7 +39,12 @@
     <string name="open">Open</string>
     <string name="t3_code">T3 Code</string>
     <string name="hermit_purple">Hermit Purple</string>
-    <string name="hermit_purple_info">See and drive the PC\'s screen</string>
+    <string name="discord_mic_live">Discord: mic live</string>
+    <string name="discord_mic_muted">Discord: muted</string>
+    <string name="discord_mic_deafened">Discord: deafened</string>
+    <string name="virtual_mic_on">Virtual mic on, AudioRelay connected</string>
+    <string name="virtual_mic_disconnected">Virtual mic on, AudioRelay disconnected</string>
+    <string name="virtual_mic_off">Virtual mic off</string>
     <string name="hermit_purple_offline">Opens once the PC is back in reach</string>
     <string name="hermit_purple_open">Open Hermit Purple</string>
     <string name="t3_threads_show">Show the threads</string>

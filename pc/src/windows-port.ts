@@ -3,6 +3,7 @@
 // one is in real-windows-port.ts (its T3 Code part in t3-code.ts).
 import type {
   DiscordAction,
+  DiscordInfo,
   OpenProgramInfo,
   Quadrant,
   VlcButtonName,
@@ -63,6 +64,16 @@ export interface StartedCommand {
  * A thread in T3 Code (one conversation with a coding agent), reduced to
  * what Iris core judges it by.
  */
+/** One of Windows' media sessions, as `mediaSessions` reads it. */
+export interface MediaSession {
+  /** The app's id in Windows: "Chrome", "MSEdge", "SpotifyAB.SpotifyMusic_…!Spotify"... */
+  app: string;
+  title: string;
+  artist: string;
+  /** Windows' word for it: "Playing", "Paused", "Stopped", "Opened", "Changing", "Closed". */
+  status: string;
+}
+
 export interface T3Thread {
   id: string;
   title: string;
@@ -272,6 +283,17 @@ export interface WindowsPort {
   explorerSelection(): Promise<string[] | undefined>;
   /** Whether Discord is muted and deafened (its voice panel's buttons). */
   discordVoice(): Promise<DiscordVoice>;
+  /**
+   * Discord's voice panel: muted, deafened and the voice channel it's in;
+   * undefined without Discord's window. Never rejects.
+   */
+  discordPanel(): Promise<DiscordInfo | undefined>;
+  /**
+   * Windows' media sessions (what the media keys and the volume flyout
+   * show): each one's app id, title, artist and playback status. None if
+   * they can't be read. Never rejects.
+   */
+  mediaSessions(): Promise<MediaSession[]>;
   /**
    * One of Discord's menu's actions, by pressing Discord's own buttons by
    * name (discord.ts): what to tell the user, if anything, and the voice
