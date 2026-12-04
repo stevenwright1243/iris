@@ -100,6 +100,8 @@ fun MainNavigation() {
                                     app.pcAddressStore.address,
                                     app.pictureTransport,
                                     app.picture,
+                                    app.pcLink,
+                                    app.warningWatch,
                                 )
                             },
                         picture = app.picture,

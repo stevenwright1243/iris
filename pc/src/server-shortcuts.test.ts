@@ -156,6 +156,7 @@ describe('a switch', () => {
         // In its folder; the other switch's, a full path.
         warning: 'voice-warning.txt',
         phoneApp: 'com.azefsw.audioconnect',
+        onPicturePage: true,
       },
       {
         id: 'quiet',
@@ -187,6 +188,7 @@ describe('a switch', () => {
       state: 'on',
       canWarn: true,
       phoneApp: 'com.azefsw.audioconnect',
+      onPicturePage: true,
     });
   });
 

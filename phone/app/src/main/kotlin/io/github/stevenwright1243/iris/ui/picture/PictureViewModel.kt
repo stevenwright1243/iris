@@ -5,11 +5,13 @@ import androidx.lifecycle.viewModelScope
 import io.github.stevenwright1243.iris.data.DragStage
 import io.github.stevenwright1243.iris.data.LgMode
 import io.github.stevenwright1243.iris.data.MouseButton
+import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PictureKeyName
 import io.github.stevenwright1243.iris.data.PictureSession
 import io.github.stevenwright1243.iris.data.PictureTransport
 import io.github.stevenwright1243.iris.data.View
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
+import io.github.stevenwright1243.iris.watch.WarningWatch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,9 +28,14 @@ class PictureViewModel(
     pcAddress: Flow<String?>,
     transport: PictureTransport,
     private val picture: WebRtcPicture,
+    pcLink: PcLink,
+    warningWatch: WarningWatch,
 ) : ViewModel(),
     PictureTouchActions {
     private val session = PictureSession(pcAddress, transport, picture)
+
+    /** The shortcut switch shown in the zoom pad (Voice), under the LG's resolution button. */
+    val pageShortcut = PageShortcut(pcLink, warningWatch, viewModelScope)
 
     val state = session.state
     val view = session.view

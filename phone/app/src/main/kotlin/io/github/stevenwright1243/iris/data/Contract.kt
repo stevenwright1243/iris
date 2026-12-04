@@ -110,6 +110,8 @@ data class Shortcut(
     val warning: String? = null,
     /** The Android app that goes with it (a package name), which its warning opens; null if none. */
     val phoneApp: String? = null,
+    /** Shown on the Picture page (under the LG's resolution button) instead of in the shortcut grid. */
+    val onPicturePage: Boolean = false,
 )
 
 /** A switch (on and off), an app (opened and closed) or an action (one command). */

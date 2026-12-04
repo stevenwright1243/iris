@@ -382,14 +382,14 @@ class ProjectsViewModel(
             else -> ThreadsLine(threadSummary(watch))
         }
 
-    // The shortcut grid's tiles, in the PC app's order. While not [live],
-    // none can be tapped.
+    // The shortcut grid's tiles, in the PC app's order, less those the
+    // Picture page shows (Voice). While not [live], none can be tapped.
     private fun tilesOf(
         state: FullState,
         pending: Map<String, ShortcutTap>,
         icons: Map<String, ByteArray>,
         live: Boolean,
-    ) = state.shortcuts.map {
+    ) = state.shortcuts.filterNot { it.onPicturePage }.map {
         val isPending = it.id in pending
         ShortcutTile(
             id = it.id,

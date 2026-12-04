@@ -87,6 +87,7 @@ class ContractTest {
                         "AudioRelay on the phone has been disconnected from the PC for 30 seconds. " +
                             "Open it and tap Connect.",
                     phoneApp = "com.azefsw.audioconnect",
+                    onPicturePage = true,
                 ),
                 Shortcut("quiet", "Quiet", ShortcutKind.Switch, ShortcutState.Off, canWarn = true),
             ),

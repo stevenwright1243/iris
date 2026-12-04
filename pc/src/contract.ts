@@ -87,6 +87,8 @@ export interface ShortcutInfo {
   warning?: string;
   /** The Android app that goes with it (a package name), if any. */
   phoneApp?: string;
+  /** Shown on the phone's Picture page instead of in the grid. Only when true. */
+  onPicturePage?: true;
 }
 
 /**

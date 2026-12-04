@@ -89,6 +89,7 @@
     },
     "warning": "voice-warning.txt",
     "phoneApp": "com.azefsw.audioconnect",
+    "onPicturePage": true,
     "icon": "C:\\Program Files (x86)\\AudioRelay\\AudioRelay.exe"
   }
 ]

@@ -153,18 +153,21 @@ fun RowScope.PadButton(
 
 /**
  * A square switch of the pad, lit while [on], with a dot under its icon so
- * it doesn't show by colour alone (screen readers hear it as on or off).
+ * it doesn't show by colour alone (screen readers hear it as on or off);
+ * greyed out when not [enabled].
  */
 @Composable
 fun RowScope.PadSwitch(
     icon: ImageVector,
     label: String,
     on: Boolean,
+    enabled: Boolean = true,
     onChange: (Boolean) -> Unit,
 ) {
     FilledTonalIconToggleButton(
         checked = on,
         onCheckedChange = onChange,
+        enabled = enabled,
         shape = PAD_SHAPE,
         modifier = Modifier.weight(1f).aspectRatio(1f),
     ) {

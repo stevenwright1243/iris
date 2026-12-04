@@ -60,6 +60,11 @@ interface ShortcutBase {
    * AudioRelay's for Voice): what tapping its warning notification opens.
    */
   phoneApp?: string;
+  /**
+   * Shown on the phone's Picture page (under the LG's resolution button)
+   * instead of in the shortcut grid, e.g. Voice. Only when true.
+   */
+  onPicturePage?: true;
 }
 
 /**
@@ -226,7 +231,7 @@ const readShortcut = (saved: unknown): Shortcut | string => {
   if (!isObject(saved)) {
     return 'not a shortcut';
   }
-  const { id, name, folder, icon, phoneApp, kind } = saved;
+  const { id, name, folder, icon, phoneApp, onPicturePage, kind } = saved;
   if (!isText(id)) return 'no id';
   if (!isText(name)) return 'no name';
   if (!isText(folder)) return 'no folder';
@@ -236,6 +241,7 @@ const readShortcut = (saved: unknown): Shortcut | string => {
     folder,
     ...(isText(icon) && { icon }),
     ...(isText(phoneApp) && { phoneApp }),
+    ...(onPicturePage === true && { onPicturePage: true as const }),
   };
   if (kind === 'switch') {
     const { on, off, warning } = saved;

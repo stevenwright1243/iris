@@ -146,6 +146,8 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   words for them (Voice: the phone's AudioRelay has been disconnected a
   while). `phoneApp`, when it has one: the Android app that goes with it,
   by package name, which a phone app opens from its warning.
+  `onPicturePage` (only when true): the phone app shows it on its Picture
+  page, under the LG's resolution button, instead of in the grid.
 - `full-state-no-host.json`: a full state whose host config folder is
   missing, so `artemis` has only a `problem`.
 - `full-state-every-state.json`: a full state with a project in each state,

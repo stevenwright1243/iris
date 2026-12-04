@@ -473,8 +473,12 @@ class ShortcutGridViewModelTest {
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
             link.state.value = PcLinkState.Connected(example)
             assertEquals(0, asked)
-            // Voice on and warning; Quiet can warn, but is off.
-            val warning = ContractExamples.message("full-state-warning.json") as FullState
+            // Voice on and warning; Quiet can warn, but is off. (Here Voice
+            // is in the grid, not on the Picture page, so its tile shows.)
+            val warning =
+                (ContractExamples.message("full-state-warning.json") as FullState).let { state ->
+                    state.copy(shortcuts = state.shortcuts.map { it.copy(onPicturePage = false) })
+                }
             link.state.value = PcLinkState.Connected(warning)
             assertEquals(1, asked)
             assertEquals(warning.shortcuts[0].warning, viewModel.tiles()["Voice"]?.warning)
@@ -488,6 +492,17 @@ class ShortcutGridViewModelTest {
             link.state.value = PcLinkState.Connected(off)
             link.state.value = PcLinkState.Connected(warning)
             assertEquals(2, asked)
+        }
+
+    @Test
+    fun `leaves a shortcut for the Picture page out of the grid, but still says its warning`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            // Voice is on the Picture page; Quiet isn't.
+            val warning = ContractExamples.message("full-state-warning.json") as FullState
+            link.state.value = PcLinkState.Connected(warning)
+            assertEquals(listOf("Quiet"), viewModel.tiles().keys.toList())
+            assertEquals("Voice: ${warning.shortcuts[0].warning}", viewModel.message.value)
         }
 
     @Test
@@ -685,7 +700,8 @@ class ThreadsLineViewModelTest {
 // When the PC went out of reach in these tests (any time will do).
 private const val SINCE = 1_796_000_000_000L
 
-private class FakePcLink : PcLink {
+// `internal`: the Picture page's shortcut tests use it too.
+internal class FakePcLink : PcLink {
     override val state = MutableStateFlow<PcLinkState>(PcLinkState.Connecting)
 
     /** The projects asked to start, and to stop, in order. */

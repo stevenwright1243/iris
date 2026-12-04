@@ -83,11 +83,20 @@ fun PictureScreen(
     val scrollTaps = remember { ScrollTaps() }
     val lgMode by viewModel.lgMode.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
+    val pageSwitch by viewModel.pageShortcut.state.collectAsStateWithLifecycle()
+    val switchMessage by viewModel.pageShortcut.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    // A notice (the LG's resolution not changed) shows at the bottom.
+    // A notice (the LG's resolution not changed) shows at the bottom, as
+    // does why Voice didn't switch.
     LaunchedEffect(notice) {
         notice?.let {
             viewModel.noticeShown()
+            snackbar.showSnackbar(it)
+        }
+    }
+    LaunchedEffect(switchMessage) {
+        switchMessage?.let {
+            viewModel.pageShortcut.messageShown()
             snackbar.showSnackbar(it)
         }
     }
@@ -144,7 +153,7 @@ fun PictureScreen(
                 view,
                 viewModel::chooseView,
                 Modifier.padding(horizontal = 16.dp),
-                left = leftGrid(viewModel, dragMode, scrollTaps, lgMode),
+                left = leftGrid(viewModel, dragMode, scrollTaps, lgMode, pageSwitch),
             )
             ViewButtons(view, viewModel::chooseView)
             ListItem(
@@ -244,17 +253,19 @@ private fun PictureView(
 }
 
 // The zoom pad's left grid, by row, beside its zoom buttons (the middle
-// column): the LG's resolution and scroll up; drag mode and full screen;
-// scroll down. (Hermit Purple's mouse hold, middle left, is left out: it
-// kept the cursor off Apollo's virtual display, which Iris doesn't have.
-// Its 4K and 5K2K buttons are one, by the user's choice, 2026-12-03, to
-// leave room.)
+// column): the LG's resolution and scroll up; the shortcut switch the PC
+// app puts on this page (Voice, moved here from the shortcut grid by the
+// user's choice, 2026-12-03), drag mode and full screen; scroll down.
+// (Hermit Purple's mouse hold, middle left, is left out: it kept the cursor
+// off Apollo's virtual display, which Iris doesn't have. Its 4K and 5K2K
+// buttons are one, by the user's choice, 2026-12-03, to leave room.)
 @Composable
 private fun leftGrid(
     viewModel: PictureViewModel,
     dragMode: Boolean,
     scrollTaps: ScrollTaps,
     lgMode: LgMode?,
+    pageSwitch: PageSwitch?,
 ): List<PadRow> {
     val dragLabel = stringResource(R.string.drag_mode)
     val fullScreenLabel = stringResource(R.string.full_screen)
@@ -262,7 +273,7 @@ private fun leftGrid(
     val scrollUp: @Composable RowScope.() -> Unit = { ScrollButton(up = true, scrollTaps, viewModel::scroll) }
     val scrollDown: @Composable RowScope.() -> Unit = { ScrollButton(up = false, scrollTaps, viewModel::scroll) }
     val drag: @Composable RowScope.() -> Unit = {
-        PadSwitch(ZoomPadIcons.DragMode, dragLabel, dragMode, viewModel::setDragMode)
+        PadSwitch(ZoomPadIcons.DragMode, dragLabel, dragMode, onChange = viewModel::setDragMode)
     }
     val fullScreen: @Composable RowScope.() -> Unit = {
         PadButton(ZoomPadIcons.FullScreen, fullScreenLabel) { viewModel.pressKey(PictureKeyName.FullScreen) }
@@ -276,9 +287,14 @@ private fun leftGrid(
             viewModel.setLgResolution(if (toFiveKTwoK) LgMode.FiveKTwoK else LgMode.FourK)
         }
     }
+    // None while the PC is out of reach, or has none for this page.
+    val shortcutSwitch: (@Composable RowScope.() -> Unit)? =
+        pageSwitch?.let { switch ->
+            { PadSwitch(ZoomPadIcons.Mic, switch.name, switch.on, switch.canTap) { viewModel.pageShortcut.tap() } }
+        }
     return listOf(
         listOf(resolution, null, scrollUp),
-        listOf(null, drag, fullScreen),
+        listOf(shortcutSwitch, drag, fullScreen),
         listOf(null, null, scrollDown),
     )
 }

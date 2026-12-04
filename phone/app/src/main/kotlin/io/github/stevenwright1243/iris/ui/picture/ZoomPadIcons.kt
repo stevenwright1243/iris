@@ -39,6 +39,9 @@ object ZoomPadIcons {
     val Res4k = lineIcon("res4k", "M2 12h7M6 9l3 3-3 3M22 12h-7M18 9l-3 3 3 3M12 6v12")
     val Res5k2k = lineIcon("res5k2k", "M10 12H2M5 9l-3 3 3 3M14 12h8M19 9l3 3-3 3M12 6v12")
 
+    /** A microphone, for Voice (the phone's mic as the PC's), the Picture page's shortcut switch. */
+    val Mic = lineIcon("mic", "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8")
+
     /** The D-pad's arrow for each direction: chevrons, and corners between them. */
     fun arrow(direction: Direction): ImageVector = arrows.getValue(direction)
 

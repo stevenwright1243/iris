@@ -405,6 +405,7 @@ export const createShortcuts = (
           ...(warns && { canWarn: true as const }),
           ...(warning && { warning }),
           ...(shortcut.phoneApp && { phoneApp: shortcut.phoneApp }),
+          ...(shortcut.onPicturePage && { onPicturePage: true as const }),
         };
       }),
     tap,
