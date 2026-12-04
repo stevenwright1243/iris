@@ -111,7 +111,13 @@ class PictureSink : VideoSink {
     @Volatile
     var view: View = View.WHOLE
 
+    /** Theater's backdrop, which samples the whole LG while theater is on. */
+    @Volatile
+    var backdrop: Backdrop? = null
+
     override fun onFrame(frame: VideoFrame) {
+        // A failed sample only costs the backdrop a frame.
+        backdrop?.let { runCatching { it.offer(frame) } }
         val to = target ?: return
         val shown = view
         if (shown.same(View.WHOLE)) {

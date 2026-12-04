@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -120,102 +122,147 @@ fun PictureScreen(
     LaunchedEffect(floating) {
         if (floating) scroll.scrollTo(0)
     }
-    Scaffold(
-        modifier = modifier,
-        topBar = { if (!floating) TopAppBar(title = { Text(stringResource(R.string.picture)) }) },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { innerPadding ->
-        Column(
-            Modifier.padding(innerPadding).verticalScroll(scroll, enabled = !floating),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            // Fingers on the picture go to the page's state holder, but a
-            // tap also starts the typing box afresh: typing after it goes
-            // somewhere new. (`by viewModel`: everything else is passed on.)
-            val touch =
-                remember(viewModel) {
-                    object : PictureTouchActions by viewModel {
-                        override fun click(
-                            x: Double,
-                            y: Double,
-                            button: MouseButton,
-                        ) {
-                            viewModel.click(x, y, button)
-                            typed = ""
+    // Theater (Hermit Purple's): the controls hidden but keeping their room,
+    // so the picture stays where it was, the whole LG shown, on a blurred,
+    // darkened copy of it; any tap leaves, and does nothing else.
+    var theater by rememberSaveable { mutableStateOf(false) }
+    val inTheater = theater && !floating
+    val hidden = Modifier.alpha(if (inTheater) 0f else 1f)
+    Box(modifier) {
+        if (inTheater) TheaterBackdrop(picture, Modifier.matchParentSize())
+        PictureScaffold(
+            floating = floating,
+            inTheater = inTheater,
+            hidden = hidden,
+            snackbar = snackbar,
+        ) { innerPadding ->
+            Column(
+                Modifier.padding(innerPadding).verticalScroll(scroll, enabled = !floating && !inTheater),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // Fingers on the picture go to the page's state holder, but a
+                // tap also starts the typing box afresh: typing after it goes
+                // somewhere new. (`by viewModel`: everything else is passed on.)
+                val touch =
+                    remember(viewModel) {
+                        object : PictureTouchActions by viewModel {
+                            override fun click(
+                                x: Double,
+                                y: Double,
+                                button: MouseButton,
+                            ) {
+                                viewModel.click(x, y, button)
+                                typed = ""
+                            }
                         }
                     }
-                }
-            PictureView(picture, state, view, viewModel::showHere, touch, dragMode)
-            if (floating) return@Column
-            QuadrantRow(
-                view = view,
-                panelOpen = panelOpen,
-                onQuadrant = viewModel::bringQuadrantApp,
-                onWhole = { viewModel.chooseView(View.WHOLE) },
-                onMaximize = viewModel::maximize,
-                onPanel = { open ->
-                    if (open) viewModel.askQuadrantChoices()
-                    panelOpen = open
-                },
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-            // The panel takes the controls' place, never the picture's, so
-            // the LG stays in sight (as in Hermit Purple).
-            if (panelOpen) {
-                QuadrantPanel(
-                    choices = quadrantChoices,
-                    onPlaceAll = {
-                        panelOpen = false
-                        viewModel.placeAll()
-                    },
-                    onClose = { panelOpen = false },
-                    onPick = viewModel::setQuadrantApp,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                ) {
-                    PanelRows(
-                        webAddresses = webAddresses,
-                        protonVpn = protonVpn,
-                        watchHistory = watchHistory,
-                        actions = viewModel,
-                        onOpened = { panelOpen = false },
+                PictureView(picture, state, view, viewModel::showHere, touch, dragMode)
+                if (floating) return@Column
+                Column(hidden, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuadrantRow(
+                        view = view,
+                        panelOpen = panelOpen,
+                        onQuadrant = viewModel::bringQuadrantApp,
+                        onWhole = { viewModel.chooseView(View.WHOLE) },
+                        onMaximize = viewModel::maximize,
+                        onPanel = { open ->
+                            if (open) viewModel.askQuadrantChoices()
+                            panelOpen = open
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
+                    // The panel takes the controls' place, never the picture's, so
+                    // the LG stays in sight (as in Hermit Purple).
+                    if (panelOpen) {
+                        QuadrantPanel(
+                            choices = quadrantChoices,
+                            onPlaceAll = {
+                                panelOpen = false
+                                viewModel.placeAll()
+                            },
+                            onClose = { panelOpen = false },
+                            onPick = viewModel::setQuadrantApp,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        ) {
+                            PanelRows(
+                                webAddresses = webAddresses,
+                                protonVpn = protonVpn,
+                                watchHistory = watchHistory,
+                                actions = viewModel,
+                                onOpened = { panelOpen = false },
+                            )
+                        }
+                        return@Column
+                    }
+                    TypingRow(
+                        text = typed,
+                        onTextChange = { typed = it },
+                        onTyped = viewModel::typed,
+                        onKey = viewModel::pressKey,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    ZoomPad(
+                        view,
+                        viewModel::chooseView,
+                        Modifier.padding(horizontal = 16.dp),
+                        left = leftGrid(viewModel, dragMode, scrollTaps, lgMode, pageSwitch),
+                    )
+                    val theaterLabel = stringResource(R.string.key_theater)
+                    KeysBar(
+                        modifiers,
+                        viewModel,
+                        Modifier.padding(horizontal = 16.dp),
+                        extra =
+                            listOf {
+                                Key(theaterLabel) {
+                                    panelOpen = false
+                                    viewModel.chooseView(View.WHOLE)
+                                    theater = true
+                                }
+                            },
+                    )
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.picture_sound)) },
+                        trailingContent = { Switch(checked = soundOn, onCheckedChange = viewModel::setSoundOn) },
+                    )
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.picture_low_latency)) },
+                        supportingContent = { Text(stringResource(R.string.picture_low_latency_detail)) },
+                        trailingContent = { Switch(checked = lowLatency, onCheckedChange = viewModel::setLowLatency) },
+                    )
+                    // The readout, in fixed-width type so its numbers line up.
+                    (state as? PictureState.Showing)?.readout?.let { lines ->
+                        Text(
+                            lines.joinToString("\n"),
+                            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
                 }
-                return@Column
-            }
-            TypingRow(
-                text = typed,
-                onTextChange = { typed = it },
-                onTyped = viewModel::typed,
-                onKey = viewModel::pressKey,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-            ZoomPad(
-                view,
-                viewModel::chooseView,
-                Modifier.padding(horizontal = 16.dp),
-                left = leftGrid(viewModel, dragMode, scrollTaps, lgMode, pageSwitch),
-            )
-            KeysBar(modifiers, viewModel, Modifier.padding(horizontal = 16.dp))
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.picture_sound)) },
-                trailingContent = { Switch(checked = soundOn, onCheckedChange = viewModel::setSoundOn) },
-            )
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.picture_low_latency)) },
-                supportingContent = { Text(stringResource(R.string.picture_low_latency_detail)) },
-                trailingContent = { Switch(checked = lowLatency, onCheckedChange = viewModel::setLowLatency) },
-            )
-            // The readout, in fixed-width type so its numbers line up.
-            (state as? PictureState.Showing)?.readout?.let { lines ->
-                Text(
-                    lines.joinToString("\n"),
-                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                )
             }
         }
+        if (inTheater) LeavesTheater(Modifier.matchParentSize()) { theater = false }
     }
+}
+
+// The page's frame: its title bar (hidden in theater, keeping its room) and
+// the notices; see-through in theater, so the backdrop shows behind.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PictureScaffold(
+    floating: Boolean,
+    inTheater: Boolean,
+    hidden: Modifier,
+    snackbar: SnackbarHostState,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    Scaffold(
+        topBar = { if (!floating) TopAppBar(title = { Text(stringResource(R.string.picture)) }, modifier = hidden) },
+        snackbarHost = { SnackbarHost(snackbar) },
+        containerColor = if (inTheater) Color.Transparent else MaterialTheme.colorScheme.background,
+        content = content,
+    )
 }
 
 // The picture: the [view] of the LG (cut from each frame of the whole LG
