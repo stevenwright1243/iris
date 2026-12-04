@@ -109,6 +109,20 @@ data class View(
     }
 
     /**
+     * This view kept inside [bounds] (an LG-shaped part of the LG: the
+     * quadrant picked, or the whole LG): no bigger than it, and moved as
+     * little as needed to lie within it.
+     */
+    fun within(bounds: View): View {
+        val kept = minOf(size, bounds.size)
+        return View(
+            x.coerceIn(bounds.x, bounds.x + bounds.size - kept),
+            y.coerceIn(bounds.y, bounds.y + bounds.size - kept),
+            kept,
+        )
+    }
+
+    /**
      * The same zoom, centred on [point] of the LG (fractions), moved as
      * little as needed to stay inside it.
      */

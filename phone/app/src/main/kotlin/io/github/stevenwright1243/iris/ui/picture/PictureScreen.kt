@@ -92,6 +92,7 @@ fun PictureScreen(
     val dragMode by viewModel.dragMode.collectAsStateWithLifecycle()
     val hoverMode by viewModel.hoverMode.collectAsStateWithLifecycle()
     val clickMode by viewModel.clickMode.collectAsStateWithLifecycle()
+    val bounds by viewModel.bounds.collectAsStateWithLifecycle()
     val scrollTaps = remember { ScrollTaps() }
     val lgMode by viewModel.lgMode.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
@@ -323,6 +324,7 @@ fun PictureScreen(
                         viewModel::chooseView,
                         Modifier.padding(horizontal = 16.dp),
                         left = leftGrid(viewModel, dragMode, hoverMode, clickMode, scrollTaps, pageSwitch),
+                        bounds = bounds,
                         onMiddle = viewModel::centreOrWhole,
                     )
                     val vlcLabel = stringResource(R.string.key_vlc)
@@ -539,7 +541,7 @@ private fun leftGrid(
         PadSwitch(ZoomPadIcons.DragMode, dragLabel, dragMode, onChange = viewModel::setDragMode)
     }
     val fullScreen: @Composable RowScope.() -> Unit = {
-        PadButton(ZoomPadIcons.FullScreen, fullScreenLabel) { viewModel.pressKey(PictureKeyName.FullScreen) }
+        PadButton(ZoomPadIcons.FullScreen, fullScreenLabel) { viewModel.fullScreen() }
     }
     // Right-click mode, top left (in the LG's resolution button's place, which
     // moved to the panel's settings; the user's ask, 2026-12-03).

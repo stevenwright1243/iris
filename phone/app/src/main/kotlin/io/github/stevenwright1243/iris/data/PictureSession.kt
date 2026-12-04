@@ -159,8 +159,23 @@ class PictureSession(
      * bring the quadrant's app forward into it (any notice comes back).
      */
     fun bringQuadrantApp(quadrant: Quadrant) {
-        chooseView(View.quarter(right = quadrant.right, bottom = quadrant.bottom))
+        val quarter = View.quarter(right = quadrant.right, bottom = quadrant.bottom)
+        mutableBounds.value = quarter
+        chooseView(quarter)
         sendControl(PictureQuadrantApp(quadrant))
+    }
+
+    // Where the zoom pad keeps the view (the user's ask, 2026-12-03): the
+    // quadrant a quadrant button picked, so an arrow or a zoom never
+    // overshoots into another app; the whole LG after the whole-LG,
+    // maximize and full-screen buttons (the app then fills the LG).
+    private val mutableBounds = MutableStateFlow(View.WHOLE)
+    val bounds: StateFlow<View> = mutableBounds.asStateFlow()
+
+    /** The zoom pad's full-screen button: the app fills the LG, so the pad's bounds are all of it. */
+    fun fullScreen() {
+        mutableBounds.value = View.WHOLE
+        pressKey(PictureKeyName.FullScreen)
     }
 
     /**
@@ -168,18 +183,21 @@ class PictureSession(
      * front-most app on it focus, so the media buttons act on it.
      */
     fun showWholeLg() {
+        mutableBounds.value = View.WHOLE
         chooseView(View.WHOLE)
         sendControl(PictureFocusLgFront)
     }
 
     /** The maximize button: the whole LG, with the program in focus maximized on it. */
     fun maximize() {
+        mutableBounds.value = View.WHOLE
         chooseView(View.WHOLE)
         sendControl(PictureMaximize)
     }
 
     /** Place all: the whole LG, so the apps are seen landing in their quadrants. */
     fun placeAll() {
+        mutableBounds.value = View.WHOLE
         chooseView(View.WHOLE)
         sendControl(PicturePlaceAll)
     }
@@ -516,20 +534,22 @@ class PictureSession(
     fun centreOrWhole() {
         if (centred?.same(mutableView.value) == true) {
             centred = null
-            chooseView(View.WHOLE)
+            chooseView(mutableBounds.value)
         } else {
             sendControl(PictureAskFocusedWindow)
         }
     }
 
-    // The PC app's answer: the view centred on the window, or the whole LG
-    // when there's none there or centring would change nothing.
+    // The PC app's answer: the view centred on the window (inside the zoom
+    // pad's bounds), or the bounds when there's none there or centring
+    // would change nothing.
     private fun centreOnFocused(middle: LgPoint?) {
         val now = mutableView.value
-        val next = middle?.let { now.centredOn(it.x to it.y) }
+        val bounds = mutableBounds.value
+        val next = middle?.let { now.centredOn(it.x to it.y).within(bounds) }
         if (next == null || next.same(now)) {
             centred = null
-            chooseView(View.WHOLE)
+            chooseView(bounds)
         } else {
             centred = next
             chooseView(next)

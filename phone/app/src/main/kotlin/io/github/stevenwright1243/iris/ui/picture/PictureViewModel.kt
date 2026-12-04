@@ -163,6 +163,12 @@ class PictureViewModel(
 
     fun showWholeLg() = session.showWholeLg()
 
+    /** Where the zoom pad keeps the view: the quadrant picked, or the whole LG. */
+    val bounds = session.bounds
+
+    /** The zoom pad's full-screen button (the pad's bounds become the whole LG). */
+    fun fullScreen() = session.fullScreen()
+
     /** The zoom pad's middle button: centre on the window in focus, then the whole LG. */
     fun centreOrWhole() = session.centreOrWhole()
 

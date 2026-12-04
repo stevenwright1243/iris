@@ -62,20 +62,27 @@ fun ZoomPad(
     onView: (View) -> Unit,
     modifier: Modifier = Modifier,
     left: List<PadRow> = List(3) { List(3) { null } },
-    // The middle button: the whole LG unless given otherwise.
-    onMiddle: () -> Unit = { onView(View.WHOLE) },
+    // Where the pad keeps the view (the quadrant picked; the user's ask,
+    // 2026-12-03, so an arrow never overshoots into another app).
+    bounds: View = View.WHOLE,
+    // The middle button: the bounds unless given otherwise.
+    onMiddle: () -> Unit = { onView(bounds) },
 ) {
+    // Each button's view kept inside the bounds; greyed out when that
+    // changes nothing.
+    val zoomedIn = view.zoomIn().within(bounds)
+    val zoomedOut = view.zoomOut().within(bounds)
     val zoomColumn =
         listOf<(@Composable RowScope.() -> Unit)?>(
             {
-                PadButton(ZoomPadIcons.ZoomIn, stringResource(R.string.zoom_in), view.canZoomIn) {
-                    onView(view.zoomIn())
+                PadButton(ZoomPadIcons.ZoomIn, stringResource(R.string.zoom_in), !zoomedIn.same(view)) {
+                    onView(zoomedIn)
                 }
             },
             left[1][1],
             {
-                PadButton(ZoomPadIcons.ZoomOut, stringResource(R.string.zoom_out), view.canZoomOut) {
-                    onView(view.zoomOut())
+                PadButton(ZoomPadIcons.ZoomOut, stringResource(R.string.zoom_out), !zoomedOut.same(view)) {
+                    onView(zoomedOut)
                 }
             },
         )
@@ -97,13 +104,14 @@ fun ZoomPad(
                     directions.map { direction ->
                         {
                             if (direction == null) {
-                                ZoomLevel(view, onMiddle)
+                                ZoomLevel(view, !view.same(bounds), onMiddle)
                             } else {
+                                val stepped = view.step(direction).within(bounds)
                                 PadButton(
                                     ZoomPadIcons.arrow(direction),
                                     stringResource(moveLabels.getValue(direction)),
-                                    view.canStep(direction),
-                                ) { onView(view.step(direction)) }
+                                    !stepped.same(view),
+                                ) { onView(stepped) }
                             }
                         }
                     },
@@ -253,10 +261,12 @@ fun RowScope.ScrollButton(
 
 // The middle of the D-pad: the zoom level (1x, 1.4x, 2x... or between them
 // after a pinch); a tap does [onWhole] (on the Picture page: centre on the
-// window in focus, then a second tap shows the whole LG). Greyed out at 1x.
+// window in focus, then a second tap shows the pad's bounds). Greyed out
+// while the view is the bounds already.
 @Composable
 private fun RowScope.ZoomLevel(
     view: View,
+    enabled: Boolean,
     onWhole: () -> Unit,
 ) {
     val level = (view.scale * 10).roundToInt() / 10.0
@@ -264,7 +274,7 @@ private fun RowScope.ZoomLevel(
     val label = stringResource(R.string.show_whole_lg)
     FilledTonalIconButton(
         onClick = onWhole,
-        enabled = view.canZoomOut,
+        enabled = enabled,
         shape = PAD_SHAPE,
         modifier = Modifier.weight(1f).aspectRatio(1f).semantics { contentDescription = label },
     ) {

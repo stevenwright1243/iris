@@ -341,6 +341,30 @@ class PictureSessionTest {
         }
 
     @Test
+    fun `a quadrant button keeps the middle button inside its quadrant`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            runCurrent()
+            session.bringQuadrantApp(Quadrant.TopLeft)
+            assertTrue(session.bounds.value.same(View.quarter(right = false, bottom = false)))
+            session.chooseView(View(0.0, 0.0, 0.25))
+            session.centreOrWhole()
+            runCurrent()
+            // The window three quarters across is outside the quadrant: the
+            // view goes as far right as the quadrant lets it, and centres
+            // on its middle a quarter down.
+            connection.toPhone.send(ContractExamples.text("picture-focused-window.json"))
+            runCurrent()
+            assertTrue(session.view.value.same(View(0.25, 0.125, 0.25)))
+            // A second press: the quadrant, not the whole LG.
+            session.centreOrWhole()
+            assertTrue(session.view.value.same(View.quarter(right = false, bottom = false)))
+            session.showWholeLg()
+            assertTrue(session.bounds.value.same(View.WHOLE))
+        }
+
+    @Test
     fun `keeps the quadrants' choices, and shows the PC's notices`() =
         runTest {
             val session = session()

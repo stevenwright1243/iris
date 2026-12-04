@@ -24,6 +24,18 @@ class ViewTest {
     }
 
     @Test
+    fun `keeps a view inside a quadrant, never bigger than it`() {
+        val topRight = View.quarter(right = true, bottom = false)
+        // Stepping left from the quadrant's left edge at 4x stays in it.
+        val atEdge = View(0.5, 0.0, 0.25)
+        assertView(atEdge, atEdge.step(Direction.Left).within(topRight))
+        // Zooming out past the quadrant's own size stops at it.
+        assertView(topRight, topRight.zoomOut().within(topRight))
+        // A view slid outside (a slide on the picture) comes back in.
+        assertView(View(0.5, 0.25, 0.25), View(0.1, 0.4, 0.25).within(topRight))
+    }
+
+    @Test
     fun `puts a point on the picture where it is on the LG`() {
         assertEquals(0.5 to 0.25, View.WHOLE.onLg(0.5, 0.25))
         assertEquals(0.25 to 0.125, q1.onLg(0.5, 0.25))
