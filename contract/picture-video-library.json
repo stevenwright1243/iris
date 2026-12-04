@@ -1,0 +1,18 @@
+{
+  "type": "videoLibrary",
+  "folder": "D:\\Torrents",
+  "found": true,
+  "titles": [
+    {
+      "path": "D:\\Torrents\\Show S01",
+      "name": "Show S01",
+      "videos": 2,
+      "addedAt": "2026-12-01T18:20:00.000Z"
+    }
+  ],
+  "upNext": {
+    "file": "D:\\Torrents\\Show S01\\Show.S01E02.1080p.mkv",
+    "name": "Show S01E02",
+    "title": "Show S01"
+  }
+}

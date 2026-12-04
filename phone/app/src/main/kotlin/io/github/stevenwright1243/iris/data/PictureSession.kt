@@ -225,6 +225,33 @@ class PictureSession(
 
     fun playWatched(file: String) = sendControl(PicturePlayWatched(file))
 
+    // The VLC panel: VLC's state, the video library and a title's videos,
+    // as the PC app last said (null until it has).
+    private val mutableVlc = MutableStateFlow<PictureVlc?>(null)
+    val vlc: StateFlow<PictureVlc?> = mutableVlc.asStateFlow()
+    private val mutableLibrary = MutableStateFlow<PictureVideoLibrary?>(null)
+    val library: StateFlow<PictureVideoLibrary?> = mutableLibrary.asStateFlow()
+    private val mutableTitleVideos = MutableStateFlow<PictureTitleVideos?>(null)
+    val titleVideos: StateFlow<PictureTitleVideos?> = mutableTitleVideos.asStateFlow()
+
+    fun askVlc() = sendControl(PictureAskVlc)
+
+    fun vlcButton(button: VlcButton) = sendControl(PictureVlcButton(button))
+
+    fun vlcTrack(
+        kind: VlcTrackKind,
+        id: Int,
+    ) = sendControl(PictureVlcTrack(kind, id))
+
+    fun askLibrary() = sendControl(PictureAskLibrary)
+
+    fun askTitle(path: String) {
+        mutableTitleVideos.value = null
+        sendControl(PictureAskTitle(path))
+    }
+
+    fun playFromLibrary(file: String) = sendControl(PicturePlayFromLibrary(file))
+
     // The controls for the LG's apps go whenever the PC app is connected,
     // picture or not: the PC app answers what they did in words.
     private fun sendControl(message: PictureFromPhone) {
@@ -351,6 +378,22 @@ class PictureSession(
 
             is PictureWatchHistory -> {
                 mutableWatchHistory.value = message.videos
+            }
+
+            is PictureVlc -> {
+                mutableVlc.value = message
+            }
+
+            is PictureVlcVolume -> {
+                mutableVlc.value = mutableVlc.value?.copy(volume = message.volume)
+            }
+
+            is PictureVideoLibrary -> {
+                mutableLibrary.value = message
+            }
+
+            is PictureTitleVideos -> {
+                mutableTitleVideos.value = message
             }
 
             // Only `pictureFailed` stops the picture; any other error (the

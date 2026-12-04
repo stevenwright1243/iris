@@ -1,8 +1,9 @@
 // The Windows port: the one interface between Iris core (and the server) and
 // the operating system, Tailscale and T3 Code. Tests use a fake; the real
 // one is in real-windows-port.ts (its T3 Code part in t3-code.ts).
-import type { OpenProgramInfo, Quadrant } from './contract';
+import type { OpenProgramInfo, Quadrant, VlcButtonName } from './contract';
 import type { KeyPress } from './keys';
+import type { VlcState } from './vlc';
 
 /** A rectangle on the desktop, in real pixels (Windows' own, not scaled). */
 export interface PixelRect {
@@ -255,6 +256,25 @@ export interface WindowsPort {
   playInVlc(file: string): Promise<boolean>;
   /** Whether a file is there. */
   fileExists(file: string): boolean;
+  /** VLC's state for its panel: the open video's tracks and the volume (vlc.ts). */
+  vlcState(): Promise<VlcState>;
+  /** Picks an audio or subtitle track by VLC's id, answering the new state. */
+  vlcTrack(kind: 'audio' | 'subtitles', id: number): Promise<VlcState>;
+  /**
+   * One of the VLC panel's buttons VLC's rc interface does (all but the
+   * Open ones): answers the state after a change of video or Close, the
+   * volume after a volume button, or undefined.
+   */
+  vlcButton(
+    button: VlcButtonName,
+  ): Promise<VlcState | { volume: number } | undefined>;
+  /**
+   * Brings VLC's window to the front with focus, for its Open shortcuts,
+   * starting VLC first if it isn't running; resolves whether it's in front.
+   */
+  bringVlcForward(): Promise<boolean>;
+  /** Plays videos in VLC, the first now and the rest queued in its playlist's place. */
+  playVideosInVlc(files: string[]): Promise<boolean>;
   /**
    * Brings the front-most window of the program at `exe` forward to fill
    * `quadrant` of the LG's work area (less the taskbar), in front with

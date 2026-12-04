@@ -27,7 +27,14 @@ import {
   typeUnicode,
 } from './win32';
 import { protonVpnPort } from './proton-vpn';
-import { playInVlc, vlcOpenFile } from './vlc';
+import {
+  playInVlc,
+  playVideosInVlc,
+  pressVlcButton,
+  setVlcTrack,
+  vlcOpenFile,
+  vlcState,
+} from './vlc';
 import { windowMover } from './window-mover';
 import type {
   KeyName,
@@ -655,5 +662,9 @@ export const realWindowsPort = (): RealWindowsPort => {
     ...protonVpnPort,
     vlcOpenFile,
     playInVlc,
+    vlcState,
+    vlcTrack: setVlcTrack,
+    vlcButton: pressVlcButton,
+    playVideosInVlc,
   };
 };

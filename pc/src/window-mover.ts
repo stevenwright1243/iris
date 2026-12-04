@@ -28,7 +28,7 @@ import {
   sameRect,
   whollyIn,
 } from './placement';
-import { startDetached } from './vlc';
+import { startDetached, VLC } from './vlc';
 import {
   monitorScaleAt,
   windowScale,
@@ -328,10 +328,27 @@ export const windowMover = (
   | 'closeExplorerWindows'
   | 'installedChrome'
   | 'vlcTitle'
+  | 'bringVlcForward'
   | 'fileExists'
 > => ({
   installedChrome,
   vlcTitle: () => windowOfProgramNamed(topLevelWindows(), 'vlc.exe')?.title,
+  bringVlcForward: async () => {
+    const vlcWindow = () =>
+      windowOfProgramNamed(topLevelWindows(), 'vlc.exe')?.hwnd;
+    let hwnd = vlcWindow();
+    if (hwnd === undefined) {
+      if (!(await startDetached(VLC))) {
+        return false;
+      }
+      await waitFor(() => vlcWindow() !== undefined, 10_000, 250);
+      hwnd = vlcWindow();
+      if (hwnd === undefined) {
+        return false;
+      }
+    }
+    return foregroundRoot() === hwnd || focusWindow(hwnd);
+  },
   fileExists: (file) => fs.existsSync(file),
   // Those it minimized come back if they're still minimized, the back one
   // first so the front one ends up in front again.

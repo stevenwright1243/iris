@@ -29,6 +29,7 @@ import {
 } from './picture';
 import { pictureInputs } from './picture-input';
 import { appControls, type AppControlsOptions } from './quadrant-apps';
+import { videoLibrary } from './video-library';
 import type { PixelRect, TailnetDevice, WindowsPort } from './windows-port';
 
 /** Whether, and where, the server is listening; the tray shows it. */
@@ -67,6 +68,8 @@ interface ServerOptions {
   lgWhileViewing?: { putBackMs: number };
   /** How long a started app's window is waited for (tests make it short). */
   appOptions?: AppControlsOptions;
+  /** The video library's folder (the user's torrents folder unless given). */
+  videosFolder?: string;
 }
 
 /**
@@ -180,6 +183,7 @@ export const startServer = ({
   dragIdleMs,
   lgWhileViewing,
   appOptions,
+  videosFolder,
 }: ServerOptions): RunningServer => {
   // The caller at `address`, if it's the allowed phone. A lookup that fails
   // counts as no.
@@ -315,7 +319,13 @@ export const startServer = ({
   });
   // Its controls for the LG's apps, whose moves wait their turn among them.
   const apps = appControls(
-    { windows, inTurn: input.inTurn, core, toViewer },
+    {
+      windows,
+      inTurn: input.inTurn,
+      core,
+      toViewer,
+      library: videoLibrary(videosFolder),
+    },
     appOptions,
   );
 

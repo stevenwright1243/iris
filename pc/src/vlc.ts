@@ -15,6 +15,13 @@ import { spawn } from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import type { PictureVlc, VlcButtonName } from './contract';
+import {
+  openFileAddress,
+  openFileName,
+  trackLists,
+  volumeIn,
+} from './vlc-tracks';
 
 const PORT = 4212;
 /** Where VLC's installer puts it. */
@@ -106,13 +113,6 @@ export const withVlc = <T>(talk: (ask: Ask) => Promise<T>) =>
     socket.on('close', () => finish('noVlc'));
   });
 
-/** The address of the input VLC has open (from `status`), or undefined. */
-export const openFileAddress = (lines: string[]) =>
-  lines
-    .map((line) => /\( new input: (.*) \)$/.exec(line)?.[1])
-    .filter((found) => found !== undefined)
-    .at(-1);
-
 /**
  * Starts a program from its .exe in its own folder with `args`, on its own
  * so it outlives the PC app; resolves whether it started.
@@ -154,6 +154,156 @@ export const vlcOpenFile = async (): Promise<string | 'paused' | undefined> => {
 };
 
 /**
+ * Asks VLC, unpausing the video first if it refuses because it's paused
+ * (`resume` remembers that, to pause it again at the end).
+ */
+const askPlaying = async (
+  ask: Ask,
+  commands: string[],
+  resume: { paused: boolean },
+) => {
+  const answer = await ask(commands);
+  if (!refused(answer)) {
+    return answer;
+  }
+  resume.paused = true;
+  await ask(['pause']);
+  // A moment for VLC to be playing again.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  return ask(commands);
+};
+
+/** VLC's state for the panel, as the contract's `vlc` message (less its type). */
+export type VlcState = Omit<PictureVlc, 'type'>;
+
+// Runs `talk` over a connection, then answers VLC's state, pausing the
+// video again if it was unpaused for a command.
+const talkThenState = async (
+  talk: (ask: Ask, resume: { paused: boolean }) => Promise<void>,
+): Promise<VlcState> => {
+  const answer = await withVlc(async (ask): Promise<VlcState> => {
+    const resume = { paused: false };
+    await talk(ask, resume);
+    const lines = await askPlaying(ask, ['status', 'atrack', 'strack'], resume);
+    if (resume.paused) {
+      await ask(['pause']);
+    }
+    const file = openFileName(lines);
+    if (file === undefined) {
+      return { state: 'nothingOpen' };
+    }
+    const [audio = [], subtitles = []] = trackLists(lines);
+    const volume = volumeIn(lines);
+    return {
+      state: 'open',
+      file,
+      audio,
+      subtitles,
+      ...(volume === undefined ? {} : { volume }),
+    };
+  });
+  return answer === 'noVlc' ? { state: 'noVlc' } : answer;
+};
+
+/** The open video's state: its tracks and VLC's volume. */
+export const vlcState = () => talkThenState(async () => {});
+
+/** Picks a track (by VLC's id; -1 turns them off), answering the new state. */
+export const setVlcTrack = (kind: 'audio' | 'subtitles', id: number) =>
+  talkThenState(async (ask, resume) => {
+    await askPlaying(
+      ask,
+      [`${kind === 'audio' ? 'atrack' : 'strack'} ${Math.trunc(id)}`],
+      resume,
+    );
+  });
+
+// VLC's own hotkey actions (their names in VLC 3.0.x's actions.c, with the
+// `key-` the rc interface's `key` wants). Unlike the rc interface's own
+// commands, they work while paused (VLC's hotkeys module has no pause
+// check), need no focus, and VLC shows its volume or position bar. The
+// very short jump is 5 s in the user's VLC (`extrashort-jump-size=5`).
+const HOTKEYS: Partial<Record<VlcButtonName, string>> = {
+  back5: 'key-jump-extrashort',
+  forward5: 'key-jump+extrashort',
+  volumeDown: 'key-vol-down',
+  volumeUp: 'key-vol-up',
+  previousChapter: 'key-chapter-prev',
+  nextChapter: 'key-chapter-next',
+};
+// The rc interface's own commands.
+const COMMANDS: Partial<Record<VlcButtonName, string>> = {
+  previousVideo: 'prev',
+  nextVideo: 'next',
+};
+// The line VLC sends, unasked, whenever its volume changes.
+const VOLUME_LINE = /\( audio volume: -?\d+ \)$/;
+
+/**
+ * One of the VLC panel's buttons that VLC's rc interface does (not the Open
+ * ones, which are keys in VLC's window): answers VLC's state after a
+ * change of video or Close, just the volume after a volume button, or
+ * undefined when nothing the panel shows changed.
+ */
+export const pressVlcButton = async (
+  button: VlcButtonName,
+): Promise<VlcState | { volume: number } | undefined> => {
+  if (button === 'playPause') {
+    // `pause` toggles, and is the one command VLC takes while paused.
+    await withVlc((ask) => ask(['pause']));
+    return undefined;
+  }
+  const hotkey = HOTKEYS[button];
+  if (hotkey && (button === 'volumeDown' || button === 'volumeUp')) {
+    const answer = await withVlc((ask) => ask([`key ${hotkey}`], VOLUME_LINE));
+    const volume = answer === 'noVlc' ? undefined : volumeIn(answer);
+    return volume === undefined ? undefined : { volume };
+  }
+  if (hotkey) {
+    // `key` answers nothing; `status` after it says it's done.
+    await withVlc((ask) => ask([`key ${hotkey}`, 'status']));
+    return undefined;
+  }
+  if (button === 'close') {
+    // VLC closes the connection as it quits, so no answer is waited for.
+    await withVlc(async (ask) => {
+      await ask(['quit']).catch(() => []);
+    });
+    return { state: 'noVlc' };
+  }
+  const command = COMMANDS[button];
+  if (!command) {
+    return undefined;
+  }
+  return talkThenState(async (ask, resume) => {
+    await askPlaying(ask, [command], resume);
+    // A moment for the next video to open, so its tracks are listed.
+    await new Promise((resolve) => setTimeout(resolve, 700));
+  });
+};
+
+/**
+ * Plays the first of some videos in VLC with the rest queued after it, in
+ * place of VLC's playlist (`clear`, `add`, then `enqueue` each), so VLC's
+ * Next video goes through them; or starts VLC with them all. Answers
+ * whether VLC took them.
+ */
+export const playVideosInVlc = async (files: string[]) => {
+  const [first, ...rest] = files.map((file) => pathToFileURL(file).href);
+  if (first === undefined) {
+    return false;
+  }
+  const answer = await withVlc(async (ask) => {
+    await askPlaying(
+      ask,
+      ['clear', `add ${first}`, ...rest.map((each) => `enqueue ${each}`)],
+      { paused: false },
+    );
+  });
+  return answer === 'noVlc' ? startDetached(VLC, files) : true;
+};
+
+/**
  * Plays a file in VLC (the watch history's tap): added to VLC's playlist
  * and played (unpausing first if VLC refuses), or VLC started with it if
  * it isn't answering.
@@ -161,12 +311,8 @@ export const vlcOpenFile = async (): Promise<string | 'paused' | undefined> => {
 export const playInVlc = async (file: string) => {
   const address = pathToFileURL(file).href;
   const answer = await withVlc(async (ask) => {
-    const first = await ask([`add ${address}`]);
-    if (refused(first)) {
-      await ask(['pause']);
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      await ask([`add ${address}`]);
-    }
+    // Unpaused first if need be; the new video plays either way.
+    await askPlaying(ask, [`add ${address}`], { paused: false });
   });
   return answer === 'noVlc' ? startDetached(VLC, [file]) : true;
 };

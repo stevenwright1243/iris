@@ -90,6 +90,11 @@ fun PictureScreen(
     val watchHistory by viewModel.watchHistory.collectAsStateWithLifecycle()
     // Whether the Quadrants' apps panel is open (closed each time the page opens).
     var panelOpen by rememberSaveable { mutableStateOf(false) }
+    // Whether the VLC panel is open (one panel at a time).
+    var vlcOpen by rememberSaveable { mutableStateOf(false) }
+    val vlc by viewModel.vlc.collectAsStateWithLifecycle()
+    val library by viewModel.library.collectAsStateWithLifecycle()
+    val titleVideos by viewModel.titleVideos.collectAsStateWithLifecycle()
     val pageSwitch by viewModel.pageShortcut.state.collectAsStateWithLifecycle()
     val switchMessage by viewModel.pageShortcut.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -168,6 +173,7 @@ fun PictureScreen(
                         onPanel = { open ->
                             if (open) viewModel.askQuadrantChoices()
                             panelOpen = open
+                            vlcOpen = false
                         },
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
@@ -194,6 +200,17 @@ fun PictureScreen(
                         }
                         return@Column
                     }
+                    if (vlcOpen) {
+                        VlcPanel(
+                            vlc = vlc,
+                            library = library,
+                            titleVideos = titleVideos,
+                            actions = viewModel,
+                            onClose = { vlcOpen = false },
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                        return@Column
+                    }
                     TypingRow(
                         text = typed,
                         onTextChange = { typed = it },
@@ -208,18 +225,29 @@ fun PictureScreen(
                         left = leftGrid(viewModel, dragMode, scrollTaps, lgMode, pageSwitch),
                     )
                     val theaterLabel = stringResource(R.string.key_theater)
+                    val vlcLabel = stringResource(R.string.key_vlc)
                     KeysBar(
                         modifiers,
                         viewModel,
                         Modifier.padding(horizontal = 16.dp),
                         extra =
-                            listOf {
-                                Key(theaterLabel) {
-                                    panelOpen = false
-                                    viewModel.chooseView(View.WHOLE)
-                                    theater = true
-                                }
-                            },
+                            listOf(
+                                {
+                                    Key(theaterLabel) {
+                                        panelOpen = false
+                                        vlcOpen = false
+                                        viewModel.chooseView(View.WHOLE)
+                                        theater = true
+                                    }
+                                },
+                                {
+                                    // The VLC panel, in the controls' place.
+                                    Key(vlcLabel) {
+                                        panelOpen = false
+                                        vlcOpen = true
+                                    }
+                                },
+                            ),
                     )
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.picture_sound)) },

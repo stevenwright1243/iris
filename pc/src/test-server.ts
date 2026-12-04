@@ -21,7 +21,9 @@ import type {
   PictureFromPc,
   PictureFromPhone,
   Quadrant,
+  VlcButtonName,
 } from './contract';
+import type { VlcState } from './vlc';
 import { createIrisCore, type IrisCore } from './iris-core';
 import type { KeyPress } from './keys';
 import type { PictureSender } from './picture';
@@ -263,6 +265,8 @@ interface Fake {
   protonRunning: boolean;
   // Files that aren't there (any other is).
   missingFiles: string[];
+  // What VLC says of itself.
+  vlc: VlcState;
 }
 
 /** One thing the fake Windows port was asked to do with the mouse or keys. */
@@ -281,6 +285,10 @@ export type FakeInput =
   | { start: string; args?: string[] }
   | { proton: 'start' | 'quit' }
   | { play: string }
+  | { playAll: string[] }
+  | { vlcTrack: 'audio' | 'subtitles'; id: number }
+  | { vlcButton: VlcButtonName }
+  | { vlcForward: true }
   | { place: Quadrant; exe: string }
   | { maximize: true };
 
@@ -327,6 +335,7 @@ const freshFake = (): Fake => ({
   installedChrome: CHROME.exe,
   protonRunning: false,
   missingFiles: [],
+  vlc: { state: 'noVlc' },
 });
 
 /** Chrome and Discord, open in the fake PC unless a test says otherwise. */
@@ -461,6 +470,26 @@ const windows: WindowsPort = {
     return true;
   },
   fileExists: (file) => !fake.missingFiles.includes(file),
+  vlcState: async () => fake.vlc,
+  vlcTrack: async (kind, id) => {
+    fake.input.push({ vlcTrack: kind, id });
+    return fake.vlc;
+  },
+  vlcButton: async (button) => {
+    fake.input.push({ vlcButton: button });
+    if (button === 'volumeUp') {
+      return { volume: 105 };
+    }
+    return button === 'nextVideo' ? fake.vlc : undefined;
+  },
+  bringVlcForward: async () => {
+    fake.input.push({ vlcForward: true });
+    return true;
+  },
+  playVideosInVlc: async (files) => {
+    fake.input.push({ playAll: files });
+    return true;
+  },
   // Recorded; the program opens a window if the test says it will.
   startProgram: async (exe, args) => {
     fake.input.push(args ? { start: exe, args } : { start: exe });
@@ -556,6 +585,8 @@ const serverOnly = () =>
     lgWhileViewing: fake.lgWhileViewing ? { putBackMs: 200 } : undefined,
     // A started app has this long to open its window (20 s in the real app).
     appOptions: { startMs: 100, lookMs: 5, settleMs: 0 },
+    // The test's own: none unless a test makes it.
+    videosFolder: path.join(fake.folder, 'videos'),
   });
 
 // Starts the server and resolves once it listens.

@@ -563,6 +563,175 @@ data class PicturePlayWatched(
     val file: String,
 ) : PictureFromPhone
 
+/** One of VLC's audio or subtitle tracks: VLC's [id] (-1 is Disable), its menu [name], whether [playing]. */
+@Serializable
+data class VlcTrack(
+    val id: Int = 0,
+    val name: String = "",
+    val playing: Boolean = false,
+)
+
+/** What VLC says: not answering, nothing open, or the open video's file, tracks and volume. */
+@Serializable
+enum class VlcStateName {
+    @SerialName("noVlc")
+    NoVlc,
+
+    @SerialName("nothingOpen")
+    NothingOpen,
+
+    @SerialName("open")
+    Open,
+}
+
+/** VLC's state for its panel. */
+@Serializable
+@SerialName("vlc")
+data class PictureVlc(
+    val state: VlcStateName = VlcStateName.NoVlc,
+    val file: String = "",
+    val audio: List<VlcTrack> = emptyList(),
+    val subtitles: List<VlcTrack> = emptyList(),
+    val volume: Int? = null,
+) : PictureFromPc
+
+/** VLC's volume after a volume button (percent). */
+@Serializable
+@SerialName("vlcVolume")
+data class PictureVlcVolume(
+    val volume: Int = 0,
+) : PictureFromPc
+
+/** The VLC panel's buttons. */
+@Serializable
+enum class VlcButton {
+    @SerialName("back5")
+    Back5,
+
+    @SerialName("playPause")
+    PlayPause,
+
+    @SerialName("forward5")
+    Forward5,
+
+    @SerialName("volumeDown")
+    VolumeDown,
+
+    @SerialName("volumeUp")
+    VolumeUp,
+
+    @SerialName("openFile")
+    OpenFile,
+
+    @SerialName("openFiles")
+    OpenFiles,
+
+    @SerialName("enqueue")
+    Enqueue,
+
+    @SerialName("close")
+    Close,
+
+    @SerialName("previousVideo")
+    PreviousVideo,
+
+    @SerialName("previousChapter")
+    PreviousChapter,
+
+    @SerialName("nextChapter")
+    NextChapter,
+
+    @SerialName("nextVideo")
+    NextVideo,
+}
+
+@Serializable
+@SerialName("askVlc")
+data object PictureAskVlc : PictureFromPhone
+
+@Serializable
+@SerialName("vlcButton")
+data class PictureVlcButton(
+    val button: VlcButton,
+) : PictureFromPhone
+
+/** Audio or subtitles. */
+@Serializable
+enum class VlcTrackKind {
+    @SerialName("audio")
+    Audio,
+
+    @SerialName("subtitles")
+    Subtitles,
+}
+
+@Serializable
+@SerialName("vlcTrack")
+data class PictureVlcTrack(
+    val kind: VlcTrackKind,
+    val id: Int,
+) : PictureFromPhone
+
+/** A title in the video library: a folder with [videos] in it, or a film. */
+@Serializable
+data class LibraryTitle(
+    val path: String = "",
+    val name: String = "",
+    val videos: Int = 0,
+    val addedAt: String = "",
+)
+
+/** The video after the last one watched. */
+@Serializable
+data class UpNext(
+    val file: String = "",
+    val name: String = "",
+    val title: String = "",
+)
+
+@Serializable
+@SerialName("askLibrary")
+data object PictureAskLibrary : PictureFromPhone
+
+/** The video library (none [found] without its folder). */
+@Serializable
+@SerialName("videoLibrary")
+data class PictureVideoLibrary(
+    val folder: String = "",
+    val found: Boolean = false,
+    val titles: List<LibraryTitle> = emptyList(),
+    val upNext: UpNext? = null,
+) : PictureFromPc
+
+@Serializable
+@SerialName("askTitle")
+data class PictureAskTitle(
+    val path: String,
+) : PictureFromPhone
+
+/** A video in a title: its subfolder's heading in [group] (`""` for none). */
+@Serializable
+data class LibraryVideo(
+    val file: String = "",
+    val name: String = "",
+    val group: String = "",
+    val watched: Boolean = false,
+)
+
+/** A title's videos, in order. */
+@Serializable
+@SerialName("titleVideos")
+data class PictureTitleVideos(
+    val path: String = "",
+    val videos: List<LibraryVideo> = emptyList(),
+) : PictureFromPc
+
+@Serializable
+@SerialName("playFromLibrary")
+data class PicturePlayFromLibrary(
+    val file: String,
+) : PictureFromPhone
+
 /** Something to tell the user over the picture ("Starting Discord…"). */
 @Serializable
 @SerialName("notice")

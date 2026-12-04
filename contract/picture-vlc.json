@@ -1,0 +1,14 @@
+{
+  "type": "vlc",
+  "state": "open",
+  "file": "Show - 01.mkv",
+  "audio": [
+    { "id": -1, "name": "Disable", "playing": false },
+    { "id": 2, "name": "Japanese Opus 2.0 @ 192 kb/s - [Japanese]", "playing": true }
+  ],
+  "subtitles": [
+    { "id": -1, "name": "Disable", "playing": true },
+    { "id": 4, "name": "Track 1 - [English]", "playing": false }
+  ],
+  "volume": 100
+}

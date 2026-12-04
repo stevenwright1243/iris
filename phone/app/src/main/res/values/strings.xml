@@ -213,6 +213,38 @@
     <string name="quit">Quit</string>
     <string name="watch_history">Watch history</string>
     <string name="watch_history_empty">Nothing played in VLC yet.</string>
+    <!-- The VLC panel (Hermit Purple's). -->
+    <string name="key_vlc">VLC</string>
+    <string name="vlc">VLC</string>
+    <string name="vlc_videos">Videos</string>
+    <string name="vlc_back_5">−5 s</string>
+    <string name="vlc_play_pause">Play / pause</string>
+    <string name="vlc_forward_5">+5 s</string>
+    <string name="vlc_volume_down">Volume −</string>
+    <string name="vlc_volume_up">Volume +</string>
+    <string name="vlc_open_file">Open file</string>
+    <string name="vlc_open_files">Open files</string>
+    <string name="vlc_enqueue">Enqueue</string>
+    <string name="vlc_close">Close VLC</string>
+    <string name="vlc_close_again">Tap again to close</string>
+    <string name="vlc_previous_video">⏮ Video</string>
+    <string name="vlc_previous_chapter">⏮ Chapter</string>
+    <string name="vlc_next_chapter">Chapter ⏭</string>
+    <string name="vlc_next_video">Video ⏭</string>
+    <string name="vlc_not_running">VLC isn\'t running (or its remote control is off). Open file starts it.</string>
+    <string name="vlc_nothing_open">Nothing is open in VLC.</string>
+    <string name="vlc_audio">Audio</string>
+    <string name="vlc_subtitles">Subtitles</string>
+    <string name="vlc_show_all">Show all (%1$d more)</string>
+    <string name="vlc_newest_first">Newest first</string>
+    <string name="vlc_a_to_z">A to Z</string>
+    <string name="vlc_no_folder">The videos folder, %1$s, isn\'t there.</string>
+    <string name="vlc_up_next">▶ Up next: %1$s</string>
+    <string name="vlc_one_video">Video</string>
+    <plurals name="vlc_videos_count">
+        <item quantity="one">%d video</item>
+        <item quantity="other">%d videos</item>
+    </plurals>
     <string name="keys_lg_only">LG only</string>
     <string name="keys_all_windows">All its windows</string>
 </resources>

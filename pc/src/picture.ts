@@ -12,8 +12,15 @@ import type {
   ModifierName,
   Quadrant,
   ShortcutName,
+  VlcButtonName,
 } from './contract';
-import { MODIFIERS, PICTURE_KEYS, QUADRANTS, SHORTCUTS } from './contract';
+import {
+  MODIFIERS,
+  PICTURE_KEYS,
+  QUADRANTS,
+  SHORTCUTS,
+  VLC_BUTTONS,
+} from './contract';
 
 /** What sends the picture: the real one captures the LG; tests' only record. */
 export interface PictureSender {
@@ -61,7 +68,13 @@ export const isAppControl = (
   message.type === 'openWebAddress' ||
   message.type === 'removeWebAddress' ||
   message.type === 'protonVpnDo' ||
-  message.type === 'playWatched';
+  message.type === 'playWatched' ||
+  message.type === 'askVlc' ||
+  message.type === 'vlcButton' ||
+  message.type === 'vlcTrack' ||
+  message.type === 'askLibrary' ||
+  message.type === 'askTitle' ||
+  message.type === 'playFromLibrary';
 
 /**
  * The message in a viewer's WebSocket text, or undefined if it isn't one
@@ -102,6 +115,8 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     id,
     do: does,
     file,
+    kind,
+    path,
   } = body as Record<string, unknown>;
   if (type === 'answer' && typeof sdp === 'string') {
     return { type, sdp };
@@ -193,8 +208,28 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
   if (type === 'protonVpnDo' && (does === 'start' || does === 'quit')) {
     return { type, do: does };
   }
-  if (type === 'playWatched' && typeof file === 'string') {
+  if (
+    (type === 'playWatched' || type === 'playFromLibrary') &&
+    typeof file === 'string'
+  ) {
     return { type, file };
+  }
+  if (type === 'askVlc' || type === 'askLibrary') {
+    return { type };
+  }
+  if (type === 'vlcButton' && VLC_BUTTONS.includes(button as VlcButtonName)) {
+    return { type, button: button as VlcButtonName };
+  }
+  if (
+    type === 'vlcTrack' &&
+    (kind === 'audio' || kind === 'subtitles') &&
+    Number.isInteger(id) &&
+    (id as number) >= -1
+  ) {
+    return { type, kind, id: id as number };
+  }
+  if (type === 'askTitle' && typeof path === 'string') {
+    return { type, path };
   }
   if (
     type === 'setQuadrantApp' &&

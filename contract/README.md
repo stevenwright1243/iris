@@ -173,6 +173,30 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     newest first, each its `file`, VLC's `name` for it and `watchedAt`) is
     recorded by the PC app from VLC's window title and rc interface,
     whether or not there's a viewer.
+  - The VLC panel, through VLC's rc interface (the user's VLC has it on:
+    `127.0.0.1:4212`): `{"type":"askVlc"}` is answered with
+    `picture-vlc.json` (`state` `noVlc`, `nothingOpen` or `open`, with the
+    open `file`'s name, its `audio` and `subtitles` tracks, each VLC's
+    `id`, menu `name` and whether `playing`, and the `volume` in percent).
+    `picture-vlc-button.json`: `back5`, `forward5`, `previousChapter`,
+    `nextChapter` (VLC's own hotkey actions, which work while paused) and
+    `playPause` answer nothing; `volumeDown`/`volumeUp` answer
+    `picture-vlc-volume.json`; `previousVideo`, `nextVideo` and `close`
+    answer the state; `openFile` (Ctrl+O), `openFiles` (Ctrl+Shift+O) and
+    `enqueue` (the Open dialog's Alt+E) are keys in VLC's window, brought
+    forward first (started if need be), then answered with the state.
+    `picture-vlc-track.json` picks a track by id (-1 is Disable), answered
+    with the state.
+  - The video library (the videos folder, `D:\Torrents`):
+    `{"type":"askLibrary"}` is answered with `picture-video-library.json`
+    (`found` false without the folder; each title a folder with videos in
+    it, or a film, with its tidied name, how many videos and when it was
+    added; `upNext` the video after the last one watched, in its folder).
+    `{"type":"askTitle","path":…}` with `picture-title-videos.json` (in
+    order, each with its subfolder's heading and whether watched).
+    `picture-play-from-library.json` plays one with up to 40 after it in
+    its folder queued, answered with a notice; only a video inside the
+    folder is ever played.
 - **The readout** (`picture-sender-stats.json`): once a second while
   connected, what the PC app's encoder is doing (see `SenderStats` in
   `pc/src/contract.ts`).

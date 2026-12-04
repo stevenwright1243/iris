@@ -14,6 +14,8 @@ import io.github.stevenwright1243.iris.data.ProtonVpnDo
 import io.github.stevenwright1243.iris.data.Quadrant
 import io.github.stevenwright1243.iris.data.ShortcutName
 import io.github.stevenwright1243.iris.data.View
+import io.github.stevenwright1243.iris.data.VlcButton
+import io.github.stevenwright1243.iris.data.VlcTrackKind
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
 import io.github.stevenwright1243.iris.watch.WarningWatch
 import kotlinx.coroutines.flow.Flow
@@ -37,7 +39,8 @@ class PictureViewModel(
 ) : ViewModel(),
     PictureTouchActions,
     KeysBarActions,
-    PanelRowActions {
+    PanelRowActions,
+    VlcPanelActions {
     private val session = PictureSession(pcAddress, transport, picture)
 
     /** The shortcut switch shown in the zoom pad (Voice), under the LG's resolution button. */
@@ -135,6 +138,26 @@ class PictureViewModel(
     override fun protonVpn(what: ProtonVpnDo) = session.protonVpn(what)
 
     override fun playWatched(file: String) = session.playWatched(file)
+
+    // The VLC panel and its video library.
+    val vlc = session.vlc
+    val library = session.library
+    val titleVideos = session.titleVideos
+
+    override fun askVlc() = session.askVlc()
+
+    override fun vlcButton(button: VlcButton) = session.vlcButton(button)
+
+    override fun vlcTrack(
+        kind: VlcTrackKind,
+        id: Int,
+    ) = session.vlcTrack(kind, id)
+
+    override fun askLibrary() = session.askLibrary()
+
+    override fun askTitle(path: String) = session.askTitle(path)
+
+    override fun playFromLibrary(file: String) = session.playFromLibrary(file)
 
     fun setQuadrantApp(
         quadrant: Quadrant,

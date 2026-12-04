@@ -125,6 +125,21 @@ class PictureContractTest {
     }
 
     @Test
+    fun `reads VLC's state, its volume, the library and a title's videos`() {
+        val vlc = decodePictureFromPc(ContractExamples.text("picture-vlc.json")) as PictureVlc
+        assertEquals(VlcStateName.Open, vlc.state)
+        assertEquals(VlcTrack(2, "Japanese Opus 2.0 @ 192 kb/s - [Japanese]", playing = true), vlc.audio[1])
+        assertEquals(100, vlc.volume)
+        assertEquals(PictureVlcVolume(105), decodePictureFromPc(ContractExamples.text("picture-vlc-volume.json")))
+        val library = decodePictureFromPc(ContractExamples.text("picture-video-library.json")) as PictureVideoLibrary
+        assertEquals(true, library.found)
+        assertEquals("Show S01", library.titles.single().name)
+        assertEquals("Show S01E02", library.upNext?.name)
+        val title = decodePictureFromPc(ContractExamples.text("picture-title-videos.json")) as PictureTitleVideos
+        assertEquals(listOf(true, false), title.videos.map { it.watched })
+    }
+
+    @Test
     fun `reads a notice`() {
         assertEquals(
             PictureNotice("Starting Discord…"),
@@ -150,6 +165,10 @@ class PictureContractTest {
                 "picture-drag.json" to PictureDrag(DragStage.Start, 0.25, 0.25),
                 "picture-lg-resolution.json" to PictureLgResolution(LgMode.FourK),
                 "picture-shortcut.json" to PictureShortcut(ShortcutName.Copy),
+                "picture-vlc-button.json" to PictureVlcButton(VlcButton.VolumeUp),
+                "picture-vlc-track.json" to PictureVlcTrack(VlcTrackKind.Subtitles, 4),
+                "picture-play-from-library.json" to
+                    PicturePlayFromLibrary("D:\\Torrents\\Show S01\\Show.S01E02.1080p.mkv"),
                 "picture-open-web-address.json" to
                     PictureOpenWebAddress("github.com/stevenwright1243/iris", save = true, name = "Iris on GitHub"),
                 "picture-remove-web-address.json" to PictureRemoveWebAddress("7c1e2b3a-0d4f-4a5b-9c6d-1e2f3a4b5c6d"),

@@ -9,6 +9,9 @@
 // viewer as notices, in Hermit Purple's words.
 import { randomUUID } from 'node:crypto';
 import { nameOf, sameProgram } from './app-windows';
+import { pressesWith, type KeyPress } from './keys';
+import type { VideoLibrary } from './video-library';
+import type { VlcState } from './vlc';
 import { webAddress } from './web-address';
 import {
   QUADRANTS,
@@ -16,6 +19,7 @@ import {
   type PictureFromPc,
   type Quadrant,
   type QuadrantChoices,
+  type VlcButtonName,
 } from './contract';
 import type { IrisCore } from './iris-core';
 import type { PictureInputs } from './picture-input';
@@ -52,6 +56,14 @@ const LOOK_MS = 250;
 const SETTLE_MS = 500;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// VLC's Open shortcuts: Open File (Ctrl+O), Open Multiple Files
+// (Ctrl+Shift+O) and the Open dialog's Enqueue (Alt+E).
+const VLC_KEYS: Partial<Record<VlcButtonName, KeyPress[]>> = {
+  openFile: pressesWith(['ctrl'], 0x4f),
+  openFiles: pressesWith(['ctrl', 'shift'], 0x4f),
+  enqueue: pressesWith(['alt'], 0x45),
+};
 
 // Said for a window left full screen: F11 didn't take it out, and only the
 // app can leave full screen, from its own key.
@@ -92,7 +104,9 @@ export const appControls = (
     inTurn,
     core,
     toViewer,
+    library,
   }: {
+    library: VideoLibrary;
     windows: WindowsPort;
     inTurn: PictureInputs['inTurn'];
     core: Pick<
@@ -316,6 +330,60 @@ export const appControls = (
     }
   };
 
+  const sendVlc = (state: VlcState) => toViewer({ type: 'vlc', ...state });
+
+  // A VLC panel button. The Open ones are VLC's keyboard shortcuts in its
+  // own window, brought forward first (started if need be), in their turn
+  // among the clicks and keys; Enqueue is the Open dialog's, so it goes to
+  // whatever has focus. The rest go through VLC's rc interface.
+  const vlcButton = async (button: VlcButtonName) => {
+    const keys = VLC_KEYS[button];
+    if (keys) {
+      await inTurn(
+        `VLC's ${button}`,
+        async () => {
+          if (button === 'enqueue' || (await windows.bringVlcForward())) {
+            windows.sendKeys(keys);
+          }
+        },
+        undefined,
+      );
+      sendVlc(await windows.vlcState());
+      return;
+    }
+    const answer = await windows.vlcButton(button);
+    if (answer && 'volume' in answer && !('state' in answer)) {
+      toViewer({ type: 'vlcVolume', volume: answer.volume });
+    } else if (answer) {
+      sendVlc(answer as VlcState);
+    }
+  };
+
+  const sendLibrary = async () =>
+    toViewer({
+      type: 'videoLibrary',
+      folder: library.folder,
+      ...(await library.library(core.watchHistory())),
+    });
+
+  // Plays a video from the library with the rest of its folder queued; the
+  // phone app asks VLC again a moment later, for the new video's tracks.
+  const playFromLibrary = async (file: string) => {
+    const files = await library.toPlay(file);
+    if (!files) {
+      notify("That video isn't there any more");
+    } else if (!(await windows.playVideosInVlc(files))) {
+      notify("VLC couldn't be started");
+    } else {
+      const queued = files.length - 1;
+      notify(
+        queued === 0
+          ? 'Playing in VLC'
+          : `Playing in VLC, ${queued} more queued`,
+      );
+    }
+  };
+
   // Logged rather than lost: nothing waits on these.
   const run = (what: string, action: () => Promise<void>) =>
     void action().catch((error: unknown) =>
@@ -364,6 +432,34 @@ export const appControls = (
         case 'playWatched':
           return run('Playing a watched video', () =>
             playWatched(message.file),
+          );
+        case 'askVlc':
+          return run('Asking VLC', async () =>
+            sendVlc(await windows.vlcState()),
+          );
+        case 'vlcButton':
+          return run(`VLC's ${message.button}`, () =>
+            vlcButton(message.button),
+          );
+        case 'vlcTrack':
+          return run("Picking VLC's track", async () =>
+            sendVlc(await windows.vlcTrack(message.kind, message.id)),
+          );
+        case 'askLibrary':
+          return run('Reading the video library', sendLibrary);
+        case 'askTitle':
+          return run("Reading a title's videos", async () => {
+            const videos = await library.titleVideos(
+              message.path,
+              core.watchHistory(),
+            );
+            if (videos) {
+              toViewer({ type: 'titleVideos', path: message.path, videos });
+            }
+          });
+        case 'playFromLibrary':
+          return run('Playing from the library', () =>
+            playFromLibrary(message.file),
           );
         case 'setQuadrantApp':
           return pick(message.quadrant, message.exe);

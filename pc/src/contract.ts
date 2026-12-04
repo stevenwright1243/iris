@@ -698,6 +698,128 @@ export interface PicturePlayWatched {
   file: string;
 }
 
+/** One of VLC's audio or subtitle tracks: VLC's id (-1 is Disable), its menu name, and whether it's playing. */
+export interface VlcTrack {
+  id: number;
+  name: string;
+  playing: boolean;
+}
+
+/**
+ * What the VLC panel shows: VLC not answering (`noVlc`: not running, or
+ * its rc interface off), nothing open in it, or the open video's file
+ * name, tracks and volume (percent; absent if VLC didn't say).
+ */
+export interface PictureVlc {
+  type: 'vlc';
+  state: 'noVlc' | 'nothingOpen' | 'open';
+  file?: string;
+  audio?: VlcTrack[];
+  subtitles?: VlcTrack[];
+  volume?: number;
+}
+
+/** VLC's volume after a volume button (percent). */
+export interface PictureVlcVolume {
+  type: 'vlcVolume';
+  volume: number;
+}
+
+/** The VLC panel's buttons. */
+export const VLC_BUTTONS = [
+  'back5',
+  'playPause',
+  'forward5',
+  'volumeDown',
+  'volumeUp',
+  'openFile',
+  'openFiles',
+  'enqueue',
+  'close',
+  'previousVideo',
+  'previousChapter',
+  'nextChapter',
+  'nextVideo',
+] as const;
+export type VlcButtonName = (typeof VLC_BUTTONS)[number];
+
+/** Asks for VLC's state (`vlc`). */
+export interface PictureAskVlc {
+  type: 'askVlc';
+}
+
+/** A VLC panel button; answered with `vlc`, `vlcVolume`, or nothing (play/pause, the jumps, chapters). */
+export interface PictureVlcButton {
+  type: 'vlcButton';
+  button: VlcButtonName;
+}
+
+/** Picks an audio or subtitle track by VLC's id; answered with `vlc`. */
+export interface PictureVlcTrack {
+  type: 'vlcTrack';
+  kind: 'audio' | 'subtitles';
+  id: number;
+}
+
+/** A title in the video library: a folder with videos in it, or a video (a film). */
+export interface LibraryTitle {
+  path: string;
+  /** Its tidied name. */
+  name: string;
+  /** How many videos it has. */
+  videos: number;
+  /** When it was made (downloaded), ISO. */
+  addedAt: string;
+}
+
+/** The video after the last one watched, in its folder. */
+export interface UpNext {
+  file: string;
+  name: string;
+  title: string;
+}
+
+/** Asks for the video library (`videoLibrary`). */
+export interface PictureAskLibrary {
+  type: 'askLibrary';
+}
+
+/** The video library: its titles (or `found` false with no videos folder) and what's up next. */
+export interface PictureVideoLibrary {
+  type: 'videoLibrary';
+  folder: string;
+  found: boolean;
+  titles: LibraryTitle[];
+  upNext?: UpNext;
+}
+
+/** Asks for a title's videos (`titleVideos`). */
+export interface PictureAskTitle {
+  type: 'askTitle';
+  path: string;
+}
+
+/** A video in a title, in order: tidied name, its subfolder's heading (`''` for none), watched or not. */
+export interface LibraryVideo {
+  file: string;
+  name: string;
+  group: string;
+  watched: boolean;
+}
+
+/** A title's videos, in order. */
+export interface PictureTitleVideos {
+  type: 'titleVideos';
+  path: string;
+  videos: LibraryVideo[];
+}
+
+/** Plays a video from the library in VLC, with the videos after it in its folder queued. */
+export interface PicturePlayFromLibrary {
+  type: 'playFromLibrary';
+  file: string;
+}
+
 /** The Picture page's controls for the LG's apps, which answer with notices. */
 export type PictureAppControl =
   | PictureQuadrantApp
@@ -708,7 +830,13 @@ export type PictureAppControl =
   | PictureOpenWebAddress
   | PictureRemoveWebAddress
   | PictureProtonVpnDo
-  | PicturePlayWatched;
+  | PicturePlayWatched
+  | PictureAskVlc
+  | PictureVlcButton
+  | PictureVlcTrack
+  | PictureAskLibrary
+  | PictureAskTitle
+  | PicturePlayFromLibrary;
 
 /** What the phone app does on the PC through the picture: clicks and keys. */
 export type PictureInput =
@@ -759,6 +887,10 @@ export type PictureFromPc =
   | PictureWebAddresses
   | PictureProtonVpn
   | PictureWatchHistory
+  | PictureVlc
+  | PictureVlcVolume
+  | PictureVideoLibrary
+  | PictureTitleVideos
   | PictureNotice
   | PictureModifiers
   | ErrorMessage;

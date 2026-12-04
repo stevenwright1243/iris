@@ -224,6 +224,16 @@ const SHORTCUTS: Record<
   screenshot: { modifiers: ['win', 'shift'], code: 0x53 },
 };
 
+/** A key with modifiers held around it (VLC's Ctrl+O, say). */
+export const pressesWith = (
+  modifiers: ModifierName[],
+  code: number,
+): KeyPress[] => [
+  ...pressDown(modifiers),
+  ...pressesOfCode(code),
+  ...letGo(modifiers),
+];
+
 /** The presses for a shortcut that is keys: its modifiers down, its key, modifiers up. */
 export const pressesForShortcut = (
   shortcut: keyof typeof SHORTCUTS,

@@ -1,0 +1,18 @@
+{
+  "type": "titleVideos",
+  "path": "D:\\Torrents\\Show S01",
+  "videos": [
+    {
+      "file": "D:\\Torrents\\Show S01\\Show.S01E01.1080p.mkv",
+      "name": "S01E01",
+      "group": "",
+      "watched": true
+    },
+    {
+      "file": "D:\\Torrents\\Show S01\\Show.S01E02.1080p.mkv",
+      "name": "S01E02",
+      "group": "",
+      "watched": false
+    }
+  ]
+}
