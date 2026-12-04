@@ -7,10 +7,10 @@ import kotlin.math.roundToInt
  * Theater's backdrop, from Hermit Purple's (and its source, the user's
  * mobile novels app): the LG's middle, cut to the screen's shape and
  * shrunk to a tiny picture ([width] by [height], about 24 times smaller
- * than the screen), as a running average of frames (15% of each new one,
+ * than the screen), as a running average of frames (35% of each new one,
  * so the stream's flicker doesn't make blocks shimmer). The page stretches
  * it over the screen, which blurs it almost for free, and darkens it.
- * Sampled about 15 times a second, not every frame. [onPixels] gets each
+ * Sampled about 30 times a second, not every frame. [onPixels] gets each
  * new average (ARGB), on WebRTC's frame thread.
  */
 class Backdrop(
@@ -84,10 +84,13 @@ class Backdrop(
         }
 
     private companion object {
-        // Between samples: about 15 a second.
-        const val EVERY_NS = 66_000_000L
+        // Between samples: about 30 a second. (Hermit Purple's 15 a second,
+        // blending 15%, took about a second to follow a change, which the
+        // user found laggy, 2026-12-03.)
+        const val EVERY_NS = 33_000_000L
 
-        // How much of each new frame goes into the average.
-        const val BLEND = 0.15f
+        // How much of each new frame goes into the average: a change is
+        // about 90% there after 6 samples, a fifth of a second.
+        const val BLEND = 0.35f
     }
 }

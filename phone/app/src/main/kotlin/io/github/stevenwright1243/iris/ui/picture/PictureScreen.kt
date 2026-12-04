@@ -9,11 +9,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -145,15 +147,50 @@ fun PictureScreen(
     Box(modifier) {
         if (inTheater) TheaterBackdrop(picture, Modifier.matchParentSize())
         PictureScaffold(
-            floating = floating,
             inTheater = inTheater,
-            hidden = hidden,
             snackbar = snackbar,
         ) { innerPadding ->
+            // No top padding: the page starts at the screen's very top, under
+            // the status bar, so the picture can sit where Hermit Purple's did.
             Column(
-                Modifier.padding(innerPadding).verticalScroll(scroll, enabled = !floating && !inTheater),
+                Modifier
+                    .padding(bottom = innerPadding.calculateBottomPadding())
+                    .verticalScroll(scroll, enabled = !floating && !inTheater),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                // Above the picture, as in Hermit Purple: a space a third of
+                // the screen's width tall (the user's ask, 2026-12-03: the
+                // picture's top exactly where Hermit Purple's is, which is
+                // where their mobile novels app shows its game), with the
+                // quadrant row at its foot. None while floating.
+                if (!floating) {
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val width = maxWidth
+                        Box(
+                            Modifier.fillMaxWidth().height(width / 3).then(hidden),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            QuadrantRow(
+                                view = view,
+                                panelOpen = panelOpen,
+                                onQuadrant = viewModel::bringQuadrantApp,
+                                onWhole = { viewModel.chooseView(View.WHOLE) },
+                                onMaximize = viewModel::maximize,
+                                onPanel = { open ->
+                                    if (open) viewModel.askQuadrantChoices()
+                                    panelOpen = open
+                                    vlcOpen = false
+                                },
+                                // The gap to the picture is Hermit Purple's, 4%
+                                // of the width, less the column's own spacing.
+                                modifier =
+                                    Modifier
+                                        .padding(horizontal = 16.dp)
+                                        .padding(bottom = (width * 0.04f - 8.dp).coerceAtLeast(0.dp)),
+                            )
+                        }
+                    }
+                }
                 // Fingers on the picture go to the page's state holder, but a
                 // tap also starts the typing box afresh: typing after it goes
                 // somewhere new. (`by viewModel`: everything else is passed on.)
@@ -175,19 +212,6 @@ fun PictureScreen(
                 PictureView(picture, state, view, viewModel::showHere, touch, dragMode, floats = theater)
                 if (floating) return@Column
                 Column(hidden, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuadrantRow(
-                        view = view,
-                        panelOpen = panelOpen,
-                        onQuadrant = viewModel::bringQuadrantApp,
-                        onWhole = { viewModel.chooseView(View.WHOLE) },
-                        onMaximize = viewModel::maximize,
-                        onPanel = { open ->
-                            if (open) viewModel.askQuadrantChoices()
-                            panelOpen = open
-                            vlcOpen = false
-                        },
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
                     // The panel takes the controls' place, never the picture's, so
                     // the LG stays in sight (as in Hermit Purple).
                     if (panelOpen) {
@@ -233,9 +257,13 @@ fun PictureScreen(
                         view,
                         viewModel::chooseView,
                         Modifier.padding(horizontal = 16.dp),
-                        left = leftGrid(viewModel, dragMode, scrollTaps, lgMode, pageSwitch),
+                        left =
+                            leftGrid(viewModel, dragMode, scrollTaps, lgMode, pageSwitch) {
+                                panelOpen = false
+                                vlcOpen = false
+                                viewModel.setTheater(true)
+                            },
                     )
-                    val theaterLabel = stringResource(R.string.key_theater)
                     val vlcLabel = stringResource(R.string.key_vlc)
                     KeysBar(
                         modifiers,
@@ -243,13 +271,9 @@ fun PictureScreen(
                         Modifier.padding(horizontal = 16.dp),
                         extra =
                             listOf(
-                                {
-                                    Key(theaterLabel) {
-                                        panelOpen = false
-                                        vlcOpen = false
-                                        viewModel.setTheater(true)
-                                    }
-                                },
+                                // Theater's old place, empty until the user
+                                // decides what goes there (2026-12-03).
+                                { Box(Modifier.weight(1f)) },
                                 {
                                     // The VLC panel, in the controls' place.
                                     Key(vlcLabel) {
@@ -284,19 +308,16 @@ fun PictureScreen(
     }
 }
 
-// The page's frame: its title bar (hidden in theater, keeping its room) and
-// the notices; see-through in theater, so the backdrop shows behind.
-@OptIn(ExperimentalMaterial3Api::class)
+// The page's frame: the notices, and no title bar (the user's ask,
+// 2026-12-03: the picture sits where Hermit Purple's did); see-through in
+// theater, so the backdrop shows behind.
 @Composable
 private fun PictureScaffold(
-    floating: Boolean,
     inTheater: Boolean,
-    hidden: Modifier,
     snackbar: SnackbarHostState,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
-        topBar = { if (!floating) TopAppBar(title = { Text(stringResource(R.string.picture)) }, modifier = hidden) },
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = if (inTheater) Color.Transparent else MaterialTheme.colorScheme.background,
         content = content,
@@ -381,7 +402,8 @@ private fun PictureView(
 // The zoom pad's left grid, by row, beside its zoom buttons (the middle
 // column): the LG's resolution and scroll up; the shortcut switch the PC
 // app puts on this page (Voice, moved here from the shortcut grid by the
-// user's choice, 2026-12-03), drag mode and full screen; scroll down.
+// user's choice, 2026-12-03), drag mode and full screen; theater and
+// scroll down.
 // (Hermit Purple's mouse hold, middle left, is left out: it kept the cursor
 // off Apollo's virtual display, which Iris doesn't have. Its 4K and 5K2K
 // buttons are one, by the user's choice, 2026-12-03, to leave room.)
@@ -392,7 +414,14 @@ private fun leftGrid(
     scrollTaps: ScrollTaps,
     lgMode: LgMode?,
     pageSwitch: PageSwitch?,
+    onTheater: () -> Unit,
 ): List<PadRow> {
+    val theaterLabel = stringResource(R.string.key_theater)
+    // Theater, bottom left (moved from the keys bar by the user's ask,
+    // 2026-12-03).
+    val theater: @Composable RowScope.() -> Unit = {
+        PadButton(ZoomPadIcons.Theater, theaterLabel, onClick = onTheater)
+    }
     val dragLabel = stringResource(R.string.drag_mode)
     val fullScreenLabel = stringResource(R.string.full_screen)
     // Each cell's type written out, so Kotlin knows these lambdas run in a row.
@@ -421,7 +450,7 @@ private fun leftGrid(
     return listOf(
         listOf(resolution, null, scrollUp),
         listOf(shortcutSwitch, drag, fullScreen),
-        listOf(null, null, scrollDown),
+        listOf(theater, null, scrollDown),
     )
 }
 
