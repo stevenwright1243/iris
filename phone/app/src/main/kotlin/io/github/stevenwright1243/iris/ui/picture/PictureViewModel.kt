@@ -87,21 +87,32 @@ class PictureViewModel(
     private val mutableClickMode = MutableStateFlow(ClickMode.Off)
     val clickMode = mutableClickMode.asStateFlow()
 
+    // Whether the PC app has said the mode's key is held since the mode
+    // began: until it has, word that it isn't is old (the PC's answer to
+    // letting go of the last mode's key, which came after the tap: that
+    // dropped Shift-to-Ctrl back to off, the user's video, 2026-12-03).
+    private var heldSeen = false
+
     fun nextClickMode() {
         val now = mutableClickMode.value
         val next = ClickMode.entries[(now.ordinal + 1) % ClickMode.entries.size]
         now.held?.let { session.holdModifier(it, held = false) }
         next.held?.let { session.holdModifier(it, held = true) }
+        heldSeen = false
         mutableClickMode.value = next
     }
 
     init {
         // The PC app lets go of held keys after two idle minutes, or for a
-        // new connection: the button follows, back to off.
+        // new connection: once the mode's key has been seen held, the
+        // button follows it back to off.
         viewModelScope.launch {
             session.modifiers.collect { states ->
-                val held = mutableClickMode.value.held
-                if (held != null && states[held] != ModifierState.Locked) {
+                val held = mutableClickMode.value.held ?: return@collect
+                if (states[held] == ModifierState.Locked) {
+                    heldSeen = true
+                } else if (heldSeen) {
+                    heldSeen = false
                     mutableClickMode.value = ClickMode.Off
                 }
             }
