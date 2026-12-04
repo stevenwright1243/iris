@@ -7,9 +7,11 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  LG_MODES,
   SHORTCUT_BUSY,
   WRONG_FOR_SHORTCUT,
   type ErrorMessage,
+  type LgMode,
   type ShortcutDo,
   type ShortcutInfo,
   type ShortcutState,
@@ -252,11 +254,13 @@ export const createShortcuts = (
     shortcut: Shortcut,
     command: string,
     after: (code: number | null) => Promise<void> | void,
+    before?: () => Promise<void>,
   ) => {
     busy.add(shortcut.id);
     // `void`: not waited for; the tap answers at once with the shortcut busy.
     void (async () => {
       try {
+        await before?.();
         const started = await windows.startCommand(
           command,
           shortcut.folder,
@@ -276,6 +280,21 @@ export const createShortcuts = (
         }
       }
     })();
+  };
+
+  // Sets the LG to `mode` before a switch's off command, if it isn't there
+  // already. If Windows refuses, the command still runs; the outcome says
+  // why the resolution stayed.
+  const setLgModeFirst = async (shortcut: Shortcut, mode: LgMode) => {
+    const { width, height, refreshRate } = LG_MODES[mode];
+    const lg = windows.lgBounds();
+    if (!lg || (lg.width === width && lg.height === height)) {
+      return;
+    }
+    const problem = await windows.setLgResolution(width, height, refreshRate);
+    if (problem) {
+      say(shortcut.id, false, `The LG's resolution wasn't changed: ${problem}`);
+    }
   };
 
   // The outcome of a command that ended with `code`, if it didn't work.
@@ -317,6 +336,9 @@ export const createShortcuts = (
             // Its state as it is now, before it stops showing busy.
             await Promise.all([runCheck(shortcut), lookNow()]);
           },
+          what === 'off' && shortcut.lgModeBeforeOff
+            ? () => setLgModeFirst(shortcut, shortcut.lgModeBeforeOff!)
+            : undefined,
         );
         break;
       case 'app':

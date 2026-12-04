@@ -19,6 +19,7 @@ import {
   SAVE_FAILED,
   SETTINGS_BUSY,
   type ErrorMessage,
+  type LgMode,
   type Quadrant,
   type WatchedVideo,
   type WebAddressInfo,
@@ -90,6 +91,12 @@ export type Shortcut = ShortcutBase &
         off: string;
         isOn: ShortcutCheck;
         warning?: string;
+        /**
+         * The LG's resolution to set (if it isn't at it already) before
+         * the `off` command runs: the LG monitor's switch sets 5K2K before
+         * turning the monitor off (the user's ask, 2026-12-03).
+         */
+        lgModeBeforeOff?: LgMode;
       }
     | { kind: 'app'; open: string; close?: string; processes: string }
     | { kind: 'action'; run: string }
@@ -333,6 +340,10 @@ const readShortcut = (saved: unknown): Shortcut | string => {
       off,
       isOn,
       ...(isText(warning) && { warning }),
+      ...((saved.lgModeBeforeOff === '4k' ||
+        saved.lgModeBeforeOff === '5k2k') && {
+        lgModeBeforeOff: saved.lgModeBeforeOff,
+      }),
     };
   }
   if (kind === 'app') {

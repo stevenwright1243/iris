@@ -58,7 +58,9 @@ written by its PC app.
       \`{ "processes": <folder>, "commandLine": <pattern> }\` (on while a
       process under that folder, or whose command line matches that
       regular expression, runs; either or both), or \`{ "command": <check> }\`
-      (on while it exits with 0; run every 10 seconds).
+      (on while it exits with 0; run every 10 seconds). An optional
+      \`lgModeBeforeOff\` (\`5k2k\` or \`4k\`) sets the LG to that resolution
+      first when it's turned off (the LG monitor's switch).
     - \`app\`: an \`open\` command; running while a process is under its
       folder, or under \`processes\` if given (a \`*\` in it stands for any
       part of one folder's name). Closed by its \`close\` command if it has

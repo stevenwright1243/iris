@@ -82,6 +82,32 @@ describe('a switch', () => {
     });
   });
 
+  it('sets the LG to 5K2K before its off command when it says so', async () => {
+    const autopilot = {
+      ...(shortcutsIn(fake.folder) as { id: string }[]).find(
+        (each) => each.id === 'autopilot',
+      ),
+      lgModeBeforeOff: '5k2k',
+    };
+    await useShortcuts([autopilot]);
+    fake.lg = { ...fake.lg!, width: 3840, height: 2160 };
+    await send({ type: 'shortcut', shortcutId: 'autopilot', do: 'off' });
+    for (let i = 0; i < 100 && fake.starts.length === 0; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(fake.input).toEqual([{ resolution: [5120, 2160, 165] }]);
+    expect(fake.starts).toMatchObject([{ command: 'autopilot off' }]);
+    // Already at 5K2K: left alone.
+    fake.starts[0]!.exit(0);
+    fs.writeFileSync(path.join(fake.folder, 'autopilot.on'), '');
+    await waitUntil('autopilot', 'on');
+    await send({ type: 'shortcut', shortcutId: 'autopilot', do: 'off' });
+    for (let i = 0; i < 100 && fake.starts.length === 1; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(fake.input).toHaveLength(1);
+  });
+
   it('does nothing when asked for what it is already', async () => {
     await send({ type: 'shortcut', shortcutId: 'autopilot', do: 'on' });
     expect(fake.starts).toEqual([]);

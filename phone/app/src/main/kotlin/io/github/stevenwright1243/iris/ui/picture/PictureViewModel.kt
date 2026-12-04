@@ -68,12 +68,25 @@ class PictureViewModel(
     fun showHere() = session.showHere()
 
     // What fingers on the picture do (PictureTouch).
-    // In hover mode, a tap or long press only moves the PC's cursor there.
+    // In hover mode, a tap or long press only moves the PC's cursor there;
+    // in right-click mode, it right-clicks.
     override fun click(
         x: Double,
         y: Double,
         button: MouseButton,
-    ) = if (mutableHoverMode.value) session.hover(x, y) else session.click(x, y, button)
+    ) = when {
+        mutableHoverMode.value -> session.hover(x, y)
+        mutableRightClickMode.value -> session.click(x, y, MouseButton.Right)
+        else -> session.click(x, y, button)
+    }
+
+    // Right-click mode (the user's ask, 2026-12-03): taps right-click.
+    private val mutableRightClickMode = MutableStateFlow(false)
+    val rightClickMode = mutableRightClickMode.asStateFlow()
+
+    fun setRightClickMode(on: Boolean) {
+        mutableRightClickMode.value = on
+    }
 
     override fun pan(
         byX: Double,

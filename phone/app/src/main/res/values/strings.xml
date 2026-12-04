@@ -125,8 +125,13 @@
     <string name="full_screen">Full screen (F11)</string>
     <string name="drag_mode">Drag mode</string>
     <string name="hover_mode">Hover mode: taps move the cursor without clicking</string>
-    <string name="lg_4k">Set the LG to 4K, 3840×2160 at 165 Hz</string>
-    <string name="lg_5k2k">Set the LG to 5K2K, 5120×2160 at 165 Hz</string>
+    <string name="right_click_mode">Right-click mode: taps right-click</string>
+    <string name="lg_resolution">LG resolution</string>
+    <string name="lg_now_4k">4K now (3840×2160)</string>
+    <string name="lg_now_5k2k">5K2K now (5120×2160)</string>
+    <string name="lg_now_other">Not known yet</string>
+    <string name="lg_set_5k2k">Set to 5K2K</string>
+    <string name="lg_set_4k">Set to 4K</string>
     <!-- (Move up and Move down are the edit screen's, above.) -->
     <string name="move_up_left">Move up and left</string>
     <string name="move_up_right">Move up and right</string>

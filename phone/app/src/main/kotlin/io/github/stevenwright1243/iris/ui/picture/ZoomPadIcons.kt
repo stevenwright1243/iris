@@ -47,8 +47,13 @@ object ZoomPadIcons {
         lineIcon("fullScreen", "M10 10 4 4M4 9V4h5M14 10l6-6M15 4h5v5M10 14l-6 6M4 15v5h5M14 14l6 6M20 15v5h-5")
     val DragMode = lineIcon("dragMode", "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3")
     val MouseHold = lineIcon("mouseHold", "M12 6a4 4 0 0 1 4 4v5a4 4 0 0 1-8 0v-5a4 4 0 0 1 4-4zM12 9v2M3 3h18v18H3z")
-    val Res4k = lineIcon("res4k", "M2 12h7M6 9l3 3-3 3M22 12h-7M18 9l-3 3 3 3M12 6v12")
-    val Res5k2k = lineIcon("res5k2k", "M10 12H2M5 9l-3 3 3 3M14 12h8M19 9l3 3-3 3M12 6v12")
+
+    /** A mouse with its right button marked, for right-click mode. */
+    val RightClick =
+        lineIcon(
+            "rightClick",
+            "M12 3a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0V9a6 6 0 0 1 6-6zM6 10h12M12 3v7M14.5 5v3M16.5 6.5v2",
+        )
 
     /** A plain mouse pointer, for hover mode (moving the cursor without clicking). */
     val Hover = lineIcon("hover", "M6 3v15l4-3.5 2.8 6 2.6-1.2-2.8-5.8H18z")

@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -90,6 +91,7 @@ fun PictureScreen(
     var typed by rememberSaveable { mutableStateOf("") }
     val dragMode by viewModel.dragMode.collectAsStateWithLifecycle()
     val hoverMode by viewModel.hoverMode.collectAsStateWithLifecycle()
+    val rightClickMode by viewModel.rightClickMode.collectAsStateWithLifecycle()
     val scrollTaps = remember { ScrollTaps() }
     val lgMode by viewModel.lgMode.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
@@ -286,6 +288,8 @@ fun PictureScreen(
                             // 2026-12-03), out of the controls' way.
                             Folded(stringResource(R.string.picture_settings)) {
                                 PictureSettings(
+                                    lgMode = lgMode,
+                                    onLgMode = viewModel::setLgResolution,
                                     soundOn = soundOn,
                                     onSoundOn = viewModel::setSoundOn,
                                     lowLatency = lowLatency,
@@ -318,7 +322,7 @@ fun PictureScreen(
                         view,
                         viewModel::chooseView,
                         Modifier.padding(horizontal = 16.dp),
-                        left = leftGrid(viewModel, dragMode, hoverMode, scrollTaps, lgMode, pageSwitch),
+                        left = leftGrid(viewModel, dragMode, hoverMode, rightClickMode, scrollTaps, pageSwitch),
                         onMiddle = viewModel::centreOrWhole,
                     )
                     val vlcLabel = stringResource(R.string.key_vlc)
@@ -358,12 +362,36 @@ fun PictureScreen(
 // readout, in fixed-width type so its numbers line up.
 @Composable
 private fun PictureSettings(
+    lgMode: LgMode?,
+    onLgMode: (LgMode) -> Unit,
     soundOn: Boolean,
     onSoundOn: (Boolean) -> Unit,
     lowLatency: Boolean,
     onLowLatency: (Boolean) -> Unit,
     readout: List<String>?,
 ) {
+    // The LG's resolution (moved here from the zoom pad, the user's ask,
+    // 2026-12-03): what it's at, and a button for the other.
+    val toFiveKTwoK = lgMode == LgMode.FourK
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.lg_resolution)) },
+        supportingContent = {
+            Text(
+                stringResource(
+                    when (lgMode) {
+                        LgMode.FourK -> R.string.lg_now_4k
+                        LgMode.FiveKTwoK -> R.string.lg_now_5k2k
+                        null -> R.string.lg_now_other
+                    },
+                ),
+            )
+        },
+        trailingContent = {
+            FilledTonalButton(onClick = { onLgMode(if (toFiveKTwoK) LgMode.FiveKTwoK else LgMode.FourK) }) {
+                Text(stringResource(if (toFiveKTwoK) R.string.lg_set_5k2k else R.string.lg_set_4k))
+            }
+        },
+    )
     ListItem(
         headlineContent = { Text(stringResource(R.string.picture_sound)) },
         trailingContent = { Switch(checked = soundOn, onCheckedChange = onSoundOn) },
@@ -492,8 +520,8 @@ private fun leftGrid(
     viewModel: PictureViewModel,
     dragMode: Boolean,
     hoverMode: Boolean,
+    rightClickMode: Boolean,
     scrollTaps: ScrollTaps,
-    lgMode: LgMode?,
     pageSwitch: PageSwitch?,
 ): List<PadRow> {
     val hoverLabel = stringResource(R.string.hover_mode)
@@ -513,14 +541,11 @@ private fun leftGrid(
     val fullScreen: @Composable RowScope.() -> Unit = {
         PadButton(ZoomPadIcons.FullScreen, fullScreenLabel) { viewModel.pressKey(PictureKeyName.FullScreen) }
     }
-    // One button for the LG's resolution, showing what a tap does: at 4K it
-    // widens the LG to 5K2K, at 5K2K (or any other size) it narrows it to 4K.
-    val toFiveKTwoK = lgMode == LgMode.FourK
-    val resolutionLabel = stringResource(if (toFiveKTwoK) R.string.lg_5k2k else R.string.lg_4k)
-    val resolution: @Composable RowScope.() -> Unit = {
-        PadButton(if (toFiveKTwoK) ZoomPadIcons.Res5k2k else ZoomPadIcons.Res4k, resolutionLabel) {
-            viewModel.setLgResolution(if (toFiveKTwoK) LgMode.FiveKTwoK else LgMode.FourK)
-        }
+    // Right-click mode, top left (in the LG's resolution button's place, which
+    // moved to the panel's settings; the user's ask, 2026-12-03).
+    val rightClickLabel = stringResource(R.string.right_click_mode)
+    val rightClick: @Composable RowScope.() -> Unit = {
+        PadSwitch(ZoomPadIcons.RightClick, rightClickLabel, rightClickMode, onChange = viewModel::setRightClickMode)
     }
     // None while the PC is out of reach, or has none for this page.
     val shortcutSwitch: (@Composable RowScope.() -> Unit)? =
@@ -528,7 +553,7 @@ private fun leftGrid(
             { PadSwitch(ZoomPadIcons.Mic, switch.name, switch.on, switch.canTap) { viewModel.pageShortcut.tap() } }
         }
     return listOf(
-        listOf(resolution, null, scrollUp),
+        listOf(rightClick, null, scrollUp),
         listOf(hover, drag, fullScreen),
         listOf(shortcutSwitch, null, scrollDown),
     )

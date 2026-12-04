@@ -29,6 +29,7 @@
     "folder": "C:\\AI\\Personal\\rgb-toggle",
     "on": "C:\\Users\\steve\\AppData\\Local\\Python\\pythoncore-3.14-64\\pythonw.exe rgb.pyw lg",
     "off": "C:\\Users\\steve\\AppData\\Local\\Python\\pythoncore-3.14-64\\pythonw.exe rgb.pyw lg",
+    "lgModeBeforeOff": "5k2k",
     "isOn": {
       "command": "C:\\Users\\steve\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe -c \"import lg_screen, sys; sys.exit(0 if lg_screen.is_on() else 1)\""
     },
