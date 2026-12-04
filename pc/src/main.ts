@@ -2,7 +2,7 @@
 // a page can't (files, other processes, the network). Each window's page runs
 // in its own renderer process and reaches main only through preload.ts.
 // See: https://www.electronjs.org/docs/latest/tutorial/process-model
-import { app, BrowserWindow, ipcMain, nativeImage } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage, screen } from 'electron';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +17,12 @@ import { LG_PUT_BACK_MS, startServer } from './server';
 import { VIDEOS_FOLDER } from './video-library';
 import { watchVlcVideos } from './vlc-watch';
 import { settingsWindowCalls } from './settings-window-calls';
+import { keepTaskbarAutoHiding } from './taskbar-watch';
+import {
+  reapplyTaskbarAutoHide,
+  taskbarAutoHides,
+  taskbarWantsAutoHide,
+} from './win32';
 import { createTray, openFolder } from './tray';
 // The window's icon (the packaged .exe has it too, from forge.config.mts;
 // this one also shows in development). `?inline`: see tray.ts.
@@ -168,10 +174,30 @@ app.whenReady().then(() => {
     }
   });
 
+  // The LG's taskbar kept auto-hiding through screen changes.
+  const stopWatchingTaskbar = keepTaskbarAutoHiding(
+    {
+      wantsAutoHide: taskbarWantsAutoHide,
+      autoHides: taskbarAutoHides,
+      reapplyAutoHide: reapplyTaskbarAutoHide,
+    },
+    (listener) => {
+      screen.on('display-added', listener);
+      screen.on('display-removed', listener);
+      screen.on('display-metrics-changed', listener);
+      return () => {
+        screen.off('display-added', listener);
+        screen.off('display-removed', listener);
+        screen.off('display-metrics-changed', listener);
+      };
+    },
+  );
+
   app.on('will-quit', () => {
     // Not waited for: Electron doesn't wait here, and the process ending
     // closes whatever's left.
     stopWatchingVlc();
+    stopWatchingTaskbar();
     void server.close();
     core.close();
     windows.close();

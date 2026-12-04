@@ -703,6 +703,112 @@ export const monitorScaleAt = (x: number, y: number) => {
   return GetDpiForMonitor(monitor, 0, dpi, [0]) === 0 ? dpi[0]! / 96 : 1;
 };
 
+// --- The taskbar's auto-hide (taskbar-watch.ts) --------------------------------
+// The taskbar is an "app bar": SHAppBarMessage asks Explorer about it and
+// changes it. Each edge of each monitor has room for one auto-hiding bar.
+
+const shell32 = koffi.load('shell32.dll');
+const APPBARDATA = koffi.struct('APPBARDATA', {
+  cbSize: 'uint32_t',
+  hWnd: 'intptr_t',
+  uCallbackMessage: 'uint32_t',
+  uEdge: 'uint32_t',
+  rc: RECT,
+  lParam: 'intptr_t',
+});
+const SHAppBarMessage = shell32.func(
+  'uintptr_t __stdcall SHAppBarMessage(uint32_t dwMessage, _Inout_ APPBARDATA *pData)',
+);
+const FindWindow = user32.func(
+  'intptr_t __stdcall FindWindowW(const char16_t *lpClassName, const char16_t *lpWindowName)',
+);
+const ABM_GETSTATE = 4;
+const ABM_GETTASKBARPOS = 5;
+const ABM_SETSTATE = 10;
+// The auto-hiding bar on one edge of the monitor a rectangle is on.
+const ABM_GETAUTOHIDEBAREX = 11;
+const ABS_AUTOHIDE = 1;
+
+// Sends Explorer one app-bar message; answers its reply and the data, which
+// some messages fill in.
+const appBarMessage = (
+  message: number,
+  given: { hWnd?: number; uEdge?: number; rc?: WinRect; lParam?: number } = {},
+) => {
+  const data = {
+    cbSize: koffi.sizeof(APPBARDATA),
+    hWnd: 0,
+    uCallbackMessage: 0,
+    uEdge: 0,
+    rc: { left: 0, top: 0, right: 0, bottom: 0 },
+    lParam: 0,
+    ...given,
+  };
+  const reply = Number(SHAppBarMessage(message, data));
+  return { reply, data };
+};
+
+// The main monitor's taskbar (each other monitor's is a
+// Shell_SecondaryTrayWnd); 0 while Explorer is restarting.
+const mainTaskbar = () => Number(FindWindow('Shell_TrayWnd', null));
+
+const RegGetValue = advapi32.func(
+  'long __stdcall RegGetValueW(intptr_t hkey, const char16_t *lpSubKey, const char16_t *lpValue, uint32_t dwFlags, uint32_t *pdwType, _Inout_ uint8_t *pvData, _Inout_ uint32_t *pcbData)',
+);
+// HKEY_CURRENT_USER: Windows' 0x80000001, widened with its sign as Windows does.
+const HKEY_CURRENT_USER = -0x7fffffff;
+const RRF_RT_REG_BINARY = 0x8;
+
+/**
+ * Whether Windows' taskbar setting asks for auto-hide: the 9th byte of
+ * StuckRects3's Settings has bit 1 set. It keeps the user's choice even after
+ * Explorer has stopped hiding the taskbar on its own (seen 2026-12-04).
+ */
+export const taskbarWantsAutoHide = (): boolean => {
+  const settings = new Uint8Array(64);
+  const size = [settings.length];
+  const failed = RegGetValue(
+    HKEY_CURRENT_USER,
+    'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRects3',
+    'Settings',
+    RRF_RT_REG_BINARY,
+    null,
+    settings,
+    size,
+  );
+  return failed === 0 && size[0]! > 8 && (settings[8]! & 1) !== 0;
+};
+
+/**
+ * Whether the main taskbar auto-hides now and is the auto-hiding bar on its
+ * own monitor's edge (true when there's no taskbar to look at).
+ */
+export const taskbarAutoHides = (): boolean => {
+  const taskbar = mainTaskbar();
+  if (taskbar === 0) {
+    return true;
+  }
+  if ((appBarMessage(ABM_GETSTATE).reply & ABS_AUTOHIDE) === 0) {
+    return false;
+  }
+  const { data } = appBarMessage(ABM_GETTASKBARPOS, { hWnd: taskbar });
+  const holder = appBarMessage(ABM_GETAUTOHIDEBAREX, {
+    uEdge: data.uEdge,
+    rc: data.rc,
+  }).reply;
+  return holder === taskbar;
+};
+
+/** Turns the taskbar's auto-hide off and on again, so Explorer files it afresh. */
+export const reapplyTaskbarAutoHide = () => {
+  const taskbar = mainTaskbar();
+  if (taskbar === 0) {
+    return;
+  }
+  appBarMessage(ABM_SETSTATE, { hWnd: taskbar, lParam: 0 });
+  appBarMessage(ABM_SETSTATE, { hWnd: taskbar, lParam: ABS_AUTOHIDE });
+};
+
 /** Whether a process runs as admin ("elevated"); null if Windows won't say. */
 export const isElevated = (processId: number): boolean | null => {
   const handle = Number(
