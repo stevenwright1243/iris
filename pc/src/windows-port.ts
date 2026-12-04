@@ -265,7 +265,8 @@ export interface WindowsPort {
   folderExists(folder: string): boolean;
   /**
    * The files selected in the File Explorer window in focus (its tab in
-   * front), full paths in the order it shows them, folders left out;
+   * front), full paths in the Shell's order (the focused one first, not
+   * the order shown), folders left out;
    * undefined when no File Explorer window has focus.
    */
   explorerSelection(): Promise<string[] | undefined>;

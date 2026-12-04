@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { nameOf, sameProgram } from './app-windows';
-import { folderName, folderPath } from './explorer-folder';
+import { folderName, folderPath, inWatchOrder } from './explorer-folder';
 import { pressesWith, type KeyPress } from './keys';
 import type { VideoLibrary } from './video-library';
 import type { VlcState } from './vlc';
@@ -494,14 +494,15 @@ export const appControls = (
 
   // File Explorer's Play selected in VLC (the user's ask, 2026-12-04): the
   // files selected there, read in their turn after any tap before, played
-  // in the order File Explorer shows them (the first now, the rest queued,
-  // as the video library's are).
+  // in watch order, by name (the first now, the rest queued, as the video
+  // library's are).
   const playExplorerSelection = async () => {
-    const files = await inTurn(
+    const selected = await inTurn(
       "Reading File Explorer's selection",
       () => windows.explorerSelection(),
       undefined,
     );
+    const files = selected && inWatchOrder(selected);
     if (!files) {
       notify('No File Explorer window is in focus');
     } else if (files.length === 0) {

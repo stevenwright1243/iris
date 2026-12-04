@@ -226,10 +226,12 @@ describe("File Explorer's menu", () => {
     expect(await inputRecords(1)).toEqual([{ explorer: TORRENTS }]);
   });
 
-  it("plays File Explorer's selection in VLC, in its order", async () => {
+  it("plays File Explorer's selection in VLC, in watch order", async () => {
     const viewer = await openViewer();
-    const episodes = [1, 2, 3].map((n) => `${GURREN}\\Episode ${n}.mkv`);
-    fake.explorerSelection = episodes;
+    const episodes = [2, 3, 10].map((n) => `${GURREN}\\Episode ${n}.mkv`);
+    // As File Explorer gives a Shift-click from episode 2 to 10: the
+    // focused (last) one first.
+    fake.explorerSelection = [episodes[2]!, episodes[0]!, episodes[1]!];
     viewer.send(example('picture-play-explorer-selection.json'));
     expect(await viewer.next()).toEqual(
       notice('Playing in VLC, 2 more queued'),

@@ -32,8 +32,8 @@ const TABS = [
   'return null; }',
   'public static string Folder(long hwnd) { object tab = Front(hwnd); if (tab == null) return "none"; try { return "path " + (string)Get(Get(Get(Get(tab, "Document"), "Folder"), "Self"), "Path"); } catch (Exception e) { return "error " + e.Message; } }',
   'public static string Open(long hwnd, string path) { object tab = Front(hwnd); if (tab == null) return "none"; try { Call(tab, "Navigate2", path); return "ok"; } catch (Exception e) { return "error " + e.Message; } }',
-  // The files selected, one `file <path>` line each, in the order the
-  // folder shows them (folders left out).
+  // The files selected, one `file <path>` line each, in the Shell's order
+  // (the focused one first; folders left out).
   'public static string Selected(long hwnd) { object tab = Front(hwnd); if (tab == null) return "none"; try { object items = Call(Get(tab, "Document"), "SelectedItems"); int count = (int)Get(items, "Count"); var lines = new System.Text.StringBuilder("selected\\n");',
   'for (int i = 0; i < count; i++) { object item = Call(items, "Item", i); if (item == null || (bool)Get(item, "IsFolder")) continue; lines.Append("file ").Append((string)Get(item, "Path")).Append("\\n"); }',
   'return lines.ToString(); } catch (Exception e) { return "error " + e.Message; } } } }',
@@ -73,6 +73,19 @@ export const filesIn = (answer: string) =>
   /^selected$/m.test(answer)
     ? [...answer.matchAll(/^file (.+)$/gm)].map((found) => found[1]!.trim())
     : undefined;
+
+// Names compared as people read them: numbers by value ("Episode 2"
+// before "Episode 10"), case ignored.
+const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+
+/**
+ * Files in watch order: by folder, then name, numbers by value. File
+ * Explorer gives its selection with the focused file first (after a
+ * Shift-click down a series, the last episode; the user found it starting
+ * with that one, 2026-12-04), not in the order it shows them.
+ */
+export const inWatchOrder = (files: string[]) =>
+  files.toSorted((one, other) => byName.compare(one, other));
 
 /** The folder in the class's answer to `explorerFolderCommand`, if any. */
 export const folderIn = (answer: string) => {

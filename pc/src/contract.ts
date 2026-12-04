@@ -953,7 +953,7 @@ export interface PictureOpenExplorerFolder {
 
 /**
  * Plays the files selected in the File Explorer window in focus in VLC, in
- * the order File Explorer shows them: the first now, the rest queued.
+ * watch order (by name, numbers by value): the first now, the rest queued.
  */
 export interface PicturePlayExplorerSelection {
   type: 'playExplorerSelection';
