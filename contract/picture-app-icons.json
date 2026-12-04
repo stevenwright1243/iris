@@ -1,0 +1,9 @@
+{
+  "type": "appIcons",
+  "icons": {
+    "chrome": "aWNvbiAwIG9mIEM6XFByb2dyYW0gRmlsZXNcR29vZ2xlXENocm9tZVxBcHBsaWNhdGlvblxjaHJvbWUuZXhl",
+    "discord": "aWNvbiAwIG9mIEM6XFVzZXJzXG1lXEFwcERhdGFcTG9jYWxcRGlzY29yZFxhcHAtMS4wLjkyNzBcRGlzY29yZC5leGU=",
+    "explorer": null,
+    "vlc": null
+  }
+}

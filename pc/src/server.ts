@@ -15,6 +15,7 @@
 // the one viewer on `/picture` and the picture sender (picture.ts), and the
 // viewer's clicks and keys to picture-input.ts.
 import http from 'node:http';
+import path from 'node:path';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { commandIn, replyTo } from './commands';
@@ -30,7 +31,9 @@ import {
 import { pictureInputs } from './picture-input';
 import { appControls, type AppControlsOptions } from './quadrant-apps';
 import { watchFocusedApp } from './focused-app';
+import { nameOf } from './app-windows';
 import { videoLibrary } from './video-library';
+import { VLC } from './vlc';
 import type { PixelRect, TailnetDevice, WindowsPort } from './windows-port';
 
 /** Whether, and where, the server is listening; the tray shows it. */
@@ -337,8 +340,31 @@ export const startServer = ({
     appOptions,
   );
 
-  // The app in focus, for the phone's app button, once the viewer asks.
-  const focusWatch = watchFocusedApp(windows, toViewer, focusEveryMs);
+  // The app in focus, for the phone's app button, once the viewer asks;
+  // and the logos of the apps with menus, from their programs: one open
+  // now or a quadrant's app (Chrome: else the one installed; VLC: else
+  // where it installs; File Explorer: Windows').
+  const programNamed = (name: string) =>
+    windows
+      .openPrograms()
+      .find((each) => nameOf(each.exe).toLowerCase() === name)?.exe ??
+    Object.values(core.quadrantApps()).find(
+      (app) => app && nameOf(app.exe).toLowerCase() === name,
+    )?.exe;
+  const focusWatch = watchFocusedApp(
+    windows,
+    toViewer,
+    () => ({
+      chrome: programNamed('chrome') ?? windows.installedChrome(),
+      discord: programNamed('discord'),
+      explorer: path.win32.join(
+        process.env.SystemRoot ?? 'C:\\Windows',
+        'explorer.exe',
+      ),
+      vlc: programNamed('vlc') ?? VLC,
+    }),
+    focusEveryMs,
+  );
 
   // The zoom pad's resolution buttons. After the LG's resolution changes,
   // the picture starts afresh, captured at the new size.

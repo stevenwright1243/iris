@@ -5,9 +5,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { VLC } from './vlc';
 import {
   aProcess,
   CHROME,
+  DISCORD,
   example,
   fake,
   inputRecords,
@@ -38,6 +40,24 @@ const folders = (list: string[], recent: string[] = []) => ({
   folders: list,
   recent,
 });
+// The logos of the apps with menus: the fake port's made-up icons of
+// Chrome and Discord (open), Windows' File Explorer, and VLC where it
+// installs.
+const EXPLORER = path.win32.join(
+  process.env.SystemRoot ?? 'C:\\Windows',
+  'explorer.exe',
+);
+const icon = (exe: string) =>
+  Buffer.from(`icon 0 of ${exe}`).toString('base64');
+const logos = {
+  type: 'appIcons',
+  icons: {
+    chrome: icon(CHROME.exe),
+    discord: icon(DISCORD.exe),
+    explorer: icon(EXPLORER),
+    vlc: icon(VLC),
+  },
+};
 const DESKTOP = STARTING_FOLDERS[0]!;
 const TORRENTS = STARTING_FOLDERS[1]!;
 
@@ -71,10 +91,11 @@ const savedFolders = () =>
   ).explorerFolders;
 
 describe('the app in focus', () => {
-  it('is told once asked, with its icon, and again when it changes', async () => {
+  it('is told once asked, with its icon, then the logos, and again when it changes', async () => {
     const viewer = await openViewer();
     viewer.send({ type: 'watchFocusedApp' });
     expect(await viewer.next()).toEqual(example('picture-focused-app.json'));
+    expect(await viewer.next()).toEqual(logos);
     fake.focusedProgram = { name: 'chrome', exe: CHROME.exe };
     expect(await viewer.next()).toEqual({
       type: 'focusedApp',
@@ -95,11 +116,18 @@ describe('the app in focus', () => {
     const viewer = await openViewer();
     viewer.send({ type: 'watchFocusedApp' });
     await viewer.next();
+    await viewer.next();
     fake.focusedProgram = undefined;
     await viewer.next();
     fake.focusedProgram = { name: 'Discord', exe: fake.programs[1]!.exe };
     expect(await viewer.next()).toEqual(example('picture-focused-app.json'));
-    expect(fake.iconRequests).toHaveLength(1);
+    // Discord's, then Chrome's, File Explorer's and VLC's for the logos.
+    expect(fake.iconRequests.map(({ file }) => file)).toEqual([
+      DISCORD.exe,
+      CHROME.exe,
+      EXPLORER,
+      VLC,
+    ]);
   });
 
   it("isn't told unless the viewer asks", async () => {

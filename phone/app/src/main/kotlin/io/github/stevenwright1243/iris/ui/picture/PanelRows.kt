@@ -106,7 +106,7 @@ fun ChromeMenu(
     var name by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(Unit) { actions.askChromeGpu() }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.chrome), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        MenuTitle(AppMenu.Chrome, stringResource(R.string.chrome), Modifier.weight(1f))
         OutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) }
     }
     // Graphics acceleration (the user's ask, 2026-12-04): what it is, and a

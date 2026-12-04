@@ -3,8 +3,15 @@
 // addresses, File Explorer's folders, VLC's panel). Once the viewer asks,
 // the PC app looks every few hundred milliseconds (a look is a couple of
 // Win32 calls) and tells it whenever the app changes, with its icon (made
-// once per program, then kept).
-import type { PictureFocusedApp } from './contract';
+// once per program, then kept); and, once, the logos of the apps with
+// menus (Chrome, Discord, File Explorer, VLC: their programs' own icons),
+// for those menus' buttons (the user's ask, 2026-12-04).
+import {
+  LOGO_APPS,
+  type LogoApp,
+  type PictureAppIcons,
+  type PictureFocusedApp,
+} from './contract';
 import type { WindowsPort } from './windows-port';
 
 /** How often the app in focus is looked at. */
@@ -21,7 +28,9 @@ export interface FocusedAppWatch {
 
 export const watchFocusedApp = (
   windows: Pick<WindowsPort, 'focusedProgram' | 'iconPng'>,
-  toViewer: (message: PictureFocusedApp) => void,
+  toViewer: (message: PictureFocusedApp | PictureAppIcons) => void,
+  // Each app with a menu's program, if it's found, for its logo.
+  logoExes: () => Record<LogoApp, string | undefined>,
   everyMs = FOCUS_EVERY_MS,
 ): FocusedAppWatch => {
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -62,12 +71,27 @@ export const watchFocusedApp = (
     }
   };
 
-  const lookOnce = () => {
+  // The logos of the apps with menus, from their programs (made once each,
+  // as the app in focus's are).
+  const sendLogos = async () => {
+    const exes = logoExes();
+    const logos = {} as PictureAppIcons['icons'];
+    for (const app of LOGO_APPS) {
+      const exe = exes[app];
+      logos[app] = exe ? await iconOf(exe) : null;
+    }
+    if (timer) {
+      toViewer({ type: 'appIcons', icons: logos });
+    }
+  };
+
+  // `first`: the look a viewer's ask starts, followed by the logos.
+  const lookOnce = (first = false) => {
     if (looking) {
       return;
     }
     looking = true;
-    void look()
+    void (first ? look().then(sendLogos) : look())
       .catch((error: unknown) =>
         console.error('Looking at the app in focus went wrong:', error),
       )
@@ -86,7 +110,7 @@ export const watchFocusedApp = (
       stop();
       told = undefined;
       timer = setInterval(lookOnce, everyMs);
-      lookOnce();
+      lookOnce(true);
     },
     stop,
   };

@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,7 +49,7 @@ fun DiscordMenu(
 ) = Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     LaunchedEffect(Unit) { actions.askDiscord() }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.discord), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        MenuTitle(AppMenu.Discord, stringResource(R.string.discord), Modifier.weight(1f))
         OutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) }
     }
     if (voice?.found == false) {
@@ -74,20 +76,26 @@ fun DiscordMenu(
     }
     Text(stringResource(R.string.discord_go_live), style = MaterialTheme.typography.titleMedium)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pad(stringResource(R.string.chrome)) { then(DiscordAction.GoLiveChrome) }
-        Pad(stringResource(R.string.vlc)) { then(DiscordAction.GoLiveVlc) }
+        Pad(stringResource(R.string.chrome), logo = AppMenu.Chrome) { then(DiscordAction.GoLiveChrome) }
+        Pad(stringResource(R.string.vlc), logo = AppMenu.Vlc) { then(DiscordAction.GoLiveVlc) }
     }
 }
 
-// One of the menu's buttons, half the row, filled while [lit].
+// One of the menu's buttons, half the row, filled while [lit], with an
+// app's [logo] before its words if given.
 @Composable
 private fun RowScope.Pad(
     words: String,
     lit: Boolean = false,
+    logo: AppMenu? = null,
     onClick: () -> Unit,
 ) {
     val colors = if (lit) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()
     Button(onClick = onClick, colors = colors, shape = SHAPE, modifier = Modifier.weight(1f).height(48.dp)) {
+        if (logo != null) {
+            AppLogo(logo)
+            Spacer(Modifier.width(8.dp))
+        }
         Text(words, textAlign = TextAlign.Center, maxLines = 1)
     }
 }

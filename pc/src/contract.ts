@@ -888,9 +888,24 @@ export interface PictureFocusedApp {
   icon: string | null;
 }
 
+/** The apps whose logos the phone shows on their menus' buttons. */
+export const LOGO_APPS = ['chrome', 'discord', 'explorer', 'vlc'] as const;
+export type LogoApp = (typeof LOGO_APPS)[number];
+
+/**
+ * The logos of the apps with menus, each its program's icon as a PNG in
+ * base64 (null if it isn't installed or has none), once the viewer asks
+ * for the app in focus, for their menus' buttons.
+ */
+export interface PictureAppIcons {
+  type: 'appIcons';
+  icons: Record<LogoApp, string | null>;
+}
+
 /**
  * Asks the PC app to tell the viewer the app in focus now (`focusedApp`),
- * and from then on whenever it changes, while it's the viewer.
+ * and from then on whenever it changes, while it's the viewer; the apps'
+ * logos (`appIcons`) come once, after the first.
  */
 export interface PictureWatchFocusedApp {
   type: 'watchFocusedApp';
@@ -1082,6 +1097,7 @@ export type PictureFromPc =
   | QuadrantChoices
   | PictureFocusedWindow
   | PictureFocusedApp
+  | PictureAppIcons
   | PictureExplorerFolders
   | PictureDiscordVoice
   | PictureChromeGpu

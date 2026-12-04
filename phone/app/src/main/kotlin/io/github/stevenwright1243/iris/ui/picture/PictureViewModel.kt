@@ -225,6 +225,7 @@ class PictureViewModel(
     // The app button: the app in focus on the PC, and File Explorer's menu,
     // whose folders can be picked with the phone's folder browser.
     val focusedApp = session.focusedApp
+    val appLogos = session.appLogos
     val explorerFolders = session.explorerFolders
     val folderBrowser = FolderBrowser(pcLink, viewModelScope)
 

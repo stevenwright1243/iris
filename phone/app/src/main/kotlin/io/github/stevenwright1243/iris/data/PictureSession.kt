@@ -283,6 +283,8 @@ class PictureSession(
     // and File Explorer's menu of folder shortcuts.
     private val mutableFocusedApp = MutableStateFlow(PictureFocusedApp())
     val focusedApp: StateFlow<PictureFocusedApp> = mutableFocusedApp.asStateFlow()
+    private val mutableAppLogos = MutableStateFlow(AppLogos())
+    val appLogos: StateFlow<AppLogos> = mutableAppLogos.asStateFlow()
     private val mutableExplorerFolders = MutableStateFlow<PictureExplorerFolders?>(null)
     val explorerFolders: StateFlow<PictureExplorerFolders?> = mutableExplorerFolders.asStateFlow()
 
@@ -440,6 +442,10 @@ class PictureSession(
 
             is PictureExplorerFolders -> {
                 mutableExplorerFolders.value = message
+            }
+
+            is PictureAppIcons -> {
+                mutableAppLogos.value = message.icons
             }
 
             is PictureDiscordVoice -> {

@@ -21,6 +21,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,8 +34,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.data.AppLogos
 import io.github.stevenwright1243.iris.data.PictureExplorerFolders
 import io.github.stevenwright1243.iris.data.PictureFocusedApp
 
@@ -56,6 +59,53 @@ fun appMenuFor(name: String?): AppMenu? =
         else -> null
     }
 
+/**
+ * The apps with menus' logos (their programs' own icons, from the PC), for
+ * their menus' buttons; provided by the Picture page.
+ */
+val LocalAppLogos = compositionLocalOf { AppLogos() }
+
+/** [menu]'s app's logo, as the PC sent it (base64), if it did. */
+fun AppLogos.of(menu: AppMenu): String? =
+    when (menu) {
+        AppMenu.Chrome -> chrome
+        AppMenu.Explorer -> explorer
+        AppMenu.Vlc -> vlc
+        AppMenu.Discord -> discord
+    }
+
+/** A PNG in base64, decoded once; null if there's none or it's broken. */
+@Composable
+fun rememberIcon(base64: String?): ImageBitmap? =
+    remember(base64) {
+        base64?.let { text ->
+            runCatching {
+                val bytes = Base64.decode(text, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+
+/** [menu]'s app's logo, [size] square; nothing until the PC has sent it. */
+@Composable
+fun AppLogo(
+    menu: AppMenu,
+    size: Dp = 24.dp,
+) {
+    rememberIcon(LocalAppLogos.current.of(menu))?.let { Image(it, contentDescription = null, Modifier.size(size)) }
+}
+
+/** A menu's title: its app's logo, then [words]. */
+@Composable
+fun MenuTitle(
+    menu: AppMenu,
+    words: String,
+    modifier: Modifier = Modifier,
+) = Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    AppLogo(menu, 32.dp)
+    Text(words, style = MaterialTheme.typography.titleLarge)
+}
+
 // Greyed out: the icon's colours drained, and faded as a disabled button's
 // content is.
 private val GREY = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
@@ -71,16 +121,11 @@ fun RowScope.AppKey(
     onOpen: (AppMenu) -> Unit,
 ) {
     val menu = appMenuFor(app.name)
-    // Decoded once per icon. (`runCatching`: a broken one shows no icon.)
-    val icon: ImageBitmap? =
-        remember(app.icon) {
-            app.icon?.let { text ->
-                runCatching {
-                    val bytes = Base64.decode(text, Base64.DEFAULT)
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-                }.getOrNull()
-            }
-        }
+    // The app's logo for one with a menu (the user's ask, 2026-12-04: Chrome's,
+    // Discord's, File Explorer's folder, VLC's cone), else its own icon.
+    val logo = rememberIcon(menu?.let { LocalAppLogos.current.of(it) })
+    val own = rememberIcon(app.icon)
+    val icon = logo ?: own
     val label =
         when {
             app.name == null -> stringResource(R.string.app_button_nothing)
@@ -152,7 +197,7 @@ fun ExplorerMenu(
 ) = Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     LaunchedEffect(Unit) { actions.askExplorerFolders() }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.file_explorer), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        MenuTitle(AppMenu.Explorer, stringResource(R.string.file_explorer), Modifier.weight(1f))
         OutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) }
     }
     val open = { folder: String ->

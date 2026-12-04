@@ -90,7 +90,7 @@ fun VlcPanel(
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(GAP)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.vlc), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            MenuTitle(AppMenu.Vlc, stringResource(R.string.vlc), Modifier.weight(1f))
             if (!showLibrary) {
                 OutlinedButton(onClick = {
                     actions.askLibrary()

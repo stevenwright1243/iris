@@ -225,7 +225,10 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   keyboard focus on the PC (its `name` without `.exe`, its `exe`, and its
   `icon` as a PNG in base64, null if it has none; all null with no app in
   focus, the taskbar and the desktop counting as none), and again whenever
-  that changes, while it's the viewer. The menus (their messages answered
+  that changes, while it's the viewer. After the first, once,
+  `picture-app-icons.json`: the logos of the apps with menus (`chrome`,
+  `discord`, `explorer`, `vlc`), each its program's icon as a PNG in
+  base64 (null if not found), for their menus' buttons. The menus (their messages answered
   with notices, as the LG's apps' are):
   - Chrome's: the web addresses above (`picture-open-web-address.json`),
     and its graphics acceleration: `{"type":"askChromeGpu"}` is answered

@@ -34,6 +34,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -185,235 +186,239 @@ fun PictureScreen(
     LaunchedEffect(inTheater) {
         if (inTheater) scroll.scrollTo(0)
     }
-    BoxWithConstraints(modifier) {
-        // Theater in a window too short for the picture's own place (split
-        // screen; the user's ask, 2026-12-03): it fills the window's width
-        // until it would be too tall, then the window's height, centred
-        // both ways. With room, it stays at Hermit Purple's place (the
-        // user's choice).
-        val window = DpSize(maxWidth, maxHeight)
-        val atOwnPlace = maxWidth / 3 + maxWidth / shape <= maxHeight
-        val theaterSize =
-            if (inTheater && !atOwnPlace) {
-                val width = minOf(window.width, window.height * shape)
-                DpSize(width, width / shape)
-            } else {
-                null
-            }
-        if (inTheater) TheaterBackdrop(picture, Modifier.matchParentSize())
-        PictureScaffold(
-            inTheater = inTheater,
-            snackbar = snackbar,
-        ) { innerPadding ->
-            // No top padding: the page starts at the screen's very top, under
-            // the status bar, so the picture can sit where Hermit Purple's did.
-            Column(
-                Modifier
-                    .padding(bottom = innerPadding.calculateBottomPadding())
-                    .verticalScroll(scroll, enabled = !floating && !inTheater),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                // Above the picture, as in Hermit Purple: a space a third of
-                // the screen's width tall (the user's ask, 2026-12-03: the
-                // picture's top exactly where Hermit Purple's is, which is
-                // where their mobile novels app shows its game), with the
-                // quadrant row at its foot. None while floating; in theater
-                // in a short window, the space that centres the picture
-                // (less the column's spacing below it).
-                if (theaterSize != null) {
-                    Spacer(Modifier.height(((window.height - theaterSize.height) / 2 - 8.dp).coerceAtLeast(0.dp)))
-                } else if (!floating) {
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val width = maxWidth
-                        Box(
-                            Modifier.fillMaxWidth().height(width / 3).then(hidden),
-                            contentAlignment = Alignment.BottomCenter,
-                        ) {
-                            QuadrantRow(
-                                view = view,
-                                panelOpen = panelOpen,
-                                onQuadrant = viewModel::bringQuadrantApp,
-                                onWhole = viewModel::showWholeLg,
-                                onMaximize = viewModel::maximize,
-                                onPanel = { open ->
-                                    if (open) viewModel.askQuadrantChoices()
-                                    panelOpen = open
-                                    appMenu = null
-                                },
-                                // The gap to the picture is Hermit Purple's, 4%
-                                // of the width, less the column's own spacing.
-                                modifier =
-                                    Modifier
-                                        .padding(horizontal = 16.dp)
-                                        .padding(bottom = (width * 0.04f - 8.dp).coerceAtLeast(0.dp)),
-                            )
-                        }
-                    }
+    // The apps with menus' logos, for their menus' buttons.
+    val appLogos by viewModel.appLogos.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalAppLogos provides appLogos) {
+        BoxWithConstraints(modifier) {
+            // Theater in a window too short for the picture's own place (split
+            // screen; the user's ask, 2026-12-03): it fills the window's width
+            // until it would be too tall, then the window's height, centred
+            // both ways. With room, it stays at Hermit Purple's place (the
+            // user's choice).
+            val window = DpSize(maxWidth, maxHeight)
+            val atOwnPlace = maxWidth / 3 + maxWidth / shape <= maxHeight
+            val theaterSize =
+                if (inTheater && !atOwnPlace) {
+                    val width = minOf(window.width, window.height * shape)
+                    DpSize(width, width / shape)
+                } else {
+                    null
                 }
-                // Fingers on the picture go to the page's state holder, but a
-                // tap also starts the typing box afresh: typing after it goes
-                // somewhere new. (`by viewModel`: everything else is passed on.)
-                val touch =
-                    remember(viewModel) {
-                        object : PictureTouchActions by viewModel {
-                            override fun click(
-                                x: Double,
-                                y: Double,
-                                button: MouseButton,
+            if (inTheater) TheaterBackdrop(picture, Modifier.matchParentSize())
+            PictureScaffold(
+                inTheater = inTheater,
+                snackbar = snackbar,
+            ) { innerPadding ->
+                // No top padding: the page starts at the screen's very top, under
+                // the status bar, so the picture can sit where Hermit Purple's did.
+                Column(
+                    Modifier
+                        .padding(bottom = innerPadding.calculateBottomPadding())
+                        .verticalScroll(scroll, enabled = !floating && !inTheater),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    // Above the picture, as in Hermit Purple: a space a third of
+                    // the screen's width tall (the user's ask, 2026-12-03: the
+                    // picture's top exactly where Hermit Purple's is, which is
+                    // where their mobile novels app shows its game), with the
+                    // quadrant row at its foot. None while floating; in theater
+                    // in a short window, the space that centres the picture
+                    // (less the column's spacing below it).
+                    if (theaterSize != null) {
+                        Spacer(Modifier.height(((window.height - theaterSize.height) / 2 - 8.dp).coerceAtLeast(0.dp)))
+                    } else if (!floating) {
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val width = maxWidth
+                            Box(
+                                Modifier.fillMaxWidth().height(width / 3).then(hidden),
+                                contentAlignment = Alignment.BottomCenter,
                             ) {
-                                viewModel.click(x, y, button)
-                                typed = ""
-                            }
-                        }
-                    }
-                // Leaving the app floats the picture only in theater (the
-                // user's ask, 2026-12-03).
-                PictureView(
-                    picture,
-                    state,
-                    view,
-                    viewModel::showHere,
-                    touch,
-                    dragMode,
-                    floats = theater,
-                    shape = shape,
-                    onShape = { shape = it },
-                    size = theaterSize,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
-                if (floating) return@Column
-                Column(hidden, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // The panel takes the controls' place, never the picture's, so
-                    // the LG stays in sight (as in Hermit Purple).
-                    if (panelOpen) {
-                        QuadrantPanel(
-                            choices = quadrantChoices,
-                            onPlaceAll = {
-                                panelOpen = false
-                                viewModel.placeAll()
-                            },
-                            onClose = { panelOpen = false },
-                            onPick = viewModel::setQuadrantApp,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        ) {
-                            PanelRows(
-                                protonVpn = protonVpn,
-                                watchHistory = watchHistory,
-                                actions = viewModel,
-                            )
-                            // The picture's settings and readout, folded away
-                            // under the watch history (the user's ask,
-                            // 2026-12-03), out of the controls' way.
-                            Folded(stringResource(R.string.picture_settings)) {
-                                PictureSettings(
-                                    lgMode = lgMode,
-                                    onLgMode = viewModel::setLgResolution,
-                                    soundOn = soundOn,
-                                    onSoundOn = viewModel::setSoundOn,
-                                    lowLatency = lowLatency,
-                                    onLowLatency = viewModel::setLowLatency,
-                                    readout = (state as? PictureState.Showing)?.readout,
+                                QuadrantRow(
+                                    view = view,
+                                    panelOpen = panelOpen,
+                                    onQuadrant = viewModel::bringQuadrantApp,
+                                    onWhole = viewModel::showWholeLg,
+                                    onMaximize = viewModel::maximize,
+                                    onPanel = { open ->
+                                        if (open) viewModel.askQuadrantChoices()
+                                        panelOpen = open
+                                        appMenu = null
+                                    },
+                                    // The gap to the picture is Hermit Purple's, 4%
+                                    // of the width, less the column's own spacing.
+                                    modifier =
+                                        Modifier
+                                            .padding(horizontal = 16.dp)
+                                            .padding(bottom = (width * 0.04f - 8.dp).coerceAtLeast(0.dp)),
                                 )
                             }
                         }
-                        return@Column
                     }
-                    // The app button's menu, in the controls' place.
-                    val closeMenu = { appMenu = null }
-                    when (appMenu) {
-                        AppMenu.Chrome -> {
-                            ChromeMenu(
-                                addresses = webAddresses.orEmpty(),
-                                gpu = chromeGpu,
-                                actions = viewModel,
-                                onClose = closeMenu,
-                                onOpened = closeMenu,
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                            return@Column
-                        }
-
-                        AppMenu.Explorer -> {
-                            ExplorerMenu(
-                                menu = explorerFolders,
-                                actions = viewModel,
-                                onClose = closeMenu,
-                                onOpened = closeMenu,
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                            return@Column
-                        }
-
-                        AppMenu.Vlc -> {
-                            VlcPanel(
-                                vlc = vlc,
-                                library = library,
-                                titleVideos = titleVideos,
-                                actions = viewModel,
-                                onClose = closeMenu,
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                            return@Column
-                        }
-
-                        AppMenu.Discord -> {
-                            DiscordMenu(
-                                voice = discordVoice,
-                                actions = viewModel,
-                                onClose = closeMenu,
-                                onDone = closeMenu,
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                            return@Column
-                        }
-
-                        null -> {}
-                    }
-                    TypingRow(
-                        text = typed,
-                        onTextChange = { typed = it },
-                        onTyped = viewModel::typed,
-                        onKey = viewModel::pressKey,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                    ZoomPad(
-                        view,
-                        viewModel::chooseView,
-                        Modifier.padding(horizontal = 16.dp),
-                        left = leftGrid(viewModel, dragMode, hoverMode, clickMode, scrollTaps, pageSwitch),
-                        bounds = bounds,
-                        onMiddle = viewModel::centreOrWhole,
-                    )
-                    val theaterLabel = stringResource(R.string.key_theater)
-                    KeysBar(
-                        modifiers,
-                        viewModel,
-                        Modifier.padding(horizontal = 16.dp),
-                        // Theater, left of play/pause (moved from the zoom
-                        // pad by the user's ask, 2026-12-03).
-                        leading = {
-                            IconKey(ZoomPadIcons.Theater, theaterLabel) {
-                                panelOpen = false
-                                appMenu = null
-                                viewModel.setTheater(true)
+                    // Fingers on the picture go to the page's state holder, but a
+                    // tap also starts the typing box afresh: typing after it goes
+                    // somewhere new. (`by viewModel`: everything else is passed on.)
+                    val touch =
+                        remember(viewModel) {
+                            object : PictureTouchActions by viewModel {
+                                override fun click(
+                                    x: Double,
+                                    y: Double,
+                                    button: MouseButton,
+                                ) {
+                                    viewModel.click(x, y, button)
+                                    typed = ""
+                                }
                             }
-                        },
-                        extra =
-                            listOf(
-                                {
-                                    // The app button, where VLC's button was:
-                                    // the menu of the app in focus.
-                                    AppKey(focusedApp, open = false) { menu ->
-                                        panelOpen = false
-                                        appMenu = menu
-                                    }
-                                },
-                            ),
+                        }
+                    // Leaving the app floats the picture only in theater (the
+                    // user's ask, 2026-12-03).
+                    PictureView(
+                        picture,
+                        state,
+                        view,
+                        viewModel::showHere,
+                        touch,
+                        dragMode,
+                        floats = theater,
+                        shape = shape,
+                        onShape = { shape = it },
+                        size = theaterSize,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
                     )
+                    if (floating) return@Column
+                    Column(hidden, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // The panel takes the controls' place, never the picture's, so
+                        // the LG stays in sight (as in Hermit Purple).
+                        if (panelOpen) {
+                            QuadrantPanel(
+                                choices = quadrantChoices,
+                                onPlaceAll = {
+                                    panelOpen = false
+                                    viewModel.placeAll()
+                                },
+                                onClose = { panelOpen = false },
+                                onPick = viewModel::setQuadrantApp,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            ) {
+                                PanelRows(
+                                    protonVpn = protonVpn,
+                                    watchHistory = watchHistory,
+                                    actions = viewModel,
+                                )
+                                // The picture's settings and readout, folded away
+                                // under the watch history (the user's ask,
+                                // 2026-12-03), out of the controls' way.
+                                Folded(stringResource(R.string.picture_settings)) {
+                                    PictureSettings(
+                                        lgMode = lgMode,
+                                        onLgMode = viewModel::setLgResolution,
+                                        soundOn = soundOn,
+                                        onSoundOn = viewModel::setSoundOn,
+                                        lowLatency = lowLatency,
+                                        onLowLatency = viewModel::setLowLatency,
+                                        readout = (state as? PictureState.Showing)?.readout,
+                                    )
+                                }
+                            }
+                            return@Column
+                        }
+                        // The app button's menu, in the controls' place.
+                        val closeMenu = { appMenu = null }
+                        when (appMenu) {
+                            AppMenu.Chrome -> {
+                                ChromeMenu(
+                                    addresses = webAddresses.orEmpty(),
+                                    gpu = chromeGpu,
+                                    actions = viewModel,
+                                    onClose = closeMenu,
+                                    onOpened = closeMenu,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                                return@Column
+                            }
+
+                            AppMenu.Explorer -> {
+                                ExplorerMenu(
+                                    menu = explorerFolders,
+                                    actions = viewModel,
+                                    onClose = closeMenu,
+                                    onOpened = closeMenu,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                                return@Column
+                            }
+
+                            AppMenu.Vlc -> {
+                                VlcPanel(
+                                    vlc = vlc,
+                                    library = library,
+                                    titleVideos = titleVideos,
+                                    actions = viewModel,
+                                    onClose = closeMenu,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                                return@Column
+                            }
+
+                            AppMenu.Discord -> {
+                                DiscordMenu(
+                                    voice = discordVoice,
+                                    actions = viewModel,
+                                    onClose = closeMenu,
+                                    onDone = closeMenu,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                                return@Column
+                            }
+
+                            null -> {}
+                        }
+                        TypingRow(
+                            text = typed,
+                            onTextChange = { typed = it },
+                            onTyped = viewModel::typed,
+                            onKey = viewModel::pressKey,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                        ZoomPad(
+                            view,
+                            viewModel::chooseView,
+                            Modifier.padding(horizontal = 16.dp),
+                            left = leftGrid(viewModel, dragMode, hoverMode, clickMode, scrollTaps, pageSwitch),
+                            bounds = bounds,
+                            onMiddle = viewModel::centreOrWhole,
+                        )
+                        val theaterLabel = stringResource(R.string.key_theater)
+                        KeysBar(
+                            modifiers,
+                            viewModel,
+                            Modifier.padding(horizontal = 16.dp),
+                            // Theater, left of play/pause (moved from the zoom
+                            // pad by the user's ask, 2026-12-03).
+                            leading = {
+                                IconKey(ZoomPadIcons.Theater, theaterLabel) {
+                                    panelOpen = false
+                                    appMenu = null
+                                    viewModel.setTheater(true)
+                                }
+                            },
+                            extra =
+                                listOf(
+                                    {
+                                        // The app button, where VLC's button was:
+                                        // the menu of the app in focus.
+                                        AppKey(focusedApp, open = false) { menu ->
+                                            panelOpen = false
+                                            appMenu = menu
+                                        }
+                                    },
+                                ),
+                        )
+                    }
                 }
             }
+            if (inTheater) LeavesTheater(Modifier.matchParentSize()) { viewModel.setTheater(false) }
         }
-        if (inTheater) LeavesTheater(Modifier.matchParentSize()) { viewModel.setTheater(false) }
     }
 }
 

@@ -834,6 +834,22 @@ data class PictureExplorerFolders(
     val recent: List<String> = emptyList(),
 ) : PictureFromPc
 
+/** The apps with menus' logos: their programs' icons as PNGs in base64, null if not found. */
+@Serializable
+data class AppLogos(
+    val chrome: String? = null,
+    val discord: String? = null,
+    val explorer: String? = null,
+    val vlc: String? = null,
+)
+
+/** The logos of the apps with menus, for their menus' buttons. */
+@Serializable
+@SerialName("appIcons")
+data class PictureAppIcons(
+    val icons: AppLogos = AppLogos(),
+) : PictureFromPc
+
 @Serializable
 @SerialName("askExplorerFolders")
 data object PictureAskExplorerFolders : PictureFromPhone
