@@ -7,10 +7,11 @@ import kotlin.math.roundToInt
  * Theater's backdrop, from Hermit Purple's (and its source, the user's
  * mobile novels app): the LG's middle, cut to the screen's shape and
  * shrunk to a tiny picture ([width] by [height], about 24 times smaller
- * than the screen), as a running average of frames (35% of each new one,
- * so the stream's flicker doesn't make blocks shimmer). The page stretches
- * it over the screen, which blurs it almost for free, and darkens it.
- * Sampled about 30 times a second, not every frame. [onPixels] gets each
+ * than the screen), each pixel an average of its block of the frame, as a
+ * running average of frames (15% of each new one, so the stream's flicker
+ * doesn't make blocks shimmer). The page stretches it over the screen
+ * under a real blur, and darkens it. Sampled with each frame (about 60 a
+ * second). [onPixels] gets each
  * new average (ARGB), on WebRTC's frame thread.
  */
 class Backdrop(
@@ -33,7 +34,12 @@ class Backdrop(
         val cutHeight = buffer.height
         val cutWidth = (cutHeight * width.toFloat() / height).roundToInt().coerceIn(2, buffer.width)
         val left = (buffer.width - cutWidth) / 2
-        val small = buffer.cropAndScale(left, 0, cutWidth, cutHeight, width, height)
+        // Read back at 4 times the backdrop's size, then each 4 x 4 block
+        // averaged here (`blend`): a GPU frame's crop-and-scale is a single
+        // bilinear sample, which from 4K straight to a few dozen pixels
+        // reads only a handful of the real ones, so colours sparkled. This
+        // averages them, as Mobile Novels' canvas does ('high' smoothing).
+        val small = buffer.cropAndScale(left, 0, cutWidth, cutHeight, width * AVERAGED, height * AVERAGED)
         val i420 = small.toI420()
         small.release()
         if (i420 == null) return
@@ -45,19 +51,35 @@ class Backdrop(
         onPixels(pixels())
     }
 
-    // The new frame's colours (BT.601, from YUV), blended into the average.
+    // The new frame's colours (BT.601, from YUV), each pixel the average of
+    // its block of the read-back picture, blended into the average.
     private fun blend(i420: VideoFrame.I420Buffer) {
         val share = if (empty) 1f else BLEND
         empty = false
         val y = i420.dataY
         val u = i420.dataU
         val v = i420.dataV
+        // The colour planes are half the size each way.
+        val half = AVERAGED / 2
         for (row in 0 until height) {
             for (column in 0 until width) {
-                val luma = (y.get(row * i420.strideY + column).toInt() and 0xff) - 16
-                val chromaAt = (row / 2) * i420.strideU + column / 2
-                val blue = (u.get(chromaAt).toInt() and 0xff) - 128
-                val red = (v.get((row / 2) * i420.strideV + column / 2).toInt() and 0xff) - 128
+                var lumaSum = 0
+                for (dy in 0 until AVERAGED) {
+                    val line = (row * AVERAGED + dy) * i420.strideY + column * AVERAGED
+                    for (dx in 0 until AVERAGED) lumaSum += y.get(line + dx).toInt() and 0xff
+                }
+                var blueSum = 0
+                var redSum = 0
+                for (dy in 0 until half) {
+                    val chromaRow = row * half + dy
+                    for (dx in 0 until half) {
+                        blueSum += u.get(chromaRow * i420.strideU + column * half + dx).toInt() and 0xff
+                        redSum += v.get(chromaRow * i420.strideV + column * half + dx).toInt() and 0xff
+                    }
+                }
+                val luma = lumaSum.toFloat() / (AVERAGED * AVERAGED) - 16
+                val blue = blueSum.toFloat() / (half * half) - 128
+                val red = redSum.toFloat() / (half * half) - 128
                 val at = (row * width + column) * 3
                 mix(at, 1.164f * luma + 1.596f * red, share)
                 mix(at + 1, 1.164f * luma - 0.392f * blue - 0.813f * red, share)
@@ -84,13 +106,17 @@ class Backdrop(
         }
 
     private companion object {
-        // Between samples: about 30 a second. (Hermit Purple's 15 a second,
-        // blending 15%, took about a second to follow a change, which the
-        // user found laggy, 2026-12-03.)
-        const val EVERY_NS = 33_000_000L
+        // Between samples: about 60 a second, every frame the PC sends, as
+        // Mobile Novels draws its backdrop every screen refresh. (Hermit
+        // Purple's 15 a second took about a second to follow a change, which
+        // the user found laggy, 2026-12-03.)
+        const val EVERY_NS = 15_000_000L
 
-        // How much of each new frame goes into the average: a change is
-        // about 90% there after 6 samples, a fifth of a second.
-        const val BLEND = 0.35f
+        // How much of each new frame goes into the average (Mobile Novels'):
+        // a change is about 90% there in a quarter of a second.
+        const val BLEND = 0.15f
+
+        // How many read-back pixels each way make one backdrop pixel.
+        const val AVERAGED = 4
     }
 }

@@ -18,6 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -25,6 +27,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
 import io.github.stevenwright1243.iris.picture.Backdrop
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
 
@@ -32,10 +35,13 @@ import io.github.stevenwright1243.iris.picture.WebRtcPicture
 // the controls hidden, the whole LG shown where the picture was, on a
 // backdrop of the LG itself, blurred and darkened; any tap leaves.
 
-// How much smaller than the screen the backdrop is sampled, and how dark it's
-// washed over (Hermit Purple's, from the user's mobile novels app).
+// How much smaller than the screen the backdrop is sampled (Hermit
+// Purple's, from the user's mobile novels app), how much it's blurred, and
+// how dark it's washed over: lighter than Hermit Purple's 55%, so its
+// colour comes through (Mobile Novels' themes wash 30-50%).
 private const val SHRINK = 24
-private const val TINT = 0.55f
+private val BLUR = 36.dp
+private const val TINT = 0.38f
 
 /**
  * The backdrop: the LG's middle, tiny ([Backdrop]) and stretched over the
@@ -61,13 +67,16 @@ fun TheaterBackdrop(
             onDispose { picture.sink.backdrop = null }
         }
         image?.let {
-            // Smoothed as it's stretched: the blur.
+            // Stretched, then a real Gaussian blur over it on the graphics
+            // card (Android 12 and later; earlier, only the stretch softens
+            // it), as TikTok and Instagram do behind their videos (the user's
+            // pick, 2026-12-03). Its edges held, so they don't fade to black.
             Image(
                 it,
                 contentDescription = null,
                 contentScale = ContentScale.FillBounds,
                 filterQuality = FilterQuality.Low,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().blur(BLUR, BlurredEdgeTreatment.Rectangle),
             )
         }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = TINT)))
