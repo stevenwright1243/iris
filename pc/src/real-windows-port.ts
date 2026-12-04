@@ -36,6 +36,13 @@ import {
   openInExplorerCommand,
 } from './explorer-folder';
 import { appVolumeCommand, volumeNotice } from './app-volume';
+import { localStateFile, readGpuSetting, writeGpuSetting } from './chrome-gpu';
+import {
+  discordCommand,
+  discordNotice,
+  discordStateCommand,
+  voiceIn,
+} from './discord';
 import { playPauseWay, togglePlayPauseCommand } from './media-session';
 import { protonVpnPort } from './proton-vpn';
 import {
@@ -662,6 +669,14 @@ export const realWindowsPort = (): RealWindowsPort => {
       console.error(`${what} went wrong:`, error);
       return '';
     });
+  // A third for Discord's buttons, which can take a few seconds (UI
+  // Automation over Discord's whole window).
+  const uiShell = powerShellSession();
+  const askUi = (command: string, what: string) =>
+    uiShell.ask(command).catch((error: unknown) => {
+      console.error(`${what} went wrong:`, error);
+      return '';
+    });
   return {
     // explorer.exe is also the taskbar and the desktop, which aren't apps.
     focusedProgram: () => {
@@ -710,6 +725,20 @@ export const realWindowsPort = (): RealWindowsPort => {
       );
     },
     folderExists: isFolder,
+    discordVoice: async () =>
+      voiceIn(await askUi(discordStateCommand(), "Reading Discord's state")),
+    discord: async (action) => {
+      const answer = await askUi(discordCommand(action), `Discord's ${action}`);
+      if (/error|missing/.test(answer)) {
+        console.error(`Discord's ${action}: ${answer.trim()}`);
+      }
+      return {
+        notice: discordNotice(action, answer),
+        voice: /^state /m.test(answer) ? voiceIn(answer) : undefined,
+      };
+    },
+    chromeGpu: () => readGpuSetting(localStateFile(process.env)),
+    setChromeGpu: (on) => writeGpuSetting(localStateFile(process.env), on),
     explorerSelection: async () => {
       const hwnd = explorerInFocus();
       if (hwnd === undefined) {
@@ -810,6 +839,7 @@ export const realWindowsPort = (): RealWindowsPort => {
     close: () => {
       powerShell.close();
       mediaShell.close();
+      uiShell.close();
     },
     // `...`: the Tailscale half's two functions, copied in; T3 Code's; and
     // the picture's mouse and keyboard.

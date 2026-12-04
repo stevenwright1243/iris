@@ -4,6 +4,7 @@
 // window) captures and sends. This file is what the two agree on, so the
 // server's tests can stand a fake sender in for the real one.
 import type {
+  DiscordAction,
   PictureAppControl,
   PictureFromPc,
   PictureFromPhone,
@@ -15,6 +16,7 @@ import type {
   VlcButtonName,
 } from './contract';
 import {
+  DISCORD_ACTIONS,
   MODIFIERS,
   PICTURE_KEYS,
   QUADRANTS,
@@ -81,7 +83,11 @@ export const isAppControl = (
   message.type === 'addExplorerFolder' ||
   message.type === 'removeExplorerFolder' ||
   message.type === 'openExplorerFolder' ||
-  message.type === 'playExplorerSelection';
+  message.type === 'playExplorerSelection' ||
+  message.type === 'askDiscord' ||
+  message.type === 'discord' ||
+  message.type === 'askChromeGpu' ||
+  message.type === 'setChromeGpu';
 
 /**
  * The message in a viewer's WebSocket text, or undefined if it isn't one
@@ -126,6 +132,7 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     path,
     held,
     folder,
+    on,
   } = body as Record<string, unknown>;
   if (type === 'answer' && typeof sdp === 'string') {
     return { type, sdp };
@@ -242,9 +249,17 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     type === 'askVlc' ||
     type === 'askLibrary' ||
     type === 'askExplorerFolders' ||
-    type === 'playExplorerSelection'
+    type === 'playExplorerSelection' ||
+    type === 'askDiscord' ||
+    type === 'askChromeGpu'
   ) {
     return { type };
+  }
+  if (type === 'discord' && DISCORD_ACTIONS.includes(does as DiscordAction)) {
+    return { type, do: does as DiscordAction };
+  }
+  if (type === 'setChromeGpu' && typeof on === 'boolean') {
+    return { type, on };
   }
   if (
     type === 'addExplorerFolder' &&

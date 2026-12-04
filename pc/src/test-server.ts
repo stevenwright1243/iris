@@ -17,12 +17,14 @@ import { WebSocket } from 'ws';
 import { dataFolder, prepareFolder } from './app-data';
 import { nameOf, sameProgram } from './app-windows';
 import type {
+  DiscordAction,
   OpenProgramInfo,
   PictureFromPc,
   PictureFromPhone,
   Quadrant,
   VlcButtonName,
 } from './contract';
+import type { DiscordVoice } from './discord';
 import type { VlcState } from './vlc';
 import { createIrisCore, type IrisCore } from './iris-core';
 import type { KeyPress } from './keys';
@@ -278,6 +280,13 @@ interface Fake {
   // The files selected in the File Explorer window in focus; undefined
   // with none in focus.
   explorerSelection: string[] | undefined;
+  // Discord's voice state, and what its other actions say (a notice).
+  discord: DiscordVoice;
+  discordNotice: string | undefined;
+  // Chrome's graphics acceleration (undefined: no settings file), and
+  // whether Chrome quits when asked (its processes then end).
+  chromeGpu: boolean | undefined;
+  chromeQuits: boolean;
 }
 
 /** One thing the fake Windows port was asked to do with the mouse or keys. */
@@ -306,6 +315,9 @@ export type FakeInput =
   | { vlcForward: true }
   | { place: Quadrant; exe: string }
   | { explorer: string }
+  | { discord: DiscordAction }
+  | { quitChrome: string }
+  | { chromeGpu: boolean }
   | { maximize: true };
 
 // The fake PC as every test finds it. `Object.assign` below copies these
@@ -357,6 +369,10 @@ const freshFake = (): Fake => ({
   focusedProgram: { name: DISCORD.name, exe: DISCORD.exe },
   explorerFolder: undefined,
   explorerSelection: undefined,
+  discord: { found: true, muted: false, deafened: false },
+  discordNotice: undefined,
+  chromeGpu: true,
+  chromeQuits: true,
 });
 
 /** Chrome and Discord, open in the fake PC unless a test says otherwise. */
@@ -493,6 +509,32 @@ const windows: WindowsPort = {
   },
   folderExists: (folder) => !fake.missingFiles.includes(folder),
   explorerSelection: async () => fake.explorerSelection,
+  discordVoice: async () => fake.discord,
+  // Mute and Deafen toggle the fake's state; the rest answer its notice.
+  discord: async (action) => {
+    fake.input.push({ discord: action });
+    if (action === 'mute' || action === 'deafen') {
+      const key = action === 'mute' ? 'muted' : 'deafened';
+      fake.discord = { ...fake.discord, [key]: !fake.discord[key] };
+      return { voice: fake.discord };
+    }
+    return { notice: fake.discordNotice };
+  },
+  chromeGpu: () => fake.chromeGpu,
+  setChromeGpu: (on) => {
+    fake.input.push({ chromeGpu: on });
+    fake.chromeGpu = on;
+    return true;
+  },
+  quitChrome: async (exe) => {
+    fake.input.push({ quitChrome: exe });
+    if (fake.chromeQuits) {
+      fake.processes = fake.processes.filter(
+        ({ path: running }) => running?.toLowerCase() !== exe.toLowerCase(),
+      );
+    }
+    return true;
+  },
   openPrograms: () => fake.programs,
   hasWindow: (exe) =>
     fake.programs.some((program) => sameProgram(program.exe, exe)),
@@ -630,7 +672,7 @@ const serverOnly = () =>
     // Iris's own switch of a 5K2K LG to 4K, only in the tests that ask.
     lgWhileViewing: fake.lgWhileViewing ? { putBackMs: 200 } : undefined,
     // A started app has this long to open its window (20 s in the real app).
-    appOptions: { startMs: 100, lookMs: 5, settleMs: 0 },
+    appOptions: { startMs: 100, lookMs: 5, settleMs: 0, chromeQuitMs: 100 },
     // The test's own: none unless a test makes it.
     videosFolder: path.join(fake.folder, 'videos'),
   });

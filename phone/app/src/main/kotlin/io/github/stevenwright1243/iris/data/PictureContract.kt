@@ -863,6 +863,71 @@ data class PictureOpenExplorerFolder(
 @SerialName("playExplorerSelection")
 data object PicturePlayExplorerSelection : PictureFromPhone
 
+/** Discord's menu's actions. */
+@Serializable
+enum class DiscordAction {
+    @SerialName("mute")
+    Mute,
+
+    @SerialName("deafen")
+    Deafen,
+
+    @SerialName("online")
+    Online,
+
+    @SerialName("idle")
+    Idle,
+
+    @SerialName("doNotDisturb")
+    DoNotDisturb,
+
+    @SerialName("invisible")
+    Invisible,
+
+    @SerialName("goLiveChrome")
+    GoLiveChrome,
+
+    @SerialName("goLiveVlc")
+    GoLiveVlc,
+}
+
+@Serializable
+@SerialName("askDiscord")
+data object PictureAskDiscord : PictureFromPhone
+
+@Serializable
+@SerialName("discord")
+data class PictureDiscord(
+    @SerialName("do") val what: DiscordAction,
+) : PictureFromPhone
+
+/** Whether Discord is [found], [muted] and [deafened] (null: couldn't tell). */
+@Serializable
+@SerialName("discordVoice")
+data class PictureDiscordVoice(
+    val found: Boolean = false,
+    val muted: Boolean? = null,
+    val deafened: Boolean? = null,
+) : PictureFromPc
+
+@Serializable
+@SerialName("askChromeGpu")
+data object PictureAskChromeGpu : PictureFromPhone
+
+/** Turns Chrome's graphics acceleration on or off (Chrome restarts with its tabs). */
+@Serializable
+@SerialName("setChromeGpu")
+data class PictureSetChromeGpu(
+    val on: Boolean,
+) : PictureFromPhone
+
+/** Whether Chrome's graphics acceleration is on; null without Chrome's settings. */
+@Serializable
+@SerialName("chromeGpu")
+data class PictureChromeGpu(
+    val on: Boolean? = null,
+) : PictureFromPc
+
 // As for the PC app's other messages: fields this version doesn't know are
 // skipped, and an unknown value in a field with a default becomes it.
 private val pictureJson =

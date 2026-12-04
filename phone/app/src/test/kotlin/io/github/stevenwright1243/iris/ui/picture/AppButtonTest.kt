@@ -5,12 +5,13 @@ import org.junit.Test
 
 class AppButtonTest {
     @Test
-    fun `gives Chrome, File Explorer and VLC their menus, whatever the case, and nothing else one`() {
+    fun `gives Chrome, File Explorer, VLC and Discord their menus, whatever the case, and nothing else one`() {
         assertEquals(AppMenu.Chrome, appMenuFor("chrome"))
         assertEquals(AppMenu.Explorer, appMenuFor("explorer"))
         assertEquals(AppMenu.Vlc, appMenuFor("vlc"))
         assertEquals(AppMenu.Vlc, appMenuFor("VLC"))
-        assertEquals(null, appMenuFor("Discord"))
+        assertEquals(AppMenu.Discord, appMenuFor("Discord"))
+        assertEquals(null, appMenuFor("notepad"))
         assertEquals(null, appMenuFor(null))
     }
 

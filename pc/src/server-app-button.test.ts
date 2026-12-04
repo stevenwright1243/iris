@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  aProcess,
   CHROME,
   example,
   fake,
@@ -222,12 +223,105 @@ describe("File Explorer's menu", () => {
     expect(fake.input).toEqual([]);
   });
 
-  it("says so when a saved one isn't there any more", async () => {
+  it("says so when a saved one isn't there any more (File Explorer)", async () => {
     const viewer = await openViewer();
     fake.missingFiles = [TORRENTS];
     viewer.send(example('picture-open-explorer-folder.json'));
     expect(await viewer.next()).toEqual(
       notice("Torrents isn't there any more"),
+    );
+    expect(fake.input).toEqual([]);
+  });
+});
+
+describe("Discord's menu", () => {
+  it('reads and toggles mute and deafen', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'askDiscord' });
+    expect(await viewer.next()).toEqual({
+      type: 'discordVoice',
+      found: true,
+      muted: false,
+      deafened: false,
+    });
+    viewer.send(example('picture-discord.json'));
+    expect(await viewer.next()).toEqual(example('picture-discord-voice.json'));
+    expect(fake.input).toEqual([{ discord: 'mute' }]);
+  });
+
+  it("passes on what Discord's other actions say", async () => {
+    const viewer = await openViewer();
+    fake.discordNotice = 'Join a voice channel in Discord first';
+    viewer.send({ type: 'discord', do: 'goLiveVlc' });
+    expect(await viewer.next()).toEqual(
+      notice('Join a voice channel in Discord first'),
+    );
+    viewer.send({ type: 'discord', do: 'shout' });
+    fake.discordNotice = 'Discord: Idle';
+    viewer.send({ type: 'discord', do: 'idle' });
+    expect(await viewer.next()).toEqual(notice('Discord: Idle'));
+    expect(fake.input).toEqual([{ discord: 'goLiveVlc' }, { discord: 'idle' }]);
+  });
+});
+
+describe("Chrome's graphics acceleration", () => {
+  const CHROME_RUNNING = aProcess({ path: CHROME.exe });
+
+  it('is told when asked', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'askChromeGpu' });
+    expect(await viewer.next()).toEqual({ type: 'chromeGpu', on: true });
+  });
+
+  it('quits Chrome, switches it once Chrome has gone, and starts Chrome again with its tabs', async () => {
+    fake.processes = [...fake.processes, CHROME_RUNNING];
+    const viewer = await openViewer();
+    viewer.send(example('picture-set-chrome-gpu.json'));
+    expect(await viewer.next()).toEqual(notice('Restarting Chrome…'));
+    expect(await viewer.next()).toEqual(
+      notice("Chrome's graphics acceleration off"),
+    );
+    expect(await viewer.next()).toEqual(example('picture-chrome-gpu.json'));
+    expect(fake.input).toEqual([
+      { quitChrome: CHROME.exe },
+      { chromeGpu: false },
+      { start: CHROME.exe, args: ['--restore-last-session'] },
+    ]);
+  });
+
+  it("switches it without starting Chrome when it isn't running", async () => {
+    const viewer = await openViewer();
+    viewer.send(example('picture-set-chrome-gpu.json'));
+    expect(await viewer.next()).toEqual(
+      notice("Chrome's graphics acceleration off"),
+    );
+    expect(await viewer.next()).toEqual(example('picture-chrome-gpu.json'));
+    expect(fake.input).toEqual([{ chromeGpu: false }]);
+  });
+
+  it("changes nothing when Chrome won't quit", async () => {
+    fake.processes = [...fake.processes, CHROME_RUNNING];
+    fake.chromeQuits = false;
+    const viewer = await openViewer();
+    viewer.send(example('picture-set-chrome-gpu.json'));
+    expect(await viewer.next()).toEqual(notice('Restarting Chrome…'));
+    expect(await viewer.next()).toEqual(
+      notice(
+        "Chrome didn't quit (something may keep it running in the background), so nothing was changed",
+      ),
+    );
+    expect(fake.input).toEqual([{ quitChrome: CHROME.exe }]);
+    expect(fake.chromeGpu).toBe(true);
+  });
+
+  it('does nothing when it is already as asked, or without its settings', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'setChromeGpu', on: true });
+    expect(await viewer.next()).toEqual({ type: 'chromeGpu', on: true });
+    fake.chromeGpu = undefined;
+    viewer.send({ type: 'setChromeGpu', on: false });
+    expect(await viewer.next()).toEqual(
+      notice("Chrome's settings weren't found"),
     );
     expect(fake.input).toEqual([]);
   });

@@ -1,7 +1,13 @@
 // The Windows port: the one interface between Iris core (and the server) and
 // the operating system, Tailscale and T3 Code. Tests use a fake; the real
 // one is in real-windows-port.ts (its T3 Code part in t3-code.ts).
-import type { OpenProgramInfo, Quadrant, VlcButtonName } from './contract';
+import type {
+  DiscordAction,
+  OpenProgramInfo,
+  Quadrant,
+  VlcButtonName,
+} from './contract';
+import type { DiscordVoice } from './discord';
 import type { KeyPress } from './keys';
 import type { VlcState } from './vlc';
 
@@ -263,6 +269,29 @@ export interface WindowsPort {
    * undefined when no File Explorer window has focus.
    */
   explorerSelection(): Promise<string[] | undefined>;
+  /** Whether Discord is muted and deafened (its voice panel's buttons). */
+  discordVoice(): Promise<DiscordVoice>;
+  /**
+   * One of Discord's menu's actions, by pressing Discord's own buttons by
+   * name (discord.ts): what to tell the user, if anything, and the voice
+   * state after Mute or Deafen.
+   */
+  discord(
+    action: DiscordAction,
+  ): Promise<{ notice?: string; voice?: DiscordVoice }>;
+  /**
+   * Whether Chrome's graphics acceleration is on (chrome-gpu.ts), or
+   * undefined when Chrome's settings file isn't there.
+   */
+  chromeGpu(): boolean | undefined;
+  /** Switches it in Chrome's settings file, Chrome not running; answers whether it saved. */
+  setChromeGpu(on: boolean): boolean;
+  /**
+   * Quits Chrome as its menu's Exit does (its window given focus, then
+   * Alt+F, X), so every window and tab is kept for its next start;
+   * answers whether it had a window to ask.
+   */
+  quitChrome(exe: string): Promise<boolean>;
   /**
    * Sets the LG's resolution and refresh rate (saved, as Windows' Display
    * settings do), and waits up to a few seconds for the LG to take it.

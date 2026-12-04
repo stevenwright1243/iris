@@ -21,6 +21,7 @@ import {
   windowsToMinimize,
 } from './app-windows';
 import type { Quadrant } from './contract';
+import { pressesOfCode, pressesWith } from './keys';
 import {
   isFullScreen,
   middleOfMonitor,
@@ -49,6 +50,7 @@ import {
   pressVirtualKey,
   processIdOfWindow,
   restoreWindow,
+  sendKeyPresses,
   topLevelWindows,
   visibleBounds,
   windowExists,
@@ -335,6 +337,7 @@ export const windowMover = (
   | 'vlcTitle'
   | 'bringVlcForward'
   | 'fileExists'
+  | 'quitChrome'
 > => ({
   installedChrome,
   focusedWindowMiddle: () => {
@@ -377,6 +380,21 @@ export const windowMover = (
     return foregroundRoot() === hwnd || focusWindow(hwnd);
   },
   fileExists: (file) => fs.existsSync(file),
+  // Alt+F opens Chrome's menu, and X is its Exit's key (E&xit); a moment
+  // between, for the menu to open.
+  quitChrome: async (exe) => {
+    const hwnd = appWindow(topLevelWindows(), exe);
+    if (hwnd === undefined) {
+      return false;
+    }
+    if (!(foregroundRoot() === hwnd || (await focusWindow(hwnd)))) {
+      return false;
+    }
+    sendKeyPresses(pressesWith(['alt'], 0x46));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    sendKeyPresses(pressesOfCode(0x58));
+    return true;
+  },
   // Those it minimized come back if they're still minimized, the back one
   // first so the front one ends up in front again.
   showLgDesktop: () => {

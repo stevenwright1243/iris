@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.data.PictureChromeGpu
 import io.github.stevenwright1243.iris.data.PictureProtonVpn
 import io.github.stevenwright1243.iris.data.ProtonVpnDo
 import io.github.stevenwright1243.iris.data.WatchedVideo
@@ -58,6 +60,10 @@ interface PanelRowActions {
     )
 
     fun removeWebAddress(id: String)
+
+    fun askChromeGpu()
+
+    fun setChromeGpu(on: Boolean)
 
     fun protonVpn(what: ProtonVpnDo)
 
@@ -90,6 +96,7 @@ fun PanelRows(
 @Composable
 fun ChromeMenu(
     addresses: List<WebAddress>,
+    gpu: PictureChromeGpu?,
     actions: PanelRowActions,
     onClose: () -> Unit,
     onOpened: () -> Unit,
@@ -97,9 +104,33 @@ fun ChromeMenu(
 ) = Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     var address by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) { actions.askChromeGpu() }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.chrome), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
         OutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) }
+    }
+    // Graphics acceleration (the user's ask, 2026-12-04): what it is, and a
+    // button for the other, which restarts Chrome with its tabs.
+    val on = gpu?.on
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.graphics_acceleration), style = MaterialTheme.typography.titleSmall)
+            Text(
+                stringResource(
+                    when (on) {
+                        true -> R.string.graphics_on
+                        false -> R.string.graphics_off
+                        null -> R.string.graphics_unknown
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        if (on != null) {
+            OutlinedButton(onClick = { actions.setChromeGpu(!on) }) {
+                Text(stringResource(if (on) R.string.graphics_turn_off else R.string.graphics_turn_on))
+            }
+        }
     }
     Text(stringResource(R.string.web_addresses), style = MaterialTheme.typography.titleMedium)
     if (addresses.isEmpty()) {

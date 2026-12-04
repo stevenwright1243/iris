@@ -297,6 +297,20 @@ class PictureSession(
 
     fun playExplorerSelection() = sendControl(PicturePlayExplorerSelection)
 
+    // Discord's menu and Chrome's graphics acceleration switch.
+    private val mutableDiscordVoice = MutableStateFlow<PictureDiscordVoice?>(null)
+    val discordVoice: StateFlow<PictureDiscordVoice?> = mutableDiscordVoice.asStateFlow()
+    private val mutableChromeGpu = MutableStateFlow<PictureChromeGpu?>(null)
+    val chromeGpu: StateFlow<PictureChromeGpu?> = mutableChromeGpu.asStateFlow()
+
+    fun askDiscord() = sendControl(PictureAskDiscord)
+
+    fun discord(action: DiscordAction) = sendControl(PictureDiscord(action))
+
+    fun askChromeGpu() = sendControl(PictureAskChromeGpu)
+
+    fun setChromeGpu(on: Boolean) = sendControl(PictureSetChromeGpu(on))
+
     // The controls for the LG's apps go whenever the PC app is connected,
     // picture or not: the PC app answers what they did in words.
     private fun sendControl(message: PictureFromPhone) {
@@ -426,6 +440,14 @@ class PictureSession(
 
             is PictureExplorerFolders -> {
                 mutableExplorerFolders.value = message
+            }
+
+            is PictureDiscordVoice -> {
+                mutableDiscordVoice.value = message
+            }
+
+            is PictureChromeGpu -> {
+                mutableChromeGpu.value = message
             }
 
             is PictureWebAddresses -> {

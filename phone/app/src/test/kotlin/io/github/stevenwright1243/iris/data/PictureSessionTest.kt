@@ -404,6 +404,25 @@ class PictureSessionTest {
         }
 
     @Test
+    fun `keeps Discord's voice state and Chrome's graphics switch, and asks for their changes`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            connection.toPhone.send(ContractExamples.text("picture-discord-voice.json"))
+            connection.toPhone.send(ContractExamples.text("picture-chrome-gpu.json"))
+            runCurrent()
+            assertEquals(true, session.discordVoice.value?.muted)
+            assertEquals(false, session.chromeGpu.value?.on)
+            session.discord(DiscordAction.Mute)
+            session.setChromeGpu(false)
+            runCurrent()
+            assertEquals(
+                listOf(example("picture-discord.json"), example("picture-set-chrome-gpu.json")),
+                connection.sentMessages,
+            )
+        }
+
+    @Test
     fun `keeps the quadrants' choices, and shows the PC's notices`() =
         runTest {
             val session = session()

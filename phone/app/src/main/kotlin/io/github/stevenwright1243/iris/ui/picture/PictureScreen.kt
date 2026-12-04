@@ -109,6 +109,8 @@ fun PictureScreen(
     var appMenu by rememberSaveable { mutableStateOf<AppMenu?>(null) }
     val focusedApp by viewModel.focusedApp.collectAsStateWithLifecycle()
     val explorerFolders by viewModel.explorerFolders.collectAsStateWithLifecycle()
+    val discordVoice by viewModel.discordVoice.collectAsStateWithLifecycle()
+    val chromeGpu by viewModel.chromeGpu.collectAsStateWithLifecycle()
     val browsing by viewModel.folderBrowser.state.collectAsStateWithLifecycle()
     // `?.let`: only while the folder browser is open (File Explorer's menu's
     // Pick a folder).
@@ -322,6 +324,7 @@ fun PictureScreen(
                         AppMenu.Chrome -> {
                             ChromeMenu(
                                 addresses = webAddresses.orEmpty(),
+                                gpu = chromeGpu,
                                 actions = viewModel,
                                 onClose = closeMenu,
                                 onOpened = closeMenu,
@@ -348,6 +351,17 @@ fun PictureScreen(
                                 titleVideos = titleVideos,
                                 actions = viewModel,
                                 onClose = closeMenu,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                            return@Column
+                        }
+
+                        AppMenu.Discord -> {
+                            DiscordMenu(
+                                voice = discordVoice,
+                                actions = viewModel,
+                                onClose = closeMenu,
+                                onDone = closeMenu,
                                 modifier = Modifier.padding(horizontal = 16.dp),
                             )
                             return@Column

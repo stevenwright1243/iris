@@ -44,7 +44,7 @@ import io.github.stevenwright1243.iris.data.PictureFocusedApp
 // folders, VLC's panel. An app with no menu shows its icon greyed out.
 
 /** The apps with a menu on the app button. */
-enum class AppMenu { Chrome, Explorer, Vlc }
+enum class AppMenu { Chrome, Explorer, Vlc, Discord }
 
 /** The menu for the program named [name] (its file's name, no `.exe`), if it has one. */
 fun appMenuFor(name: String?): AppMenu? =
@@ -52,6 +52,7 @@ fun appMenuFor(name: String?): AppMenu? =
         "chrome" -> AppMenu.Chrome
         "explorer" -> AppMenu.Explorer
         "vlc" -> AppMenu.Vlc
+        "discord" -> AppMenu.Discord
         else -> null
     }
 

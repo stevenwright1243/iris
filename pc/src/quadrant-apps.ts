@@ -15,8 +15,10 @@ import { pressesWith, type KeyPress } from './keys';
 import type { VideoLibrary } from './video-library';
 import type { VlcState } from './vlc';
 import { webAddress } from './web-address';
+import type { DiscordVoice } from './discord';
 import {
   QUADRANTS,
+  type DiscordAction,
   type PictureAppControl,
   type PictureFromPc,
   type Quadrant,
@@ -42,6 +44,8 @@ export interface AppControlsOptions {
   lookMs?: number;
   /** How long after its window opens to look again, past a splash screen. */
   settleMs?: number;
+  /** How long Chrome has to quit before its graphics switch (tests make it short). */
+  chromeQuitMs?: number;
 }
 
 /** Takes the viewer's app controls (`take`), answering on `toViewer`. */
@@ -56,6 +60,9 @@ const LOOK_MS = 250;
 // A moment more after its window opens, in case that was a splash screen
 // that gives way to the real one.
 const SETTLE_MS = 500;
+
+// How long Chrome has to quit (it saves its windows and tabs first).
+const CHROME_QUIT_MS = 15_000;
 
 // How many of the last watched videos' folders File Explorer's menu shows.
 const RECENT_FOLDERS = 5;
@@ -131,6 +138,7 @@ export const appControls = (
     startMs = START_MS,
     lookMs = LOOK_MS,
     settleMs = SETTLE_MS,
+    chromeQuitMs = CHROME_QUIT_MS,
   }: AppControlsOptions = {},
 ): AppControls => {
   const notify = (message: string) => toViewer({ type: 'notice', message });
@@ -287,6 +295,12 @@ export const appControls = (
   const sendProtonVpn = async () =>
     toViewer({ type: 'protonVpn', ...(await windows.protonVpn()) });
 
+  // The Chrome that's a quadrant's app, or else the one installed.
+  const chromeExe = () =>
+    Object.values(core.quadrantApps()).find(
+      (app) => app && nameOf(app.exe).toLowerCase() === 'chrome',
+    )?.exe ?? windows.installedChrome();
+
   // Opens what was typed in Chrome as a new tab (saved first if asked): the
   // Chrome that's a quadrant's app, or else the one installed. Chrome given
   // an address on its command line opens it as a new tab in its open
@@ -310,10 +324,7 @@ export const appControls = (
       }
       sendWebAddresses();
     }
-    const chrome =
-      Object.values(core.quadrantApps()).find(
-        (app) => app && nameOf(app.exe).toLowerCase() === 'chrome',
-      )?.exe ?? windows.installedChrome();
+    const chrome = chromeExe();
     if (!chrome) {
       notify("Chrome isn't installed");
     } else if (!(await windows.startProgram(chrome, [url]))) {
@@ -507,6 +518,74 @@ export const appControls = (
     }
   };
 
+  // Discord's menu (discord.ts): Mute and Deafen answer the voice state,
+  // the rest a notice. Each waits its turn among the clicks and keys.
+  const sendDiscordVoice = (voice: DiscordVoice) =>
+    toViewer({ type: 'discordVoice', ...voice });
+  const discord = async (action: DiscordAction) => {
+    const { notice, voice } = await inTurn(
+      `Discord's ${action}`,
+      () => windows.discord(action),
+      { notice: `Discord's ${action} went wrong` },
+    );
+    if (notice) {
+      notify(notice);
+    }
+    if (voice) {
+      sendDiscordVoice(voice);
+    }
+  };
+
+  // Chrome's graphics acceleration (chrome-gpu.ts): Chrome must be closed
+  // while it's changed, so a running Chrome quits as its Exit does (its
+  // windows and tabs kept), the setting changes once its processes have
+  // all gone, and it starts again with them. If it won't go (a background
+  // app keeping it running), nothing is changed.
+  const sendChromeGpu = () =>
+    toViewer({ type: 'chromeGpu', on: windows.chromeGpu() ?? null });
+  const chromeRunning = async (exe: string) =>
+    (await windows.listProcesses()).some(
+      ({ path: running }) => running?.toLowerCase() === exe.toLowerCase(),
+    );
+  const setChromeGpu = async (on: boolean) => {
+    const chrome = chromeExe();
+    const now = windows.chromeGpu();
+    if (!chrome || now === undefined) {
+      notify("Chrome's settings weren't found");
+      return;
+    }
+    if (now === on) {
+      sendChromeGpu();
+      return;
+    }
+    const wasRunning = await chromeRunning(chrome);
+    if (wasRunning) {
+      notify('Restarting Chrome…');
+      await inTurn('Quitting Chrome', () => windows.quitChrome(chrome), false);
+      for (let waited = 0; await chromeRunning(chrome); waited += lookMs) {
+        if (waited >= chromeQuitMs) {
+          notify(
+            "Chrome didn't quit (something may keep it running in the background), so nothing was changed",
+          );
+          return;
+        }
+        await sleep(lookMs);
+      }
+    }
+    const saved = windows.setChromeGpu(on);
+    if (
+      wasRunning &&
+      !(await windows.startProgram(chrome, ['--restore-last-session']))
+    ) {
+      notify("Chrome couldn't be started again");
+    } else if (!saved) {
+      notify("Chrome's setting couldn't be saved");
+    } else {
+      notify(`Chrome's graphics acceleration ${on ? 'on' : 'off'}`);
+    }
+    sendChromeGpu();
+  };
+
   // Logged rather than lost: nothing waits on these.
   const run = (what: string, action: () => Promise<void>) =>
     void action().catch((error: unknown) =>
@@ -629,6 +708,18 @@ export const appControls = (
         case 'openExplorerFolder':
           return run('Opening a folder shortcut', () =>
             openExplorerFolder(message.folder),
+          );
+        case 'askDiscord':
+          return run("Reading Discord's state", async () =>
+            sendDiscordVoice(await windows.discordVoice()),
+          );
+        case 'discord':
+          return run(`Discord's ${message.do}`, () => discord(message.do));
+        case 'askChromeGpu':
+          return sendChromeGpu();
+        case 'setChromeGpu':
+          return run("Switching Chrome's graphics acceleration", () =>
+            setChromeGpu(message.on),
           );
         case 'playExplorerSelection':
           return run(

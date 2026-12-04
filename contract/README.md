@@ -227,7 +227,22 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   focus, the taskbar and the desktop counting as none), and again whenever
   that changes, while it's the viewer. The menus (their messages answered
   with notices, as the LG's apps' are):
-  - Chrome's: the web addresses above (`picture-open-web-address.json`).
+  - Chrome's: the web addresses above (`picture-open-web-address.json`),
+    and its graphics acceleration: `{"type":"askChromeGpu"}` is answered
+    with `picture-chrome-gpu.json` (`on`, null without Chrome's settings
+    file); `picture-set-chrome-gpu.json` switches it: a running Chrome quits
+    as its menu's Exit does, the setting changes in Chrome's Local State
+    once Chrome's processes have gone (nothing changes if they don't
+    within 15 s), and Chrome starts again with `--restore-last-session`;
+    answered with notices and the state.
+  - Discord's: Discord's own buttons pressed by name through Windows UI
+    Automation. `{"type":"askDiscord"}` is answered with
+    `picture-discord-voice.json` (`found`, `muted`, `deafened`; null when it
+    couldn't tell). `picture-discord.json` does `mute` or `deafen` (toggled,
+    answered with the voice state), `online`, `idle`, `doNotDisturb`,
+    `invisible` (the latter three Forever), or `goLiveChrome` /
+    `goLiveVlc` (shares that window; needs a voice channel joined),
+    answered with a notice; each in its turn among the clicks.
   - File Explorer's: folder shortcuts (the PC app's `explorerFolders`
     setting; the Desktop, the videos folder and `C:\AI` until changed).
     `{"type":"askExplorerFolders"}` is answered with

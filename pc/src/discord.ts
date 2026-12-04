@@ -1,0 +1,138 @@
+// Discord's menu on the Picture page (the user's ask, 2026-12-04; their
+// choice of pressing Discord's own buttons by name): mute, deafen, the
+// status, and Go Live with Chrome or VLC. Discord has no official way to
+// set the status or start Go Live (research, 2026-12-04: its local RPC does
+// mute and deafen only for an app the user registers), but its buttons are
+// named in Windows UI Automation, wherever its window is, so they're found
+// and pressed by name. A small C# class does it, compiled once per
+// PowerShell session (Add-Type), on one line since the session takes one
+// line a command.
+//
+// The names, read from Discord on this PC (2026-12-04): the voice panel's
+// "Mute" and "Deafen" (toggle buttons), "Manage profile and status" (opens
+// the profile popout), its "Your Status: <status>" (opens "Status
+// Actions": "Online", and "Idle", "Do Not Disturb …" and "Invisible …",
+// each opening durations down to "Forever"). Go Live's names ("Share Your
+// Screen", the picker's "Applications", "Go Live") are from Discord's help
+// pages, not yet seen on this PC (it needs a voice channel joined).
+
+import type { DiscordAction } from './contract';
+
+// The C# class. `State()` answers "state mute <on|off|unknown> deafen …";
+// `Toggle(name)` presses Mute or Deafen and answers the state; `Status`
+// picks one (Forever, for those with durations); `GoLive(marker)` shares
+// the window whose name has `marker` in it. Each answers `noDiscord`
+// without Discord's window, or `missing <name>` for the first button it
+// couldn't find.
+const CLASS = [
+  'using System; using System.Diagnostics; using System.Threading; using System.Windows.Automation;',
+  'namespace IrisDiscord { public static class Discord {',
+  'static AutomationElement Window() { foreach (var p in Process.GetProcessesByName("Discord")) { if (p.MainWindowHandle != IntPtr.Zero) return AutomationElement.FromHandle(p.MainWindowHandle); } return null; }',
+  'static AutomationElement Find(AutomationElement root, ControlType type, Func<string, bool> named) {',
+  'Condition c = type == null ? Condition.TrueCondition : new PropertyCondition(AutomationElement.ControlTypeProperty, type);',
+  // An element can go while it's being read (a popout opening): skipped.
+  'AutomationElementCollection all; try { all = root.FindAll(TreeScope.Descendants, c); } catch (ElementNotAvailableException) { return null; }',
+  'foreach (AutomationElement e in all) { string n; try { n = e.Current.Name ?? ""; } catch (ElementNotAvailableException) { continue; } if (named(n)) return e; } return null; }',
+  'static AutomationElement Wait(AutomationElement root, ControlType type, Func<string, bool> named) { for (int i = 0; i < 20; i++) { var e = Find(root, type, named); if (e != null) return e; Thread.Sleep(150); } return null; }',
+  'static bool Press(AutomationElement e) { try { return PressNow(e); } catch (ElementNotAvailableException) { return false; } catch (InvalidOperationException) { return false; } }',
+  'static bool PressNow(AutomationElement e) { object p;',
+  'if (e.TryGetCurrentPattern(InvokePattern.Pattern, out p)) { ((InvokePattern)p).Invoke(); return true; }',
+  'if (e.TryGetCurrentPattern(TogglePattern.Pattern, out p)) { ((TogglePattern)p).Toggle(); return true; }',
+  'if (e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out p)) { ((SelectionItemPattern)p).Select(); return true; }',
+  'if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p)) { var x = (ExpandCollapsePattern)p; if (x.Current.ExpandCollapseState != ExpandCollapseState.Expanded) x.Expand(); return true; }',
+  'return false; }',
+  'static string Toggled(AutomationElement e) { object p; if (e != null && e.TryGetCurrentPattern(TogglePattern.Pattern, out p)) return ((TogglePattern)p).Current.ToggleState == ToggleState.On ? "on" : "off"; return "unknown"; }',
+  'static AutomationElement Voice(AutomationElement w, string name) { return Find(w, ControlType.Button, n => n == name || n == "Un" + name.ToLower()); }',
+  'public static string State() { var w = Window(); if (w == null) return "noDiscord"; return "state mute " + Toggled(Voice(w, "Mute")) + " deafen " + Toggled(Voice(w, "Deafen")); }',
+  'public static string Toggle(string name) { var w = Window(); if (w == null) return "noDiscord"; var b = Voice(w, name); if (b == null || !Press(b)) return "missing " + name; Thread.Sleep(300); return State(); }',
+  'static void Close(AutomationElement e) { try { object p; if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p) && ((ExpandCollapsePattern)p).Current.ExpandCollapseState == ExpandCollapseState.Expanded) ((ExpandCollapsePattern)p).Collapse(); } catch {} }',
+  'public static string Status(string which) { var w = Window(); if (w == null) return "noDiscord";',
+  'var profile = Find(w, ControlType.Button, n => n == "Manage profile and status"); if (profile == null) return "missing Manage profile and status"; Press(profile);',
+  'var status = Wait(w, ControlType.Button, n => n.StartsWith("Your Status")); if (status == null) { Close(profile); return "missing Your Status"; } Press(status);',
+  'var item = Wait(w, ControlType.MenuItem, n => n.StartsWith(which)); if (item == null) { Close(profile); return "missing " + which; } Press(item);',
+  'if (which != "Online") { var forever = Wait(w, ControlType.MenuItem, n => n == "Forever"); if (forever == null) { Close(profile); return "missing Forever"; } Press(forever); }',
+  'Thread.Sleep(300); Close(profile); return "ok"; }',
+  'public static string GoLive(string marker) { var w = Window(); if (w == null) return "noDiscord";',
+  'var share = Find(w, ControlType.Button, n => n.IndexOf("Share Your Screen", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("Share Screen", StringComparison.OrdinalIgnoreCase) >= 0); if (share == null) return "notInVoice"; Press(share);',
+  'var apps = Wait(w, null, n => n.StartsWith("Applications")); if (apps != null) Press(apps);',
+  'var tile = Wait(w, null, n => n.IndexOf(marker, StringComparison.OrdinalIgnoreCase) >= 0 && !n.EndsWith(" - Discord")); if (tile == null || !Press(tile)) return "missing " + marker;',
+  'var go = Wait(w, ControlType.Button, n => n == "Go Live"); if (go == null) return "missing Go Live"; Press(go); return "ok"; } } }',
+].join(' ');
+
+// PowerShell's single-quoted text: a quote inside is doubled.
+const quoted = (text: string) => `'${text.replaceAll("'", "''")}'`;
+
+const compile = `if (-not ('IrisDiscord.Discord' -as [type])) { Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition ${quoted(CLASS)} }`;
+
+// Each action's call on the class.
+const CALLS: Record<DiscordAction, string> = {
+  mute: "Toggle('Mute')",
+  deafen: "Toggle('Deafen')",
+  online: "Status('Online')",
+  idle: "Status('Idle')",
+  doNotDisturb: "Status('Do Not Disturb')",
+  invisible: "Status('Invisible')",
+  goLiveChrome: "GoLive('Google Chrome')",
+  goLiveVlc: "GoLive('VLC media player')",
+};
+
+/** The PowerShell line that reads whether Discord is muted and deafened. */
+export const discordStateCommand = () =>
+  `${compile}; [IrisDiscord.Discord]::State()`;
+
+/** The PowerShell line that does one of Discord's menu's actions. */
+export const discordCommand = (action: DiscordAction) =>
+  `${compile}; [IrisDiscord.Discord]::${CALLS[action]}`;
+
+/** Whether Discord is muted and deafened, as the menu shows it. */
+export interface DiscordVoice {
+  found: boolean;
+  muted: boolean | null;
+  deafened: boolean | null;
+}
+
+const onOff = (word: string | undefined) =>
+  word === 'on' ? true : word === 'off' ? false : null;
+
+/** The voice state in the class's answer (`state …`), or Discord not found. */
+export const voiceIn = (answer: string): DiscordVoice => {
+  const found = /state mute (\w+) deafen (\w+)/.exec(answer);
+  return found
+    ? { found: true, muted: onOff(found[1]), deafened: onOff(found[2]) }
+    : { found: false, muted: null, deafened: null };
+};
+
+const STATUS_WORDS: Partial<Record<DiscordAction, string>> = {
+  online: 'Online',
+  idle: 'Idle',
+  doNotDisturb: 'Do Not Disturb',
+  invisible: 'Invisible',
+};
+
+/**
+ * What to tell the user after an action, from the class's answer;
+ * undefined when the voice state the menu shows says it all.
+ */
+export const discordNotice = (action: DiscordAction, answer: string) => {
+  if (/noDiscord/.test(answer)) {
+    return "Discord isn't open";
+  }
+  if (/notInVoice/.test(answer)) {
+    return 'Join a voice channel in Discord first';
+  }
+  const missing = /missing (.+)/.exec(answer)?.[1]?.trim();
+  if (missing) {
+    return `Discord's "${missing}" wasn't found`;
+  }
+  if (!/^(ok|state )/m.test(answer)) {
+    return `Discord's ${action} went wrong`;
+  }
+  const status = STATUS_WORDS[action];
+  if (status) {
+    return `Discord: ${status}`;
+  }
+  if (action === 'goLiveChrome' || action === 'goLiveVlc') {
+    return `Live on Discord with ${action === 'goLiveChrome' ? 'Chrome' : 'VLC'}`;
+  }
+  return undefined;
+};

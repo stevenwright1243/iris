@@ -2,6 +2,7 @@ package io.github.stevenwright1243.iris.ui.picture
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.stevenwright1243.iris.data.DiscordAction
 import io.github.stevenwright1243.iris.data.DragStage
 import io.github.stevenwright1243.iris.data.FolderListing
 import io.github.stevenwright1243.iris.data.LgMode
@@ -44,7 +45,8 @@ class PictureViewModel(
     KeysBarActions,
     PanelRowActions,
     VlcPanelActions,
-    ExplorerMenuActions {
+    ExplorerMenuActions,
+    DiscordMenuActions {
     private val session = PictureSession(pcAddress, transport, picture)
 
     /** The shortcut switch shown in the zoom pad (Voice), under the LG's resolution button. */
@@ -237,6 +239,18 @@ class PictureViewModel(
     override fun browseForFolder() = folderBrowser.open("")
 
     override fun playExplorerSelection() = session.playExplorerSelection()
+
+    // Discord's menu, and Chrome's graphics acceleration switch.
+    val discordVoice = session.discordVoice
+    val chromeGpu = session.chromeGpu
+
+    override fun askDiscord() = session.askDiscord()
+
+    override fun discord(action: DiscordAction) = session.discord(action)
+
+    override fun askChromeGpu() = session.askChromeGpu()
+
+    override fun setChromeGpu(on: Boolean) = session.setChromeGpu(on)
 
     /** The folder browser's pick: added to File Explorer's menu. */
     fun useFolder(listing: FolderListing) {

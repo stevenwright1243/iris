@@ -944,6 +944,63 @@ export interface PicturePlayExplorerSelection {
   type: 'playExplorerSelection';
 }
 
+/** Discord's menu's actions. */
+export const DISCORD_ACTIONS = [
+  'mute',
+  'deafen',
+  'online',
+  'idle',
+  'doNotDisturb',
+  'invisible',
+  'goLiveChrome',
+  'goLiveVlc',
+] as const;
+export type DiscordAction = (typeof DISCORD_ACTIONS)[number];
+
+/** Asks whether Discord is muted and deafened (`discordVoice`). */
+export interface PictureAskDiscord {
+  type: 'askDiscord';
+}
+
+/**
+ * Discord's menu: Mute or Deafen (toggled, answered with `discordVoice`),
+ * a status, or Go Live with Chrome's or VLC's window; answered with a
+ * notice when there's something to say.
+ */
+export interface PictureDiscord {
+  type: 'discord';
+  do: DiscordAction;
+}
+
+/** Whether Discord is `found`, `muted` and `deafened` (null: couldn't tell). */
+export interface PictureDiscordVoice {
+  type: 'discordVoice';
+  found: boolean;
+  muted: boolean | null;
+  deafened: boolean | null;
+}
+
+/** Asks whether Chrome's graphics acceleration is on (`chromeGpu`). */
+export interface PictureAskChromeGpu {
+  type: 'askChromeGpu';
+}
+
+/**
+ * Turns Chrome's graphics acceleration on or off: Chrome quits as its
+ * Exit does, the setting changes, and Chrome starts again with its tabs;
+ * answered with notices and `chromeGpu`.
+ */
+export interface PictureSetChromeGpu {
+  type: 'setChromeGpu';
+  on: boolean;
+}
+
+/** Whether Chrome's graphics acceleration is on; null without Chrome's settings. */
+export interface PictureChromeGpu {
+  type: 'chromeGpu';
+  on: boolean | null;
+}
+
 /** The Picture page's controls for the LG's apps, which answer with notices. */
 export type PictureAppControl =
   | PictureQuadrantApp
@@ -967,7 +1024,11 @@ export type PictureAppControl =
   | PictureAddExplorerFolder
   | PictureRemoveExplorerFolder
   | PictureOpenExplorerFolder
-  | PicturePlayExplorerSelection;
+  | PicturePlayExplorerSelection
+  | PictureAskDiscord
+  | PictureDiscord
+  | PictureAskChromeGpu
+  | PictureSetChromeGpu;
 
 /** What the phone app does on the PC through the picture: clicks and keys. */
 export type PictureInput =
@@ -1022,6 +1083,8 @@ export type PictureFromPc =
   | PictureFocusedWindow
   | PictureFocusedApp
   | PictureExplorerFolders
+  | PictureDiscordVoice
+  | PictureChromeGpu
   | PictureWebAddresses
   | PictureProtonVpn
   | PictureWatchHistory
