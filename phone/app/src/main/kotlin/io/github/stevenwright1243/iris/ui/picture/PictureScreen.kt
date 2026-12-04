@@ -140,6 +140,12 @@ fun PictureScreen(
     // so the picture stays where it was, the whole LG shown, on a blurred,
     // darkened copy of it; any tap leaves, and does nothing else.
     val theater by viewModel.theater.collectAsStateWithLifecycle()
+    // Split screen with the Picture page showing turns theater on (the
+    // user's idea, 2026-12-03); a tap still leaves it.
+    val split = rememberIsInMultiWindow()
+    LaunchedEffect(split) {
+        if (split) viewModel.setTheater(true)
+    }
     val inTheater = theater && !floating
     // Back in theater leaves the page but not the picture: it floats over
     // the rest of the app (the user's ask, 2026-12-03), rather than theater
