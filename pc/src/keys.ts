@@ -123,6 +123,8 @@ export const createModifiers = () => {
   };
   // When each modifier was last turned on once, to spot a quick second tap.
   const onceAt: Partial<Record<ModifierName, number>> = {};
+  // Those the click-mode button holds (`setHeld`).
+  const heldByButton = new Set<ModifierName>();
 
   // The modifiers on once, which an action uses up: turned off.
   const takeOnce = () => {
@@ -192,6 +194,11 @@ export const createModifiers = () => {
     setHeld: (modifier: ModifierName, held: boolean): KeyPress[] => {
       const was = state[modifier];
       state[modifier] = held ? 'locked' : 'off';
+      if (held) {
+        heldByButton.add(modifier);
+      } else {
+        heldByButton.delete(modifier);
+      }
       if (held && was !== 'locked') {
         return [modifierPress(modifier, false)];
       }
@@ -202,6 +209,25 @@ export const createModifiers = () => {
     releaseAll: (): KeyPress[] => {
       const locked = MODIFIERS.filter((m) => state[m] === 'locked');
       for (const modifier of MODIFIERS) {
+        state[modifier] = 'off';
+      }
+      heldByButton.clear();
+      return letGo(locked);
+    },
+
+    /**
+     * Whether any is on that the idle release lets go of: not those the
+     * click-mode button holds, which stay held while its mode does (the
+     * phone app can't tell its key was let go meanwhile).
+     */
+    anyOnButHeld: () =>
+      MODIFIERS.some((m) => state[m] !== 'off' && !heldByButton.has(m)),
+
+    /** Lets go of the modifiers on but those the click-mode button holds. */
+    releaseAllButHeld: (): KeyPress[] => {
+      const freed = MODIFIERS.filter((m) => !heldByButton.has(m));
+      const locked = freed.filter((m) => state[m] === 'locked');
+      for (const modifier of freed) {
         state[modifier] = 'off';
       }
       return letGo(locked);

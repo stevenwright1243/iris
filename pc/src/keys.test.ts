@@ -153,6 +153,23 @@ describe('holding a modifier for the click-mode button', () => {
     ]);
     expect(modifiers.setHeld('shift', false)).toEqual([]);
   });
+
+  it("isn't let go by the idle release, which still lets go of the rest", () => {
+    const modifiers = createModifiers();
+    modifiers.setHeld('ctrl', true);
+    expect(modifiers.anyOnButHeld()).toBe(false);
+    modifiers.tap('alt', 0);
+    modifiers.tap('alt', 100);
+    expect(modifiers.anyOnButHeld()).toBe(true);
+    expect(modifiers.releaseAllButHeld()).toEqual([
+      { code: 0x12, up: true, extended: false },
+    ]);
+    expect(modifiers.states()).toMatchObject({ ctrl: 'locked', alt: 'off' });
+    // A new viewer, or the viewer leaving, lets go of everything.
+    expect(modifiers.releaseAll()).toEqual([
+      { code: VK_CONTROL, up: true, extended: false },
+    ]);
+  });
 });
 
 describe('letting go of every modifier', () => {

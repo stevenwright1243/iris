@@ -169,8 +169,18 @@ export const pictureInputs = (
       onModifiers(states);
     }
     clearTimeout(modifiersIdle);
-    if (modifiers.anyOn()) {
-      modifiersIdle = setTimeout(releaseModifiers, modifiersIdleMs);
+    // The click-mode button's held key stays while its mode does: only
+    // the keys bar's are let go when idle.
+    if (modifiers.anyOnButHeld()) {
+      modifiersIdle = setTimeout(() => {
+        const presses = modifiers.releaseAllButHeld();
+        changed();
+        if (presses.length > 0) {
+          enqueue('Letting go of the modifiers', () =>
+            windows.sendKeys(presses),
+          );
+        }
+      }, modifiersIdleMs);
     }
   };
   // Lets go of every modifier held, in turn, and turns them all off.

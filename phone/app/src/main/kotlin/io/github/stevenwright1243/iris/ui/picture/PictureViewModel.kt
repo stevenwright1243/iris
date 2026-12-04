@@ -5,11 +5,11 @@ import androidx.lifecycle.viewModelScope
 import io.github.stevenwright1243.iris.data.DragStage
 import io.github.stevenwright1243.iris.data.LgMode
 import io.github.stevenwright1243.iris.data.ModifierName
-import io.github.stevenwright1243.iris.data.ModifierState
 import io.github.stevenwright1243.iris.data.MouseButton
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PictureKeyName
 import io.github.stevenwright1243.iris.data.PictureSession
+import io.github.stevenwright1243.iris.data.PictureState
 import io.github.stevenwright1243.iris.data.PictureTransport
 import io.github.stevenwright1243.iris.data.ProtonVpnDo
 import io.github.stevenwright1243.iris.data.Quadrant
@@ -83,38 +83,21 @@ class PictureViewModel(
     }
 
     // The click-mode button (the user's ask, 2026-12-03), each tap the next:
-    // off, right-click, Shift held, Ctrl held, off again.
+    // off, right-click, Shift held, Ctrl held, off again (ClickModes.kt).
+    private val clickModes = ClickModes { modifier, held -> session.holdModifier(modifier, held) }
     private val mutableClickMode = MutableStateFlow(ClickMode.Off)
     val clickMode = mutableClickMode.asStateFlow()
 
-    // Whether the PC app has said the mode's key is held since the mode
-    // began: until it has, word that it isn't is old (the PC's answer to
-    // letting go of the last mode's key, which came after the tap: that
-    // dropped Shift-to-Ctrl back to off, the user's video, 2026-12-03).
-    private var heldSeen = false
-
     fun nextClickMode() {
-        val now = mutableClickMode.value
-        val next = ClickMode.entries[(now.ordinal + 1) % ClickMode.entries.size]
-        now.held?.let { session.holdModifier(it, held = false) }
-        next.held?.let { session.holdModifier(it, held = true) }
-        heldSeen = false
-        mutableClickMode.value = next
+        mutableClickMode.value = clickModes.next()
     }
 
     init {
-        // The PC app lets go of held keys after two idle minutes, or for a
-        // new connection: once the mode's key has been seen held, the
-        // button follows it back to off.
+        // A connection ending (lost, out of sight, replaced): the PC app has
+        // let go of every key, so the button goes back to off.
         viewModelScope.launch {
-            session.modifiers.collect { states ->
-                val held = mutableClickMode.value.held ?: return@collect
-                if (states[held] == ModifierState.Locked) {
-                    heldSeen = true
-                } else if (heldSeen) {
-                    heldSeen = false
-                    mutableClickMode.value = ClickMode.Off
-                }
+            session.state.collect { now ->
+                if (now !is PictureState.Showing) mutableClickMode.value = clickModes.connectionEnded()
             }
         }
     }
@@ -291,14 +274,4 @@ class PictureViewModel(
         mutableLowLatency.value = on
         session.reconnect()
     }
-}
-
-/** The click-mode button's modes, in the order its taps go through them; [held]: the key held on the PC. */
-enum class ClickMode(
-    val held: ModifierName?,
-) {
-    Off(null),
-    RightClick(null),
-    Shift(ModifierName.Shift),
-    Ctrl(ModifierName.Ctrl),
 }
