@@ -323,6 +323,24 @@ class PictureSessionTest {
         }
 
     @Test
+    fun `the middle button centres on the window in focus, then shows the whole LG`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            runCurrent()
+            session.centreOrWhole()
+            runCurrent()
+            assertEquals(listOf("""{"type":"askFocusedWindow"}""".asJson()), connection.sentMessages)
+            // The top-left quarter, centred on the window three quarters across.
+            connection.toPhone.send(ContractExamples.text("picture-focused-window.json"))
+            runCurrent()
+            assertTrue(session.view.value.same(View(0.5, 0.0, 0.5)))
+            session.centreOrWhole()
+            assertTrue(session.view.value.same(View.WHOLE))
+            assertEquals(1, connection.sentMessages.size)
+        }
+
+    @Test
     fun `keeps the quadrants' choices, and shows the PC's notices`() =
         runTest {
             val session = session()

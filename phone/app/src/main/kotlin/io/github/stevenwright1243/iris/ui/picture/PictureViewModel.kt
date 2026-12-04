@@ -136,6 +136,9 @@ class PictureViewModel(
 
     fun showWholeLg() = session.showWholeLg()
 
+    /** The zoom pad's middle button: centre on the window in focus, then the whole LG. */
+    fun centreOrWhole() = session.centreOrWhole()
+
     fun placeAll() = session.placeAll()
 
     fun askQuadrantChoices() = session.askQuadrantChoices()

@@ -149,6 +149,11 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     out of full screen by F11. A quadrant with no app does nothing.
   - `picture-maximize.json`: the program window in focus maximized on the
     LG.
+  - `{"type":"askFocusedWindow"}`: the zoom pad's middle button, in its
+    turn: answered with `picture-focused-window.json`, the middle of the
+    window in focus as fractions of the LG (null when none, or it isn't on
+    the LG), which the phone app centres its view on (a second press, the
+    view unchanged, shows the whole LG).
   - `picture-focus-lg-front.json`: the whole-LG button: the front-most
     program window on the LG gets keyboard focus (the phone app shows the
     whole LG itself), so play/pause acts on it.

@@ -319,6 +319,7 @@ fun PictureScreen(
                         viewModel::chooseView,
                         Modifier.padding(horizontal = 16.dp),
                         left = leftGrid(viewModel, dragMode, hoverMode, scrollTaps, lgMode, pageSwitch),
+                        onMiddle = viewModel::centreOrWhole,
                     )
                     val vlcLabel = stringResource(R.string.key_vlc)
                     val theaterLabel = stringResource(R.string.key_theater)

@@ -317,6 +317,25 @@ enum class ShortcutName {
     PlayPause,
 }
 
+/** The zoom pad's middle button: where is the window in focus? */
+@Serializable
+@SerialName("askFocusedWindow")
+data object PictureAskFocusedWindow : PictureFromPhone
+
+/** A point on the LG, as fractions of it. */
+@Serializable
+data class LgPoint(
+    val x: Double = 0.0,
+    val y: Double = 0.0,
+)
+
+/** The middle of the window in focus on the LG, or null with none there. */
+@Serializable
+@SerialName("focusedWindow")
+data class PictureFocusedWindow(
+    val middle: LgPoint? = null,
+) : PictureFromPc
+
 /** The whole-LG button: the front-most app on the LG gets focus. */
 @Serializable
 @SerialName("focusLgFront")

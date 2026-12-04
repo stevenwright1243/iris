@@ -377,6 +377,10 @@ class PictureSession(
                 mutableModifiers.value = message
             }
 
+            is PictureFocusedWindow -> {
+                centreOnFocused(message.middle)
+            }
+
             is PictureWebAddresses -> {
                 mutableWebAddresses.value = message.addresses
             }
@@ -497,6 +501,39 @@ class PictureSession(
     ) {
         val (lgX, lgY) = aimAt(x, y)
         sendInput(PictureHover(lgX, lgY))
+    }
+
+    // The view the middle button last centred on the window in focus, while
+    // it still shows: a second press then shows the whole LG.
+    private var centred: View? = null
+
+    /**
+     * The zoom pad's middle button (the user's ask, 2026-12-03): the first
+     * press centres the view, at its zoom, on the window in focus on the PC
+     * (asked of the PC app); a second, with the view unchanged since, shows
+     * the whole LG.
+     */
+    fun centreOrWhole() {
+        if (centred?.same(mutableView.value) == true) {
+            centred = null
+            chooseView(View.WHOLE)
+        } else {
+            sendControl(PictureAskFocusedWindow)
+        }
+    }
+
+    // The PC app's answer: the view centred on the window, or the whole LG
+    // when there's none there or centring would change nothing.
+    private fun centreOnFocused(middle: LgPoint?) {
+        val now = mutableView.value
+        val next = middle?.let { now.centredOn(it.x to it.y) }
+        if (next == null || next.same(now)) {
+            centred = null
+            chooseView(View.WHOLE)
+        } else {
+            centred = next
+            chooseView(next)
+        }
     }
 
     /** Hover mode turned off: the PC's cursor goes to the middle of its other monitor. */

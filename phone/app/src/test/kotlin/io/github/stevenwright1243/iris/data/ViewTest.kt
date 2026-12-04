@@ -16,6 +16,14 @@ class ViewTest {
     ) = assertTrue("expected $expected, was $actual", expected.same(actual))
 
     @Test
+    fun `centres on a point at the same zoom, staying inside the LG`() {
+        val quarter = View.quarter(right = false, bottom = false)
+        assertTrue(quarter.centredOn(0.5 to 0.5).same(View(0.25, 0.25, 0.5)))
+        // Near the edge: moved as little as needed to stay on the LG.
+        assertTrue(quarter.centredOn(0.9 to 0.1).same(View(0.5, 0.0, 0.5)))
+    }
+
+    @Test
     fun `puts a point on the picture where it is on the LG`() {
         assertEquals(0.5 to 0.25, View.WHOLE.onLg(0.5, 0.25))
         assertEquals(0.25 to 0.125, q1.onLg(0.5, 0.25))

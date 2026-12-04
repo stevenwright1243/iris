@@ -330,12 +330,17 @@ export const windowMover = (
   | 'closeExplorerWindows'
   | 'installedChrome'
   | 'parkCursor'
+  | 'focusedWindowMiddle'
   | 'focusLgFront'
   | 'vlcTitle'
   | 'bringVlcForward'
   | 'fileExists'
 > => ({
   installedChrome,
+  focusedWindowMiddle: () => {
+    const front = foregroundRoot();
+    return front === 0 ? undefined : middleOf(visibleBounds(front));
+  },
   parkCursor: () => {
     const other = otherMonitor();
     const monitor = lg();

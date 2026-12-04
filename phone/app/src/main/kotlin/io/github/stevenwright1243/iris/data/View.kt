@@ -108,6 +108,12 @@ data class View(
         return around((hx + (0.5 - px) * next) to (hy + (0.5 - py) * next), next)
     }
 
+    /**
+     * The same zoom, centred on [point] of the LG (fractions), moved as
+     * little as needed to stay inside it.
+     */
+    fun centredOn(point: Pair<Double, Double>) = around(point, size)
+
     /** Whether [other] shows the same part, give or take rounding. */
     fun same(other: View) = abs(x - other.x) < NEARLY && abs(y - other.y) < NEARLY && abs(size - other.size) < NEARLY
 

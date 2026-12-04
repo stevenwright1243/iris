@@ -400,6 +400,25 @@ export const appControls = (
               notify(notice);
             }
           });
+        case 'askFocusedWindow':
+          // In its turn, so a tap just before (focusing a window) has landed.
+          return run('Finding the window in focus', async () => {
+            const middle = await inTurn(
+              'Finding the window in focus',
+              async () => {
+                const at = windows.focusedWindowMiddle();
+                const lg = windows.lgBounds();
+                if (!at || !lg) {
+                  return null;
+                }
+                const x = (at.x - lg.x) / lg.width;
+                const y = (at.y - lg.y) / lg.height;
+                return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
+              },
+              null,
+            );
+            toViewer({ type: 'focusedWindow', middle });
+          });
         case 'focusLgFront':
           // In its turn, after any tap before it.
           return run('Focusing the front app on the LG', async () => {

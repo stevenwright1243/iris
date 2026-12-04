@@ -208,6 +208,11 @@ export interface WindowsPort {
    */
   focusLgFront(): Promise<boolean>;
   /**
+   * The middle of the window with keyboard focus (its root: a dialog's
+   * owner), in real pixels; undefined with none.
+   */
+  focusedWindowMiddle(): { x: number; y: number } | undefined;
+  /**
    * Turns the mouse wheel at a point on the desktop (real pixels) by
    * `notches` (positive is up); the cursor is left there.
    */

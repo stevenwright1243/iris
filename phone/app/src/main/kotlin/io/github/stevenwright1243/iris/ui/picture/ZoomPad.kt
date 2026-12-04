@@ -62,6 +62,8 @@ fun ZoomPad(
     onView: (View) -> Unit,
     modifier: Modifier = Modifier,
     left: List<PadRow> = List(3) { List(3) { null } },
+    // The middle button: the whole LG unless given otherwise.
+    onMiddle: () -> Unit = { onView(View.WHOLE) },
 ) {
     val zoomColumn =
         listOf<(@Composable RowScope.() -> Unit)?>(
@@ -95,7 +97,7 @@ fun ZoomPad(
                     directions.map { direction ->
                         {
                             if (direction == null) {
-                                ZoomLevel(view) { onView(View.WHOLE) }
+                                ZoomLevel(view, onMiddle)
                             } else {
                                 PadButton(
                                     ZoomPadIcons.arrow(direction),
@@ -232,7 +234,8 @@ fun RowScope.ScrollButton(
 }
 
 // The middle of the D-pad: the zoom level (1x, 1.4x, 2x... or between them
-// after a pinch); a tap shows the whole LG. Greyed out at 1x.
+// after a pinch); a tap does [onWhole] (on the Picture page: centre on the
+// window in focus, then a second tap shows the whole LG). Greyed out at 1x.
 @Composable
 private fun RowScope.ZoomLevel(
     view: View,

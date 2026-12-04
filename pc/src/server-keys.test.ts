@@ -124,6 +124,28 @@ describe('the media buttons', () => {
   });
 });
 
+describe("the zoom pad's middle button", () => {
+  it('learns where the window in focus is on the LG, or that none is', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'askFocusedWindow' });
+    expect(await viewer.next()).toEqual({
+      type: 'focusedWindow',
+      middle: null,
+    });
+    // Three quarters across and a quarter down the 5120 x 2160 LG at 2560.
+    fake.focusedMiddle = { x: 6400, y: 540 };
+    viewer.send({ type: 'askFocusedWindow' });
+    expect(await viewer.next()).toEqual(example('picture-focused-window.json'));
+    // On the other monitor: none on the LG.
+    fake.focusedMiddle = { x: 1000, y: 540 };
+    viewer.send({ type: 'askFocusedWindow' });
+    expect(await viewer.next()).toEqual({
+      type: 'focusedWindow',
+      middle: null,
+    });
+  });
+});
+
 describe('hover mode', () => {
   it('moves the cursor without clicking, and parks it on the other monitor when off', async () => {
     const viewer = await openViewer();

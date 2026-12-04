@@ -604,6 +604,21 @@ export interface PictureFocusLgFront {
   type: 'focusLgFront';
 }
 
+/** The zoom pad's middle button: where is the window in focus? (`focusedWindow`) */
+export interface PictureAskFocusedWindow {
+  type: 'askFocusedWindow';
+}
+
+/**
+ * The middle of the window in focus, as fractions of the LG (null when no
+ * window has focus, or its middle isn't on the LG), for the phone app to
+ * centre its view on.
+ */
+export interface PictureFocusedWindow {
+  type: 'focusedWindow';
+  middle: { x: number; y: number } | null;
+}
+
 /** The maximize button: the program window in focus maximized on the LG. */
 export interface PictureMaximize {
   type: 'maximize';
@@ -854,6 +869,7 @@ export interface PicturePlayFromLibrary {
 export type PictureAppControl =
   | PictureQuadrantApp
   | PictureFocusLgFront
+  | PictureAskFocusedWindow
   | PictureMaximize
   | PicturePlaceAll
   | PictureAskQuadrantChoices
@@ -917,6 +933,7 @@ export type PictureFromPc =
   | SenderStats
   | PictureLg
   | QuadrantChoices
+  | PictureFocusedWindow
   | PictureWebAddresses
   | PictureProtonVpn
   | PictureWatchHistory
