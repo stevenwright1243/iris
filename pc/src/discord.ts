@@ -60,12 +60,23 @@ const CLASS = [
   'public static string Panel() { var w = Window(); if (w == null) return "noDiscord";',
   'var cache = new CacheRequest(); cache.Add(AutomationElement.NameProperty); cache.Add(AutomationElement.ControlTypeProperty);',
   'AutomationElementCollection all; try { using (cache.Activate()) { all = w.FindAll(TreeScope.Descendants, Condition.TrueCondition); } } catch (ElementNotAvailableException) { return "noDiscord"; }',
-  'AutomationElement mute = null, deafen = null; bool connected = false, live = false; string channel = null;',
+  'AutomationElement mute = null, deafen = null, link = null; bool connected = false, live = false; string channel = null;',
   'foreach (AutomationElement e in all) { string n = e.Cached.Name ?? ""; var t = e.Cached.ControlType; if (t == ControlType.Button) {',
   'if (n == "Mute" && mute == null) mute = e; else if (n == "Deafen" && deafen == null) deafen = e; else if (n.StartsWith("Voice Details")) connected = true;',
   'else if (n.StartsWith("Stop Streaming") || n.StartsWith("Stop Sharing")) live = true; }',
-  'else if (t == ControlType.Hyperlink && connected && channel == null && n.Contains(" / ")) channel = n; }',
-  'return "state mute " + Toggled(mute) + " deafen " + Toggled(deafen) + (connected ? " voice " + (live ? "live " : "") + "in " + (channel ?? "") : ""); }',
+  'else if (t == ControlType.Hyperlink && connected && channel == null && n.Contains(" / ")) { channel = n; link = e; } }',
+  // The channel link's web address (its value), for Reconnect.
+  'string url = ""; try { object v; if (link != null && link.TryGetCurrentPattern(ValuePattern.Pattern, out v)) url = ((ValuePattern)v).Current.Value ?? ""; } catch (ElementNotAvailableException) {}',
+  'return "state mute " + Toggled(mute) + " deafen " + Toggled(deafen) + (connected ? " voice " + (live ? "live " : "") + "at " + (url == "" ? "-" : url) + " in " + (channel ?? "") : ""); }',
+  // Leaves the voice channel: the voice panel's Disconnect.
+  'public static string Disconnect() { var w = Window(); if (w == null) return "noDiscord"; var b = Find(w, ControlType.Button, n => n == "Disconnect"); if (b == null) return "notInVoice"; return Press(b) ? "ok" : "missing Disconnect"; }',
+  // Joins the voice channel shown once Discord's window title starts with
+  // `title` ("General | serfer": the channel opened by its link), through
+  // its "Join Voice" button; `missing channel` if it never opens.
+  'public static string JoinVoice(string title) { AutomationElement w = null; bool shown = false;',
+  'for (int i = 0; i < 40 && !shown; i++) { w = Window(); if (w != null) { try { shown = (w.Current.Name ?? "").StartsWith(title); } catch (ElementNotAvailableException) {} } if (!shown) Thread.Sleep(150); }',
+  'if (w == null) return "noDiscord"; if (!shown) return "missing channel";',
+  'var join = Wait(w, ControlType.Button, n => n == "Join Voice"); if (join == null) return "missing Join Voice"; return Press(join) ? "ok" : "missing Join Voice"; }',
   'public static string Toggle(string name) { var w = Window(); if (w == null) return "noDiscord"; var b = Voice(w, name); if (b == null || !Press(b)) return "missing " + name; Thread.Sleep(300); return State(); }',
   'static void Close(AutomationElement e) { try { object p; if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p) && ((ExpandCollapsePattern)p).Current.ExpandCollapseState == ExpandCollapseState.Expanded) ((ExpandCollapsePattern)p).Collapse(); } catch {} }',
   'public static string Status(string which) { var w = Window(); if (w == null) return "noDiscord";',
@@ -86,8 +97,9 @@ const quoted = (text: string) => `'${text.replaceAll("'", "''")}'`;
 
 const compile = `if (-not ('IrisDiscord.Discord' -as [type])) { Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition ${quoted(CLASS)} }`;
 
-// Each action's call on the class.
-const CALLS: Record<DiscordAction, string> = {
+// Each action's call on the class (Reconnect's needs the channel: see
+// `discordCommand`).
+const CALLS: Record<Exclude<DiscordAction, 'reconnect'>, string> = {
   mute: "Toggle('Mute')",
   deafen: "Toggle('Deafen')",
   online: "Status('Online')",
@@ -96,6 +108,24 @@ const CALLS: Record<DiscordAction, string> = {
   invisible: "Status('Invisible')",
   goLiveChrome: "GoLive('Google Chrome')",
   goLiveVlc: "GoLive('VLC media player')",
+  disconnect: 'Disconnect()',
+};
+
+/** A voice channel Discord was seen in: its name, its server's, and its web address. */
+export interface VoiceChannelSeen {
+  channel: string;
+  server: string;
+  link: string;
+}
+
+/**
+ * The `discord://` link that opens a channel in Discord's app, from its
+ * web address (https://discord.com/channels/<server id>/<channel id>);
+ * undefined for anything else, so nothing but two numbers reaches the link.
+ */
+export const appLinkOf = (link: string) => {
+  const ids = /^https:\/\/discord\.com\/channels\/(\d+)\/(\d+)$/.exec(link);
+  return ids ? `discord://-/channels/${ids[1]}/${ids[2]}` : undefined;
 };
 
 /** The PowerShell line that reads whether Discord is muted and deafened. */
@@ -117,23 +147,46 @@ export const panelIn = (answer: string): DiscordInfo | undefined => {
     return undefined;
   }
   const info: DiscordInfo = { muted: voice.muted, deafened: voice.deafened };
-  const inVoice = / voice (live )?in (.*)$/m.exec(answer);
+  const inVoice = / voice (live )?at (\S+) in (.*)$/m.exec(answer);
   if (inVoice) {
     // "General / serfer": the channel, then the server, after the last " / ".
-    const where = (inVoice[2] ?? '').trim();
+    const where = (inVoice[3] ?? '').trim();
     const cut = where.lastIndexOf(' / ');
+    const link = inVoice[2] ?? '-';
     info.voice = {
       channel: cut === -1 ? where : where.slice(0, cut),
       server: cut === -1 ? '' : where.slice(cut + 3),
       live: inVoice[1] !== undefined,
+      // `-`: its address couldn't be read.
+      ...(link !== '-' && { link }),
     };
   }
   return info;
 };
 
-/** The PowerShell line that does one of Discord's menu's actions. */
-export const discordCommand = (action: DiscordAction) =>
-  `${compile}; [IrisDiscord.Discord]::${CALLS[action]}`;
+/**
+ * The PowerShell line that does one of Discord's menu's actions; for
+ * Reconnect, `channel` is the one to join: its link opens it in Discord
+ * (tried on this PC, 2026-12-04), then its Join Voice is pressed.
+ * Undefined for Reconnect without a channel whose link can be opened.
+ */
+export const discordCommand = (
+  action: DiscordAction,
+  channel?: VoiceChannelSeen,
+) => {
+  if (action !== 'reconnect') {
+    return `${compile}; [IrisDiscord.Discord]::${CALLS[action]}`;
+  }
+  const open = channel && appLinkOf(channel.link);
+  if (!channel || !open) {
+    return undefined;
+  }
+  // The window's title once it shows the channel: "General | serfer - Discord".
+  const title = channel.server
+    ? `${channel.channel} | ${channel.server}`
+    : `${channel.channel} | `;
+  return `Start-Process ${quoted(open)}; ${compile}; [IrisDiscord.Discord]::JoinVoice(${quoted(title)})`;
+};
 
 /** Whether Discord is muted and deafened, as the menu shows it. */
 export interface DiscordVoice {
@@ -169,7 +222,12 @@ export const discordNotice = (action: DiscordAction, answer: string) => {
     return "Discord isn't open";
   }
   if (/notInVoice/.test(answer)) {
-    return 'Join a voice channel in Discord first';
+    return action === 'disconnect'
+      ? "Discord isn't in a voice channel"
+      : 'Join a voice channel in Discord first';
+  }
+  if (/missing channel/.test(answer)) {
+    return "Discord didn't open the channel";
   }
   const missing = /missing (.+)/.exec(answer)?.[1]?.trim();
   if (missing) {
@@ -184,6 +242,9 @@ export const discordNotice = (action: DiscordAction, answer: string) => {
   }
   if (action === 'goLiveChrome' || action === 'goLiveVlc') {
     return `Live on Discord with ${action === 'goLiveChrome' ? 'Chrome' : 'VLC'}`;
+  }
+  if (action === 'disconnect') {
+    return 'Left the voice channel';
   }
   return undefined;
 };

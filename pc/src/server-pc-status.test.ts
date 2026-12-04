@@ -5,7 +5,7 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { FullState } from './contract';
-import { panelIn } from './discord';
+import { appLinkOf, panelIn } from './discord';
 import { browserOf, sessionsIn } from './media-session';
 import { createNowPlayingPicker } from './pc-status';
 import {
@@ -169,6 +169,16 @@ describe("reading Windows' and Discord's answers", () => {
     expect(sessionsIn('not json')).toEqual([]);
   });
 
+  it("opens only a Discord channel's own address, as Discord's app link", () => {
+    expect(
+      appLinkOf(
+        'https://discord.com/channels/1085406128353067048/1085406129061892099',
+      ),
+    ).toBe('discord://-/channels/1085406128353067048/1085406129061892099');
+    expect(appLinkOf('https://discord.com/channels/1/2; calc')).toBeUndefined();
+    expect(appLinkOf('https://example.com/channels/1/2')).toBeUndefined();
+  });
+
   it('counts web browsers only', () => {
     expect(browserOf('Chrome')).toBe('Chrome');
     expect(browserOf('MSEdge')).toBe('Edge');
@@ -185,14 +195,24 @@ describe("reading Windows' and Discord's answers", () => {
       deafened: false,
     });
     expect(
-      panelIn('state mute off deafen off voice in General / serfer'),
+      panelIn(
+        'state mute off deafen off voice at https://discord.com/channels/1/2 in General / serfer',
+      ),
     ).toEqual({
       muted: false,
       deafened: false,
-      voice: { channel: 'General', server: 'serfer', live: false },
+      voice: {
+        channel: 'General',
+        server: 'serfer',
+        live: false,
+        link: 'https://discord.com/channels/1/2',
+      },
     });
+    // `-`: the link's address couldn't be read.
     expect(
-      panelIn('state mute unknown deafen on voice live in a / b / The Server'),
+      panelIn(
+        'state mute unknown deafen on voice live at - in a / b / The Server',
+      ),
     ).toEqual({
       muted: null,
       deafened: true,

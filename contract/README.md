@@ -249,9 +249,14 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     `picture-discord-voice.json` (`found`, `muted`, `deafened`; null when it
     couldn't tell). `picture-discord.json` does `mute` or `deafen` (toggled,
     answered with the voice state), `online`, `idle`, `doNotDisturb`,
-    `invisible` (the latter three Forever), or `goLiveChrome` /
+    `invisible` (the latter three Forever), `goLiveChrome` /
     `goLiveVlc` (shares that window; needs a voice channel joined),
-    answered with a notice; each in its turn among the clicks.
+    `reconnect` (opens the voice channel Discord was last seen in, by its
+    `discord://` link, and presses Join Voice; the PC app keeps that
+    channel in its `discordLastVoice` setting, from the full state's
+    `discord.voice.link` and from each Disconnect) or `disconnect` (leaves
+    the voice channel), answered with a notice; each in its turn among the
+    clicks.
   - File Explorer's: folder shortcuts (the PC app's `explorerFolders`
     setting; the Desktop, the videos folder and `C:\AI` until changed).
     `{"type":"askExplorerFolders"}` is answered with

@@ -13,7 +13,9 @@ import {
   example,
   fake,
   inputRecords,
+  openLive,
   openPicture,
+  pcLooks,
   PHONE,
   restart,
   STARTING_FOLDERS,
@@ -291,6 +293,56 @@ describe("Discord's menu", () => {
     viewer.send({ type: 'discord', do: 'idle' });
     expect(await viewer.next()).toEqual(notice('Discord: Idle'));
     expect(fake.input).toEqual([{ discord: 'goLiveVlc' }, { discord: 'idle' }]);
+  });
+
+  const GENERAL = {
+    channel: 'General',
+    server: 'serfer',
+    live: false,
+    link: 'https://discord.com/channels/1085406128353067048/1085406129061892099',
+  };
+
+  it('says so when Reconnect has no channel to go back to', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'discord', do: 'reconnect' });
+    expect(await viewer.next()).toEqual(
+      notice("Iris hasn't seen Discord in a voice channel yet"),
+    );
+    expect(fake.input).toEqual([]);
+  });
+
+  it('Disconnect notes the channel it leaves, and Reconnect joins it again, after a restart too', async () => {
+    fake.discordPanel = { muted: false, deafened: false, voice: GENERAL };
+    const viewer = await openViewer();
+    fake.discordNotice = 'Left the voice channel';
+    viewer.send({ type: 'discord', do: 'disconnect' });
+    expect(await viewer.next()).toEqual(notice('Left the voice channel'));
+    viewer.socket.close();
+    // Kept in the settings.
+    await restart();
+    fake.discordPanel = { muted: false, deafened: false };
+    fake.discordNotice = undefined;
+    const again = await openViewer();
+    again.send({ type: 'discord', do: 'reconnect' });
+    expect(await again.next()).toEqual(notice('Joining General (serfer)'));
+    expect(fake.input).toEqual([
+      { discord: 'disconnect' },
+      { discord: 'reconnect', channel: GENERAL.link },
+    ]);
+  });
+
+  it('keeps the voice channel the PC status sees', async () => {
+    fake.discordPanel = { muted: false, deafened: false, voice: GENERAL };
+    const live = await openLive();
+    if (live.status !== 'open') throw new Error(`refused: ${live.status}`);
+    await pcLooks(2);
+    live.socket.close();
+    const viewer = await openViewer();
+    viewer.send({ type: 'discord', do: 'reconnect' });
+    expect(await viewer.next()).toEqual(notice('Joining General (serfer)'));
+    expect(fake.input).toEqual([
+      { discord: 'reconnect', channel: GENERAL.link },
+    ]);
   });
 });
 

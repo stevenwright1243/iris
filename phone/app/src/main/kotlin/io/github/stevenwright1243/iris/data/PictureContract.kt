@@ -905,6 +905,14 @@ enum class DiscordAction {
 
     @SerialName("goLiveVlc")
     GoLiveVlc,
+
+    /** Joins the voice channel Discord was last seen in. */
+    @SerialName("reconnect")
+    Reconnect,
+
+    /** Leaves the voice channel Discord is in. */
+    @SerialName("disconnect")
+    Disconnect,
 }
 
 @Serializable

@@ -131,6 +131,8 @@ export const appControls = (
       | 'watchHistory'
       | 'explorerFolders'
       | 'setExplorerFolders'
+      | 'lastVoiceChannel'
+      | 'rememberVoiceChannel'
     >;
     toViewer: (message: PictureFromPc) => void;
   },
@@ -523,14 +525,37 @@ export const appControls = (
   // the rest a notice. Each waits its turn among the clicks and keys.
   const sendDiscordVoice = (voice: DiscordVoice) =>
     toViewer({ type: 'discordVoice', ...voice });
+  // Reconnect joins the voice channel Discord was last seen in; Disconnect
+  // first notes the one it's in, so Reconnect can come back to it.
   const discord = async (action: DiscordAction) => {
+    const last = core.lastVoiceChannel();
+    if (action === 'reconnect' && !last) {
+      notify("Iris hasn't seen Discord in a voice channel yet");
+      return;
+    }
     const { notice, voice } = await inTurn(
       `Discord's ${action}`,
-      () => windows.discord(action),
+      async () => {
+        if (action === 'disconnect') {
+          const now = (await windows.discordPanel())?.voice;
+          if (now?.link) {
+            core.rememberVoiceChannel({
+              channel: now.channel,
+              server: now.server,
+              link: now.link,
+            });
+          }
+        }
+        return windows.discord(action, last);
+      },
       { notice: `Discord's ${action} went wrong` },
     );
     if (notice) {
       notify(notice);
+    } else if (action === 'reconnect' && last) {
+      notify(
+        `Joining ${last.channel}${last.server ? ` (${last.server})` : ''}`,
+      );
     }
     if (voice) {
       sendDiscordVoice(voice);

@@ -25,8 +25,9 @@ import io.github.stevenwright1243.iris.data.DiscordAction
 import io.github.stevenwright1243.iris.data.PictureDiscordVoice
 
 // Discord's menu on the app button (the user's ask, 2026-12-04): Mute and
-// Deafen (lit while on), the status (Idle, Do Not Disturb and Invisible
-// until changed back), and Go Live with Chrome's or VLC's window. The PC
+// Deafen (lit while on), Reconnect and Disconnect (the voice channel), the
+// status (Idle, Do Not Disturb and Invisible until changed back), and Go
+// Live with Chrome's or VLC's window. The PC
 // app presses Discord's own buttons by name, wherever its window is.
 
 private val SHAPE = RoundedCornerShape(10.dp)
@@ -64,6 +65,13 @@ fun DiscordMenu(
     val then = { action: DiscordAction ->
         actions.discord(action)
         onDone()
+    }
+    // Back into the voice channel Discord was last in, or out of the one
+    // it's in.
+    Text(stringResource(R.string.discord_voice_channel), style = MaterialTheme.typography.titleMedium)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Pad(stringResource(R.string.discord_reconnect)) { then(DiscordAction.Reconnect) }
+        Pad(stringResource(R.string.discord_disconnect)) { then(DiscordAction.Disconnect) }
     }
     Text(stringResource(R.string.discord_status), style = MaterialTheme.typography.titleMedium)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

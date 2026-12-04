@@ -743,8 +743,12 @@ export const realWindowsPort = (): RealWindowsPort => {
           return '';
         }),
       ),
-    discord: async (action) => {
-      const answer = await askUi(discordCommand(action), `Discord's ${action}`);
+    discord: async (action, channel) => {
+      const command = discordCommand(action, channel);
+      if (command === undefined) {
+        return { notice: "Iris can't open that voice channel" };
+      }
+      const answer = await askUi(command, `Discord's ${action}`);
       if (/error|missing/.test(answer)) {
         console.error(`Discord's ${action}: ${answer.trim()}`);
       }

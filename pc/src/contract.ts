@@ -173,7 +173,8 @@ export interface NowPlaying {
 export interface DiscordInfo {
   muted: boolean | null;
   deafened: boolean | null;
-  voice?: { channel: string; server: string; live: boolean };
+  /** `link`: the channel's web address (https://discord.com/channels/…), when it was read. */
+  voice?: { channel: string; server: string; live: boolean; link?: string };
 }
 
 /** Everything the phone app shows, sent whole on every change. */
@@ -1021,6 +1022,8 @@ export const DISCORD_ACTIONS = [
   'invisible',
   'goLiveChrome',
   'goLiveVlc',
+  'reconnect',
+  'disconnect',
 ] as const;
 export type DiscordAction = (typeof DISCORD_ACTIONS)[number];
 
@@ -1031,8 +1034,9 @@ export interface PictureAskDiscord {
 
 /**
  * Discord's menu: Mute or Deafen (toggled, answered with `discordVoice`),
- * a status, or Go Live with Chrome's or VLC's window; answered with a
- * notice when there's something to say.
+ * a status, Go Live with Chrome's or VLC's window, Reconnect (joins the
+ * voice channel Discord was last seen in) or Disconnect (leaves the one
+ * it's in); answered with a notice when there's something to say.
  */
 export interface PictureDiscord {
   type: 'discord';

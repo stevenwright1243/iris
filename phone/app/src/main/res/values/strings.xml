@@ -255,6 +255,9 @@
     <string name="discord_mute">Mute</string>
     <string name="discord_deafen">Deafen</string>
     <string name="discord_status">Status</string>
+    <string name="discord_voice_channel">Voice channel</string>
+    <string name="discord_reconnect">Reconnect</string>
+    <string name="discord_disconnect">Disconnect</string>
     <string name="discord_online">Online</string>
     <string name="discord_idle">Idle</string>
     <string name="discord_do_not_disturb">Do Not Disturb</string>

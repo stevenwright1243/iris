@@ -8,7 +8,7 @@ import type {
   Quadrant,
   VlcButtonName,
 } from './contract';
-import type { DiscordVoice } from './discord';
+import type { DiscordVoice, VoiceChannelSeen } from './discord';
 import type { KeyPress } from './keys';
 import type { VlcState } from './vlc';
 
@@ -297,10 +297,11 @@ export interface WindowsPort {
   /**
    * One of Discord's menu's actions, by pressing Discord's own buttons by
    * name (discord.ts): what to tell the user, if anything, and the voice
-   * state after Mute or Deafen.
+   * state after Mute or Deafen. Reconnect joins `channel`.
    */
   discord(
     action: DiscordAction,
+    channel?: VoiceChannelSeen,
   ): Promise<{ notice?: string; voice?: DiscordVoice }>;
   /**
    * Whether Chrome's graphics acceleration is on (chrome-gpu.ts), or

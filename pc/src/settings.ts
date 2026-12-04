@@ -24,6 +24,7 @@ import {
   type WatchedVideo,
   type WebAddressInfo,
 } from './contract';
+import type { VoiceChannelSeen } from './discord';
 import { webAddress } from './web-address';
 
 /** One of the user's projects: a folder and the command that starts it. */
@@ -147,6 +148,9 @@ export interface Settings {
   // File Explorer's menu's folder shortcuts, in order; undefined while none
   // have been saved (Hermit Purple had none to copy).
   explorerFolders?: string[];
+  // The voice channel Discord was last seen in (by the PC status, or as
+  // Disconnect left it), which Reconnect joins; undefined before any.
+  discordLastVoice?: VoiceChannelSeen;
 }
 
 // A saved web address: an id, a name, and a plain http(s) address of a site.
@@ -168,6 +172,15 @@ const readWatched = (saved: unknown): WatchedVideo | undefined =>
   typeof saved.watchedAt === 'string' &&
   !Number.isNaN(Date.parse(saved.watchedAt))
     ? { file: saved.file, name: saved.name, watchedAt: saved.watchedAt }
+    : undefined;
+
+// A saved voice channel, if it's whole.
+const readVoiceChannel = (saved: unknown): VoiceChannelSeen | undefined =>
+  isObject(saved) &&
+  isText(saved.channel) &&
+  typeof saved.server === 'string' &&
+  isText(saved.link)
+    ? { channel: saved.channel, server: saved.server, link: saved.link }
     : undefined;
 
 // The entries of a saved list that `read` can use; undefined if it isn't a list.
@@ -428,6 +441,7 @@ const known = (saved: Saved): Settings => ({
   explorerFolders: readList(saved.explorerFolders, (entry) =>
     isText(entry) ? entry : undefined,
   ),
+  discordLastVoice: readVoiceChannel(saved.discordLastVoice),
 });
 
 // What a save writes back of the known settings. Not the lists (projects,
@@ -694,6 +708,11 @@ export const removingProject = (id: string): Change =>
 export const settingAllowedPhone =
   (phone: AllowedPhone): Change =>
   (saved) => ({ saved: { ...saved, allowedPhone: phone } });
+
+/** The change that keeps `channel` as the voice channel Discord was last seen in. */
+export const settingLastVoice =
+  (channel: VoiceChannelSeen): Change =>
+  (saved) => ({ saved: { ...saved, discordLastVoice: channel } });
 
 /** The change that turns the thread watch on or off. */
 export const settingThreadWatch =

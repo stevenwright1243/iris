@@ -4,6 +4,7 @@
 // a phone app is connected (`want`), since reading Discord's window keeps
 // its accessibility tree awake, which costs it some work.
 import type { DiscordInfo, NowPlaying } from './contract';
+import type { VoiceChannelSeen } from './discord';
 import { browserOf } from './media-session';
 import type { WindowsPort } from './windows-port';
 
@@ -15,6 +16,8 @@ export interface PcStatusHelpers {
   >;
   /** Works out the full state again and tells the listeners if it's new. */
   publish(): void;
+  /** Discord was seen in this voice channel (for Reconnect). */
+  seenInVoice(channel: VoiceChannelSeen): void;
 }
 
 export interface PcStatus {
@@ -67,7 +70,7 @@ export const createNowPlayingPicker = () => {
 };
 
 export const createPcStatus = (
-  { windows, publish }: PcStatusHelpers,
+  { windows, publish, seenInVoice }: PcStatusHelpers,
   lookMs: number,
 ): PcStatus => {
   const pick = createNowPlayingPicker();
@@ -124,6 +127,14 @@ export const createPcStatus = (
       }
       nowPlaying = pick(videos);
       discord = panel;
+      const voice = panel?.voice;
+      if (voice?.link) {
+        seenInVoice({
+          channel: voice.channel,
+          server: voice.server,
+          link: voice.link,
+        });
+      }
       publish();
     } catch (error) {
       console.error("Reading the PC's status went wrong:", error);

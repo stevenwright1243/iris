@@ -31,6 +31,7 @@ import {
   type ThreadWatchInfo,
 } from './contract';
 import { createShortcuts } from './shortcuts';
+import type { VoiceChannelSeen } from './discord';
 import { createPcStatus } from './pc-status';
 import { createThreadWatch } from './thread-watch';
 import { readHandOff } from './artemis-hand-off';
@@ -54,6 +55,7 @@ import {
   settingAllowedPhone,
   settingPick,
   settingQuadrantApp,
+  settingLastVoice,
   settingThreadWatch,
   showingFolder,
   unusableEntries,
@@ -182,6 +184,10 @@ export interface IrisCore {
   watchHistory(): WatchedVideo[];
   /** Puts a video at the top of the watch history, once, keeping the last 20. */
   recordWatched(video: WatchedVideo): Answer;
+  /** The voice channel Discord was last seen in, which Reconnect joins; undefined before any. */
+  lastVoiceChannel(): VoiceChannelSeen | undefined;
+  /** Keeps `channel` as the voice channel Discord was last seen in. */
+  rememberVoiceChannel(channel: VoiceChannelSeen): void;
   /** File Explorer's menu's folder shortcuts, in order. */
   explorerFolders(): string[];
   /** Saves the folder shortcuts (the whole list, as the menu changes it). */
@@ -465,9 +471,31 @@ export const createIrisCore = (
   );
   // What's playing and Discord's voice panel, while a phone app is connected.
   const pcStatus = createPcStatus(
-    { windows, publish: () => publish() },
+    {
+      windows,
+      publish: () => publish(),
+      seenInVoice: (channel) => rememberVoiceChannel(channel),
+    },
     pcStatusMs,
   );
+  // Keeps the voice channel Discord was seen in, for Reconnect: saved only
+  // when it's another than the one kept.
+  const rememberVoiceChannel = (channel: VoiceChannelSeen) => {
+    const kept = settings.discordLastVoice;
+    if (
+      kept?.link === channel.link &&
+      kept.channel === channel.channel &&
+      kept.server === channel.server
+    ) {
+      return;
+    }
+    const answer = save(settingLastVoice(channel));
+    if (!answer.ok) {
+      console.error(
+        `Discord's voice channel wasn't kept: ${answer.error.message}`,
+      );
+    }
+  };
   const fullStateNow = () => {
     const infos = shortcuts.infos(settings.shortcuts);
     return {
@@ -933,6 +961,8 @@ export const createIrisCore = (
     explorerFolders: () => pick('explorerFolders'),
     setExplorerFolders: (folders) =>
       save(settingPick('explorerFolders', folders)),
+    lastVoiceChannel: () => settings.discordLastVoice,
+    rememberVoiceChannel,
     recordWatched: (video) => {
       // Once (an earlier entry for the same file goes), newest first, the
       // last 20.

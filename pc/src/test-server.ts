@@ -325,7 +325,7 @@ export type FakeInput =
   | { vlcForward: true }
   | { place: Quadrant; exe: string }
   | { explorer: string }
-  | { discord: DiscordAction }
+  | { discord: DiscordAction; channel?: string }
   | { quitChrome: string }
   | { chromeGpu: boolean }
   | { maximize: true };
@@ -527,8 +527,11 @@ const windows: WindowsPort = {
   explorerSelection: async () => fake.explorerSelection,
   discordVoice: async () => fake.discord,
   // Mute and Deafen toggle the fake's state; the rest answer its notice.
-  discord: async (action) => {
-    fake.input.push({ discord: action });
+  discord: async (action, channel) => {
+    fake.input.push({
+      discord: action,
+      ...(channel && { channel: channel.link }),
+    });
     if (action === 'mute' || action === 'deafen') {
       const key = action === 'mute' ? 'muted' : 'deafened';
       fake.discord = { ...fake.discord, [key]: !fake.discord[key] };
