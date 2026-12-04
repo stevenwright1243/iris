@@ -43,6 +43,10 @@ const EXTENDED_KEYS: Record<ExtendedKeyName, KeySpec> = {
   f10: { code: 0x79, extended: false },
   f11: { code: 0x7a, extended: false },
   f12: { code: 0x7b, extended: false },
+  // Windows' volume keys (VK_VOLUME_UP, _DOWN, _MUTE): the PC's own volume.
+  volumeUp: { code: 0xaf, extended: true },
+  volumeDown: { code: 0xae, extended: true },
+  volumeMute: { code: 0xad, extended: true },
 };
 
 /** One key going down or up (with its scan code when Windows can't look it up). */
@@ -201,7 +205,7 @@ export type Modifiers = ReturnType<typeof createModifiers>;
 // character code, 'C' = 0x43; F4 is 0x73, F5 0x74, F11 0x7a). Show desktop
 // and Close Explorer aren't keys: the PC app does them itself.
 const SHORTCUTS: Record<
-  Exclude<ShortcutName, 'showLgDesktop' | 'closeExplorer'>,
+  Exclude<ShortcutName, 'showLgDesktop' | 'closeExplorer' | 'playPause'>,
   { modifiers: ModifierName[]; code: number }
 > = {
   copy: { modifiers: ['ctrl'], code: 0x43 },

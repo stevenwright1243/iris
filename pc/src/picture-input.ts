@@ -322,7 +322,10 @@ export const pictureInputs = (
         }
         case 'shortcut': {
           const { shortcut } = input;
-          if (shortcut === 'showLgDesktop') {
+          if (shortcut === 'playPause') {
+            // In its turn, so a tap just before (focusing an app) has landed.
+            enqueue('Play/pause', () => windows.playPause());
+          } else if (shortcut === 'showLgDesktop') {
             enqueue('Showing the LG desktop', () => windows.showLgDesktop());
           } else if (shortcut === 'closeExplorer') {
             enqueue('Closing File Explorer', () => {

@@ -122,6 +122,8 @@ class PictureViewModel(
 
     fun maximize() = session.maximize()
 
+    fun showWholeLg() = session.showWholeLg()
+
     fun placeAll() = session.placeAll()
 
     fun askQuadrantChoices() = session.askQuadrantChoices()

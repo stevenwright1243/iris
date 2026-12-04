@@ -427,8 +427,12 @@ export const EXTENDED_KEYS = [
   'f10',
   'f11',
   'f12',
+  // The PC's own volume (Windows' volume keys, whatever has focus).
+  'volumeUp',
+  'volumeDown',
+  'volumeMute',
 ] as const;
-/** The keys bar's extended keys and the F keys. */
+/** The keys bar's extended keys, the F keys and the PC's volume keys. */
 export type ExtendedKeyName = (typeof EXTENDED_KEYS)[number];
 export const PICTURE_KEYS = [
   'enter',
@@ -489,6 +493,8 @@ export const SHORTCUTS = [
   'closeExplorer',
   'taskManager',
   'screenshot',
+  // The keys bar's play/pause: Windows' media command, to the app in focus.
+  'playPause',
 ] as const;
 export type ShortcutName = (typeof SHORTCUTS)[number];
 
@@ -572,6 +578,15 @@ export type Quadrant = (typeof QUADRANTS)[number];
 export interface PictureQuadrantApp {
   type: 'quadrantApp';
   quadrant: Quadrant;
+}
+
+/**
+ * The whole-LG button: the front-most program window on the LG gets
+ * keyboard focus (the phone app shows the whole LG itself), so the media
+ * buttons act on it.
+ */
+export interface PictureFocusLgFront {
+  type: 'focusLgFront';
 }
 
 /** The maximize button: the program window in focus maximized on the LG. */
@@ -823,6 +838,7 @@ export interface PicturePlayFromLibrary {
 /** The Picture page's controls for the LG's apps, which answer with notices. */
 export type PictureAppControl =
   | PictureQuadrantApp
+  | PictureFocusLgFront
   | PictureMaximize
   | PicturePlaceAll
   | PictureAskQuadrantChoices

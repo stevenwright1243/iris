@@ -188,6 +188,18 @@ export interface WindowsPort {
   /** Asks every File Explorer window to close; answers how many there were. */
   closeExplorerWindows(): number;
   /**
+   * Play/pause for the app in focus: Windows' media play/pause command
+   * (WM_APPCOMMAND) sent to the window in front; an app that doesn't take
+   * it passes it on to Windows, which gives it to whatever is playing, as
+   * the keyboard's media key does. With no window in front, the media key.
+   */
+  playPause(): void;
+  /**
+   * Gives keyboard focus to the front-most program window on the LG (the
+   * whole-LG button); resolves whether there was one and it got focus.
+   */
+  focusLgFront(): Promise<boolean>;
+  /**
    * Turns the mouse wheel at a point on the desktop (real pixels) by
    * `notches` (positive is up); the cursor is left there.
    */

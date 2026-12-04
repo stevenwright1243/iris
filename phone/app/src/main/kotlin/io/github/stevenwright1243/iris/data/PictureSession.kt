@@ -163,6 +163,15 @@ class PictureSession(
         sendControl(PictureQuadrantApp(quadrant))
     }
 
+    /**
+     * The whole-LG button: shows the whole LG, and the PC app gives the
+     * front-most app on it focus, so the media buttons act on it.
+     */
+    fun showWholeLg() {
+        chooseView(View.WHOLE)
+        sendControl(PictureFocusLgFront)
+    }
+
     /** The maximize button: the whole LG, with the program in focus maximized on it. */
     fun maximize() {
         chooseView(View.WHOLE)

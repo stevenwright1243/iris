@@ -400,6 +400,15 @@ export const appControls = (
               notify(notice);
             }
           });
+        case 'focusLgFront':
+          // In its turn, after any tap before it.
+          return run('Focusing the front app on the LG', async () => {
+            await inTurn(
+              'Focusing the front app on the LG',
+              () => windows.focusLgFront(),
+              false,
+            );
+          });
         case 'placeAll':
           return run("Placing the quadrants' apps", placeAll);
         case 'maximize':

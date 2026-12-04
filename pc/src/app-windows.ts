@@ -194,6 +194,29 @@ export const focusedProgram = (
     : undefined;
 };
 
+// Whether a window's middle is on `area` (a maximized window's edges hang
+// past its monitor's).
+const middleOn = (rect: PixelRect, area: PixelRect) => {
+  const x = rect.x + rect.width / 2;
+  const y = rect.y + rect.height / 2;
+  return (
+    x >= area.x &&
+    x < area.x + area.width &&
+    y >= area.y &&
+    y < area.y + area.height
+  );
+};
+
+/**
+ * The front-most program window showing on the LG (not minimized, not the
+ * PC app's own), for the whole-LG button to focus; undefined if none.
+ */
+export const frontOnLg = (windows: WindowFacts[], lg: PixelRect) =>
+  windows.find(
+    (window) =>
+      isProgramWindow(window) && !window.minimized && middleOn(window.rect, lg),
+  )?.hwnd;
+
 /**
  * The windows the LG's Show desktop minimizes (Hermit Purple's
  * lg-windows.ts): programs' own windows showing on the LG (their middle on

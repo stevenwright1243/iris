@@ -87,7 +87,8 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   - `picture-key.json`: `enter`, `backspace` or `fullScreen`, or one of
     the keys bar's (`esc`, `tab`, `delete`, the arrows `left`, `up`,
     `right`, `down`, `home`, `end`, `pageUp`, `pageDown`, `insert`,
-    `printScreen`, `pause`, `f1` to `f12`), pressed `times` times (1 to
+    `printScreen`, `pause`, `f1` to `f12`, and the PC's own `volumeUp`,
+    `volumeDown` and `volumeMute`, Windows' volume keys), pressed `times` times (1 to
     200). `fullScreen` is the zoom pad's button: F11, or F when the program
     with keyboard focus is Chrome or VLC (their video players' full-screen
     key).
@@ -95,6 +96,9 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     `paste`, `undo`, `redo`, `selectAll`, `save`, `find`, `refresh` (F5),
     `fullScreen` (F11), `newTab`, `closeTab`, `reopenTab`, `switchWindow`
     (Alt+Tab), `closeWindow` (Alt+F4), `fileExplorer` (Win+E),
+    `playPause` (Windows' media play/pause command, WM_APPCOMMAND, sent to
+    the window in front; one that doesn't take it passes it to Windows,
+    which gives it to whatever is playing),
     `taskManager` (Ctrl+Shift+Esc), `screenshot` (Win+Shift+S); and two the
     PC app does itself: `showLgDesktop` (the programs' windows on the LG
     minimized; the next time, those brought back) and `closeExplorer`
@@ -139,6 +143,9 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     out of full screen by F11. A quadrant with no app does nothing.
   - `picture-maximize.json`: the program window in focus maximized on the
     LG.
+  - `picture-focus-lg-front.json`: the whole-LG button: the front-most
+    program window on the LG gets keyboard focus (the phone app shows the
+    whole LG itself), so play/pause acts on it.
   - `picture-place-all.json`: every quadrant's app in turn, then a notice
     saying how many were placed, or what went wrong.
   - `picture-ask-quadrant-choices.json`: asks for the panel's contents,

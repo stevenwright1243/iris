@@ -167,6 +167,16 @@ enum class PictureKeyName {
 
     @SerialName("f12")
     F12,
+
+    // The PC's own volume (Windows' volume keys).
+    @SerialName("volumeUp")
+    VolumeUp,
+
+    @SerialName("volumeDown")
+    VolumeDown,
+
+    @SerialName("volumeMute")
+    VolumeMute,
 }
 
 /** The keys bar's sticky modifiers. */
@@ -288,7 +298,16 @@ enum class ShortcutName {
 
     @SerialName("screenshot")
     Screenshot,
+
+    /** Windows' media play/pause, to the app in focus. */
+    @SerialName("playPause")
+    PlayPause,
 }
+
+/** The whole-LG button: the front-most app on the LG gets focus. */
+@Serializable
+@SerialName("focusLgFront")
+data object PictureFocusLgFront : PictureFromPhone
 
 /** A shortcut, with the sticky modifiers that are on. */
 @Serializable

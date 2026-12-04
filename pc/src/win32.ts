@@ -123,6 +123,20 @@ export const terminateIfSame = (id: number, created: number): boolean => {
 /** Asks a window to close, as its close button does; doesn't wait. */
 export const closeWindow = (hwnd: number) => PostMessage(hwnd, WM_CLOSE, 0, 0);
 
+const WM_APPCOMMAND = 0x0319;
+/** Windows' media play/pause command (APPCOMMAND_MEDIA_PLAY_PAUSE). */
+export const APPCOMMAND_MEDIA_PLAY_PAUSE = 14;
+
+/**
+ * Posts one of Windows' app commands (a media key's meaning) to a window,
+ * as if it came from the keyboard: a window that doesn't take it passes it
+ * up to Windows, which does its own thing with it (a media command goes to
+ * whatever is playing). Answers whether it was posted.
+ */
+export const postAppCommand = (hwnd: number, command: number) =>
+  // The command in the high word of lParam (the keyboard as its device: 0).
+  PostMessage(hwnd, WM_APPCOMMAND, hwnd, command << 16);
+
 // --- The monitors ---------------------------------------------------------------
 
 const RECT = koffi.struct('RECT', {

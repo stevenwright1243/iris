@@ -27,6 +27,17 @@ private fun lineIcon(
             strokeLineJoin = StrokeJoin.Round,
         ).build()
 
+/** The keys bar's media buttons, drawn as the zoom pad's are. */
+object MediaIcons {
+    // A speaker, which the volume icons share.
+    private const val SPEAKER = "M4 9h4l5-4v14l-5-4H4z"
+
+    val PlayPause = lineIcon("playPause", "M4 6v12l8-6zM16 6v12M20 6v12")
+    val VolumeUp = lineIcon("volumeUp", "${SPEAKER}M16 12h6M19 9v6")
+    val VolumeDown = lineIcon("volumeDown", "${SPEAKER}M16 12h6")
+    val Mute = lineIcon("mute", "${SPEAKER}M16 9l5 6M21 9l-5 6")
+}
+
 object ZoomPadIcons {
     val ZoomIn = lineIcon("zoomIn", "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13M15.5 15.5 20 20M8 10.5h5M10.5 8v5")
     val ZoomOut = lineIcon("zoomOut", "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13M15.5 15.5 20 20M8 10.5h5")

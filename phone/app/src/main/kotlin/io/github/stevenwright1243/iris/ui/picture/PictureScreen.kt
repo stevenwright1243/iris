@@ -210,7 +210,7 @@ fun PictureScreen(
                                 view = view,
                                 panelOpen = panelOpen,
                                 onQuadrant = viewModel::bringQuadrantApp,
-                                onWhole = { viewModel.chooseView(View.WHOLE) },
+                                onWhole = viewModel::showWholeLg,
                                 onMaximize = viewModel::maximize,
                                 onPanel = { open ->
                                     if (open) viewModel.askQuadrantChoices()

@@ -3,6 +3,7 @@ import {
   appWindow,
   currentCopy,
   focusedProgram,
+  frontOnLg,
   openPrograms,
   sameProgram,
   windowsToMinimize,
@@ -181,6 +182,26 @@ describe('focusedProgram', () => {
   it("gives nothing for the PC app's own windows, or with none in front", () => {
     expect(focusedProgram([{ ...ordinary, ours: true }], 1)).toBeUndefined();
     expect(focusedProgram([ordinary], 0)).toBeUndefined();
+  });
+});
+
+describe('frontOnLg', () => {
+  const LG = { x: 2560, y: 0, width: 5120, height: 2160 };
+  const onLg = {
+    ...ordinary,
+    rect: { x: 3000, y: 100, width: 800, height: 600 },
+  };
+
+  it('gives the front-most program window on the LG, not minimized', () => {
+    const windows = [
+      { ...ordinary, hwnd: 2 },
+      { ...onLg, hwnd: 3, minimized: true },
+      { ...onLg, hwnd: 4, ours: true },
+      { ...onLg, hwnd: 5 },
+      { ...onLg, hwnd: 6 },
+    ];
+    expect(frontOnLg(windows, LG)).toBe(5);
+    expect(frontOnLg([{ ...ordinary }], LG)).toBeUndefined();
   });
 });
 

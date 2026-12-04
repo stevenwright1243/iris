@@ -78,11 +78,22 @@ fun KeysBar(
     var more by rememberSaveable { mutableStateOf(false) }
     var menu by rememberSaveable { mutableStateOf<Menu?>(null) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(GAP)) {
+        // The media buttons (the user's ask, 2026-12-03): play/pause for the
+        // app in focus (a quadrant button or the whole-LG button gives it
+        // focus), and the PC's own volume up, down and mute.
         KeyRow {
-            Key(stringResource(R.string.key_copy)) { actions.pressShortcut(ShortcutName.Copy) }
-            Key(stringResource(R.string.key_paste)) { actions.pressShortcut(ShortcutName.Paste) }
-            ModifierKey(ModifierName.Shift, stringResource(R.string.key_shift), modifiers, actions)
-            ModifierKey(ModifierName.Ctrl, stringResource(R.string.key_ctrl), modifiers, actions)
+            IconKey(MediaIcons.PlayPause, stringResource(R.string.media_play_pause)) {
+                actions.pressShortcut(ShortcutName.PlayPause)
+            }
+            IconKey(MediaIcons.VolumeUp, stringResource(R.string.media_volume_up)) {
+                actions.pressKey(PictureKeyName.VolumeUp)
+            }
+            IconKey(MediaIcons.VolumeDown, stringResource(R.string.media_volume_down)) {
+                actions.pressKey(PictureKeyName.VolumeDown)
+            }
+            IconKey(MediaIcons.Mute, stringResource(R.string.media_mute)) {
+                actions.pressKey(PictureKeyName.VolumeMute)
+            }
             for (button in extra) button()
             Key(stringResource(R.string.key_more), lit = more, label = stringResource(R.string.more_keys)) {
                 more = !more
@@ -90,23 +101,30 @@ fun KeysBar(
             }
         }
         if (!more) return@Column
+        // Copy, Paste and the modifiers, moved here from the top row.
         KeyRow {
-            Key(stringResource(R.string.key_esc)) { actions.pressKey(PictureKeyName.Esc) }
-            Key(stringResource(R.string.key_tab)) { actions.pressKey(PictureKeyName.Tab) }
-            Key(stringResource(R.string.key_print_screen)) { actions.pressKey(PictureKeyName.PrintScreen) }
+            Key(stringResource(R.string.key_copy)) { actions.pressShortcut(ShortcutName.Copy) }
+            Key(stringResource(R.string.key_paste)) { actions.pressShortcut(ShortcutName.Paste) }
+            ModifierKey(ModifierName.Shift, stringResource(R.string.key_shift), modifiers, actions)
+            ModifierKey(ModifierName.Ctrl, stringResource(R.string.key_ctrl), modifiers, actions)
             ModifierKey(ModifierName.Alt, stringResource(R.string.key_alt), modifiers, actions)
-            Key(stringResource(R.string.key_pause)) { actions.pressKey(PictureKeyName.Pause) }
+            ModifierKey(ModifierName.Win, stringResource(R.string.key_win), modifiers, actions)
             // Switch window: Alt+Tab, one tap away.
             Key(stringResource(R.string.key_alt_tab), label = stringResource(R.string.shortcut_switch_window)) {
                 actions.pressShortcut(ShortcutName.SwitchWindow)
             }
-            ModifierKey(ModifierName.Win, stringResource(R.string.key_win), modifiers, actions)
         }
         KeyRow {
+            Key(stringResource(R.string.key_esc)) { actions.pressKey(PictureKeyName.Esc) }
+            Key(stringResource(R.string.key_tab)) { actions.pressKey(PictureKeyName.Tab) }
+            Key(stringResource(R.string.key_print_screen)) { actions.pressKey(PictureKeyName.PrintScreen) }
+            Key(stringResource(R.string.key_pause)) { actions.pressKey(PictureKeyName.Pause) }
             Key(stringResource(R.string.key_f_keys), weight = 3f, lit = menu == Menu.FKeys) {
                 menu = if (menu == Menu.FKeys) null else Menu.FKeys
             }
-            Key(stringResource(R.string.key_shortcuts), weight = 4f, lit = menu == Menu.Shortcuts) {
+        }
+        KeyRow {
+            Key(stringResource(R.string.key_shortcuts), weight = 7f, lit = menu == Menu.Shortcuts) {
                 menu = if (menu == Menu.Shortcuts) null else Menu.Shortcuts
             }
         }

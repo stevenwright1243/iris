@@ -79,6 +79,26 @@ describe('the keys bar', () => {
   });
 });
 
+describe('the media buttons', () => {
+  it("send play/pause to the app in focus and the PC's volume keys", async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'shortcut', shortcut: 'playPause' });
+    viewer.send({ type: 'key', key: 'volumeUp', times: 1 });
+    viewer.send({ type: 'key', key: 'volumeMute', times: 1 });
+    expect(await inputRecords(3)).toEqual([
+      { playPause: true },
+      { keys: [down(0xaf, true), up(0xaf, true)] },
+      { keys: [down(0xad, true), up(0xad, true)] },
+    ]);
+  });
+
+  it('focus the front app on the LG for the whole-LG button', async () => {
+    const viewer = await openViewer();
+    viewer.send(example('picture-focus-lg-front.json'));
+    expect(await inputRecords(1)).toEqual([{ focusLgFront: true }]);
+  });
+});
+
 describe('the sticky modifiers', () => {
   it('turn on once, go around the next key, then off, telling the viewer', async () => {
     const viewer = await openViewer();

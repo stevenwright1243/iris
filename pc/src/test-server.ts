@@ -280,6 +280,8 @@ export type FakeInput =
   | { release: 'left'; x: number; y: number }
   | { resolution: [number, number, number] }
   | { keys: KeyPress[] }
+  | { playPause: true }
+  | { focusLgFront: true }
   | { desktop: true }
   | { closeExplorer: true }
   | { start: string; args?: string[] }
@@ -440,6 +442,11 @@ const windows: WindowsPort = {
   typeText: (text) => void fake.input.push({ text }),
   pressKey: (key, times) => void fake.input.push({ key, times }),
   sendKeys: (presses) => void fake.input.push({ keys: presses }),
+  playPause: () => void fake.input.push({ playPause: true }),
+  focusLgFront: async () => {
+    fake.input.push({ focusLgFront: true });
+    return true;
+  },
   showLgDesktop: () => void fake.input.push({ desktop: true }),
   closeExplorerWindows: () => {
     fake.input.push({ closeExplorer: true });

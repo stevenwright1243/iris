@@ -15,6 +15,7 @@ import {
   appWindow,
   currentCopy,
   focusedProgram,
+  frontOnLg,
   openPrograms,
   windowOfProgramNamed,
   windowsToMinimize,
@@ -31,6 +32,8 @@ import {
 import { startDetached, VLC } from './vlc';
 import {
   monitorScaleAt,
+  postAppCommand,
+  APPCOMMAND_MEDIA_PLAY_PAUSE,
   windowScale,
   bringToFront,
   closeWindow,
@@ -327,11 +330,25 @@ export const windowMover = (
   | 'showLgDesktop'
   | 'closeExplorerWindows'
   | 'installedChrome'
+  | 'focusLgFront'
+  | 'playPause'
   | 'vlcTitle'
   | 'bringVlcForward'
   | 'fileExists'
 > => ({
   installedChrome,
+  focusLgFront: async () => {
+    const monitor = lg();
+    const hwnd = monitor && frontOnLg(topLevelWindows(), monitor);
+    return hwnd !== undefined && hwnd !== null && focusWindow(hwnd);
+  },
+  playPause: () => {
+    const front = foregroundRoot();
+    if (front === 0 || !postAppCommand(front, APPCOMMAND_MEDIA_PLAY_PAUSE)) {
+      // VK_MEDIA_PLAY_PAUSE, as the keyboard's media key.
+      pressVirtualKey(0xb3, 1);
+    }
+  },
   vlcTitle: () => windowOfProgramNamed(topLevelWindows(), 'vlc.exe')?.title,
   bringVlcForward: async () => {
     const vlcWindow = () =>
