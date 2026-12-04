@@ -662,8 +662,10 @@ impl Sent {
                 .and_then(|e| e.rtt)
                 .map_or("?".into(), |r| format!("{} ms", r.as_millis())),
             self.sound_packets,
-            // Its loudest, in decibels below full scale.
-            if self.sound_peak > 0.0 {
+            // Its loudest, in decibels below full scale; under -100 dB
+            // (the near-zero samples a player leaves as it stops, once
+            // logged as "-693 dB") is silence.
+            if self.sound_peak >= 1e-5 {
                 format!("peak {:.0} dB", 20.0 * self.sound_peak.log10())
             } else {
                 "silent".into()
