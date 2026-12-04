@@ -37,10 +37,12 @@ const { type: _type, ...OPEN } = example('picture-vlc.json') as VlcState & {
 };
 
 describe('the VLC panel', () => {
-  it("says VLC's state when asked", async () => {
+  it("says the watch history, then VLC's state, when asked", async () => {
     fake.vlc = OPEN;
     const viewer = await openViewer();
     viewer.send({ type: 'askVlc' });
+    // None saved in the test's folder, nor Hermit Purple's to copy.
+    expect(await viewer.next()).toEqual({ type: 'watchHistory', videos: [] });
     expect(await viewer.next()).toEqual(example('picture-vlc.json'));
   });
 

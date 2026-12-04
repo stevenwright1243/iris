@@ -66,24 +66,20 @@ interface PanelRowActions {
     fun setChromeGpu(on: Boolean)
 
     fun protonVpn(what: ProtonVpnDo)
-
-    fun playWatched(file: String)
 }
 
 /**
- * The rows under the tiles. Each list is null until the PC app has said;
- * [protonVpn] is null while it's being looked up (or started or quit). (The
- * web addresses moved to Chrome's menu on the app button, the user's
- * choice, 2026-12-04.)
+ * The rows under the tiles; [protonVpn] is null while it's being looked up
+ * (or started or quit). (The web addresses moved to Chrome's menu on the
+ * app button, and the watch history to VLC's, the user's choices,
+ * 2026-12-04.)
  */
 @Composable
 fun PanelRows(
     protonVpn: PictureProtonVpn?,
-    watchHistory: List<WatchedVideo>?,
     actions: PanelRowActions,
 ) {
     ProtonVpnRow(protonVpn, actions)
-    WatchHistory(watchHistory, actions)
 }
 
 /**
@@ -244,16 +240,19 @@ private fun ProtonVpnRow(
     }
 }
 
-// The watch history, folded away under its heading (how many while
-// folded); a tap on a video plays it again in VLC.
+/**
+ * The watch history (in VLC's menu), folded away under its heading (how
+ * many while folded); a tap on a video plays it again in VLC ([onPlay],
+ * with its file). [videos] is null until the PC app has said.
+ */
 @Composable
-private fun WatchHistory(
+fun WatchHistory(
     videos: List<WatchedVideo>?,
-    actions: PanelRowActions,
+    onPlay: (file: String) -> Unit,
 ) {
     val count = videos?.size ?: 0
     Folded(stringResource(R.string.watch_history), "($count)") {
-        WatchedVideos(videos, count, actions)
+        WatchedVideos(videos, count, onPlay)
     }
 }
 
@@ -292,14 +291,14 @@ fun Folded(
 private fun WatchedVideos(
     videos: List<WatchedVideo>?,
     count: Int,
-    actions: PanelRowActions,
+    onPlay: (file: String) -> Unit,
 ) {
     if (count == 0) {
         Text(stringResource(R.string.watch_history_empty), style = MaterialTheme.typography.bodyMedium)
     }
     for (video in videos.orEmpty()) {
         FilledTonalButton(onClick = {
-            actions.playWatched(video.file)
+            onPlay(video.file)
         }, shape = ROW_SHAPE, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth()) {
                 Text(

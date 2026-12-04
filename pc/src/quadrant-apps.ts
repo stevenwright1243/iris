@@ -690,6 +690,8 @@ export const appControls = (
             playWatched(message.file),
           );
         case 'askVlc':
+          // VLC's menu also lists the watch history.
+          sendWatchHistory();
           return run('Asking VLC', async () =>
             sendVlc(await windows.vlcState()),
           );

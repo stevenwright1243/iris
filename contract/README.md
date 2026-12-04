@@ -203,6 +203,7 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     whether or not there's a viewer.
   - The VLC panel, through VLC's rc interface (the user's VLC has it on:
     `127.0.0.1:4212`): `{"type":"askVlc"}` is answered with
+    `picture-watch-history.json` (the panel lists it too), then
     `picture-vlc.json` (`state` `noVlc`, `nothingOpen` or `open`, with the
     open `file`'s name, its `audio` and `subtitles` tracks, each VLC's
     `id`, menu `name` and whether `playing`, and the `volume` in percent).

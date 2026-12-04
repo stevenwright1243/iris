@@ -37,6 +37,7 @@ import io.github.stevenwright1243.iris.data.VlcButton
 import io.github.stevenwright1243.iris.data.VlcStateName
 import io.github.stevenwright1243.iris.data.VlcTrack
 import io.github.stevenwright1243.iris.data.VlcTrackKind
+import io.github.stevenwright1243.iris.data.WatchedVideo
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -46,8 +47,9 @@ import java.util.TimeZone
 // controls' place: playing (back and forward 5 s, play/pause), the volume,
 // VLC's Open shortcuts, Close VLC (two taps), previous and next video and
 // chapter, the open video's audio and subtitle tracks (English and
-// Japanese ones, Disable and the one playing, with Show all), and the video
-// library (the torrents folder's titles, up next, a title's videos).
+// Japanese ones, Disable and the one playing, with Show all), the watch
+// history, and the video library (the torrents folder's titles, up next, a
+// title's videos).
 
 private val SHAPE = RoundedCornerShape(10.dp)
 private val GAP = 6.dp
@@ -68,14 +70,21 @@ interface VlcPanelActions {
     fun askTitle(path: String)
 
     fun playFromLibrary(file: String)
+
+    /** Plays a video from the watch history again. */
+    fun playWatched(file: String)
 }
 
-/** The VLC panel; VLC is asked for its state as it opens. */
+/**
+ * The VLC panel; VLC is asked for its state as it opens (and the PC app
+ * sends the [watchHistory] with it, null until then).
+ */
 @Composable
 fun VlcPanel(
     vlc: PictureVlc?,
     library: PictureVideoLibrary?,
     titleVideos: PictureTitleVideos?,
+    watchHistory: List<WatchedVideo>?,
     actions: VlcPanelActions,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -106,6 +115,13 @@ fun VlcPanel(
             }
         } else {
             Controls(vlc, actions)
+            // The videos last played in VLC, folded away under the controls
+            // (back here from the quadrants' panel, the user's ask,
+            // 2026-12-04). Playing one asks VLC again, for its tracks.
+            WatchHistory(watchHistory) { file ->
+                actions.playWatched(file)
+                played++
+            }
         }
     }
 }

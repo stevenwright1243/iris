@@ -236,8 +236,19 @@ fun PictureScreen(
                                 QuadrantRow(
                                     view = view,
                                     panelOpen = panelOpen,
-                                    onQuadrant = viewModel::bringQuadrantApp,
-                                    onWhole = viewModel::showWholeLg,
+                                    // Going to a quadrant, or the whole LG,
+                                    // closes the panel or the app's menu (the
+                                    // user's ask, 2026-12-04).
+                                    onQuadrant = { quadrant ->
+                                        panelOpen = false
+                                        appMenu = null
+                                        viewModel.bringQuadrantApp(quadrant)
+                                    },
+                                    onWhole = {
+                                        panelOpen = false
+                                        appMenu = null
+                                        viewModel.showWholeLg()
+                                    },
                                     onMaximize = viewModel::maximize,
                                     onPanel = { open ->
                                         if (open) viewModel.askQuadrantChoices()
@@ -302,12 +313,11 @@ fun PictureScreen(
                             ) {
                                 PanelRows(
                                     protonVpn = protonVpn,
-                                    watchHistory = watchHistory,
                                     actions = viewModel,
                                 )
                                 // The picture's settings and readout, folded away
-                                // under the watch history (the user's ask,
-                                // 2026-12-03), out of the controls' way.
+                                // at the end (the user's ask, 2026-12-03), out
+                                // of the controls' way.
                                 Folded(stringResource(R.string.picture_settings)) {
                                     PictureSettings(
                                         lgMode = lgMode,
@@ -353,6 +363,7 @@ fun PictureScreen(
                                     vlc = vlc,
                                     library = library,
                                     titleVideos = titleVideos,
+                                    watchHistory = watchHistory,
                                     actions = viewModel,
                                     onClose = closeMenu,
                                     modifier = Modifier.padding(horizontal = 16.dp),
