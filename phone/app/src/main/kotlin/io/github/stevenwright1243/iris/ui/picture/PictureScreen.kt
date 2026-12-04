@@ -232,6 +232,18 @@ fun PictureScreen(
                                 actions = viewModel,
                                 onOpened = { panelOpen = false },
                             )
+                            // The picture's settings and readout, folded away
+                            // under the watch history (the user's ask,
+                            // 2026-12-03), out of the controls' way.
+                            Folded(stringResource(R.string.picture_settings)) {
+                                PictureSettings(
+                                    soundOn = soundOn,
+                                    onSoundOn = viewModel::setSoundOn,
+                                    lowLatency = lowLatency,
+                                    onLowLatency = viewModel::setLowLatency,
+                                    readout = (state as? PictureState.Showing)?.readout,
+                                )
+                            }
                         }
                         return@Column
                     }
@@ -283,28 +295,39 @@ fun PictureScreen(
                                 },
                             ),
                     )
-                    ListItem(
-                        headlineContent = { Text(stringResource(R.string.picture_sound)) },
-                        trailingContent = { Switch(checked = soundOn, onCheckedChange = viewModel::setSoundOn) },
-                    )
-                    ListItem(
-                        headlineContent = { Text(stringResource(R.string.picture_low_latency)) },
-                        supportingContent = { Text(stringResource(R.string.picture_low_latency_detail)) },
-                        trailingContent = { Switch(checked = lowLatency, onCheckedChange = viewModel::setLowLatency) },
-                    )
-                    // The readout, in fixed-width type so its numbers line up.
-                    (state as? PictureState.Showing)?.readout?.let { lines ->
-                        Text(
-                            lines.joinToString("\n"),
-                            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                    }
                 }
             }
         }
         if (inTheater) LeavesTheater(Modifier.matchParentSize()) { viewModel.setTheater(false) }
+    }
+}
+
+// The picture's settings (the PC's sound, low-latency decoding) and the
+// readout, in fixed-width type so its numbers line up.
+@Composable
+private fun PictureSettings(
+    soundOn: Boolean,
+    onSoundOn: (Boolean) -> Unit,
+    lowLatency: Boolean,
+    onLowLatency: (Boolean) -> Unit,
+    readout: List<String>?,
+) {
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.picture_sound)) },
+        trailingContent = { Switch(checked = soundOn, onCheckedChange = onSoundOn) },
+    )
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.picture_low_latency)) },
+        supportingContent = { Text(stringResource(R.string.picture_low_latency_detail)) },
+        trailingContent = { Switch(checked = lowLatency, onCheckedChange = onLowLatency) },
+    )
+    readout?.let { lines ->
+        Text(
+            lines.joinToString("\n"),
+            Modifier.padding(vertical = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+        )
     }
 }
 

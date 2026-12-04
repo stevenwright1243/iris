@@ -214,6 +214,7 @@
     <string name="quit">Quit</string>
     <string name="watch_history">Watch history</string>
     <string name="watch_history_empty">Nothing played in VLC yet.</string>
+    <string name="picture_settings">Picture settings and stats</string>
     <!-- The VLC panel (Hermit Purple's). -->
     <string name="key_vlc">VLC</string>
     <string name="vlc">VLC</string>

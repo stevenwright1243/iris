@@ -238,8 +238,24 @@ private fun WatchHistory(
     videos: List<WatchedVideo>?,
     actions: PanelRowActions,
 ) {
-    var unfolded by rememberSaveable { mutableStateOf(false) }
     val count = videos?.size ?: 0
+    Folded(stringResource(R.string.watch_history), "($count)") {
+        WatchedVideos(videos, count, actions)
+    }
+}
+
+/**
+ * A section folded away under its heading (▸, ▾ while open), with [after]
+ * beside the heading (how many it holds); a tap on the heading opens or
+ * folds it. Folded each time the page opens.
+ */
+@Composable
+fun Folded(
+    heading: String,
+    after: String = "",
+    content: @Composable () -> Unit,
+) {
+    var unfolded by rememberSaveable(heading) { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -252,14 +268,19 @@ private fun WatchHistory(
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(end = 12.dp),
         )
-        Text(
-            stringResource(R.string.watch_history),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(" ($count)", style = MaterialTheme.typography.bodyMedium)
+        Text(heading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (after.isNotEmpty()) Text(" $after", style = MaterialTheme.typography.bodyMedium)
     }
-    if (!unfolded) return
+    if (unfolded) content()
+}
+
+// The watch history's videos, newest first.
+@Composable
+private fun WatchedVideos(
+    videos: List<WatchedVideo>?,
+    count: Int,
+    actions: PanelRowActions,
+) {
     if (count == 0) {
         Text(stringResource(R.string.watch_history_empty), style = MaterialTheme.typography.bodyMedium)
     }
