@@ -283,6 +283,7 @@ export type FakeInput =
   | { resolution: [number, number, number] }
   | { keys: KeyPress[] }
   | { playPause: true }
+  | { appVolume: 'up' | 'down' | 'mute' }
   | { focusLgFront: true }
   | { desktop: true }
   | { closeExplorer: true }
@@ -445,6 +446,10 @@ const windows: WindowsPort = {
   typeText: (text) => void fake.input.push({ text }),
   pressKey: (key, times) => void fake.input.push({ key, times }),
   sendKeys: (presses) => void fake.input.push({ keys: presses }),
+  appVolume: async (what) => {
+    fake.input.push({ appVolume: what });
+    return `chrome ${what}`;
+  },
   playPause: async () => {
     fake.input.push({ playPause: true });
     return fake.playPauseNotice;

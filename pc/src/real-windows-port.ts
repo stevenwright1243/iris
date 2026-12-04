@@ -29,6 +29,7 @@ import {
   turnWheel,
   typeUnicode,
 } from './win32';
+import { appVolumeCommand, volumeNotice } from './app-volume';
 import { playPauseWay, togglePlayPauseCommand } from './media-session';
 import { protonVpnPort } from './proton-vpn';
 import {
@@ -629,6 +630,25 @@ export const realWindowsPort = (): RealWindowsPort => {
   // process list (asked every 2 s).
   const mediaShell = powerShellSession();
   return {
+    appVolume: async (what) => {
+      const program = programInFront()
+        ?.split('\\')
+        .pop()
+        ?.replace(/\.exe$/i, '');
+      if (!program) {
+        return 'Nothing is in focus to change the volume of';
+      }
+      const answer = await mediaShell
+        .ask(appVolumeCommand(program, what))
+        .catch((error: unknown) => {
+          console.error("An app's volume couldn't be changed:", error);
+          return '';
+        });
+      if (answer.includes('error ')) {
+        console.error(`An app's volume couldn't be changed: ${answer.trim()}`);
+      }
+      return volumeNotice(program, answer);
+    },
     playPause: async () => {
       const program = programInFront()
         ?.split('\\')

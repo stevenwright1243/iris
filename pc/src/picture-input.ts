@@ -296,6 +296,29 @@ export const pictureInputs = (
           break;
         case 'key': {
           const { key, times } = input;
+          // The volume buttons act on the app in focus (the user's ask,
+          // 2026-12-03), in their turn so a tap just before has landed;
+          // the user hears where it got to.
+          if (
+            key === 'volumeUp' ||
+            key === 'volumeDown' ||
+            key === 'volumeMute'
+          ) {
+            const what =
+              key === 'volumeUp'
+                ? 'up'
+                : key === 'volumeDown'
+                  ? 'down'
+                  : 'mute';
+            enqueue('Changing the app volume', async () => {
+              let notice = '';
+              for (let i = 0; i < times; i++) {
+                notice = await windows.appVolume(what);
+              }
+              onNotice(notice);
+            });
+            break;
+          }
           if (key !== 'enter' && key !== 'backspace' && key !== 'fullScreen') {
             const presses = Array.from({ length: times }, () =>
               pressesFor(key),

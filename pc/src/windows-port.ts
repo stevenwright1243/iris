@@ -196,6 +196,13 @@ export interface WindowsPort {
    */
   playPause(): Promise<string | undefined>;
   /**
+   * The app in focus's own volume, in Windows' volume mixer (never the
+   * PC's master volume): a step up or down, or its mute toggled. Resolves
+   * with what to tell the user: its level, muted, or that it isn't playing
+   * any sound (app-volume.ts).
+   */
+  appVolume(what: 'up' | 'down' | 'mute'): Promise<string>;
+  /**
    * Gives keyboard focus to the front-most program window on the LG (the
    * whole-LG button); resolves whether there was one and it got focus.
    */

@@ -80,15 +80,30 @@ describe('the keys bar', () => {
 });
 
 describe('the media buttons', () => {
-  it("send play/pause to the app in focus and the PC's volume keys", async () => {
+  it('send play/pause and the volume to the app in focus, saying its level', async () => {
     const viewer = await openViewer();
     viewer.send({ type: 'shortcut', shortcut: 'playPause' });
     viewer.send({ type: 'key', key: 'volumeUp', times: 1 });
+    expect(await viewer.next()).toEqual({
+      type: 'notice',
+      message: 'chrome up',
+    });
+    viewer.send({ type: 'key', key: 'volumeDown', times: 2 });
+    expect(await viewer.next()).toEqual({
+      type: 'notice',
+      message: 'chrome down',
+    });
     viewer.send({ type: 'key', key: 'volumeMute', times: 1 });
-    expect(await inputRecords(3)).toEqual([
+    expect(await viewer.next()).toEqual({
+      type: 'notice',
+      message: 'chrome mute',
+    });
+    expect(fake.input).toEqual([
       { playPause: true },
-      { keys: [down(0xaf, true), up(0xaf, true)] },
-      { keys: [down(0xad, true), up(0xad, true)] },
+      { appVolume: 'up' },
+      { appVolume: 'down' },
+      { appVolume: 'down' },
+      { appVolume: 'mute' },
     ]);
   });
 

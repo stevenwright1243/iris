@@ -87,8 +87,10 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   - `picture-key.json`: `enter`, `backspace` or `fullScreen`, or one of
     the keys bar's (`esc`, `tab`, `delete`, the arrows `left`, `up`,
     `right`, `down`, `home`, `end`, `pageUp`, `pageDown`, `insert`,
-    `printScreen`, `pause`, `f1` to `f12`, and the PC's own `volumeUp`,
-    `volumeDown` and `volumeMute`, Windows' volume keys), pressed `times` times (1 to
+    `printScreen`, `pause`, `f1` to `f12`, and `volumeUp`, `volumeDown`
+    and `volumeMute`: not keys but the app in focus's own level and mute
+    in Windows' volume mixer, 5% a press, never the PC's master volume,
+    each answered with a notice of its level), pressed `times` times (1 to
     200). `fullScreen` is the zoom pad's button: F11, or F when the program
     with keyboard focus is Chrome or VLC (their video players' full-screen
     key).
