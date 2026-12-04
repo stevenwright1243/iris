@@ -13,10 +13,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -37,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -144,7 +149,28 @@ fun PictureScreen(
         onBack()
     }
     val hidden = Modifier.alpha(if (inTheater) 0f else 1f)
-    Box(modifier) {
+    // The picture's shape (width over height): 5K2K's until the first frame
+    // says otherwise.
+    var shape by remember { mutableFloatStateOf(2560f / 1080f) }
+    // Theater starts from the top, where the picture sits.
+    LaunchedEffect(inTheater) {
+        if (inTheater) scroll.scrollTo(0)
+    }
+    BoxWithConstraints(modifier) {
+        // Theater in a window too short for the picture's own place (split
+        // screen; the user's ask, 2026-12-03): it fills the window's width
+        // until it would be too tall, then the window's height, centred
+        // both ways. With room, it stays at Hermit Purple's place (the
+        // user's choice).
+        val window = DpSize(maxWidth, maxHeight)
+        val atOwnPlace = maxWidth / 3 + maxWidth / shape <= maxHeight
+        val theaterSize =
+            if (inTheater && !atOwnPlace) {
+                val width = minOf(window.width, window.height * shape)
+                DpSize(width, width / shape)
+            } else {
+                null
+            }
         if (inTheater) TheaterBackdrop(picture, Modifier.matchParentSize())
         PictureScaffold(
             inTheater = inTheater,
@@ -162,8 +188,12 @@ fun PictureScreen(
                 // the screen's width tall (the user's ask, 2026-12-03: the
                 // picture's top exactly where Hermit Purple's is, which is
                 // where their mobile novels app shows its game), with the
-                // quadrant row at its foot. None while floating.
-                if (!floating) {
+                // quadrant row at its foot. None while floating; in theater
+                // in a short window, the space that centres the picture
+                // (less the column's spacing below it).
+                if (theaterSize != null) {
+                    Spacer(Modifier.height(((window.height - theaterSize.height) / 2 - 8.dp).coerceAtLeast(0.dp)))
+                } else if (!floating) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val width = maxWidth
                         Box(
@@ -209,7 +239,19 @@ fun PictureScreen(
                     }
                 // Leaving the app floats the picture only in theater (the
                 // user's ask, 2026-12-03).
-                PictureView(picture, state, view, viewModel::showHere, touch, dragMode, floats = theater)
+                PictureView(
+                    picture,
+                    state,
+                    view,
+                    viewModel::showHere,
+                    touch,
+                    dragMode,
+                    floats = theater,
+                    shape = shape,
+                    onShape = { shape = it },
+                    size = theaterSize,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
                 if (floating) return@Column
                 Column(hidden, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // The panel takes the controls' place, never the picture's, so
@@ -364,14 +406,19 @@ private fun PictureView(
     touch: PictureTouchActions,
     dragMode: Boolean = false,
     floats: Boolean = false,
+    shape: Float,
+    onShape: (Float) -> Unit,
+    // Theater's size for it when the window is too short for its own place
+    // (split screen); otherwise the page's width.
+    size: DpSize? = null,
+    modifier: Modifier = Modifier,
 ) {
-    var shape by remember { mutableFloatStateOf(2560f / 1080f) }
+    val shapeNow by rememberUpdatedState(shape)
     // The part of the LG shown, cut from each frame as it comes.
     SideEffect { picture.sink.view = view }
     Box(
-        Modifier
-            .fillMaxWidth()
-            .aspectRatio(shape)
+        modifier
+            .then(if (size != null) Modifier.size(size) else Modifier.fillMaxWidth().aspectRatio(shape))
             .background(Color.Black)
             // Leaving the app floats it, while it shows (theater mode).
             .floatsWhenLeft(enabled = floats && state is PictureState.Showing, shape = shape),
@@ -397,7 +444,7 @@ private fun PictureView(
                             ) {
                                 if (width <= 0 || height <= 0) return
                                 val now = width.toFloat() / height
-                                post { if (abs(now - shape) > shape * 0.02f) shape = now }
+                                post { if (abs(now - shapeNow) > shapeNow * 0.02f) onShape(now) }
                             }
                         },
                     )
@@ -409,7 +456,7 @@ private fun PictureView(
                     picture.sink.target = this
                 }
             },
-            modifier = Modifier.fillMaxWidth().aspectRatio(shape),
+            modifier = Modifier.fillMaxSize(),
             onRelease = { renderer ->
                 if (picture.sink.target === renderer) picture.sink.target = null
                 renderer.release()
