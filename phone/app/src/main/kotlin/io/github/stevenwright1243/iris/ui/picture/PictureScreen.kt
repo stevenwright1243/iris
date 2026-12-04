@@ -91,7 +91,7 @@ fun PictureScreen(
     var typed by rememberSaveable { mutableStateOf("") }
     val dragMode by viewModel.dragMode.collectAsStateWithLifecycle()
     val hoverMode by viewModel.hoverMode.collectAsStateWithLifecycle()
-    val rightClickMode by viewModel.rightClickMode.collectAsStateWithLifecycle()
+    val clickMode by viewModel.clickMode.collectAsStateWithLifecycle()
     val scrollTaps = remember { ScrollTaps() }
     val lgMode by viewModel.lgMode.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
@@ -322,7 +322,7 @@ fun PictureScreen(
                         view,
                         viewModel::chooseView,
                         Modifier.padding(horizontal = 16.dp),
-                        left = leftGrid(viewModel, dragMode, hoverMode, rightClickMode, scrollTaps, pageSwitch),
+                        left = leftGrid(viewModel, dragMode, hoverMode, clickMode, scrollTaps, pageSwitch),
                         onMiddle = viewModel::centreOrWhole,
                     )
                     val vlcLabel = stringResource(R.string.key_vlc)
@@ -520,7 +520,7 @@ private fun leftGrid(
     viewModel: PictureViewModel,
     dragMode: Boolean,
     hoverMode: Boolean,
-    rightClickMode: Boolean,
+    clickMode: ClickMode,
     scrollTaps: ScrollTaps,
     pageSwitch: PageSwitch?,
 ): List<PadRow> {
@@ -543,9 +543,35 @@ private fun leftGrid(
     }
     // Right-click mode, top left (in the LG's resolution button's place, which
     // moved to the panel's settings; the user's ask, 2026-12-03).
-    val rightClickLabel = stringResource(R.string.right_click_mode)
+    // Since 2026-12-03 a click-mode button: each tap the next of off,
+    // right-click, Shift held and Ctrl held (the user's ask).
+    val clickLabel =
+        stringResource(
+            when (clickMode) {
+                ClickMode.Off -> R.string.click_mode_off
+                ClickMode.RightClick -> R.string.click_mode_right
+                ClickMode.Shift -> R.string.click_mode_shift
+                ClickMode.Ctrl -> R.string.click_mode_ctrl
+            },
+        )
+    val shiftWords = stringResource(R.string.key_shift)
+    val ctrlWords = stringResource(R.string.key_ctrl)
     val rightClick: @Composable RowScope.() -> Unit = {
-        PadSwitch(ZoomPadIcons.RightClick, rightClickLabel, rightClickMode, onChange = viewModel::setRightClickMode)
+        when (clickMode) {
+            ClickMode.Off, ClickMode.RightClick -> {
+                PadSwitch(ZoomPadIcons.RightClick, clickLabel, clickMode == ClickMode.RightClick) {
+                    viewModel.nextClickMode()
+                }
+            }
+
+            ClickMode.Shift -> {
+                PadTextSwitch(shiftWords, clickLabel, on = true) { viewModel.nextClickMode() }
+            }
+
+            ClickMode.Ctrl -> {
+                PadTextSwitch(ctrlWords, clickLabel, on = true) { viewModel.nextClickMode() }
+            }
+        }
     }
     // None while the PC is out of reach, or has none for this page.
     val shortcutSwitch: (@Composable RowScope.() -> Unit)? =

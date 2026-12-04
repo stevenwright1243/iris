@@ -598,6 +598,12 @@ class PictureSession(
     private val mutableModifiers = MutableStateFlow(PictureModifiers())
     val modifiers: StateFlow<PictureModifiers> = mutableModifiers.asStateFlow()
 
+    /** Holds [modifier] down on the PC, or lets it go (the click-mode button). */
+    fun holdModifier(
+        modifier: ModifierName,
+        held: Boolean,
+    ) = sendControl(PictureHoldModifier(modifier, held))
+
     /** A tap on a sticky modifier: once, locked on a quick second tap, or off. */
     fun tapModifier(modifier: ModifierName) = sendInput(PictureModifier(modifier))
 

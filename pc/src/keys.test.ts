@@ -140,6 +140,21 @@ describe('an action with modifiers', () => {
   });
 });
 
+describe('holding a modifier for the click-mode button', () => {
+  it('holds it down, once, and lets it go', () => {
+    const modifiers = createModifiers();
+    expect(modifiers.setHeld('shift', true)).toEqual([
+      { code: VK_SHIFT, up: false, extended: false },
+    ]);
+    expect(modifiers.setHeld('shift', true)).toEqual([]);
+    expect(modifiers.states().shift).toBe('locked');
+    expect(modifiers.setHeld('shift', false)).toEqual([
+      { code: VK_SHIFT, up: true, extended: false },
+    ]);
+    expect(modifiers.setHeld('shift', false)).toEqual([]);
+  });
+});
+
 describe('letting go of every modifier', () => {
   it('lets go of the locked ones in reverse order, and turns all off', () => {
     const modifiers = createModifiers();

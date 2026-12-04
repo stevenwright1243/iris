@@ -125,7 +125,10 @@
     <string name="full_screen">Full screen (F11)</string>
     <string name="drag_mode">Drag mode</string>
     <string name="hover_mode">Hover mode: taps move the cursor without clicking</string>
-    <string name="right_click_mode">Right-click mode: taps right-click</string>
+    <string name="click_mode_off">Click mode: off. Tap for right-click</string>
+    <string name="click_mode_right">Click mode: taps right-click. Tap for Shift held</string>
+    <string name="click_mode_shift">Click mode: Shift held. Tap for Ctrl held</string>
+    <string name="click_mode_ctrl">Click mode: Ctrl held. Tap for off</string>
     <string name="lg_resolution">LG resolution</string>
     <string name="lg_now_4k">4K now (3840×2160)</string>
     <string name="lg_now_5k2k">5K2K now (5120×2160)</string>

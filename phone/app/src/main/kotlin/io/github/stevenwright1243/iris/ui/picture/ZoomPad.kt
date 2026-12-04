@@ -188,6 +188,24 @@ fun RowScope.PadSwitch(
     }
 }
 
+/** A square switch of the pad showing [words] rather than an icon, lit while [on]. */
+@Composable
+fun RowScope.PadTextSwitch(
+    words: String,
+    label: String,
+    on: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    FilledTonalIconToggleButton(
+        checked = on,
+        onCheckedChange = onChange,
+        shape = PAD_SHAPE,
+        modifier = Modifier.weight(1f).aspectRatio(1f).semantics { contentDescription = label },
+    ) {
+        Text(words, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
 /**
  * A scroll button: turns the wheel as soon as it's pressed (more for quick
  * taps, [taps]), then a notch at a time while held. [onScroll] gets the

@@ -399,6 +399,16 @@ export const pictureInputs = (
           }
           break;
         }
+        case 'holdModifier': {
+          const presses = modifiers.setHeld(input.modifier, input.held);
+          changed();
+          if (presses.length > 0) {
+            enqueue(`Holding ${input.modifier}`, () =>
+              windows.sendKeys(presses),
+            );
+          }
+          break;
+        }
         case 'modifier': {
           const presses = modifiers.tap(input.modifier, now());
           changed();

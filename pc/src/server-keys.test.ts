@@ -146,6 +146,21 @@ describe("the zoom pad's middle button", () => {
   });
 });
 
+describe("the click-mode button's held keys", () => {
+  it('hold Shift down until let go, telling the viewer', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'holdModifier', modifier: 'shift', held: true });
+    expect(await viewer.next()).toEqual(modifiers({ shift: 'locked' }));
+    viewer.send(example('picture-click.json'));
+    viewer.send({ type: 'holdModifier', modifier: 'shift', held: false });
+    expect(await viewer.next()).toEqual(modifiers({}));
+    const [hold, click, letGo] = await inputRecords(3);
+    expect(hold).toEqual({ keys: [down(SHIFT)] });
+    expect(click).toHaveProperty('click', 'left');
+    expect(letGo).toEqual({ keys: [up(SHIFT)] });
+  });
+});
+
 describe('hover mode turned off', () => {
   it('lets the cursor linger, then parks it whatever happens meanwhile', async () => {
     const viewer = await openViewer();

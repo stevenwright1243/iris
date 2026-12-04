@@ -228,6 +228,14 @@ data class PictureModifier(
     val modifier: ModifierName,
 ) : PictureFromPhone
 
+/** The click-mode button: [modifier] held down on the PC ([held]) or let go. */
+@Serializable
+@SerialName("holdModifier")
+data class PictureHoldModifier(
+    val modifier: ModifierName,
+    val held: Boolean,
+) : PictureFromPhone
+
 /** Each sticky modifier's state, from the PC app whenever one changes. */
 @Serializable
 @SerialName("modifiers")

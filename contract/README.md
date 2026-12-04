@@ -118,6 +118,9 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     app sends each one's state (`picture-modifiers.json`) whenever one
     changes, and lets go of them all for a new viewer, when the viewer
     leaves, and after 2 minutes on with nothing pressed.
+    `{"type":"holdModifier","modifier":"shift","held":true}` (the zoom
+    pad's click-mode button: Shift or Ctrl held) holds one down, locked,
+    or (`held` false) lets it go, whatever its state was.
   - `picture-scroll.json`: the zoom pad's scroll buttons: the mouse wheel
     turned `notches` notches (1 to 10 either way, positive up) at `x`, `y`
     on the LG (fractions), where the phone app says (the user's last aim if

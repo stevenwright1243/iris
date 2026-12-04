@@ -184,6 +184,20 @@ export const createModifiers = () => {
       return { before: pressDown(once), after: letGo(once) };
     },
 
+    /**
+     * Holds a modifier down (locked) or lets it go, whatever it was: for
+     * the zoom pad's click-mode button (Shift held, Ctrl held). Answers the
+     * presses to send.
+     */
+    setHeld: (modifier: ModifierName, held: boolean): KeyPress[] => {
+      const was = state[modifier];
+      state[modifier] = held ? 'locked' : 'off';
+      if (held && was !== 'locked') {
+        return [modifierPress(modifier, false)];
+      }
+      return !held && was === 'locked' ? [modifierPress(modifier, true)] : [];
+    },
+
     /** Lets go of the locked modifiers and turns them all off. */
     releaseAll: (): KeyPress[] => {
       const locked = MODIFIERS.filter((m) => state[m] === 'locked');

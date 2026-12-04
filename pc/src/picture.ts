@@ -119,6 +119,7 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     file,
     kind,
     path,
+    held,
   } = body as Record<string, unknown>;
   if (type === 'answer' && typeof sdp === 'string') {
     return { type, sdp };
@@ -189,6 +190,13 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
   }
   if (type === 'modifier' && MODIFIERS.includes(modifier as ModifierName)) {
     return { type, modifier: modifier as ModifierName };
+  }
+  if (
+    type === 'holdModifier' &&
+    MODIFIERS.includes(modifier as ModifierName) &&
+    typeof held === 'boolean'
+  ) {
+    return { type, modifier: modifier as ModifierName, held };
   }
   if (type === 'quadrantApp' && isQuadrant(quadrant)) {
     return { type, quadrant };

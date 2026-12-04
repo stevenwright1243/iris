@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.stevenwright1243.iris.data.DragStage
 import io.github.stevenwright1243.iris.data.LgMode
 import io.github.stevenwright1243.iris.data.ModifierName
+import io.github.stevenwright1243.iris.data.ModifierState
 import io.github.stevenwright1243.iris.data.MouseButton
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PictureKeyName
@@ -69,23 +70,42 @@ class PictureViewModel(
 
     // What fingers on the picture do (PictureTouch).
     // In hover mode, a tap or long press only moves the PC's cursor there;
-    // in right-click mode, it right-clicks.
+    // in the right-click mode, it right-clicks (in the Shift and Ctrl modes
+    // it clicks as usual, with the key held on the PC).
     override fun click(
         x: Double,
         y: Double,
         button: MouseButton,
     ) = when {
         mutableHoverMode.value -> session.hover(x, y)
-        mutableRightClickMode.value -> session.click(x, y, MouseButton.Right)
+        mutableClickMode.value == ClickMode.RightClick -> session.click(x, y, MouseButton.Right)
         else -> session.click(x, y, button)
     }
 
-    // Right-click mode (the user's ask, 2026-12-03): taps right-click.
-    private val mutableRightClickMode = MutableStateFlow(false)
-    val rightClickMode = mutableRightClickMode.asStateFlow()
+    // The click-mode button (the user's ask, 2026-12-03), each tap the next:
+    // off, right-click, Shift held, Ctrl held, off again.
+    private val mutableClickMode = MutableStateFlow(ClickMode.Off)
+    val clickMode = mutableClickMode.asStateFlow()
 
-    fun setRightClickMode(on: Boolean) {
-        mutableRightClickMode.value = on
+    fun nextClickMode() {
+        val now = mutableClickMode.value
+        val next = ClickMode.entries[(now.ordinal + 1) % ClickMode.entries.size]
+        now.held?.let { session.holdModifier(it, held = false) }
+        next.held?.let { session.holdModifier(it, held = true) }
+        mutableClickMode.value = next
+    }
+
+    init {
+        // The PC app lets go of held keys after two idle minutes, or for a
+        // new connection: the button follows, back to off.
+        viewModelScope.launch {
+            session.modifiers.collect { states ->
+                val held = mutableClickMode.value.held
+                if (held != null && states[held] != ModifierState.Locked) {
+                    mutableClickMode.value = ClickMode.Off
+                }
+            }
+        }
     }
 
     override fun pan(
@@ -260,4 +280,14 @@ class PictureViewModel(
         mutableLowLatency.value = on
         session.reconnect()
     }
+}
+
+/** The click-mode button's modes, in the order its taps go through them; [held]: the key held on the PC. */
+enum class ClickMode(
+    val held: ModifierName?,
+) {
+    Off(null),
+    RightClick(null),
+    Shift(ModifierName.Shift),
+    Ctrl(ModifierName.Ctrl),
 }

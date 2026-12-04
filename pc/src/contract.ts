@@ -471,6 +471,16 @@ export interface PictureModifier {
   modifier: ModifierName;
 }
 
+/**
+ * The zoom pad's click-mode button: a modifier held down on the PC
+ * (`held`) or let go, whatever its state was (Shift held, Ctrl held).
+ */
+export interface PictureHoldModifier {
+  type: 'holdModifier';
+  modifier: ModifierName;
+  held: boolean;
+}
+
 /** Each sticky modifier's state, to the viewer whenever one changes. */
 export interface PictureModifiers {
   type: 'modifiers';
@@ -894,6 +904,7 @@ export type PictureInput =
   | PictureKey
   | PictureShortcut
   | PictureModifier
+  | PictureHoldModifier
   | PictureScroll
   | PictureDrag
   | PictureLgResolution;
