@@ -307,6 +307,9 @@ interface Fake {
   // The files selected in the File Explorer window in focus; undefined
   // with none in focus.
   explorerSelection: string[] | undefined;
+  // Whether a File Explorer window has focus outside a text box, so typing
+  // goes to its search box first.
+  explorerSearch: boolean;
   // Discord's voice state, and what its other actions say (a notice).
   discord: DiscordVoice;
   discordNotice: string | undefined;
@@ -342,6 +345,7 @@ interface Fake {
 export type FakeInput =
   | { click: 'left' | 'right'; x: number; y: number }
   | { text: string }
+  | { explorerSearch: true }
   | { key: string; times: number }
   | { scroll: number; x: number; y: number }
   | { press: 'left'; x: number; y: number }
@@ -427,6 +431,7 @@ const freshFake = (): Fake => ({
   focusedProgram: { name: DISCORD.name, exe: DISCORD.exe },
   explorerFolder: undefined,
   explorerSelection: undefined,
+  explorerSearch: false,
   discord: { found: true, muted: false, deafened: false },
   discordNotice: undefined,
   chromeGpu: true,
@@ -610,6 +615,11 @@ const windows: WindowsPort = {
   },
   folderExists: (folder) => !fake.missingFiles.includes(folder),
   explorerSelection: async () => fake.explorerSelection,
+  toExplorerSearch: async () => {
+    if (fake.explorerSearch) {
+      fake.input.push({ explorerSearch: true });
+    }
+  },
   discordVoice: async () => fake.discord,
   // Mute and Deafen toggle the fake's state; the rest answer its notice.
   discord: async (action, channel) => {

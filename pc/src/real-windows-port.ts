@@ -35,8 +35,11 @@ import {
   explorerSelectionCommand,
   filesIn,
   folderIn,
+  keyboardFocusCommand,
   openInExplorerCommand,
+  waitForTextBoxCommand,
 } from './explorer-folder';
+import { pressesWith } from './keys';
 import { appVolumeCommand, volumeNotice } from './app-volume';
 import { localStateFile, readGpuSetting, writeGpuSetting } from './chrome-gpu';
 import {
@@ -712,6 +715,9 @@ interface Listed {
 // desktop's Progman or WorkerW, all explorer.exe's too).
 const EXPLORER_CLASS = 'CabinetWClass';
 
+// How long File Explorer's search box has to take focus after Ctrl+E.
+const SEARCH_FOCUS_MS = 600;
+
 // The File Explorer window in focus, or undefined.
 const explorerInFocus = () => {
   const root = foregroundRoot();
@@ -836,6 +842,31 @@ export const realWindowsPort = (): RealWindowsPort => {
         );
       }
       return filesIn(answer);
+    },
+    toExplorerSearch: async () => {
+      if (explorerInFocus() === undefined) {
+        return;
+      }
+      const where = await askMedia(
+        keyboardFocusCommand(),
+        "Reading File Explorer's keyboard focus",
+      );
+      // Already in a text box, or it couldn't be told: typed where it is.
+      if (!/^other$/m.test(where)) {
+        if (where.includes('error ')) {
+          console.error(
+            `File Explorer's keyboard focus couldn't be read: ${where.trim()}`,
+          );
+        }
+        return;
+      }
+      warnIfBlocked('Ctrl+E', sendKeyPresses(pressesWith(['ctrl'], 0x45)));
+      // The search box takes focus a moment later; text typed before then
+      // would pick files in the list instead.
+      await askMedia(
+        waitForTextBoxCommand(SEARCH_FOCUS_MS),
+        "Waiting for File Explorer's search box",
+      );
     },
     appVolume: async (what) => {
       const program = programInFront()

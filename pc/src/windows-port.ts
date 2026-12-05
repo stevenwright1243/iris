@@ -368,6 +368,13 @@ export interface WindowsPort {
    * undefined when no File Explorer window has focus.
    */
   explorerSelection(): Promise<string[] | undefined>;
+  /**
+   * Before typing: when a File Explorer window has focus and its keyboard
+   * focus isn't in a text box (its search box, address bar, or a name being
+   * renamed), puts it in its search box (Ctrl+E), so what's typed searches
+   * the folder it shows. Resolves once it's there (or gave up waiting).
+   */
+  toExplorerSearch(): Promise<void>;
   /** Whether Discord is muted and deafened (its voice panel's buttons). */
   discordVoice(): Promise<DiscordVoice>;
   /**

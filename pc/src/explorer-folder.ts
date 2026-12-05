@@ -68,6 +68,36 @@ export const openInExplorerCommand = (hwnd: number, folder: string) =>
 export const explorerSelectionCommand = (hwnd: number) =>
   `${compile}; [IrisExplorer.Tabs]::Selected(${Math.trunc(hwnd)})`;
 
+// Whether keyboard focus is in a text box (File Explorer's search box,
+// address bar, or a name being renamed), by UI Automation: the phone's
+// typing goes to File Explorer's search box unless it is (the user's ask,
+// 2026-12-05). The file list's columns count as text boxes too (class
+// UIProperty), but never take focus; they're left out all the same.
+// `WaitForText` waits up to `ms` for focus to get to one, after Ctrl+E.
+const FOCUS = [
+  'using System; using System.Threading; using System.Windows.Automation;',
+  'namespace IrisExplorerFocus { public static class Focus {',
+  'static bool InText() { var f = AutomationElement.FocusedElement; if (f == null) return false; var c = f.Current; return c.ControlType == ControlType.Edit && c.ClassName != "UIProperty"; }',
+  'public static string Where() { try { return InText() ? "text" : "other"; } catch (Exception e) { return "error " + e.Message; } }',
+  'public static string WaitForText(int ms) { for (int waited = 0; ; waited += 25) { try { if (InText()) return "text"; } catch {} if (waited >= ms) return "other"; Thread.Sleep(25); } } } }',
+].join(' ');
+
+const compileFocus = `if (-not ('IrisExplorerFocus.Focus' -as [type])) { Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes -TypeDefinition ${quoted(FOCUS)} }`;
+
+/**
+ * The PowerShell line that says where keyboard focus is: `text` in a text
+ * box, `other` elsewhere, or `error <why>`.
+ */
+export const keyboardFocusCommand = () =>
+  `${compileFocus}; [IrisExplorerFocus.Focus]::Where()`;
+
+/**
+ * The PowerShell line that waits up to `ms` for keyboard focus to be in a
+ * text box: answers `text` once it is, `other` if it never got there.
+ */
+export const waitForTextBoxCommand = (ms: number) =>
+  `${compileFocus}; [IrisExplorerFocus.Focus]::WaitForText(${Math.trunc(ms)})`;
+
 /** The files in the class's answer to `explorerSelectionCommand`, or undefined if it isn't a list. */
 export const filesIn = (answer: string) =>
   /^selected$/m.test(answer)

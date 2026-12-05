@@ -148,6 +148,16 @@ describe("the picture's WebSocket", () => {
     ]);
   });
 
+  it("types into File Explorer's search box when File Explorer has focus outside a text box", async () => {
+    fake.explorerSearch = true;
+    const viewer = await openViewer();
+    viewer.socket.send(JSON.stringify(example('picture-text.json')));
+    expect(await inputRecords(2)).toEqual([
+      { explorerSearch: true },
+      { text: 'Héllo 👋' },
+    ]);
+  });
+
   it('does each click and key in turn, never two at once', async () => {
     fake.clickMs = 100;
     const viewer = await openViewer();

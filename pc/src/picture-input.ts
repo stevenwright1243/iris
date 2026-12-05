@@ -330,7 +330,12 @@ export const pictureInputs = (
           );
           break;
         case 'text':
-          enqueue('Typing', () => windows.typeText(input.text));
+          // Into File Explorer's search box when it has focus outside a
+          // text box (asked at its turn, so a tap just before has landed).
+          enqueue('Typing', async () => {
+            await windows.toExplorerSearch();
+            windows.typeText(input.text);
+          });
           break;
         case 'key': {
           const { key, times } = input;
