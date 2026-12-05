@@ -117,7 +117,7 @@ export const qbittorrentMenu = (
   // How qBittorrent stands, for the menu.
   const sendState = async () => {
     const torrents = await windows.qbittorrentTorrents();
-    const none = { active: 0, resumable: 0, latest: null };
+    const none = { active: 0, resumable: 0, latest: null, downloading: [] };
     let message: PictureQbittorrent;
     if (torrents) {
       const recent = recentlyPaused(core.qbittorrentPaused(), Date.now());
@@ -130,6 +130,13 @@ export const qbittorrentMenu = (
             isStopped(each) && recent.some(({ hash }) => hash === each.hash),
         ).length,
         latest: latestDone(torrents)?.name ?? null,
+        downloading: torrents
+          .filter((each) => !isStopped(each) && each.progress < 1)
+          .map(({ name, progress, downloadSpeed }) => ({
+            name,
+            progress,
+            speed: downloadSpeed,
+          })),
       };
     } else if ((await processes()).length > 0) {
       message = { type: 'qbittorrent', state: 'noWebUi', ...none };
@@ -316,10 +323,16 @@ export const qbittorrentMenu = (
   };
 
   return {
-    /** The menu's state, and Proton VPN's (its row is at the menu's top). */
-    ask: async () => {
+    /**
+     * The menu's state, and Proton VPN's (its row is at the menu's top),
+     * unless `torrentsOnly` (the menu's refresh every few seconds, for the
+     * downloads' progress: Proton VPN's check runs two commands).
+     */
+    ask: async (torrentsOnly = false) => {
       await sendState();
-      await sendProtonVpn();
+      if (!torrentsOnly) {
+        await sendProtonVpn();
+      }
     },
     do: (action: QbittorrentAction) => actions[action](),
   };

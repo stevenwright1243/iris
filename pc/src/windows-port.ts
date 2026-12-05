@@ -30,6 +30,10 @@ export interface Torrent {
   contentPath: string;
   /** When it finished downloading, in seconds since 1970; -1 until it has. */
   completedOn: number;
+  /** How much of it is downloaded, 0 to 1. */
+  progress: number;
+  /** How fast it's downloading now, in bytes a second. */
+  downloadSpeed: number;
 }
 
 /** A device on the tailnet, as Tailscale names it. */

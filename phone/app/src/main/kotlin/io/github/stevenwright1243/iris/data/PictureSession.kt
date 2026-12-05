@@ -324,7 +324,7 @@ class PictureSession(
     val qbittorrent: StateFlow<PictureQbittorrent?> = mutableQbittorrent.asStateFlow()
 
     /** qBittorrent's state, and Proton VPN's (its row tops the menu). */
-    override fun askQbittorrent() = sendControl(PictureAskQbittorrent)
+    override fun askQbittorrent(torrentsOnly: Boolean) = sendControl(PictureAskQbittorrent(torrentsOnly))
 
     override fun qbittorrent(action: QbittorrentAction) = sendControl(PictureQbittorrentDo(action))
 

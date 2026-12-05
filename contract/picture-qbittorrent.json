@@ -1,7 +1,14 @@
 {
   "type": "qbittorrent",
   "state": "running",
-  "active": 1,
+  "active": 2,
   "resumable": 2,
-  "latest": "Spirited Away (2001)"
+  "latest": "Spirited Away (2001)",
+  "downloading": [
+    {
+      "name": "Princess Mononoke (1997)",
+      "progress": 0.425,
+      "speed": 3250000
+    }
+  ]
 }

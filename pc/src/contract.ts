@@ -1186,9 +1186,21 @@ export const QBITTORRENT_ACTIONS = [
 ] as const;
 export type QbittorrentAction = (typeof QBITTORRENT_ACTIONS)[number];
 
-/** Asks for qBittorrent's state (`qbittorrent`) and Proton VPN's (`protonVpn`). */
+/**
+ * Asks for qBittorrent's state (`qbittorrent`) and Proton VPN's
+ * (`protonVpn`); with `torrentsOnly` (the menu's refresh every few
+ * seconds), qBittorrent's alone.
+ */
 export interface PictureAskQbittorrent {
   type: 'askQbittorrent';
+  torrentsOnly?: boolean;
+}
+
+/** A torrent downloading: its name, how much is done (0 to 1), and its speed in bytes a second. */
+export interface DownloadingTorrent {
+  name: string;
+  progress: number;
+  speed: number;
 }
 
 /**
@@ -1210,7 +1222,9 @@ export interface PictureQbittorrentDo {
  * Web UI answering (so Iris can't see its torrents), or running; then how
  * many torrents aren't stopped (`active`), how many Pause stopped in the
  * last 24 hours that are still stopped (`resumable`), and the name of the
- * one that finished downloading last (`latest`, null for none).
+ * one that finished downloading last (`latest`, null for none); and the
+ * torrents downloading now (not stopped and not finished), in
+ * qBittorrent's order.
  */
 export interface PictureQbittorrent {
   type: 'qbittorrent';
@@ -1218,6 +1232,7 @@ export interface PictureQbittorrent {
   active: number;
   resumable: number;
   latest: string | null;
+  downloading: DownloadingTorrent[];
 }
 
 /** The Picture page's controls for the LG's apps, which answer with notices. */

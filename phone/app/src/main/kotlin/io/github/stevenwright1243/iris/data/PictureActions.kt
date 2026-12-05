@@ -107,7 +107,8 @@ interface ExplorerFolderActions {
 
 /** What qBittorrent's menu (and Chrome's menu's qBittorrent button) does on the PC. */
 interface QbittorrentMenuActions {
-    fun askQbittorrent()
+    /** Asks for qBittorrent's state, and Proton VPN's unless [torrentsOnly] (the menu's refresh). */
+    fun askQbittorrent(torrentsOnly: Boolean = false)
 
     fun qbittorrent(action: QbittorrentAction)
 }

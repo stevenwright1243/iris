@@ -42,6 +42,8 @@ const torrent = (
   state,
   contentPath: `D:\\Torrents\\${name}`,
   completedOn,
+  progress: completedOn > 0 ? 1 : 0.5,
+  downloadSpeed: 0,
 });
 const TORRENTS = (): Torrent[] => [
   torrent('aaa', 'Seeding film', 'uploading', 1_700_000_100),
@@ -95,9 +97,10 @@ const state = (fields: object) => ({
   active: 0,
   resumable: 0,
   latest: 'Spirited Away (2001)',
+  downloading: [],
   ...fields,
 });
-const none = { active: 0, resumable: 0, latest: null };
+const none = { active: 0, resumable: 0, latest: null, downloading: [] };
 
 const savedPaused = () =>
   (
@@ -107,8 +110,13 @@ const savedPaused = () =>
   ).qbittorrentPaused;
 
 describe("qBittorrent's menu", () => {
-  it('says how qBittorrent stands, then Proton VPN', async () => {
+  it('says how qBittorrent stands, with what is downloading, then Proton VPN', async () => {
     await withQbittorrent();
+    fake.torrents!.push({
+      ...torrent('fff', 'Princess Mononoke (1997)', 'downloading', -1),
+      progress: 0.425,
+      downloadSpeed: 3_250_000,
+    });
     const viewer = await openViewer();
     viewer.send({ type: 'askQbittorrent' });
     expect(await viewer.next()).toEqual(example('picture-qbittorrent.json'));
@@ -117,6 +125,15 @@ describe("qBittorrent's menu", () => {
       installed: true,
       running: false,
     });
+  });
+
+  it("refreshes qBittorrent's state alone, without Proton VPN's", async () => {
+    await withQbittorrent();
+    const viewer = await openViewer();
+    viewer.send({ type: 'askQbittorrent', torrentsOnly: true });
+    viewer.send({ type: 'askQbittorrent', torrentsOnly: true });
+    expect(await viewer.next()).toEqual(state({ active: 1, resumable: 2 }));
+    expect(await viewer.next()).toEqual(state({ active: 1, resumable: 2 }));
   });
 
   it.each([
@@ -160,7 +177,13 @@ describe("qBittorrent's menu", () => {
     ]);
     viewer.send({ type: 'qbittorrentDo', do: 'resume' });
     expect(await viewer.next()).toEqual(notice('3 torrents resumed'));
-    expect(await viewer.next()).toEqual(state({ active: 3 }));
+    // The half-done one resumed is downloading again.
+    expect(await viewer.next()).toEqual(
+      state({
+        active: 3,
+        downloading: [{ name: 'Half done', progress: 0.5, speed: 0 }],
+      }),
+    );
     expect(fake.input).toEqual([
       { torrents: 'stop', hashes: ['aaa'] },
       { torrents: 'start', hashes: ['aaa', 'ccc', 'ddd'] },

@@ -137,6 +137,7 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     held,
     folder,
     on,
+    torrentsOnly,
   } = body as Record<string, unknown>;
   if (type === 'answer' && typeof sdp === 'string') {
     return { type, sdp };
@@ -255,10 +256,12 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     type === 'askExplorerFolders' ||
     type === 'playExplorerSelection' ||
     type === 'askDiscord' ||
-    type === 'askChromeGpu' ||
-    type === 'askQbittorrent'
+    type === 'askChromeGpu'
   ) {
     return { type };
+  }
+  if (type === 'askQbittorrent') {
+    return torrentsOnly === true ? { type, torrentsOnly: true } : { type };
   }
   if (
     type === 'qbittorrentDo' &&

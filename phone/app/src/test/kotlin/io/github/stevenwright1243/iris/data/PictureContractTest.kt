@@ -142,8 +142,23 @@ class PictureContractTest {
     @Test
     fun `reads qBittorrent's state`() {
         assertEquals(
-            PictureQbittorrent(QbittorrentState.Running, active = 1, resumable = 2, latest = "Spirited Away (2001)"),
+            PictureQbittorrent(
+                QbittorrentState.Running,
+                active = 2,
+                resumable = 2,
+                latest = "Spirited Away (2001)",
+                downloading = listOf(DownloadingTorrent("Princess Mononoke (1997)", 0.425, 3_250_000)),
+            ),
             decodePictureFromPc(ContractExamples.text("picture-qbittorrent.json")),
+        )
+    }
+
+    @Test
+    fun `asks for qBittorrent's state, and for its torrents alone`() {
+        assertEquals("""{"type":"askQbittorrent"}""", encodePictureFromPhone(PictureAskQbittorrent()))
+        assertEquals(
+            """{"type":"askQbittorrent","torrentsOnly":true}""",
+            encodePictureFromPhone(PictureAskQbittorrent(torrentsOnly = true)),
         )
     }
 

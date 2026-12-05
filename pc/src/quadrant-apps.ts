@@ -781,7 +781,9 @@ export const appControls = (
             playExplorerSelection,
           );
         case 'askQbittorrent':
-          return run("Reading qBittorrent's state", torrents.ask);
+          return run("Reading qBittorrent's state", () =>
+            torrents.ask(message.torrentsOnly === true),
+          );
         case 'qbittorrentDo':
           return run(`qBittorrent's ${message.do}`, () =>
             torrents.do(message.do),

@@ -301,6 +301,8 @@
     <string name="qbittorrent_not_running">qBittorrent isn\'t running.</string>
     <string name="qbittorrent_no_web_ui">qBittorrent is running, but its Web UI isn\'t answering (it\'s off in its Options), so Iris can\'t see its torrents.</string>
     <string name="qbittorrent_running">%1$d running · %2$d paused by Iris in the last 24 hours</string>
+    <!-- A downloading torrent: how much is done (42.5%) and its speed (3.1 MiB/s). -->
+    <string name="torrent_progress">%1$s · %2$s</string>
     <string name="torrents_stop">Stop all</string>
     <string name="torrents_pause">Pause all</string>
     <string name="torrents_resume">Resume paused</string>

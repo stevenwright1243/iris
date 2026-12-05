@@ -83,21 +83,23 @@ export const torrentIn = (listed: unknown): Torrent | undefined => {
   if (typeof listed !== 'object' || listed === null) {
     return undefined;
   }
-  const { hash, name, state, content_path, completion_on } = listed as Record<
-    string,
-    unknown
-  >;
+  const { hash, name, state, content_path, completion_on, progress, dlspeed } =
+    listed as Record<string, unknown>;
   return typeof hash === 'string' &&
     typeof name === 'string' &&
     typeof state === 'string' &&
     typeof content_path === 'string' &&
-    typeof completion_on === 'number'
+    typeof completion_on === 'number' &&
+    typeof progress === 'number' &&
+    typeof dlspeed === 'number'
     ? {
         hash,
         name,
         state,
         contentPath: content_path,
         completedOn: completion_on,
+        progress,
+        downloadSpeed: dlspeed,
       }
     : undefined;
 };

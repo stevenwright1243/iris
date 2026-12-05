@@ -984,9 +984,15 @@ enum class QbittorrentAction {
     Quit,
 }
 
+/**
+ * Asks for qBittorrent's state, and Proton VPN's; with [torrentsOnly] (the
+ * menu's refresh every few seconds), qBittorrent's alone.
+ */
 @Serializable
 @SerialName("askQbittorrent")
-data object PictureAskQbittorrent : PictureFromPhone
+data class PictureAskQbittorrent(
+    val torrentsOnly: Boolean = false,
+) : PictureFromPhone
 
 @Serializable
 @SerialName("qbittorrentDo")
@@ -1011,10 +1017,19 @@ enum class QbittorrentState {
     Running,
 }
 
+/** A torrent downloading: its [name], how much is done ([progress], 0 to 1), and its [speed] in bytes a second. */
+@Serializable
+data class DownloadingTorrent(
+    val name: String = "",
+    val progress: Double = 0.0,
+    val speed: Long = 0,
+)
+
 /**
  * qBittorrent's [state]; how many torrents aren't stopped ([active]), how
- * many Pause stopped in the last 24 hours ([resumable]), and the name of
- * the one that finished downloading last ([latest]).
+ * many Pause stopped in the last 24 hours ([resumable]), the name of the
+ * one that finished downloading last ([latest]), and the torrents
+ * downloading now ([downloading]).
  */
 @Serializable
 @SerialName("qbittorrent")
@@ -1023,6 +1038,7 @@ data class PictureQbittorrent(
     val active: Int = 0,
     val resumable: Int = 0,
     val latest: String? = null,
+    val downloading: List<DownloadingTorrent> = emptyList(),
 ) : PictureFromPc
 
 // As for the PC app's other messages: fields this version doesn't know are

@@ -31,6 +31,8 @@ describe('a torrent from the API', () => {
         state: 'stoppedUP',
         content_path: 'D:\\Torrents\\Film',
         completion_on: 1_700_000_000,
+        progress: 1,
+        dlspeed: 0,
         save_path: 'D:\\Torrents',
       }),
     ).toEqual({
@@ -39,6 +41,8 @@ describe('a torrent from the API', () => {
       state: 'stoppedUP',
       contentPath: 'D:\\Torrents\\Film',
       completedOn: 1_700_000_000,
+      progress: 1,
+      downloadSpeed: 0,
     });
   });
 

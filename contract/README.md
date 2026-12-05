@@ -286,9 +286,12 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     answered with `picture-qbittorrent.json` (`state`: `notInstalled`,
     `notRunning`, `noWebUi` or `running`; how many torrents aren't stopped,
     `active`; how many Pause stopped in the last 24 hours that are still
-    stopped, `resumable`; and the `latest` torrent to finish downloading,
-    by name, null for none), then `picture-proton-vpn.json` (its row tops
-    the menu). `picture-qbittorrent-do.json` does `show` (qBittorrent
+    stopped, `resumable`; the `latest` torrent to finish downloading,
+    by name, null for none; and the torrents `downloading` now, neither
+    stopped nor finished, each with its `name`, `progress` from 0 to 1 and
+    `speed` in bytes a second), then `picture-proton-vpn.json` (its row
+    tops the menu). With `"torrentsOnly": true` (the menu's refresh every
+    2 seconds while open), only `picture-qbittorrent.json`. `picture-qbittorrent-do.json` does `show` (qBittorrent
     brought into Chrome's quadrant, started if need be; the quadrant's app
     stays Chrome), `backToChrome`, `stop` (every torrent that isn't stopped),
     `pause` (the same, the PC app keeping which and when in its
