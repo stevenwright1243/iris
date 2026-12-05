@@ -19,8 +19,10 @@ import { watchVlcVideos } from './vlc-watch';
 import { settingsWindowCalls } from './settings-window-calls';
 import { keepTaskbarAutoHiding } from './taskbar-watch';
 import {
+  closeTaskbarPopup,
   reapplyTaskbarAutoHide,
   taskbarAutoHides,
+  taskbarSnapshot,
   taskbarWantsAutoHide,
 } from './win32';
 import { createTray, openFolder } from './tray';
@@ -182,6 +184,8 @@ app.whenReady().then(() => {
       wantsAutoHide: taskbarWantsAutoHide,
       autoHides: taskbarAutoHides,
       reapplyAutoHide: reapplyTaskbarAutoHide,
+      snapshot: taskbarSnapshot,
+      closePopup: closeTaskbarPopup,
     },
     (listener) => {
       screen.on('display-added', listener);

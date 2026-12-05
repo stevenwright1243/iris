@@ -799,6 +799,64 @@ export const taskbarAutoHides = (): boolean => {
   return holder === taskbar;
 };
 
+const FindWindowEx = user32.func(
+  'intptr_t __stdcall FindWindowExW(intptr_t hWndParent, intptr_t hWndChildAfter, const char16_t *lpszClass, const char16_t *lpszWindow)',
+);
+const ABE_BOTTOM = 3;
+
+/**
+ * One line on the taskbars, for the log: whether auto-hide is on, and for
+ * each monitor which bar holds its bottom edge's auto-hide room (a window
+ * handle and class; the main taskbar is Shell_TrayWnd, each other
+ * monitor's a Shell_SecondaryTrayWnd).
+ */
+export const taskbarSnapshot = (): string => {
+  const autoHide = (appBarMessage(ABM_GETSTATE).reply & ABS_AUTOHIDE) !== 0;
+  const edges = monitors().map((monitor) => {
+    const holder = appBarMessage(ABM_GETAUTOHIDEBAREX, {
+      uEdge: ABE_BOTTOM,
+      rc: {
+        left: monitor.x,
+        top: monitor.y,
+        right: monitor.x + monitor.width,
+        bottom: monitor.y + monitor.height,
+      },
+    }).reply;
+    const held =
+      holder === 0 ? 'nothing' : `${windowClassName(holder)} ${holder}`;
+    return `${monitor.device} ${monitor.width}x${monitor.height} at ${monitor.x},${monitor.y}: bottom held by ${held}`;
+  });
+  return [`auto-hide ${autoHide ? 'on' : 'off'}`, ...edges].join('; ');
+};
+
+const WM_COMMAND = 0x0111;
+const IDOK = 1;
+
+/**
+ * Presses OK on Explorer's "Taskbar" message box ("A toolbar is already
+ * hidden on this side of your screen"), if one is open; answers whether
+ * there was one. Only a box of Explorer's own (the taskbar's process).
+ */
+export const closeTaskbarPopup = (): boolean => {
+  const taskbar = mainTaskbar();
+  if (taskbar === 0) {
+    return false;
+  }
+  const explorer = processIdOfWindow(taskbar);
+  let closed = false;
+  for (
+    let box = Number(FindWindowEx(0, 0, '#32770', 'Taskbar'));
+    box !== 0;
+    box = Number(FindWindowEx(0, box, '#32770', 'Taskbar'))
+  ) {
+    if (IsWindowVisible(box) && processIdOfWindow(box) === explorer) {
+      PostMessage(box, WM_COMMAND, IDOK, 0);
+      closed = true;
+    }
+  }
+  return closed;
+};
+
 /** Turns the taskbar's auto-hide off and on again, so Explorer files it afresh. */
 export const reapplyTaskbarAutoHide = () => {
   const taskbar = mainTaskbar();
