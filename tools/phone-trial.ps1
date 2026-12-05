@@ -74,45 +74,13 @@ $DataDir = [IO.Path]::GetFullPath($DataDir)
 $trialFile = Join-Path $DataDir 'trial.json'
 $logFile = Join-Path $DataDir 'trial-pc-app.log'
 
-# Every process now, except this script's own (a search by command line
-# would otherwise find itself).
-function Get-OtherProcess {
-  Get-CimInstance Win32_Process |
-    Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -notlike '*phone-trial.ps1*' }
-}
+# Finding the PC app's processes, whether it listens, and a Windows Firewall
+# block: shared with iris-app.ps1 (the user's everyday copy).
+. (Join-Path $PSScriptRoot 'pc-app-common.ps1')
 
-# The processes started from $rootPid at or after $since, by parent links.
-function Get-Tree([int]$rootPid, [datetime]$since) {
-  $all = @(Get-OtherProcess | Where-Object { $_.CreationDate -ge $since.AddSeconds(-2) })
-  $tree = @{}
-  $all | Where-Object { $_.ProcessId -eq $rootPid } | ForEach-Object { $tree[$_.ProcessId] = $_ }
-  do {
-    $grown = $false
-    foreach ($p in $all) {
-      if (-not $tree.ContainsKey($p.ProcessId) -and $tree.ContainsKey($p.ParentProcessId)) {
-        $tree[$p.ProcessId] = $p
-        $grown = $true
-      }
-    }
-  } while ($grown)
-  return @($tree.Values)
-}
-
-# Says so if Windows Firewall blocks the PC app's Electron. An "allow
-# access?" prompt that closes unanswered leaves Block rules, and any
-# Electron run from pc\ can raise one (a scratch script included); the phone
-# then times out with no other sign (2026-12-03). Taking them away needs
-# administrator rights, so it's the user's to approve.
+# Says so if Windows Firewall blocks the PC app's Electron.
 function Show-FirewallBlock {
-  $electron = Join-Path $repo 'pc\node_modules\electron\dist\electron.exe'
-  $blocked = @(Get-NetFirewallApplicationFilter |
-      Where-Object { $_.Program -ieq $electron } |
-      Get-NetFirewallRule |
-      Where-Object { $_.Action -eq 'Block' -and $_.Enabled -eq 'True' })
-  if ($blocked.Count -gt 0) {
-    Say "WARNING: $($blocked.Count) Windows Firewall rule(s) block $electron, so the phone can't reach the PC app."
-    Say "  To take them away (as administrator, which the user approves): Get-NetFirewallApplicationFilter | Where-Object Program -eq '$electron' | Get-NetFirewallRule | Where-Object Action -eq Block | Remove-NetFirewallRule"
-  }
+  Get-FirewallBlockWarning $repo | ForEach-Object { Say $_ }
 }
 
 # Starts the PC app hidden on $DataDir, records the trial in trial.json
@@ -163,9 +131,14 @@ if ($Action -eq 'start') {
   # shortcut grid, projects and thread watch); a new empty folder would wipe
   # those from the phone's screens (2026-12-03). A new build of the PC app
   # goes on that trial's own folder instead.
-  if ((Test-Path $pointer) -and (netstat -ano | Select-String ':4870 .*LISTENING')) {
+  if ((Test-Path $pointer) -and (Test-PcAppListening)) {
     $running = (Get-Content $pointer -Raw).Trim()
     throw "A trial is running on $running, perhaps with the user's shortcuts. To try another build of the PC app, use: phone-trial.ps1 restart -DataDir `"$running`". To start afresh anyway, ask the user, then stop that trial first."
+  }
+  # No trial recorded, yet the port is taken: the user's everyday copy
+  # (iris-app.ps1), on their real data. A trial would need its port.
+  if (Test-PcAppListening) {
+    throw "The user's everyday PC app is running (tools\iris-app.ps1). To try a change to the PC app, restart it: iris-app.ps1 restart. A trial on a scratch folder needs it stopped first (iris-app.ps1 stop), with the user's go-ahead, and started again after (iris-app.ps1 start)."
   }
   if ((Test-Path $DataDir) -and (Get-ChildItem $DataDir -Force | Select-Object -First 1)) {
     throw "$DataDir isn't empty: give a new folder."
@@ -250,15 +223,10 @@ if ($Action -eq 'restart') {
   # Only the PC app's own processes: the root cmd.exe and those running from
   # pc\ (Electron, its Vite servers). The projects it started keep running,
   # as when the user quits it.
-  $pcFolder = (Join-Path $repo 'pc') + '\'
-  $own = @(Get-Tree $trial.rootPid ([datetime]::Parse($trial.started)) | Where-Object {
-      $_.ProcessId -eq $trial.rootPid -or $_.ExecutablePath -like "$pcFolder*" -or $_.CommandLine -like "*$pcFolder*"
-    })
+  $own = @(Get-PcAppProcess $trial.rootPid ([datetime]::Parse($trial.started)) $repo)
   $own | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Say "Ended the PC app ($($own.Count) process(es))."
-  $deadline = (Get-Date).AddSeconds(10)
-  while ((netstat -ano | Select-String ':4870 .*LISTENING') -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
-  if (netstat -ano | Select-String ':4870 .*LISTENING') { throw 'Something still listens on port 4870: look before starting it again.' }
+  if (-not (Wait-PcAppPortFree)) { throw 'Something still listens on port 4870: look before starting it again.' }
   Start-PcApp @($trial.projects | ForEach-Object { $_ }) $trial.apk
 }
 

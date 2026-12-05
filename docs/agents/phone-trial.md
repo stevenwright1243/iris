@@ -1,8 +1,19 @@
 # Trying a change on the phone
 
-How to put a build on the user's phone and have them try it against the PC app, when they're away from home (mobile data, Tailscale on). First done for ticket 04; `tools/phone-trial.ps1` does the setup and teardown since ticket 07 (its header has the options).
+How to put a build on the user's phone and have them try it against the PC app, when they're away from home (mobile data, Tailscale on).
 
-## Steps
+## The user's everyday PC app: the usual way
+
+Since 2026-12-05 the user's own copy of the PC app runs from this checkout on their real data, `Documents\Apps\Iris`, started by `tools/iris-app.ps1` (at sign-in too; its header has the options). Most changes are tried on it:
+
+- **A change to the PC app**: after its commit, `iris-app.ps1 restart` under the watchdog (`node "$HOME/.claude/tools/watchdog.mjs" --log "<scratchpad>\restart.log" --timeout 300 -- powershell -NoProfile -ExecutionPolicy Bypass -File C:\AI\Iris\tools\iris-app.ps1 restart`). It ends only the PC app's own processes, leaving the user's projects running, and finishes once the app listens and this PC is refused (403). The phone loses Iris for a few seconds.
+- **A change to the phone app**: a new APK (`./gradlew assembleDebug`, then `tailscale file cp <apk> stevens-s24:`); raise the version first so the Settings screen tells the builds apart.
+- **A change to `tools/shortcuts/shortcuts.json`** reaches it only through the `shortcuts` in its `settings.json`, which is the user's real data: ask first, then change that list (the PC app follows the file).
+- `iris-app.ps1 status` says whether it listens and where its log is (`%LOCALAPPDATA%\Iris\pc-app.log`). It's the user's real data: no test projects, no made-up shortcuts, nothing deleted.
+
+## A trial on a scratch folder
+
+For a change that mustn't touch the user's data (made-up projects, a risky change to how settings are saved): `tools/phone-trial.ps1` (its header has the options). The everyday app holds the port, so it's stopped for the trial (`iris-app.ps1 stop`) and started again after (`iris-app.ps1 start`), with the user's go-ahead: the phone shows the trial's projects meanwhile, not theirs.
 
 1. **Raise the version** in `phone/app/build.gradle.kts` (`versionCode` and `versionName`), so the phone's Settings screen shows the new one. It goes in the commit that marks the ticket done.
 2. **Write the trial's projects** to a JSON file in the scratchpad: an array of `{id, name, folder, command, order}`. Give each project its own folder: the running rules go by folder, so two projects in one folder show the same state (ticket 06's trial); the script refuses it.
@@ -10,9 +21,9 @@ How to put a build on the user's phone and have them try it against the PC app, 
    `node "$HOME/.claude/tools/watchdog.mjs" --log "<scratchpad>\trial.log" --timeout 900 -- powershell -NoProfile -ExecutionPolicy Bypass -File C:\AI\Iris\tools\phone-trial.ps1 start -DataDir "<scratchpad>\iris-trial" -Projects "<projects.json>"`
    It finishes once the PC app listens, this PC is refused (403) and the APK is sent; the PC app runs on after it, on the scratch data folder (never the real `Documents\Apps\Iris`). Its last lines name the PC's name for the phone's Settings screen and the PC app's log.
 4. **Tell the user the steps** in the reply, as a numbered list, and end the turn: tap the file named `iris-<version>-debug.apk` (My Files > Internal storage > Iris), choose Update, open Iris, and what to look for.
-5. **When the user answers**, check first that the PC app is still listening (`netstat -ano | grep :4870`): it stops if the session restarted meanwhile. Start it again before reading their answer as a failure. Check on the PC what they can't see (leftover processes, console windows) by process name or folder, never by a search text that's in your own command line.
-6. **A trial already running** is often what the user uses every day: its data folder holds their shortcut grid, projects and thread watch, and a new empty folder wipes those from the phone (2026-12-03). To try another build of the PC app, `restart` it on that same folder (`start` refuses while one listens). Perhaps from another session: `phone-trial.ps1 status` names its data folder (recorded in `tools/phone-trial.current`), whether its PC app listens, and its shortcuts; `restart` and `stop` use that folder when `-DataDir` is left out.
-   **A change to the PC app mid-trial**: `phone-trial.ps1 restart` (under the watchdog too) ends only the PC app's own processes and starts it again on the same folder, keeping what the user changed there (project folders, added projects) and leaving their projects running. **A change to `tools/shortcuts/shortcuts.json`**: `restart -Shortcuts C:\AI\Iris\tools\shortcuts\shortcuts.json` puts that list in the trial first. A change to the phone app is a new APK instead: `./gradlew assembleDebug`, then `tailscale file cp <apk> stevens-s24:`; raise the version first so the Settings screen tells the builds apart.
+5. **When the user answers**, check first that the PC app is still listening (`netstat -ano | grep :4870`): a trial's stops if the session restarted meanwhile. Start it again before reading their answer as a failure. Check on the PC what they can't see (leftover processes, console windows) by process name or folder, never by a search text that's in your own command line.
+6. **A trial already running**, perhaps from another session: `phone-trial.ps1 status` names its data folder (recorded in `tools/phone-trial.current`), whether its PC app listens, and its shortcuts; `restart` and `stop` use that folder when `-DataDir` is left out. `start` refuses while one listens, or while the everyday app does.
+   **A change to the PC app mid-trial**: `phone-trial.ps1 restart` (under the watchdog too) ends only the PC app's own processes and starts it again on the same folder, keeping what was changed there and leaving its projects running. **A change to `tools/shortcuts/shortcuts.json`**: `restart -Shortcuts C:\AI\Iris\tools\shortcuts\shortcuts.json` puts that list in the trial first.
 7. **After**: `phone-trial.ps1 stop -DataDir "<scratchpad>\iris-trial" -EndProjects` ends the PC app's processes (it runs in the tray, with no window to close) and the trial's projects', checks the port and deletes the folder. Without `-EndProjects`, the projects' processes are left running, and they keep the trial's log files open (they inherit the PC app's redirected output), so the folder can't be deleted until they end: leave it in the scratchpad and say so.
 
 ## Known

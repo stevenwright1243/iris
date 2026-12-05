@@ -11,7 +11,7 @@ Electron Forge + Vite + TypeScript, set up like Hermit Purple's (`C:\AI\hermit-p
 
 `tools/`'s PowerShell is checked too: `Invoke-ScriptAnalyzer -Path tools -Recurse -Settings tools/PSScriptAnalyzerSettings.psd1` (no findings), from the repo root; `npm test` also checks `tools/shortcuts/shortcuts.json`.
 
-Data: `Documents\Apps\Iris` (`pc/src/app-data.ts`, the `app-data-safety` way). `IRIS_DATA_DIR` points a run elsewhere; every test gets a fresh temporary folder through it (`pc/src/test-data-folder.ts`). **The user's everyday PC app runs on a phone trial's scratch folder for now**, not `Documents\Apps\Iris`: their live shortcuts, projects and thread watch are there (`tools/phone-trial.current` names it; `.scratch/everyday-use/` moves it).
+Data: `Documents\Apps\Iris` (`pc/src/app-data.ts`, the `app-data-safety` way). `IRIS_DATA_DIR` points a run elsewhere; every test gets a fresh temporary folder through it (`pc/src/test-data-folder.ts`). **The user's everyday PC app runs from this checkout on `Documents\Apps\Iris`** (`tools/iris-app.ps1`, which also starts it at sign-in): `iris-app.ps1 restart`, under the watchdog, brings a change to the PC app's code to it (editing the code doesn't restart it); `status` says how it stands. It holds port 4870, so a phone trial on a scratch folder needs it stopped first, with the user's go-ahead.
 
 ## The picture helper: `picture-helper/`
 
