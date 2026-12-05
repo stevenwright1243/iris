@@ -2,16 +2,13 @@ package io.github.stevenwright1243.iris.ui.settings
 
 import io.github.stevenwright1243.iris.data.CommandAnswer
 import io.github.stevenwright1243.iris.data.ContractExamples
+import io.github.stevenwright1243.iris.data.FakePcLink
 import io.github.stevenwright1243.iris.data.FullState
-import io.github.stevenwright1243.iris.data.ListingAnswer
 import io.github.stevenwright1243.iris.data.PcAddressStore
 import io.github.stevenwright1243.iris.data.PcError
-import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
-import io.github.stevenwright1243.iris.data.ScanAnswer
 import io.github.stevenwright1243.iris.data.ThreadNoticeStore
 import io.github.stevenwright1243.iris.data.WarningSettingStore
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -187,70 +184,4 @@ private class FakeThreadNoticeStore : ThreadNoticeStore {
     override suspend fun saveTold(told: Set<String>) {
         this.told.value = told
     }
-}
-
-private class FakePcLink : PcLink {
-    override val state = MutableStateFlow<PcLinkState>(PcLinkState.Connecting)
-
-    /** What the thread watch was asked to be turned to, in order. */
-    val threadWatchAsked = mutableListOf<Boolean>()
-    private var answer = CompletableDeferred<CommandAnswer>()
-
-    /** Answers the command waiting for one. */
-    fun answer(answer: CommandAnswer) {
-        this.answer.complete(answer)
-        this.answer = CompletableDeferred()
-    }
-
-    override suspend fun setThreadWatch(on: Boolean): CommandAnswer {
-        threadWatchAsked += on
-        return answer.await()
-    }
-
-    override suspend fun settleThread(threadId: String): CommandAnswer = error("not used here")
-
-    // Not used by these tests; `error(...)` fails a test that calls them.
-    override suspend fun start(projectId: String): CommandAnswer = error("not used here")
-
-    override suspend fun stop(projectId: String): CommandAnswer = error("not used here")
-
-    override suspend fun scan(): ScanAnswer = error("not used here")
-
-    override suspend fun listFolder(folder: String): ListingAnswer = error("not used here")
-
-    override suspend fun addProject(
-        name: String,
-        folder: String,
-        command: String,
-    ): CommandAnswer = error("not used here")
-
-    override suspend fun addProjectFolder(folder: String): CommandAnswer = error("not used here")
-
-    override suspend fun removeProjectFolder(folder: String): CommandAnswer = error("not used here")
-
-    override suspend fun setFolderHidden(
-        folder: String,
-        hidden: Boolean,
-    ): CommandAnswer = error("not used here")
-
-    override suspend fun editProject(
-        projectId: String,
-        name: String,
-        command: String,
-        webAddress: String,
-    ): CommandAnswer = error("not used here")
-
-    override suspend fun reorderProjects(projectIds: List<String>): CommandAnswer = error("not used here")
-
-    override suspend fun removeProject(projectId: String): CommandAnswer = error("not used here")
-
-    override suspend fun shortcut(
-        shortcutId: String,
-        doing: String,
-    ): CommandAnswer = error("not used here")
-
-    override suspend fun shortcutIcon(
-        shortcutId: String,
-        tag: String,
-    ): ByteArray = error("not used here")
 }

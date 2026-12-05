@@ -9,6 +9,9 @@ import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
 import io.github.stevenwright1243.iris.data.ThreadNoticeStore
 import io.github.stevenwright1243.iris.data.WarningSettingStore
+import io.github.stevenwright1243.iris.data.addProjectFolder
+import io.github.stevenwright1243.iris.data.removeProjectFolder
+import io.github.stevenwright1243.iris.data.setThreadWatch
 import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowser
 import io.github.stevenwright1243.iris.watch.WarningWatch
 import io.github.stevenwright1243.iris.watch.threadSummary

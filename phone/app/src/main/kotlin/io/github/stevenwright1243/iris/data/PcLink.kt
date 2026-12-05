@@ -82,11 +82,12 @@ interface PcLink {
     /** The connection's state, and the PC's full state while connected. */
     val state: Flow<PcLinkState>
 
-    /** Asks the PC app to start a project. */
-    suspend fun start(projectId: String): CommandAnswer
-
-    /** Asks the PC app to stop a project. */
-    suspend fun stop(projectId: String): CommandAnswer
+    /**
+     * Sends a command to the PC app; answered with the PC app's full state
+     * after it, or with why it wasn't done. The named calls below (`start`,
+     * `stop`...) are one-line helpers over this.
+     */
+    suspend fun send(command: PcCommand): CommandAnswer
 
     /** Asks the PC app what projects it could add, from its project folders. */
     suspend fun scan(): ScanAnswer
@@ -94,60 +95,71 @@ interface PcLink {
     /** Asks the PC app for the folders in [folder] (`""`: the drives). */
     suspend fun listFolder(folder: String): ListingAnswer
 
-    /** Asks the PC app to add a project. */
-    suspend fun addProject(
-        name: String,
-        folder: String,
-        command: String,
-    ): CommandAnswer
-
-    /** Asks the PC app to look in another folder for projects. */
-    suspend fun addProjectFolder(folder: String): CommandAnswer
-
-    /** Asks the PC app to stop looking in a project folder. */
-    suspend fun removeProjectFolder(folder: String): CommandAnswer
-
-    /** Asks the PC app to hide a found folder ([hidden]), or show it again. */
-    suspend fun setFolderHidden(
-        folder: String,
-        hidden: Boolean,
-    ): CommandAnswer
-
-    /** Asks the PC app to rename a project and change its command and web address (blank: none). */
-    suspend fun editProject(
-        projectId: String,
-        name: String,
-        command: String,
-        webAddress: String,
-    ): CommandAnswer
-
-    /** Asks the PC app to put the projects in this order. */
-    suspend fun reorderProjects(projectIds: List<String>): CommandAnswer
-
-    /** Asks the PC app to take a project off its list (it isn't stopped). */
-    suspend fun removeProject(projectId: String): CommandAnswer
-
-    /** Taps a shortcut: [doing] is `on`, `off`, `open`, `close` or `run`. */
-    suspend fun shortcut(
-        shortcutId: String,
-        doing: String,
-    ): CommandAnswer
-
     /** A shortcut's icon (a PNG) in the version [tag] names, or null if it can't be had. */
     suspend fun shortcutIcon(
         shortcutId: String,
         tag: String,
     ): ByteArray?
-
-    /** Asks the PC app to turn its watch on T3 Code's threads on or off. */
-    suspend fun setThreadWatch(on: Boolean): CommandAnswer
-
-    /**
-     * Asks the PC app to settle a thread in T3 Code. Answered once T3 Code
-     * has, or with why not (T3 Code's own words when it refused).
-     */
-    suspend fun settleThread(threadId: String): CommandAnswer
 }
+
+// The named calls below are extension functions: functions added to `PcLink`
+// from outside it, called like members (`pcLink.start(id)`). They keep the
+// interface small, so a fake PC link has only a few members to write; a caller
+// in another package imports each one (`import ...data.start`).
+
+/** Asks the PC app to start a project. */
+suspend fun PcLink.start(projectId: String): CommandAnswer = send(StartCommand(projectId))
+
+/** Asks the PC app to stop a project. */
+suspend fun PcLink.stop(projectId: String): CommandAnswer = send(StopCommand(projectId))
+
+/** Asks the PC app to add a project. */
+suspend fun PcLink.addProject(
+    name: String,
+    folder: String,
+    command: String,
+): CommandAnswer = send(AddProjectCommand(name, folder, command))
+
+/** Asks the PC app to look in another folder for projects. */
+suspend fun PcLink.addProjectFolder(folder: String): CommandAnswer = send(AddProjectFolderCommand(folder))
+
+/** Asks the PC app to stop looking in a project folder. */
+suspend fun PcLink.removeProjectFolder(folder: String): CommandAnswer = send(RemoveProjectFolderCommand(folder))
+
+/** Asks the PC app to hide a found folder ([hidden]), or show it again. */
+suspend fun PcLink.setFolderHidden(
+    folder: String,
+    hidden: Boolean,
+): CommandAnswer = send(if (hidden) HideFolderCommand(folder) else ShowFolderCommand(folder))
+
+/** Asks the PC app to rename a project and change its command and web address (blank: none). */
+suspend fun PcLink.editProject(
+    projectId: String,
+    name: String,
+    command: String,
+    webAddress: String,
+): CommandAnswer = send(EditProjectCommand(projectId, name, command, webAddress))
+
+/** Asks the PC app to put the projects in this order. */
+suspend fun PcLink.reorderProjects(projectIds: List<String>): CommandAnswer = send(ReorderProjectsCommand(projectIds))
+
+/** Asks the PC app to take a project off its list (it isn't stopped). */
+suspend fun PcLink.removeProject(projectId: String): CommandAnswer = send(RemoveProjectCommand(projectId))
+
+/** Taps a shortcut: [doing] is `on`, `off`, `open`, `close` or `run`. */
+suspend fun PcLink.shortcut(
+    shortcutId: String,
+    doing: String,
+): CommandAnswer = send(ShortcutCommand(shortcutId, doing))
+
+/** Asks the PC app to turn its watch on T3 Code's threads on or off. */
+suspend fun PcLink.setThreadWatch(on: Boolean): CommandAnswer = send(SetThreadWatchCommand(on))
+
+/**
+ * Asks the PC app to settle a thread in T3 Code. Answered once T3 Code
+ * has, or with why not (T3 Code's own words when it refused).
+ */
+suspend fun PcLink.settleThread(threadId: String): CommandAnswer = send(SettleThreadCommand(threadId))
 
 /**
  * The real PC link: its connection is [pcConnection] to the address saved
@@ -161,45 +173,6 @@ class RealPcLink(
     private val pcAddress: Flow<String?>,
     private val transport: PcTransport = KtorPcTransport(),
 ) : PcLink {
-    override suspend fun start(projectId: String) = send(StartCommand(projectId))
-
-    override suspend fun stop(projectId: String) = send(StopCommand(projectId))
-
-    override suspend fun addProject(
-        name: String,
-        folder: String,
-        command: String,
-    ) = send(AddProjectCommand(name, folder, command))
-
-    override suspend fun addProjectFolder(folder: String) = send(AddProjectFolderCommand(folder))
-
-    override suspend fun removeProjectFolder(folder: String) = send(RemoveProjectFolderCommand(folder))
-
-    override suspend fun setFolderHidden(
-        folder: String,
-        hidden: Boolean,
-    ) = send(if (hidden) HideFolderCommand(folder) else ShowFolderCommand(folder))
-
-    override suspend fun editProject(
-        projectId: String,
-        name: String,
-        command: String,
-        webAddress: String,
-    ) = send(EditProjectCommand(projectId, name, command, webAddress))
-
-    override suspend fun reorderProjects(projectIds: List<String>) = send(ReorderProjectsCommand(projectIds))
-
-    override suspend fun removeProject(projectId: String) = send(RemoveProjectCommand(projectId))
-
-    override suspend fun shortcut(
-        shortcutId: String,
-        doing: String,
-    ) = send(ShortcutCommand(shortcutId, doing))
-
-    override suspend fun setThreadWatch(on: Boolean) = send(SetThreadWatchCommand(on))
-
-    override suspend fun settleThread(threadId: String) = send(SettleThreadCommand(threadId))
-
     override suspend fun shortcutIcon(
         shortcutId: String,
         tag: String,
@@ -249,7 +222,7 @@ class RealPcLink(
         }
 
     // Sends a command that answers with the new full state.
-    private suspend fun send(command: PcCommand): CommandAnswer =
+    override suspend fun send(command: PcCommand): CommandAnswer =
         when (val posted = post(command)) {
             is Posted.Failed -> {
                 CommandAnswer.NotDone(posted.reason)

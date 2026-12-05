@@ -5,6 +5,7 @@ import io.github.stevenwright1243.iris.data.ActiveThreadKind
 import io.github.stevenwright1243.iris.data.CommandAnswer
 import io.github.stevenwright1243.iris.data.ContractExamples
 import io.github.stevenwright1243.iris.data.DiscordInfo
+import io.github.stevenwright1243.iris.data.FakePcLink
 import io.github.stevenwright1243.iris.data.FullState
 import io.github.stevenwright1243.iris.data.LgState
 import io.github.stevenwright1243.iris.data.ListingAnswer
@@ -1018,92 +1019,3 @@ class HermitPurpleCardViewModelTest {
 
 // When the PC went out of reach in these tests (any time will do).
 private const val SINCE = 1_796_000_000_000L
-
-// `internal`: the Picture page's shortcut tests use it too.
-internal class FakePcLink : PcLink {
-    override val state = MutableStateFlow<PcLinkState>(PcLinkState.Connecting)
-
-    /** The projects asked to start, and to stop, in order. */
-    val started = mutableListOf<String>()
-    val stopped = mutableListOf<String>()
-    private var answer = CompletableDeferred<CommandAnswer>()
-
-    /** Answers the command waiting for one. */
-    fun answer(answer: CommandAnswer) {
-        this.answer.complete(answer)
-        this.answer = CompletableDeferred()
-    }
-
-    override suspend fun start(projectId: String): CommandAnswer {
-        started += projectId
-        return answer.await()
-    }
-
-    override suspend fun stop(projectId: String): CommandAnswer {
-        stopped += projectId
-        return answer.await()
-    }
-
-    // Not used by the projects screen; `error(...)` fails a test that calls them.
-    override suspend fun scan(): ScanAnswer = error("not used here")
-
-    override suspend fun listFolder(folder: String): ListingAnswer = error("not used here")
-
-    override suspend fun addProject(
-        name: String,
-        folder: String,
-        command: String,
-    ): CommandAnswer = error("not used here")
-
-    override suspend fun addProjectFolder(folder: String): CommandAnswer = error("not used here")
-
-    override suspend fun removeProjectFolder(folder: String): CommandAnswer = error("not used here")
-
-    override suspend fun setFolderHidden(
-        folder: String,
-        hidden: Boolean,
-    ): CommandAnswer = error("not used here")
-
-    override suspend fun editProject(
-        projectId: String,
-        name: String,
-        command: String,
-        webAddress: String,
-    ): CommandAnswer = error("not used here")
-
-    override suspend fun reorderProjects(projectIds: List<String>): CommandAnswer = error("not used here")
-
-    override suspend fun removeProject(projectId: String): CommandAnswer = error("not used here")
-
-    /** The shortcut taps asked for, in order: `<id> <do>`. */
-    val tapped = mutableListOf<String>()
-
-    override suspend fun shortcut(
-        shortcutId: String,
-        doing: String,
-    ): CommandAnswer {
-        tapped += "$shortcutId $doing"
-        return answer.await()
-    }
-
-    override suspend fun setThreadWatch(on: Boolean): CommandAnswer = error("not used here")
-
-    /** The threads asked to be settled, in order. */
-    val settled = mutableListOf<String>()
-
-    override suspend fun settleThread(threadId: String): CommandAnswer {
-        settled += threadId
-        return answer.await()
-    }
-
-    /** The icons asked for, as `<id>?<tag>`; each answered with those bytes. */
-    val iconsAsked = mutableListOf<String>()
-
-    override suspend fun shortcutIcon(
-        shortcutId: String,
-        tag: String,
-    ): ByteArray {
-        iconsAsked += "$shortcutId?$tag"
-        return "$shortcutId?$tag".toByteArray()
-    }
-}

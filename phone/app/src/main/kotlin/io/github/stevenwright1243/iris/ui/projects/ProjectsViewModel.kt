@@ -21,6 +21,10 @@ import io.github.stevenwright1243.iris.data.ThreadWatch
 import io.github.stevenwright1243.iris.data.WebPageOpener
 import io.github.stevenwright1243.iris.data.inOrder
 import io.github.stevenwright1243.iris.data.isWebAddress
+import io.github.stevenwright1243.iris.data.settleThread
+import io.github.stevenwright1243.iris.data.shortcut
+import io.github.stevenwright1243.iris.data.start
+import io.github.stevenwright1243.iris.data.stop
 import io.github.stevenwright1243.iris.watch.WarningWatch
 import io.github.stevenwright1243.iris.watch.threadSummary
 import kotlinx.coroutines.flow.MutableStateFlow

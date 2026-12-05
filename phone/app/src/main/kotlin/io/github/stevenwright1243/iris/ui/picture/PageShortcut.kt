@@ -7,6 +7,7 @@ import io.github.stevenwright1243.iris.data.PcLinkState
 import io.github.stevenwright1243.iris.data.Shortcut
 import io.github.stevenwright1243.iris.data.ShortcutKind
 import io.github.stevenwright1243.iris.data.ShortcutState
+import io.github.stevenwright1243.iris.data.shortcut
 import io.github.stevenwright1243.iris.watch.WarningWatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
