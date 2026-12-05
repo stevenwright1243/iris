@@ -28,6 +28,8 @@ export interface AiWatchHelpers {
 }
 
 export interface AiWatch {
+  /** Whether the engines have been asked since a phone app connected. */
+  checked(): boolean;
   /**
    * What the engines are working on, by the last look, in words for the
    * user, in the stack file's order (e.g. "ComfyUI is rendering").
@@ -76,6 +78,9 @@ export const createAiWatch = (
 ): AiWatch => {
   let working: string[] = [];
   let resources: ResourcesInfo | undefined;
+  // Whether the engines have been asked since a phone app connected: until
+  // then, nothing is known of what they're doing.
+  let checked = false;
 
   // Asks every running engine at once, and reads the PC's memory.
   const look = async () => {
@@ -86,7 +91,7 @@ export const createAiWatch = (
     const [answers, memory] = await Promise.all([
       Promise.all(
         running.map(async (engine) => ({
-          working: await isEngineWorking(engine),
+          working: (await askEngine(engine)) === 'working',
           holds: await askHeld(engine.holdsGpu),
         })),
       ),
@@ -102,6 +107,7 @@ export const createAiWatch = (
       look,
       // Shows what a look saw.
       keep: ({ all, running, answers, memory }) => {
+        checked = true;
         working = running.filter((_, at) => answers[at]!.working).map(doing);
         if (all.length > 0) {
           const cpuPercent = helpers.windows.cpuPercent();
@@ -139,6 +145,7 @@ export const createAiWatch = (
       stopped: () => {
         // Unwatched, what it last saw goes stale: say nothing, so the next
         // phone to connect isn't sent it.
+        checked = false;
         working = [];
         resources = undefined;
         helpers.publish();
@@ -149,6 +156,7 @@ export const createAiWatch = (
   );
 
   return {
+    checked: () => checked,
     working: () => working,
     resources: () => resources,
     want: loop.want,
@@ -169,6 +177,16 @@ export const inWords = (names: readonly string[]) =>
 export const askBeforeStopping = (working: readonly string[]) =>
   working.length === 0 ? undefined : `${inWords(working)}.`;
 
-/** Whether an engine is working now, by its busy address (no check: no). */
-export const isEngineWorking = async (engine: StackEngine) =>
-  engine.busy ? isWorking(engine.busy.how, await ask(engine.busy.url)) : false;
+/**
+ * What an engine says when asked at its busy address: working, idle (no
+ * address to ask counts as idle), or silent, when it doesn't answer: too
+ * loaded to, or stuck.
+ */
+export const askEngine = async (
+  engine: StackEngine,
+): Promise<'working' | 'idle' | 'silent'> => {
+  if (!engine.busy) return 'idle';
+  const answer = await ask(engine.busy.url);
+  if (answer === undefined) return 'silent';
+  return isWorking(engine.busy.how, answer) ? 'working' : 'idle';
+};

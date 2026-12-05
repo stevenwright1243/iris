@@ -321,8 +321,10 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   by package name, which a phone app opens from its warning.
   `onPicturePage` (only when true): the phone app shows it on its Picture
   page, under the LG's resolution button, instead of in the grid.
-  `askFirst`, only while something is at work that a tap would cut short:
-  what, in words for the user (Stop AI: "ComfyUI is rendering."). The phone
+  `askFirst`, only while something is at work that a tap would cut short,
+  or may be: what, in words for the user (Stop AI: "ComfyUI is rendering.";
+  or, with engines running that haven't been asked since a phone app
+  connected, "Iris hasn't checked yet whether ComfyUI is working."). The phone
   app asks before tapping, offering to go ahead now (`run`), when idle
   (`runWhenIdle`), or not at all.
 - `full-state-ask-first.json`: a full state with Stop AI asking first, as

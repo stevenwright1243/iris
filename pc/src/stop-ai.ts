@@ -2,7 +2,7 @@
 // stops every AI engine in the stack file (never a front end) and gives back
 // what they held, GPU memory and RAM alike, saying how much came back.
 // Gracefully, each engine is stopped once it's idle instead of at once.
-import { inWords, isEngineWorking } from './ai-watch';
+import { askEngine, inWords } from './ai-watch';
 import type { Shortcut } from './settings';
 import type { StackEngine } from './stack-file';
 import type { MemoryUse } from './windows-port';
@@ -70,18 +70,35 @@ export const stopAi = async (
     stopped.push(engine);
     stopping.push(helpers.closeApp(engine.shortcut));
   };
-  let left: StackEngine[] = [];
+  // Left running at the wait's end: still working, or still not answering.
+  let leftWorking: StackEngine[] = [];
+  let leftSilent: StackEngine[] = [];
   if (gently) {
     let waiting = running;
     const since = Date.now();
     // `for (;;)`: a loop with no condition of its own; the `break`s end it.
     for (;;) {
-      const working = await Promise.all(waiting.map(isEngineWorking));
-      waiting.filter((_, at) => !working[at]).forEach(stop);
-      waiting = waiting.filter((_, at) => working[at]);
+      const said = await Promise.all(waiting.map(askEngine));
+      waiting.filter((_, at) => said[at] === 'idle').forEach(stop);
+      // One that doesn't answer may be the one mid-job (too loaded to
+      // answer): it's waited on like one working (the user's choice,
+      // 2026-12-05), unless its process has ended by itself.
+      const busy = waiting
+        .map((engine, at) => ({ engine, said: said[at] }))
+        .filter(({ said: each }) => each !== 'idle');
+      busy
+        .filter(({ engine }) => !helpers.isRunning(engine))
+        .forEach(({ engine }) => stopped.push(engine));
+      const unfinished = busy.filter(({ engine }) => helpers.isRunning(engine));
+      waiting = unfinished.map(({ engine }) => engine);
       if (waiting.length === 0) break;
       if (Date.now() - since >= idleLimitMs) {
-        left = waiting;
+        const of = (what: 'working' | 'silent') =>
+          unfinished
+            .filter(({ said: each }) => each === what)
+            .map(({ engine }) => engine);
+        leftWorking = of('working');
+        leftSilent = of('silent');
         break;
       }
       await sleep(lookMs);
@@ -105,10 +122,14 @@ export const stopAi = async (
     gone.length > 0 &&
       `Stopped ${names(gone)}: ${cameBack(before, after)} back.`,
     still.length > 0 && `${names(still)} ${isOrAre(still)} still running.`,
-    left.length > 0 &&
-      `${names(left)} ${left.length === 1 ? 'was' : 'were'} still working after ${howLong(idleLimitMs)}, so left running.`,
+    leftWorking.length > 0 &&
+      `${names(leftWorking)} ${leftWorking.length === 1 ? 'was' : 'were'} still working after ${howLong(idleLimitMs)}, so left running.`,
+    leftSilent.length > 0 &&
+      `${names(leftSilent)} hadn't answered after ${howLong(idleLimitMs)}, so left running.`,
     // `(part): part is string`: tells TypeScript that what's kept is text,
     // dropping the `false`s from parts that don't apply.
   ].filter((part): part is string => typeof part === 'string');
-  return { ok: still.length === 0 && left.length === 0, text: parts.join(' ') };
+  const allStopped =
+    still.length === 0 && leftWorking.length === 0 && leftSilent.length === 0;
+  return { ok: allStopped, text: parts.join(' ') };
 };

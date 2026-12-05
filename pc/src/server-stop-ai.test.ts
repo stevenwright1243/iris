@@ -263,6 +263,45 @@ it('gracefully, leaves an engine still working after the wait', async () => {
   expect(fake.kills.flat()).not.toContain(comfyProcess.id);
 });
 
+it("gracefully, waits on an engine that doesn't answer", async () => {
+  // llama.cpp gives no answer about its slots (too loaded, or stuck): it
+  // may be the one mid-answer, so it's waited on like one working.
+  const answers: { llama: Record<string, unknown> } = { llama: {} };
+  await useStack(answers);
+  const llamaProcess = runningIn('llama-cpu');
+  fake.processes.push(llamaProcess);
+  await polls();
+  await send(example('shortcut-when-idle.json'));
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(fake.kills.flat()).not.toContain(llamaProcess.id);
+  // It answers again, idle: stopped.
+  answers.llama['/slots'] = [{ id: 0, is_processing: false }];
+  await waitFor(() => fake.kills.flat().includes(llamaProcess.id));
+  await waitFor(async () => (await stopAiNow()).outcome !== undefined);
+  expect((await stopAiNow()).outcome).toMatchObject({
+    ok: true,
+    text: expect.stringMatching(/^Stopped llama\.cpp CPU: /),
+  });
+});
+
+it('gracefully, leaves an engine that never answers, and says so', async () => {
+  await useStack({ llama: {} });
+  const llamaProcess = runningIn('llama-cpu');
+  fake.processes.push(llamaProcess);
+  await polls();
+  await send(example('shortcut-when-idle.json'));
+  // The tests wait 2 seconds where the app waits an hour.
+  await waitFor(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return (await stopAiNow()).outcome !== undefined;
+  });
+  expect((await stopAiNow()).outcome).toMatchObject({
+    ok: false,
+    text: expect.stringContaining("llama.cpp CPU hadn't answered after"),
+  });
+  expect(fake.kills.flat()).not.toContain(llamaProcess.id);
+});
+
 it('shows what the AI holds, while a phone watches', async () => {
   const ready = { '/health': { status: 'ok' } };
   await useStack({
@@ -348,15 +387,36 @@ it('asks first, while a phone watches, when an engine is working', async () => {
     runningIn('comfyui'),
   );
   const live = await openLive();
-  await waitFor(async () => (await stopAiNow()).askFirst !== undefined);
-  // As the contract's example has it.
+  // As the contract's example has it, once the engines have been asked.
   const shown = (
-    example('full-state-ask-first.json') as { shortcuts: { id: string }[] }
-  ).shortcuts.find(({ id }) => id === 'stop-ai');
+    example('full-state-ask-first.json') as {
+      shortcuts: { id: string; askFirst?: string }[];
+    }
+  ).shortcuts.find(({ id }) => id === 'stop-ai')!;
+  await waitFor(async () => (await stopAiNow()).askFirst === shown.askFirst);
   expect(await stopAiNow()).toEqual(shown);
   // Both done: nothing to ask.
   answers.comfyui['/queue'] = { queue_running: [], queue_pending: [] };
   answers.llama['/slots'] = [{ id: 0, is_processing: false }];
+  await waitFor(async () => (await stopAiNow()).askFirst === undefined);
+  if (live.status === 'open') live.socket.close();
+});
+
+it('asks first until the running engines have been asked', async () => {
+  // Nothing running: nothing to ask about.
+  await useStack({
+    basalt: { '/status': { busy: false, queued: 0 } },
+    comfyui: { '/queue': { queue_running: [], queue_pending: [] } },
+  });
+  expect((await stopAiNow()).askFirst).toBeUndefined();
+  // Engines running, and no phone has had them asked yet: a tap could cut
+  // short work Iris doesn't know of, so Stop AI asks first.
+  fake.processes.push(runningIn('basalt'), runningIn('comfyui'));
+  expect((await stopAiNow()).askFirst).toBe(
+    "Iris hasn't checked yet whether Basalt and ComfyUI are working.",
+  );
+  // A phone connects, they're asked, and neither is working: no question.
+  const live = await openLive();
   await waitFor(async () => (await stopAiNow()).askFirst === undefined);
   if (live.status === 'open') live.socket.close();
 });

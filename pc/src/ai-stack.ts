@@ -6,7 +6,7 @@
 // it the process list and a way to close an app.
 import fs from 'node:fs';
 import path from 'node:path';
-import { askBeforeStopping, createAiWatch } from './ai-watch';
+import { askBeforeStopping, createAiWatch, inWords } from './ai-watch';
 import type { ResourcesInfo } from './contract';
 import { processesUnder } from './running-rules';
 import type { Shortcut } from './settings';
@@ -140,7 +140,22 @@ export const createAiStack = (
           whenIdle,
           stopAiTimings,
         ),
-      askFirst: () => askBeforeStopping(watch.working()),
+      askFirst: () => {
+        const running = stack.engines.filter(
+          (engine) => processesOf(engine).length > 0,
+        );
+        if (running.length === 0) {
+          return undefined;
+        }
+        // Until the engines have been asked (a phone app just connected,
+        // or none is), a tap could cut short work Iris doesn't know of: so
+        // Stop AI asks first (the user's choice, 2026-12-05).
+        if (!watch.checked()) {
+          const names = inWords(running.map(({ shortcut }) => shortcut.name));
+          return `Iris hasn't checked yet whether ${names} ${running.length === 1 ? 'is' : 'are'} working.`;
+        }
+        return askBeforeStopping(watch.working());
+      },
     },
     want: watch.want,
     close: () => {
