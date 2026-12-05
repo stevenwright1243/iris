@@ -31,6 +31,7 @@ import {
   type ThreadWatchInfo,
 } from './contract';
 import { createAiStack } from './ai-stack';
+import { createProcessList } from './process-list';
 import type { StopAiTimings } from './stop-ai';
 import { createShortcuts } from './shortcuts';
 import type { VoiceChannelSeen } from './discord';
@@ -69,7 +70,7 @@ import {
   type QuadrantApps,
   type Settings,
 } from './settings';
-import type { ProcessInfo, WindowsPort } from './windows-port';
+import type { WindowsPort } from './windows-port';
 
 export interface IrisCore {
   /** The settings as last read. */
@@ -272,9 +273,6 @@ const START_WINDOW_MS = 15_000;
 // process list.
 const STOP_WAIT_MS = 5000;
 
-// While a stop waits, how often it looks whether everything has gone.
-const STOP_LOOK_MS = 200;
-
 // How long an app shortcut may take to be seen running after Open: Basalt
 // loading its model, say, has its process up within seconds, but a launcher
 // may wait on something first.
@@ -291,37 +289,8 @@ const CHECK_TIMEOUT_MS = 10_000;
 const THREADS_MS = 5000;
 const PC_STATUS_MS = 5000;
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 // How many videos the watch history keeps (Hermit Purple's number, the user's).
 const WATCH_HISTORY_KEPT = 20;
-
-// The PC app's own process and those above it (whatever started it), by id:
-// never closed or ended by a stop, even if a project's folder names them
-// (Iris itself added as a project, say). Each parent began before its child;
-// one that didn't has an earlier owner's id, and the line ends there.
-const ownLine = (processes: readonly ProcessInfo[]) => {
-  const byId = new Map(processes.map((each) => [each.id, each]));
-  const line = new Set<number>([process.pid]);
-  let current = byId.get(process.pid);
-  while (current) {
-    const parent = byId.get(current.parentId);
-    if (!parent || line.has(parent.id) || parent.created > current.created) {
-      break;
-    }
-    line.add(parent.id);
-    current = parent;
-  }
-  return line;
-};
-
-// Whether `process` (with its creation time) is still in `processes`: a
-// process id Windows has since given to another program doesn't count.
-// (`{ id, created }` pulls those two fields out of each listed process.)
-const isAlive = (process: ProcessInfo, processes: readonly ProcessInfo[]) =>
-  processes.some(
-    ({ id, created }) => id === process.id && created === process.created,
-  );
 
 // Where a project's output goes, in the data folder: `logs\<id>.log`, the
 // latest run only. The id is the user's to edit, so anything but letters,
@@ -459,27 +428,35 @@ export const createIrisCore = (
   let settings = readSettings(folder);
   // Every shortcut: the hand-written ones, with the AI stack's.
   const allShortcuts = () => aiStack.shortcutsWith(settings.shortcuts);
-  // Until the first look, nothing counts as running.
-  let processes: readonly ProcessInfo[] = [];
+  // What's running on the PC, read every `pollMs`; each read shows in the
+  // full state. (Here and below, the helpers are arrows, as what they call
+  // is set up further down.)
+  const processList = createProcessList(windows, { pollMs, stopWaitMs }, () =>
+    publish(),
+  );
+  // Set once Iris core is closed: what's still under way shows nothing more.
+  let closed = false;
   const launches = createLaunches(startWindowMs, logName);
   // The projects being stopped: shown as stopping until the stop is over.
   const stops = new Set<string>();
   const statuses = () => {
-    const all = launches.statuses(settings.projects, processes, Date.now());
+    const all = launches.statuses(
+      settings.projects,
+      processList.latest(),
+      Date.now(),
+    );
     for (const id of stops) {
       all.set(id, { state: 'stopping' });
     }
     return all;
   };
   // The AI stack: the stack file's engines and apps, what they hold, and
-  // Stop AI. (Here and below, the helpers are arrows, as what they call is
-  // set up further down.)
+  // Stop AI.
   const aiStack = createAiStack(
     stackFile,
     {
       windows,
-      processes: () => processes,
-      lookNow: () => readProcesses(),
+      processList,
       closeApp: (shortcut) => shortcuts.closeApp(shortcut),
       stopAiId: () =>
         settings.shortcuts.find(
@@ -494,9 +471,7 @@ export const createIrisCore = (
     {
       windows,
       publish: () => publish(),
-      lookNow: () => readProcesses(),
-      processes: () => processes,
-      closeProcesses: (name, processesOf) => closeProcesses(name, processesOf),
+      processList,
       logFile: (shortcutId) => path.join(folder, shortcutLogName(shortcutId)),
       logName: shortcutLogName,
       builtIns: { stopAi: aiStack.stopAi },
@@ -671,123 +646,10 @@ export const createIrisCore = (
     console.error(`Iris can't watch ${folder} for changes:`, error);
   }
 
-  // Looks at the process list now, then again `pollMs` after each look
-  // ends (never two at once). A list that can't be read keeps the last
-  // one; the failure is logged once until a look works again.
-  let closed = false;
-  let poll: NodeJS.Timeout | undefined;
-  let failing = false;
-
-  // Reads the process list and keeps it as the latest, unless a list asked
-  // for later has already come back: the regular look and a stop sequence
-  // both read it, and an older list must never replace a newer one.
-  let listsAskedFor = 0;
-  let latestKept = 0;
-  const readProcesses = async () => {
-    const number = ++listsAskedFor;
-    const list = await windows.listProcesses();
-    if (number > latestKept && !closed) {
-      latestKept = number;
-      processes = list;
-    }
-    return list;
-  };
-
-  const look = async () => {
-    try {
-      await readProcesses();
-      if (closed) {
-        return;
-      }
-      failing = false;
-      publish();
-    } catch (error) {
-      if (!failing) {
-        failing = true;
-        console.error("Iris can't read the PC's process list:", error);
-      }
-    }
-    if (!closed) {
-      poll = setTimeout(look, pollMs);
-    }
-  };
-  void look();
-
-  // The stop sequence, for a project once it shows stopping (and an app
-  // shortcut closed): list its processes (picked from a list by `pick`),
-  // before anything ends, as a parent ending loses the links to its
-  // children; ask their windows to close, wait for them, then end what's
-  // left by force: the tops of its trees first, then anything that survived
-  // or appeared meanwhile. A process is only ever ended if it's still the
-  // one listed (same id and creation time), and never the PC app itself or
-  // what started it. It ends early if Iris core is closed.
-  const closeProcesses = async (
-    name: string,
-    pick: (list: readonly ProcessInfo[]) => ProcessInfo[],
-  ) => {
-    const processesOf = (list: readonly ProcessInfo[]) => {
-      const own = ownLine(list);
-      return pick(list).filter(({ id }) => !own.has(id));
-    };
-    try {
-      let latest = await readProcesses();
-      const listed = processesOf(latest);
-      const asked = listed.length
-        ? await windows.closeWindowsOf(listed.map(({ id }) => id))
-        : 0;
-      // No windows (a dev server): straight to force.
-      const deadline = Date.now() + (asked > 0 ? stopWaitMs : 0);
-      while (
-        !closed &&
-        Date.now() < deadline &&
-        listed.some((process) => isAlive(process, latest))
-      ) {
-        await sleep(STOP_LOOK_MS);
-        latest = await readProcesses();
-      }
-      const left = listed.filter((process) => isAlive(process, latest));
-      if (!closed && left.length > 0) {
-        // The tops: those whose parent isn't left too.
-        const tops = left.filter(
-          (process) => !left.some(({ id }) => id === process.parentId),
-        );
-        await windows.forceKill(tops);
-        latest = await readProcesses();
-        // What's below them, which may have outlived them; and anything of
-        // the project that started meanwhile (a watcher restarting it).
-        const survivors = new Map(
-          [
-            ...listed.filter((process) => isAlive(process, latest)),
-            ...processesOf(latest),
-          ].map((process) => [process.id, process]),
-        );
-        if (survivors.size > 0) {
-          await windows.forceKill([...survivors.values()]);
-        }
-        // Ended processes take a moment to leave the list. `for (;;)`:
-        // looks until one of the `break`s.
-        const settled = Date.now() + stopWaitMs;
-        for (;;) {
-          latest = await readProcesses();
-          if (
-            closed ||
-            processesOf(latest).length === 0 ||
-            Date.now() >= settled
-          ) {
-            break;
-          }
-          await sleep(STOP_LOOK_MS);
-        }
-      }
-    } catch (error) {
-      console.error(`Iris couldn't stop ${name}:`, error);
-    }
-  };
-
-  // A project's stop: shows stopped once gone, or running again if
-  // something couldn't be ended.
+  // A project's stop (the process list's stop sequence): shows stopped once
+  // gone, or running again if something couldn't be ended.
   const runStop = async (project: Project) => {
-    await closeProcesses(project.name, (list) =>
+    await processList.closeProcesses(project.name, (list) =>
       launches.processesOf(project, list, Date.now()),
     );
     stops.delete(project.id);
@@ -1057,7 +919,7 @@ export const createIrisCore = (
       pcStatus.close();
       aiStack.close();
       clearTimeout(settle);
-      clearTimeout(poll);
+      processList.close();
       watcher?.close();
     },
   };

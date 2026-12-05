@@ -8,20 +8,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { askBeforeStopping, createAiWatch, inWords } from './ai-watch';
 import type { ResourcesInfo } from './contract';
-import { processesUnder } from './running-rules';
+import type { ProcessList } from './process-list';
 import type { Shortcut } from './settings';
 import type { BuiltInAction } from './shortcuts';
 import { NO_STACK, readStack, withStack, type StackEngine } from './stack-file';
 import { stopAi, type StopAiTimings } from './stop-ai';
-import type { ProcessInfo, WindowsPort } from './windows-port';
+import type { WindowsPort } from './windows-port';
 
 /** What the AI stack needs from the rest of Iris core. */
 export interface AiStackHelpers {
   windows: Pick<WindowsPort, 'memoryUse' | 'cpuPercent'>;
-  /** The latest process list. */
-  processes(): readonly ProcessInfo[];
-  /** Reads the process list again now. */
-  lookNow(): Promise<unknown>;
+  /** What's running on the PC. */
+  processList: Pick<ProcessList, 'under' | 'lookNow'>;
   /** Stops an app as its tile's Close does; resolves once it's done. */
   closeApp(shortcut: Shortcut & { kind: 'app' }): Promise<void>;
   /** The Stop AI shortcut's id, if the user has one, for the phone's AI row. */
@@ -111,7 +109,7 @@ export const createAiStack = (
 
   // An engine's processes, by the latest process list (none: not running).
   const processesOf = (engine: StackEngine) =>
-    processesUnder(engine.shortcut.processes, helpers.processes());
+    helpers.processList.under(engine.shortcut.processes);
 
   const watch = createAiWatch(
     {
@@ -134,7 +132,7 @@ export const createAiStack = (
             engines: () => stack.engines,
             isRunning: (engine) => processesOf(engine).length > 0,
             closeApp: helpers.closeApp,
-            lookNow: helpers.lookNow,
+            lookNow: helpers.processList.lookNow,
             memoryUse: () => helpers.windows.memoryUse(),
           },
           whenIdle,

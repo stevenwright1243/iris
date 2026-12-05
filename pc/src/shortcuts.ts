@@ -16,6 +16,7 @@ import {
   type ShortcutInfo,
   type ShortcutState,
 } from './contract';
+import type { ProcessList } from './process-list';
 import { processesUnder, withWhatsBelow } from './running-rules';
 import type { BuiltIn, Shortcut, ShortcutCheck } from './settings';
 import type { ProcessInfo, WindowsPort } from './windows-port';
@@ -39,18 +40,12 @@ export interface ShortcutHelpers {
   windows: WindowsPort;
   /** Works out the full state again and tells the listeners if it's new. */
   publish(): void;
-  /** Reads the process list now, so a change shows without waiting. */
-  lookNow(): Promise<unknown>;
-  /** The latest process list. */
-  processes(): readonly ProcessInfo[];
   /**
-   * Closes the processes `processesOf` picks from a process list, the way a
-   * project is stopped; resolves once they're gone (or couldn't be ended).
+   * What's running on the PC: the latest list, reading it now (so a change
+   * shows without waiting), and closing processes the way a project is
+   * stopped.
    */
-  closeProcesses(
-    name: string,
-    processesOf: (list: readonly ProcessInfo[]) => ProcessInfo[],
-  ): Promise<void>;
+  processList: Pick<ProcessList, 'latest' | 'lookNow' | 'closeProcesses'>;
   /**
    * The built-in actions, by the name a shortcut gives (`builtIn`).
    * `Record<A, B>`: an object with a `B` for every name in `A`.
@@ -211,7 +206,10 @@ export const createShortcuts = (
   helpers: ShortcutHelpers,
   { openWindowMs, checkMs, checkTimeoutMs, healthMs }: ShortcutTimings,
 ): Shortcuts => {
-  const { windows, publish, lookNow, processes, logFile, logName } = helpers;
+  const { windows, publish, processList, logFile, logName } = helpers;
+  // `latest: processes`: the process list's `latest`, under the name
+  // `processes` here.
+  const { lookNow, latest: processes } = processList;
   // The shortcuts a tap is still busy with.
   const busy = new Set<string>();
   // The apps opened and not yet seen running: when Open was tapped.
@@ -477,7 +475,7 @@ export const createShortcuts = (
                 `${shortcut.name} couldn't be closed: ${error instanceof Error ? error.message : String(error)}`,
               );
             })
-        : helpers.closeProcesses(shortcut.name, (list) =>
+        : processList.closeProcesses(shortcut.name, (list) =>
             withWhatsBelow(
               matching(shortcut, list).map(({ id }) => id),
               list,

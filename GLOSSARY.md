@@ -108,6 +108,10 @@ _Avoid_: engine, manager, service
 The part of Iris core that knows the user's AI: it reads the stack file, tells which engines run and what they hold, and stops them (Stop AI). The rest of Iris core asks it rather than the stack file or an engine.
 _Avoid_: AI manager, engine service
 
+**Process list**:
+The part of Iris core that knows what's running on the PC, read from Windows every couple of seconds, and the one way Iris closes processes. Projects, shortcuts and the AI stack tell what's running from it.
+_Avoid_: task list, process manager, poller
+
 **Windows port**:
 The one interface between Iris core and what's outside it on the PC: Windows (processes, windows), Tailscale (who owns an address) and T3 Code (its threads). Tests swap in a fake one.
 _Avoid_: adapter, OS layer, driver
