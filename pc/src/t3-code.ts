@@ -15,6 +15,13 @@
 // over T3 Code's WebSocket (`/ws`) as its apps send it. The command line
 // has no Settle.
 //
+// The one message Iris ever writes into a thread (the request to pause
+// before a graceful Stop AI, the user's choice, 2026-12-05) goes the same
+// way, as `message.dispatch` steering the run under way: the command line's
+// `thread send` reaches a busy thread only after its turn. A thread's
+// latest messages, for choosing whom to ask, are read with the command line
+// (`thread show`).
+//
 // Neither is a documented interface (T3 Code's own apps use them), so an
 // update to T3 Code may change them: whatever goes wrong comes back as a
 // problem in words for the user, never an exception. Found by trial against
@@ -27,6 +34,7 @@ import path from 'node:path';
 import { WebSocket } from 'ws';
 import type {
   T3Thread,
+  ThreadMessage,
   ThreadSettled,
   ThreadsRead,
   WindowsPort,
@@ -123,12 +131,20 @@ const READ_PASS: PassKind = {
 };
 
 // The pass for settling a thread: it can change T3 Code's threads (start
-// and message them too, which Iris never asks), so it's asked for only on
-// the user's Settle, used once, never kept, and lasts five minutes.
+// and message them too), so it's asked for only on the user's Settle, used
+// once, never kept, and lasts five minutes.
 const SETTLE_PASS: PassKind = {
   scope: 'orchestration:operate',
   ttl: '5m',
   label: 'Iris settle',
+};
+
+// The same kind of pass, for the one message Iris ever writes into a
+// thread: the request to pause before a graceful Stop AI.
+const PAUSE_PASS: PassKind = {
+  scope: 'orchestration:operate',
+  ttl: '5m',
+  label: 'Iris pause request',
 };
 
 // Asks T3 Code's command for a pass; undefined if it gave none.
@@ -258,10 +274,39 @@ const messageIn = (value: unknown, depth = 0): string | undefined => {
   return undefined;
 };
 
-// Sends T3 Code's own Settle for a thread over its WebSocket, as its apps
-// do (one request in Effect RPC's JSON: `Request` out, `Exit` back), and
-// says how it went. Never rejects.
-const settleOver = (origin: string, token: string, threadId: string) =>
+// What a command sent to T3 Code is for, in the words its problems are told
+// in: "to settle the thread", "the thread may not be settled", "it settled
+// the thread", "wouldn't settle the thread".
+interface Task {
+  to: string;
+  mayNot: string;
+  whether: string;
+  wouldnt: string;
+}
+
+const SETTLE: Task = {
+  to: 'settle the thread',
+  mayNot: 'the thread may not be settled',
+  whether: 'it settled the thread',
+  wouldnt: "wouldn't settle the thread",
+};
+
+const ASK_TO_PAUSE: Task = {
+  to: 'ask the thread to pause',
+  mayNot: 'the thread may not have been asked to pause',
+  whether: 'it passed the message on',
+  wouldnt: "wouldn't pass Iris's message on to the thread",
+};
+
+// Sends one of T3 Code's own commands (Settle; a message into a thread's
+// turn) over its WebSocket, as its apps do (one request in Effect RPC's
+// JSON: `Request` out, `Exit` back), and says how it went. Never rejects.
+const dispatchOver = (
+  origin: string,
+  token: string,
+  command: Record<string, unknown>,
+  task: Task,
+) =>
   new Promise<ThreadSettled>((resolve) => {
     const address = new URL('/ws?orchestrationProtocol=2', origin);
     address.protocol = 'ws:';
@@ -283,8 +328,7 @@ const settleOver = (origin: string, token: string, threadId: string) =>
       () =>
         done({
           ok: false,
-          problem:
-            "T3 Code didn't answer in time, so the thread may not be settled.",
+          problem: `T3 Code didn't answer in time, so ${task.mayNot}.`,
         }),
       REQUEST_MS,
     );
@@ -293,20 +337,19 @@ const settleOver = (origin: string, token: string, threadId: string) =>
       request.destroy();
       done({
         ok: false,
-        problem: `T3 Code turned down Iris's pass to settle the thread (HTTP ${response.statusCode}).`,
+        problem: `T3 Code turned down Iris's pass to ${task.to} (HTTP ${response.statusCode}).`,
       });
     });
     socket.on('error', (error) =>
       done({
         ok: false,
-        problem: `Iris couldn't reach T3 Code to settle the thread: ${error.message}`,
+        problem: `Iris couldn't reach T3 Code to ${task.to}: ${error.message}`,
       }),
     );
     socket.on('close', () =>
       done({
         ok: false,
-        problem:
-          'T3 Code closed the connection before saying whether it settled the thread.',
+        problem: `T3 Code closed the connection before saying whether ${task.whether}.`,
       }),
     );
     socket.on('open', () =>
@@ -315,11 +358,7 @@ const settleOver = (origin: string, token: string, threadId: string) =>
           _tag: 'Request',
           id: '1',
           tag: 'orchestration.dispatchCommand',
-          payload: {
-            type: 'thread.settle',
-            commandId: `iris:${randomUUID()}`,
-            threadId,
-          },
+          payload: { ...command, commandId: `iris:${randomUUID()}` },
           headers: [],
         }),
       ),
@@ -347,7 +386,7 @@ const settleOver = (origin: string, token: string, threadId: string) =>
             ? { ok: true }
             : {
                 ok: false,
-                problem: `T3 Code wouldn't settle the thread: ${messageIn(exit) ?? 'it didn’t say why'}`,
+                problem: `T3 Code ${task.wouldnt}: ${messageIn(exit) ?? 'it didn’t say why'}`,
               },
         );
         return;
@@ -356,7 +395,10 @@ const settleOver = (origin: string, token: string, threadId: string) =>
   });
 
 /** The T3 Code part of the real Windows port; it keeps one pass in memory. */
-export const t3Code = (): Pick<WindowsPort, 'readThreads' | 'settleThread'> => {
+export const t3Code = (): Pick<
+  WindowsPort,
+  'readThreads' | 'settleThread' | 'messageThread' | 'threadMessages'
+> => {
   let pass: Pass | undefined;
   // When a pass was last asked for, and what was wrong if it didn't work.
   let lastAsked = 0;
@@ -396,29 +438,112 @@ export const t3Code = (): Pick<WindowsPort, 'readThreads' | 'settleThread'> => {
     return pass;
   };
 
+  // Sends one command that changes a thread, with a pass asked for just
+  // for it (`kind`), used once.
+  const change = async (
+    t3Folder: string,
+    kind: PassKind,
+    command: Record<string, unknown>,
+    task: Task,
+  ): Promise<ThreadSettled> => {
+    const server = runningServer(t3Folder);
+    if ('problem' in server) {
+      return { ok: false, problem: server.problem };
+    }
+    const t3Command = path.join(t3Folder, 'bin', 't3.cmd');
+    if (!fs.existsSync(t3Command)) {
+      return {
+        ok: false,
+        problem: `T3 Code's command isn't where Iris looks for it (${t3Command}), so Iris can't ask it to ${task.to}.`,
+      };
+    }
+    const token = await askForPass(t3Command, kind);
+    if (!token) {
+      return {
+        ok: false,
+        problem: `T3 Code wouldn't give Iris a pass to ${task.to} (its \`t3 auth session issue\` command failed).`,
+      };
+    }
+    return dispatchOver(server.runtime.origin, token, command, task);
+  };
+
   return {
-    settleThread: async (t3Folder, threadId): Promise<ThreadSettled> => {
-      const server = runningServer(t3Folder);
-      if ('problem' in server) {
-        return { ok: false, problem: server.problem };
-      }
-      const t3Command = path.join(t3Folder, 'bin', 't3.cmd');
-      if (!fs.existsSync(t3Command)) {
-        return {
-          ok: false,
-          problem: `T3 Code's command isn't where Iris looks for it (${t3Command}), so Iris can't ask it to settle the thread.`,
-        };
-      }
-      const token = await askForPass(t3Command, SETTLE_PASS);
-      if (!token) {
-        return {
-          ok: false,
-          problem:
-            "T3 Code wouldn't give Iris a pass to settle the thread (its `t3 auth session issue` command failed).",
-        };
-      }
-      return settleOver(server.runtime.origin, token, threadId);
-    },
+    settleThread: (t3Folder, threadId) =>
+      change(
+        t3Folder,
+        SETTLE_PASS,
+        { type: 'thread.settle', threadId },
+        SETTLE,
+      ),
+    // T3 Code's "steer": the message joins the run under way, as one the
+    // user types into a busy thread does. The fields are those its own web
+    // app sends (read from its server's code, and tried, 2026-12-05).
+    messageThread: (t3Folder, thread, text) =>
+      change(
+        t3Folder,
+        PAUSE_PASS,
+        {
+          type: 'message.dispatch',
+          createdBy: 'user',
+          creationSource: 'web',
+          threadId: thread.id,
+          messageId: randomUUID(),
+          text,
+          attachments: [],
+          deliveryIntent: 'steer',
+          dispatchMode: { type: 'steer_active', targetRunId: thread.runId },
+        },
+        ASK_TO_PAUSE,
+      ),
+    threadMessages: (t3Folder, threadId, count) =>
+      new Promise<ThreadMessage[] | undefined>((resolve) => {
+        const t3Command = path.join(t3Folder, 'bin', 't3.cmd');
+        // The id goes into a command line: only one made of the characters
+        // T3 Code's ids have is let through.
+        if (!fs.existsSync(t3Command) || !/^[\w:.-]+$/.test(threadId)) {
+          resolve(undefined);
+          return;
+        }
+        execFile(
+          CMD,
+          [
+            '/d',
+            '/s',
+            '/c',
+            `""${t3Command}" thread show "${threadId}" --messages ${Math.floor(count)} --json"`,
+          ],
+          {
+            windowsHide: true,
+            windowsVerbatimArguments: true,
+            timeout: COMMAND_MS,
+            // A long message or three: more than the default 1 MB at times.
+            maxBuffer: 16 * 1024 * 1024,
+          },
+          (error, stdout) => {
+            if (error) {
+              resolve(undefined);
+              return;
+            }
+            try {
+              const shown = JSON.parse(stdout) as { messages?: unknown };
+              const messages = Array.isArray(shown.messages)
+                ? shown.messages
+                : [];
+              resolve(
+                messages.flatMap((each: unknown) =>
+                  isObject(each) &&
+                  typeof each.role === 'string' &&
+                  typeof each.text === 'string'
+                    ? [{ role: each.role, text: each.text }]
+                    : [],
+                ),
+              );
+            } catch {
+              resolve(undefined);
+            }
+          },
+        );
+      }),
     readThreads: async (t3Folder): Promise<ThreadsRead> => {
       const notRunning = {
         ok: false as const,

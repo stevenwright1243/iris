@@ -415,4 +415,98 @@ describe('settling a T3 Code thread', () => {
     });
     expect(sent).toEqual([]);
   });
+
+  it('puts a message into a working thread’s turn, as T3 Code’s steer', async () => {
+    expect(
+      await t3Code().messageThread(
+        t3Folder,
+        { id: 't-port', runId: 'run-2' },
+        'Please pause.',
+      ),
+    ).toEqual({ ok: true });
+    expect(sent).toEqual([
+      {
+        _tag: 'Request',
+        id: '1',
+        tag: 'orchestration.dispatchCommand',
+        payload: {
+          type: 'message.dispatch',
+          commandId: expect.stringMatching(/^iris:[\w-]+$/),
+          createdBy: 'user',
+          creationSource: 'web',
+          threadId: 't-port',
+          messageId: expect.stringMatching(/^[\w-]+$/),
+          text: 'Please pause.',
+          attachments: [],
+          deliveryIntent: 'steer',
+          dispatchMode: { type: 'steer_active', targetRunId: 'run-2' },
+        },
+        headers: [],
+      },
+    ]);
+    expect(asked()).toEqual([
+      'auth session issue --scope orchestration:operate --ttl 5m --label "Iris pause request" --token-only',
+    ]);
+    // And why not, in T3 Code's words, when it won't.
+    reply = (request) => ({
+      _tag: 'Exit',
+      requestId: request.id,
+      exit: {
+        _tag: 'Failure',
+        cause: { _tag: 'Fail', error: { message: 'Run run-2 has ended.' } },
+      },
+    });
+    expect(
+      await t3Code().messageThread(
+        t3Folder,
+        { id: 't-port', runId: 'run-2' },
+        'Please pause.',
+      ),
+    ).toEqual({
+      ok: false,
+      problem:
+        "T3 Code wouldn't pass Iris's message on to the thread: Run run-2 has ended.",
+    });
+  });
+});
+
+describe("reading a T3 Code thread's latest messages", () => {
+  // The made-up command answers anything with what's in `shown.json`.
+  const answerWith = (shown: string) => {
+    fs.writeFileSync(path.join(t3Folder, 'bin', 'shown.json'), shown);
+    fs.writeFileSync(
+      path.join(t3Folder, 'bin', 't3.cmd'),
+      '@echo off\r\necho %*>>"%~dp0asked.log"\r\ntype "%~dp0shown.json"\r\n',
+    );
+  };
+
+  it("asks T3 Code's command, and keeps each message's role and text", async () => {
+    answerWith(
+      JSON.stringify({
+        thread: { threadId: 't-port', status: 'running' },
+        messages: [
+          { role: 'user', runId: 'run-2', text: 'Render the clips.' },
+          { role: 'assistant', runId: 'run-2', text: 'Queued clip 4 of 6.' },
+          'not a message',
+        ],
+      }),
+    );
+    expect(await t3Code().threadMessages(t3Folder, 't-port', 3)).toEqual([
+      { role: 'user', text: 'Render the clips.' },
+      { role: 'assistant', text: 'Queued clip 4 of 6.' },
+    ]);
+    expect(asked()).toEqual(['thread show "t-port" --messages 3 --json']);
+  });
+
+  it("gives none when the answer can't be read, or the id isn't one of T3 Code's", async () => {
+    answerWith('T3 Code has moved or been removed.');
+    expect(
+      await t3Code().threadMessages(t3Folder, 't-port', 3),
+    ).toBeUndefined();
+    // An id that could break out of the command line is never run.
+    expect(
+      await t3Code().threadMessages(t3Folder, 't" & echo hacked & "', 3),
+    ).toBeUndefined();
+    expect(asked()).toHaveLength(1);
+  });
 });

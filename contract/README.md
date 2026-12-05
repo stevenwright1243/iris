@@ -350,8 +350,9 @@ size, and the viewer's clicks and keys travel over the WebSocket.
 - `shortcut.json`: a tap on a shortcut: `do` is `on` or `off` for a switch,
   `open` or `close` for an app, `run` for an action (anything else, for
   that kind, is refused with `wrong-for-shortcut.json`). Stop AI also
-  takes `runWhenIdle` (`shortcut-when-idle.json`): each engine stopped once
-  it's idle. Asking for what
+  takes `runWhenIdle` (`shortcut-when-idle.json`): the T3 Code threads
+  using the engines are asked to pause, then each engine is stopped once
+  it's idle; its outcome names the threads asked. Asking for what
   already is (on when it's on) changes nothing. Answered at once with the
   full state, the shortcut busy.
 - `full-state-threads.json`: a full state with the thread watch on.

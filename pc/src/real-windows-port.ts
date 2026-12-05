@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { claudeCheck } from './claude-check';
 import { t3Code } from './t3-code';
 import {
   closeWindow,
@@ -919,6 +920,7 @@ export const realWindowsPort = (): RealWindowsPort => {
     // the picture's mouse and keyboard.
     ...tailscalePort,
     ...t3Code(),
+    ...claudeCheck(),
     ...inputPort,
     ...windowMover(lgMonitor),
     ...protonVpnPort,

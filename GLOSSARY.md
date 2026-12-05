@@ -55,17 +55,17 @@ What the user talks to the models through: an app with its own window (SillyTave
 _Avoid_: client, UI
 
 **Stop AI**:
-The built-in action that stops every running engine and says how much GPU memory and RAM came back; gracefully, each once it's idle. Was Dump VRAM.
+The built-in action that stops every running engine and says how much GPU memory and RAM came back; gracefully, the threads using the engines are first asked to pause, then each engine is stopped once it's idle. Was Dump VRAM.
 _Avoid_: dump, reset
 
 ## Threads
 
 **Thread**:
-One conversation with a coding agent in T3 Code on the PC. Not part of Iris: Iris only reads how each one stands, never starts, answers or changes one.
+One conversation with a coding agent in T3 Code on the PC. Not part of Iris: Iris reads how each one stands, and never starts or answers one. It changes one in two ways only: Settle, on the user's tap, and a request to pause, written into a working thread that's using the AI engines when the user stops them gracefully (Stop AI).
 _Avoid_: chat, session, task, job
 
 **Thread watch**:
-The PC app reading T3 Code's threads every few seconds, while its switch in the phone app's Settings is on, so the phone app can notify the user; the phone app's main screen then says how the threads stand, in T3 Code's row at the top of its list, which opens into the threads. Off, Iris asks T3 Code nothing.
+The PC app reading T3 Code's threads every few seconds, while its switch in the phone app's Settings is on, so the phone app can notify the user; the phone app's main screen then says how the threads stand, in T3 Code's row at the top of its list, which opens into the threads. Off, Iris asks T3 Code nothing by itself (a graceful Stop AI still reads the threads once, to ask those using the engines to pause).
 _Avoid_: monitor, service, poller, listener
 
 **Thread news**:

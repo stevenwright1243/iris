@@ -1,8 +1,16 @@
 // Stop AI (part of Iris core; was Dump VRAM, the user's ask, 2026-12-05):
 // stops every AI engine in the stack file (never a front end) and gives back
 // what they held, GPU memory and RAM alike, saying how much came back.
-// Gracefully, each engine is stopped once it's idle instead of at once.
+// Gracefully, the T3 Code threads using the engines are first asked to
+// pause (`pause-threads.ts`), then each engine is stopped once it's idle
+// instead of at once.
 import { askEngine, inWords } from './ai-watch';
+import {
+  askThreadsToPause,
+  stillAtWork,
+  type ThreadsAsked,
+  type ThreadsHelpers,
+} from './pause-threads';
 import type { Shortcut } from './settings';
 import type { StackEngine } from './stack-file';
 import type { MemoryUse } from './windows-port';
@@ -18,6 +26,8 @@ export interface StopAiHelpers {
   /** Reads the process list again now. */
   lookNow(): Promise<unknown>;
   memoryUse(): Promise<MemoryUse>;
+  /** For asking T3 Code's threads to pause, gracefully. */
+  threads: ThreadsHelpers;
 }
 
 export interface StopAiTimings {
@@ -27,6 +37,8 @@ export interface StopAiTimings {
   lookMs: number;
   /** Gracefully: how long to wait for an engine to finish. */
   idleLimitMs: number;
+  /** Gracefully: how long to wait for the threads asked to pause. */
+  threadWaitMs: number;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -57,7 +69,7 @@ const cameBack = (before: MemoryUse, after: MemoryUse) => {
 export const stopAi = async (
   helpers: StopAiHelpers,
   gently: boolean,
-  { settleMs, lookMs, idleLimitMs }: StopAiTimings,
+  { settleMs, lookMs, idleLimitMs, threadWaitMs }: StopAiTimings,
 ): Promise<{ ok: boolean; text: string }> => {
   const running = helpers.engines().filter(helpers.isRunning);
   if (running.length === 0) {
@@ -73,7 +85,21 @@ export const stopAi = async (
   // Left running at the wait's end: still working, or still not answering.
   let leftWorking: StackEngine[] = [];
   let leftSilent: StackEngine[] = [];
+  // Gracefully, the threads using the engines are asked to pause first.
+  let threads: ThreadsAsked = { asked: [] };
   if (gently) {
+    threads = await askThreadsToPause(helpers.threads, running);
+    // Those asked are waited for (an engine idle between two of a thread's
+    // jobs would otherwise be stopped under it), for a while: one that
+    // carries on regardless doesn't hold the stop up for good.
+    const asked = Date.now();
+    while (
+      threads.asked.length > 0 &&
+      Date.now() - asked < threadWaitMs &&
+      (await stillAtWork(helpers.threads, threads.asked))
+    ) {
+      await sleep(lookMs);
+    }
     let waiting = running;
     const since = Date.now();
     // `for (;;)`: a loop with no condition of its own; the `break`s end it.
@@ -119,6 +145,9 @@ export const stopAi = async (
   const isOrAre = (list: readonly unknown[]) =>
     list.length === 1 ? 'is' : 'are';
   const parts = [
+    threads.asked.length > 0 &&
+      `Asked ${threads.asked.length} ${threads.asked.length === 1 ? 'thread' : 'threads'} to pause (${threads.asked.map(({ title }) => title).join(', ')}).`,
+    threads.note,
     gone.length > 0 &&
       `Stopped ${names(gone)}: ${cameBack(before, after)} back.`,
     still.length > 0 && `${names(still)} ${isOrAre(still)} still running.`,

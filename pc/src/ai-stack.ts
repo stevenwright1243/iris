@@ -12,12 +12,18 @@ import type { ProcessList } from './process-list';
 import type { Shortcut } from './settings';
 import type { BuiltInAction } from './shortcuts';
 import { NO_STACK, readStack, withStack, type StackEngine } from './stack-file';
+import type { ThreadsHelpers } from './pause-threads';
 import { stopAi, type StopAiTimings } from './stop-ai';
 import type { WindowsPort } from './windows-port';
 
 /** What the AI stack needs from the rest of Iris core. */
 export interface AiStackHelpers {
-  windows: Pick<WindowsPort, 'memoryUse' | 'cpuPercent'>;
+  // `A & B`: everything in both lists (what the AI stack reads itself, and
+  // what asking the threads to pause needs).
+  windows: Pick<WindowsPort, 'memoryUse' | 'cpuPercent'> &
+    ThreadsHelpers['windows'];
+  /** T3 Code's own folder, from the settings. */
+  t3Folder(): string;
   /** What's running on the PC. */
   processList: Pick<ProcessList, 'under' | 'lookNow'>;
   /** Stops an app as its tile's Close does; resolves once it's done. */
@@ -134,6 +140,7 @@ export const createAiStack = (
             closeApp: helpers.closeApp,
             lookNow: helpers.processList.lookNow,
             memoryUse: () => helpers.windows.memoryUse(),
+            threads: { windows: helpers.windows, t3Folder: helpers.t3Folder },
           },
           whenIdle,
           stopAiTimings,

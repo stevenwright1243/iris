@@ -122,7 +122,42 @@ export type ThreadsRead =
 /** Whether T3 Code settled a thread, or why not, in words for the user. */
 export type ThreadSettled = { ok: true } | { ok: false; problem: string };
 
+/** One message of a thread: who wrote it (`user`, `assistant`...) and what. */
+export interface ThreadMessage {
+  role: string;
+  text: string;
+}
+
 export interface WindowsPort {
+  /**
+   * A thread's latest messages (at most `count`, oldest first), read with
+   * T3 Code's own command; undefined if they can't be read. Never rejects.
+   */
+  threadMessages(
+    t3Folder: string,
+    threadId: string,
+    count: number,
+  ): Promise<ThreadMessage[] | undefined>;
+  /**
+   * Puts a message into a working thread's turn under way (T3 Code's
+   * "steer", as a message the user types into a busy thread arrives),
+   * asking T3 Code for a pass that can, used once and short-lived. The one
+   * thing Iris ever writes into a thread: the request to pause before a
+   * graceful Stop AI (the user's choice, 2026-12-05). `thread.runId` is the
+   * run it's on. Why not comes back in words for the user. Never rejects.
+   */
+  messageThread(
+    t3Folder: string,
+    thread: { id: string; runId: string },
+    text: string,
+  ): Promise<ThreadSettled>;
+  /**
+   * Asks Claude one question, through Claude Code on this PC, signed in as
+   * the user (their subscription), its small model, with no tools: the
+   * answer's text, or undefined if it can't be had (Claude Code isn't
+   * there, isn't signed in, or took too long). Never rejects.
+   */
+  askClaude(prompt: string): Promise<string | undefined>;
   /**
    * T3 Code's threads, across all its projects, read from the T3 Code
    * running on this PC, whose own folder is `t3Folder`. Only reads: T3

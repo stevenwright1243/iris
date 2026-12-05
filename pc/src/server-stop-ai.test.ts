@@ -20,6 +20,7 @@ import {
   useServerHarness,
   writeSettings,
 } from './test-server';
+import type { T3Thread } from './windows-port';
 
 useServerHarness();
 
@@ -421,4 +422,127 @@ it('asks first until the running engines have been asked', async () => {
   const live = await openLive();
   await waitFor(async () => (await stopAiNow()).askFirst === undefined);
   if (live.status === 'open') live.socket.close();
+});
+
+// A thread in T3 Code, working (ticket 06: threads asked to pause).
+const aThread = (id: string, title: string, fields: Partial<T3Thread> = {}) =>
+  ({
+    id,
+    title,
+    project: 'a project',
+    status: 'running',
+    runId: `run-of-${id}`,
+    moreToCome: false,
+    subagent: false,
+    ...fields,
+  }) satisfies T3Thread;
+
+it('gracefully, asks the threads using the engines to pause, and waits for them', async () => {
+  const answers = {
+    comfyui: { '/queue': { queue_running: [], queue_pending: [] } as object },
+  };
+  await useStack(answers);
+  const comfyProcess = runningIn('comfyui');
+  fake.processes.push(comfyProcess);
+  // Two threads at work: one renders with ComfyUI, one runs unit tests. A
+  // helper thread another started is never asked.
+  const renders = aThread('t-renders', 'Render the trailer');
+  const tests = aThread('t-tests', 'Fix the unit tests');
+  const helper = aThread('t-helper', 'A helper', { subagent: true });
+  let threads = [renders, tests, helper];
+  fake.threads = () => ({ ok: true, threads });
+  fake.threadMessages = {
+    't-renders': [
+      { role: 'assistant', text: 'Queued clip 4 of 6 on ComfyUI.' },
+    ],
+    't-tests': [{ role: 'assistant', text: 'Running Gradle.' }],
+  };
+  // Claude is shown both (by number, with their titles and latest message)
+  // and names the first.
+  fake.claude = (prompt) => {
+    expect(prompt).toContain('ComfyUI');
+    expect(prompt).toContain('Render the trailer');
+    expect(prompt).toContain('Queued clip 4 of 6 on ComfyUI.');
+    expect(prompt).toContain('Fix the unit tests');
+    expect(prompt).not.toContain('A helper');
+    return 'Here it is: {"ask": [{"thread": 1, "why": "renders on ComfyUI"}]}';
+  };
+  await polls();
+  await send(example('shortcut-when-idle.json'));
+  await waitFor(() => fake.threadsMessaged.length > 0);
+  expect(fake.threadsMessaged).toHaveLength(1);
+  expect(fake.threadsMessaged[0]).toMatchObject({
+    threadId: 't-renders',
+    runId: 'run-of-t-renders',
+    text: expect.stringMatching(/Iris.*ComfyUI/s),
+  });
+  // ComfyUI is idle already, but the thread asked is still on its step:
+  // nothing is stopped yet.
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  expect(fake.kills.flat()).not.toContain(comfyProcess.id);
+  // It finishes its step: now the engine goes.
+  threads = [{ ...renders, status: 'completed' }, tests, helper];
+  await waitFor(() => fake.kills.flat().includes(comfyProcess.id));
+  await waitFor(async () => (await stopAiNow()).outcome !== undefined);
+  expect((await stopAiNow()).outcome).toMatchObject({
+    ok: true,
+    text: expect.stringMatching(
+      /^Asked 1 thread to pause \(Render the trailer\)\. Stopped ComfyUI: /,
+    ),
+  });
+});
+
+it("gracefully, goes on without asking when Claude can't be asked", async () => {
+  await useStack({
+    comfyui: { '/queue': { queue_running: [], queue_pending: [] } },
+  });
+  const comfyProcess = runningIn('comfyui');
+  fake.processes.push(comfyProcess);
+  fake.threads = { ok: true, threads: [aThread('t-renders', 'Render it')] };
+  // `fake.claude` is undefined: Claude Code isn't there, or didn't answer.
+  await polls();
+  await send(example('shortcut-when-idle.json'));
+  await waitFor(() => fake.kills.flat().includes(comfyProcess.id));
+  await waitFor(async () => (await stopAiNow()).outcome !== undefined);
+  expect(fake.threadsMessaged).toEqual([]);
+  expect((await stopAiNow()).outcome).toMatchObject({
+    ok: true,
+    text: expect.stringMatching(
+      /^Claude couldn't be asked which threads use the engines, so none was asked to pause\. Stopped ComfyUI: /,
+    ),
+  });
+});
+
+it('asks no thread, and not Claude, with no thread at work or on Stop now', async () => {
+  await useStack({
+    comfyui: { '/queue': { queue_running: [], queue_pending: [] } },
+  });
+  const comfyProcess = runningIn('comfyui');
+  fake.processes.push(comfyProcess);
+  fake.claude = () => '{"ask": [{"thread": 1, "why": "it would"}]}';
+  // Stop now, with a thread at work: nobody is asked anything.
+  fake.threads = { ok: true, threads: [aThread('t-renders', 'Render it')] };
+  await polls();
+  await send({ type: 'shortcut', shortcutId: 'stop-ai', do: 'run' });
+  await waitFor(() => fake.kills.flat().includes(comfyProcess.id));
+  await waitFor(async () => (await stopAiNow()).outcome !== undefined);
+  expect(fake.claudeAsked).toEqual([]);
+  expect(fake.threadsMessaged).toEqual([]);
+  // Gracefully, with no thread at work (one finished, one waiting on the
+  // user): Claude isn't asked.
+  fake.processes.push(runningIn('comfyui'));
+  fake.threads = {
+    ok: true,
+    threads: [
+      aThread('t-done', 'Done', { status: 'completed' }),
+      aThread('t-asks', 'Asks', { request: { id: 'r', at: 'now' } }),
+    ],
+  };
+  await polls();
+  await send(example('shortcut-when-idle.json'));
+  await waitFor(
+    async () =>
+      (await stopAiNow()).outcome?.text.startsWith('Stopped ComfyUI') === true,
+  );
+  expect(fake.claudeAsked).toEqual([]);
 });

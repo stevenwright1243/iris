@@ -44,6 +44,7 @@ import type {
   TailnetDevice,
   TailnetPeer,
   MediaSession,
+  ThreadMessage,
   ThreadSettled,
   ThreadsRead,
   WindowMove,
@@ -238,6 +239,16 @@ interface Fake {
   // What T3 Code's threads read as: the threads, or why they can't be read;
   // or a function that says so afresh at each read.
   threads: ThreadsRead | (() => ThreadsRead);
+  // Each thread's latest messages, by its id (none: they can't be read).
+  threadMessages: Record<string, ThreadMessage[]>;
+  // The messages put into threads' turns, in order; and what T3 Code says
+  // of each.
+  threadsMessaged: { threadId: string; runId: string; text: string }[];
+  messaged: ThreadSettled;
+  // What Claude answers when asked (undefined: it can't be asked), given
+  // the question; and the questions it was asked.
+  claude: ((prompt: string) => string | undefined) | undefined;
+  claudeAsked: string[];
   /**
    * The fake picture sender: what has happened to it, in order (`start`,
    * `stop`, or a message from the viewer), and its way to the viewer now.
@@ -370,6 +381,11 @@ const freshFake = (): Fake => ({
   openWindowMs: 15_000,
   iconRequests: [],
   threads: { ok: true, threads: [] },
+  threadMessages: {},
+  threadsMessaged: [],
+  messaged: { ok: true },
+  claude: undefined,
+  claudeAsked: [],
   threadReads: [],
   settled: { ok: true },
   settles: [],
@@ -489,6 +505,19 @@ const windows: WindowsPort = {
   settleThread: async (t3Folder, threadId) => {
     fake.settles.push({ t3Folder, threadId });
     return fake.settled;
+  },
+  threadMessages: async (_t3Folder, threadId) => fake.threadMessages[threadId],
+  messageThread: async (_t3Folder, thread, text) => {
+    fake.threadsMessaged.push({
+      threadId: thread.id,
+      runId: thread.runId,
+      text,
+    });
+    return fake.messaged;
+  },
+  askClaude: async (prompt) => {
+    fake.claudeAsked.push(prompt);
+    return fake.claude?.(prompt);
   },
   readThreads: async (t3Folder) => {
     fake.threadReads.push(t3Folder);
@@ -767,7 +796,12 @@ const startCore = () =>
     startingFolders: STARTING_FOLDERS,
     // In the test's own folder: none unless a test writes one.
     stackFile: path.join(fake.folder, 'stack.json'),
-    stopAi: { settleMs: 0, lookMs: POLL_MS, idleLimitMs: 2000 },
+    stopAi: {
+      settleMs: 0,
+      lookMs: POLL_MS,
+      idleLimitMs: 2000,
+      threadWaitMs: 1000,
+    },
   });
 
 /** File Explorer's menu's folders until the user changes them, in tests. */

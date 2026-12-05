@@ -2,7 +2,7 @@
 
 **What to build:** before Stop AI's graceful stop, an AI looks over the PC and asks the T3 Code threads that rely on the AI engines to finish their step and pause, then the stop waits for them (the user's idea, 2026-12-05: "claude quickly investigates my pc and requests relevant t3 threads pause at a good spot"). Parent spec: [spec.md](../spec.md).
 
-**Status:** needs-triage (the two things to find out are answered, 2026-12-05; the design questions are with the user)
+**Status:** built (2026-12-05), not tried for real (a real try stops the user's engines)
 
 **Blocked by:** 05
 
@@ -20,14 +20,27 @@
 - Given two engines about to stop and three made-up working threads (their titles, projects and latest message), it picked the two that used the engines and left the one running Gradle, as `{"ask": [{"thread", "why"}]}`.
 - About 3 s from start to answer (1.2 s of it the model), about 1,400 tokens in and 170 out: a few hundredths of a cent at list price, so next to nothing of the plan.
 
-## To decide (the user's)
+## Decided (the user, 2026-12-05)
 
-- How the request reaches a thread: steering (the WebSocket, undocumented, mid-turn) or the command line (supported, but only after the turn).
-- What Iris may do in T3 Code: GLOSSARY.md's Thread and CODING_STANDARDS.md say Iris only reads threads (and settles one on the user's tap). This sends a message into one.
-- What happens when the check can't be had (Claude Code missing, signed out, slow), and whether "Gracefully" always asks the threads or it's a choice of its own.
+- The request reaches a thread by **steering** its running turn (the WebSocket's `message.dispatch`), not the command line.
+- Iris may write this one message into a thread: GLOSSARY.md's Thread and CODING_STANDARDS.md say so now (Iris reads threads, settles one on the user's tap, and asks one to pause on a graceful Stop AI).
+- **Gracefully always asks** the threads the check names; the dialog stays Stop now / Gracefully / Cancel.
+- When the check can't be had (Claude Code missing, signed out, too slow), the stop **goes on without asking** anyone, and its outcome says so.
+
+## Tried (2026-12-05)
+
+Steering works: `message.dispatch` with `deliveryIntent: 'steer'` and `dispatchMode: { type: 'steer_active', targetRunId }` (the thread's `activeRunId`), `createdBy: 'user'`, `creationSource: 'web'`, `attachments: []` and a new `messageId`, sent as Settle is, answered `Success`; the message arrived inside the running turn of a Claude Code thread a moment later (tried on the thread doing this work, from a scratch script).
 
 ## Then
 
-- [ ] Try steering for real first, on a thread that can be watched.
-- [ ] Gracefully: the check picks the threads; Iris posts to each ("The AI engines stop in a moment: finish this step, then pause and say so"); waits for those threads to stop working (the thread watch), up to a limit; then the engines' own wait-for-idle as in 05.
-- [ ] The tile and its outcome say which threads were asked and what came of it.
+## Built (2026-12-05)
+
+- [x] `pc/src/pause-threads.ts` (part of the AI stack): reads the threads; those at work (running, on a run, not waiting on the user, not a helper thread) are shown to Claude by number, each with its title, project and latest 3 messages (600 letters of each), with the engines about to stop; Claude names the ones to ask; each gets the request, which says it's from Iris, not the user. No thread at work: Claude isn't asked.
+- [x] `pc/src/stop-ai.ts`, gracefully: asks first, then waits for the threads asked to leave the run they were on (looked at every 3 s, for 10 minutes at most), then the engines' own wait-for-idle as in 05. "Stop now" asks nobody.
+- [x] The outcome begins with who was asked ("Asked 1 thread to pause (Render the trailer). Stopped ComfyUI: ..."), or why nobody was ("Claude couldn't be asked which threads use the engines, so none was asked to pause.", "The threads couldn't be read (...)", or which thread couldn't be given the message).
+- [x] The Windows port's three new calls: `messageThread` and `threadMessages` (`pc/src/t3-code.ts`: the WebSocket's `message.dispatch` steering the run, with a pass asked for that one command; `t3 thread show`), and `askClaude` (`pc/src/claude-check.ts`: `claude.exe -p` with Haiku, no tools, none of the user's settings, in an empty folder, 30 s at most).
+- [x] Tests: through the server with the fake port (`server-stop-ai.test.ts`: asks the thread Claude names and waits for it; goes on when Claude can't be asked; asks nobody on Stop now or with no thread at work), and the real parts against a made-up T3 Code and a made-up Claude Code (`t3-code.test.ts`, `claude-check.test.ts`).
+- [x] GLOSSARY.md (Thread, Thread watch, Stop AI), CODING_STANDARDS.md (what Iris may write into a thread; what goes to Claude) and contract/README.md (`runWhenIdle`). Nothing changes on the phone: the dialog and the outcome's place are as they were.
+- [ ] Tried for real by the user: with a thread rendering or generating, Stop AI > Gracefully; the thread gets Iris's message, finishes its step and stops; the engines stop; the outcome names the thread.
+
+Not covered: a thread whose agent can't be steered (T3 Code refuses, and the outcome says that thread couldn't be asked); a thread on another PC's T3 Code.

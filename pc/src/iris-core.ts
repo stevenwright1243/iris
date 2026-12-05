@@ -248,11 +248,13 @@ export interface IrisCoreOptions {
 
 // Stop AI's waits: a moment for the memory to come back before it's
 // measured again; gracefully, how often to ask the engines still working,
-// and how long to wait for one (a render can take most of an hour).
+// and how long to wait for one (a render can take most of an hour), and
+// for the threads asked to pause (they finish the step they're on first).
 const STOP_AI: StopAiTimings = {
   settleMs: 2000,
   lookMs: 3000,
   idleLimitMs: 60 * 60_000,
+  threadWaitMs: 10 * 60_000,
 };
 
 // How long to wait after the settings file changes before reading it, so
@@ -456,6 +458,7 @@ export const createIrisCore = (
     stackFile,
     {
       windows,
+      t3Folder: () => settings.t3Folder,
       processList,
       closeApp: (shortcut) => shortcuts.closeApp(shortcut),
       stopAiId: () =>
