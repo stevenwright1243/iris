@@ -51,10 +51,12 @@ export type ShortcutKind = 'switch' | 'app' | 'action';
 
 /**
  * A shortcut's state: on (a switch on, an app running), off (a switch off,
- * an app closed, an action waiting), busy (from a tap until it's done), or
- * unknown (a switch whose check couldn't run).
+ * an app closed, an action waiting), busy (from a tap until it's done),
+ * unknown (a switch whose check couldn't run), or starting (an app running
+ * whose health check doesn't answer yet: an engine loading its model; a tap
+ * closes it, as one running).
  */
-export type ShortcutState = 'on' | 'off' | 'busy' | 'unknown';
+export type ShortcutState = 'on' | 'off' | 'busy' | 'unknown' | 'starting';
 
 /** A shortcut as the phone app sees it: one button in its grid. */
 export interface ShortcutInfo {

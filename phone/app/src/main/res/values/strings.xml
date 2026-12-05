@@ -25,6 +25,7 @@
     <string name="shortcut_closed">Closed</string>
     <string name="shortcut_ready">Tap to run</string>
     <string name="shortcut_busy">Working</string>
+    <string name="shortcut_starting">Starting</string>
     <string name="shortcut_didnt_work">Didn\'t work</string>
     <string name="shortcut_move">Move</string>
     <string name="shortcut_move_earlier">Move earlier</string>

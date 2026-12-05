@@ -1,0 +1,14 @@
+{
+  "type": "fullState",
+  "protocolVersion": 1,
+  "projects": [],
+  "projectFolders": ["C:\\Iris-test\\projects"],
+  "artemis": {
+    "hostUuid": "6F9E3C1A-2B4D-4E8F-9A0B-1C2D3E4F5A6B",
+    "desktopUuid": "D35C70D0-1A2B-4C3D-8E9F-0A1B2C3D4E5F"
+  },
+  "shortcuts": [
+    { "id": "llama-cpu", "name": "llama.cpp CPU", "kind": "app", "state": "starting" }
+  ],
+  "threadWatch": { "on": false }
+}

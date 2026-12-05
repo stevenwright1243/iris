@@ -6,7 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
 import {
+  aProcess,
+  example,
   fake,
+  fakeEngine,
   polls,
   restart,
   send,
@@ -143,6 +146,38 @@ it("finds an icon named by a relative path in the stack file's folder", async ()
   });
   const icon = await fetch(url('/shortcuts/llama-cpu/icon'));
   expect(await icon.text()).toBe('made-up png');
+});
+
+it('shows Starting while running until its health check answers', async () => {
+  const answers: Record<string, unknown> = {};
+  const at = await fakeEngine(answers);
+  writeStack([{ ...LLAMA, url: at, health: { url: `${at}/health` } }]);
+  await restart();
+  fake.processes.push(
+    aProcess({ path: 'C:\\Iris-test\\llama.cpp-cpu\\llama-server.exe' }),
+  );
+  await waitFor(
+    async () => (await shortcutNow('llama-cpu'))?.state === 'starting',
+  );
+  // As the contract's example has it.
+  const { id: _id, ...shown } = (
+    example('full-state-starting.json') as { shortcuts: { id: string }[] }
+  ).shortcuts[0]!;
+  expect(await shortcutNow('llama-cpu')).toEqual(shown);
+  answers['/health'] = { status: 'ok' };
+  await waitFor(async () => (await shortcutNow('llama-cpu'))?.state === 'on');
+  // Stopped and started again: Starting again until it answers.
+  fake.processes = fake.processes.filter(
+    ({ path: file }) => !file?.startsWith('C:\\Iris-test\\llama.cpp-cpu'),
+  );
+  await waitFor(async () => (await shortcutNow('llama-cpu'))?.state === 'off');
+  delete answers['/health'];
+  fake.processes.push(
+    aProcess({ path: 'C:\\Iris-test\\llama.cpp-cpu\\llama-server.exe' }),
+  );
+  await waitFor(
+    async () => (await shortcutNow('llama-cpu'))?.state === 'starting',
+  );
 });
 
 it('follows the stack file as it changes, keeping the last whole one', async () => {

@@ -569,6 +569,17 @@ class ShortcutGridViewModelTest {
         }
 
     @Test
+    fun `asks before closing an engine still starting, as one running`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(ContractExamples.message("full-state-starting.json") as FullState)
+            val tile = viewModel.tiles().getValue("llama.cpp CPU")
+            assertEquals(ShortcutState.Starting to true, tile.state to tile.canTap)
+            viewModel.tapShortcut("llama-cpu")
+            assertEquals("llama.cpp CPU", viewModel.closing.value?.name)
+        }
+
+    @Test
     fun `asks first when something is at work, then stops now or when idle`() =
         runTest {
             val viewModel = watchedViewModel()

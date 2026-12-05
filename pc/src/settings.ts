@@ -99,7 +99,17 @@ export type Shortcut = ShortcutBase &
          */
         lgModeBeforeOff?: LgMode;
       }
-    | { kind: 'app'; open: string; close?: string; processes: string }
+    | {
+        kind: 'app';
+        open: string;
+        close?: string;
+        processes: string;
+        /**
+         * An address that answers once it's ready (the stack file's
+         * `health`): until then, running shows as starting.
+         */
+        health?: string;
+      }
     | { kind: 'action'; run: string }
     // Built into the PC app rather than a command: Stop AI stops every AI
     // engine in the stack file (the user's ask, 2026-12-05).

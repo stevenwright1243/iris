@@ -307,8 +307,9 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   order: each with its `kind` (`switch`, `app` or `action`) and `state`:
   `on` (a switch on, an app running), `off` (a switch off, an app closed,
   an action waiting), `busy` (from a tap until it's done: an app opening
-  until it's seen running) or `unknown` (a switch whose check couldn't
-  run). `outcome`, kept until the next tap, is what the last one came to
+  until it's seen running), `unknown` (a switch whose check couldn't
+  run) or `starting` (an app running whose health address doesn't answer
+  yet, an AI engine loading its model; a tap closes it, as one running). `outcome`, kept until the next tap, is what the last one came to
   when worth saying: why it didn't work (`ok` false), or an action's last
   line of output; the phone app shows it when the shortcut stops being
   busy. A phone app shows a kind or state it doesn't know as unknown.
@@ -326,6 +327,7 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   (`runWhenIdle`), or not at all.
 - `full-state-ask-first.json`: a full state with Stop AI asking first, as
   the AI stack's engines it would stop are at work.
+- `full-state-starting.json`: a full state with an engine starting.
 - `full-state-no-host.json`: a full state whose host config folder is
   missing, so `artemis` has only a `problem`.
 - `full-state-every-state.json`: a full state with a project in each state,

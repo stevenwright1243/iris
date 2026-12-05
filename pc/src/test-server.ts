@@ -10,6 +10,8 @@
 // exported `fake` object, because an imported `let` can't be assigned from
 // another file; the harness puts every field back before each test.
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, vi } from 'vitest';
@@ -809,7 +811,32 @@ export const useServerHarness = () => {
     vi.restoreAllMocks();
     await server.close();
     core.close();
+    for (const engine of engines.splice(0)) engine.close();
   });
+};
+
+// The made-up engines' web servers a test started, closed after it.
+const engines: http.Server[] = [];
+
+/**
+ * A made-up AI engine's web server (as Basalt, llama.cpp or ComfyUI): it
+ * answers each path with what `answers` has for it now, as JSON (a test
+ * changes it as the engine's state changes), else 404. Resolves with its
+ * address (`http://127.0.0.1:<port>`).
+ */
+export const fakeEngine = async (answers: Record<string, unknown>) => {
+  const engine = http.createServer((request, response) => {
+    const answer = answers[request.url ?? ''];
+    response.writeHead(answer === undefined ? 404 : 200, {
+      'content-type': 'application/json',
+    });
+    response.end(JSON.stringify(answer ?? {}));
+  });
+  engines.push(engine);
+  await new Promise<void>((resolve) =>
+    engine.listen(0, '127.0.0.1', () => resolve()),
+  );
+  return `http://127.0.0.1:${(engine.address() as AddressInfo).port}`;
 };
 
 // Quits and starts the PC app's core and server again, so a settings change

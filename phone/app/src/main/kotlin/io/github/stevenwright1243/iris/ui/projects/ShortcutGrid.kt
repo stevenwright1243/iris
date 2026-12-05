@@ -369,7 +369,7 @@ private fun ShortcutTileView(
             ) {
                 TileIcon(tile, Modifier.size(40.dp).alpha(if (lit) 1f else 0.45f))
             }
-            if (tile.state == ShortcutState.Busy) {
+            if (tile.state == ShortcutState.Busy || tile.state == ShortcutState.Starting) {
                 CircularProgressIndicator(Modifier.size(60.dp), strokeWidth = 3.dp)
             }
             Badge(tile, Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp))
@@ -433,7 +433,7 @@ private fun Badge(
     val colours = MaterialTheme.colorScheme
     val (glyph, background) =
         when {
-            tile.state == ShortcutState.Busy -> return
+            tile.state == ShortcutState.Busy || tile.state == ShortcutState.Starting -> return
             tile.failed || tile.warning != null -> "!" to colours.error
             tile.state == ShortcutState.On -> "✓" to OnGreen
             tile.state == ShortcutState.Unknown -> "?" to colours.outline
@@ -459,6 +459,7 @@ private fun stateWord(tile: ShortcutTile): String =
     stringResource(
         when {
             tile.state == ShortcutState.Busy -> R.string.shortcut_busy
+            tile.state == ShortcutState.Starting -> R.string.shortcut_starting
             tile.warning != null -> R.string.shortcut_needs_you
             tile.kind == ShortcutKind.Action && tile.failed -> R.string.shortcut_didnt_work
             tile.state == ShortcutState.Unknown -> R.string.shortcut_unknown

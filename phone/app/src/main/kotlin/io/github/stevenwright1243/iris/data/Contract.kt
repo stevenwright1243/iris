@@ -221,6 +221,10 @@ enum class ShortcutState {
     @SerialName("busy")
     Busy,
 
+    /** An app running whose health address doesn't answer yet (an engine loading its model); a tap closes it. */
+    @SerialName("starting")
+    Starting,
+
     /** Sent for a switch the PC app can't tell; also what a state this version can't read becomes. */
     @SerialName("unknown")
     Unknown,

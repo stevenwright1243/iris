@@ -179,10 +179,27 @@ class ProjectsViewModel(
         if (tile == null || !tile.canTap) return
         val doing =
             when (tile.kind) {
-                ShortcutKind.Switch -> if (tile.state == ShortcutState.On) "off" else "on"
-                ShortcutKind.App -> if (tile.state == ShortcutState.On) null else "open"
-                ShortcutKind.Action -> "run"
-                ShortcutKind.Unknown -> return
+                ShortcutKind.Switch -> {
+                    if (tile.state == ShortcutState.On) "off" else "on"
+                }
+
+                ShortcutKind.App -> {
+                    if (tile.state == ShortcutState.On ||
+                        tile.state == ShortcutState.Starting
+                    ) {
+                        null
+                    } else {
+                        "open"
+                    }
+                }
+
+                ShortcutKind.Action -> {
+                    "run"
+                }
+
+                ShortcutKind.Unknown -> {
+                    return
+                }
             }
         when {
             doing == null -> _closing.value = tile

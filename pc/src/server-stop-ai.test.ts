@@ -1,17 +1,16 @@
 // Seam 1: the PC app's server, driven the way the phone app drives it. These
 // tests cover Stop AI (was Dump VRAM): one tap stops every AI engine in the
-// stack file and says what came back. The engines are tiny web servers made
-// here, answering as Basalt, llama.cpp and ComfyUI do. The setup is in
-// test-server.ts.
+// stack file and says what came back. The engines are tiny web servers
+// (`fakeEngine`), answering as Basalt, llama.cpp and ComfyUI do. The setup
+// is in test-server.ts.
 import fs from 'node:fs';
-import http from 'node:http';
-import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import {
   aProcess,
   example,
   fake,
+  fakeEngine,
   openLive,
   PHONE,
   polls,
@@ -23,27 +22,6 @@ import {
 } from './test-server';
 
 useServerHarness();
-
-// A made-up engine's web server: answers each path with what `answers` has
-// for it now (a test changes it as the engine's state changes), else 404.
-const servers: http.Server[] = [];
-const engineServer = async (answers: Record<string, unknown>) => {
-  const server = http.createServer((request, response) => {
-    const answer = answers[request.url ?? ''];
-    response.writeHead(answer === undefined ? 404 : 200, {
-      'content-type': 'application/json',
-    });
-    response.end(JSON.stringify(answer ?? {}));
-  });
-  servers.push(server);
-  await new Promise<void>((resolve) =>
-    server.listen(0, '127.0.0.1', () => resolve()),
-  );
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-};
-afterEach(() => {
-  for (const server of servers.splice(0)) server.close();
-});
 
 // An engine in the stack file, in a made-up folder, answering at `at`.
 const engine = (
@@ -79,9 +57,9 @@ const useStack = async (answers: {
   llama?: Record<string, unknown>;
   comfyui?: Record<string, unknown>;
 }) => {
-  const basalt = await engineServer(answers.basalt ?? {});
-  const llama = await engineServer(answers.llama ?? {});
-  const comfyui = await engineServer(answers.comfyui ?? {});
+  const basalt = await fakeEngine(answers.basalt ?? {});
+  const llama = await fakeEngine(answers.llama ?? {});
+  const comfyui = await fakeEngine(answers.comfyui ?? {});
   fs.writeFileSync(
     path.join(fake.folder, 'stack.json'),
     JSON.stringify({

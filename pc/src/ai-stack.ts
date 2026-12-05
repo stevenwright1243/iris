@@ -83,7 +83,7 @@ const shortcutOf = (
   entry: Record<string, unknown>,
   stackFolder: string,
 ): Shortcut | string => {
-  const { id, name, folder, start, stop, icon, running } = entry;
+  const { id, name, folder, start, stop, icon, running, health } = entry;
   if (!isText(id)) return 'no id';
   if (!isText(name)) return 'no name';
   if (!isText(folder)) return 'no folder';
@@ -98,6 +98,7 @@ const shortcutOf = (
     open: start,
     ...(isText(stop) && { close: stop }),
     processes,
+    ...(isObject(health) && isText(health.url) && { health: health.url }),
     ...(isText(icon) && { icon: path.resolve(stackFolder, icon) }),
   };
 };

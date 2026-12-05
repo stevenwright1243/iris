@@ -239,6 +239,22 @@ class ContractTest {
     }
 
     @Test
+    fun `reads an engine starting, and Stop AI asking first`() {
+        val starting = (ContractExamples.message("full-state-starting.json") as FullState).shortcuts.single()
+        assertEquals(ShortcutState.Starting, starting.state)
+        val stopAi = (ContractExamples.message("full-state-ask-first.json") as FullState).shortcuts.first()
+        assertEquals("llama.cpp CPU is answering and ComfyUI is rendering.", stopAi.askFirst)
+    }
+
+    @Test
+    fun `writes the graceful Stop AI as the example shows it`() {
+        assertEquals(
+            Json.parseToJsonElement(ContractExamples.text("shortcut-when-idle.json")),
+            Json.parseToJsonElement(encodePcCommand(ShortcutCommand("stop-ai", "runWhenIdle"))),
+        )
+    }
+
+    @Test
     fun `writes the shortcut command as the example shows it`() {
         assertEquals(
             Json.parseToJsonElement(ContractExamples.text("shortcut.json")),

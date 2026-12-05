@@ -57,7 +57,25 @@ export interface ShortcutTimings {
   checkMs: number;
   /** How long a check command may take before it counts as unknown. */
   checkTimeoutMs: number;
+  /** How often a starting app's health address is asked. */
+  healthMs: number;
 }
+
+// How long a health address may take to answer: it's on this PC, so one
+// slower than this is still loading.
+const HEALTH_TIMEOUT_MS = 2000;
+
+// Whether a health address answers, with a success, in time.
+const answers = async (url: string) => {
+  try {
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+};
 
 export interface Shortcuts {
   /** Each shortcut as the phone app sees it, from the latest process list. */
@@ -179,7 +197,7 @@ const iconFrom = async (icon: string, windows: WindowsPort) => {
 
 export const createShortcuts = (
   helpers: ShortcutHelpers,
-  { openWindowMs, checkMs, checkTimeoutMs }: ShortcutTimings,
+  { openWindowMs, checkMs, checkTimeoutMs, healthMs }: ShortcutTimings,
 ): Shortcuts => {
   const { windows, publish, lookNow, processes, logFile, logName } = helpers;
   // The shortcuts a tap is still busy with.
@@ -192,8 +210,12 @@ export const createShortcuts = (
   const checked = new Map<string, boolean | undefined>();
   // The icons made, as PNGs, by their tags.
   const icons = new Map<string, Promise<Buffer | undefined>>();
+  // The apps whose health address has answered since they were last seen
+  // running: running and not here, an app with one is starting.
+  const healthy = new Set<string>();
   let closed = false;
   let timer: NodeJS.Timeout | undefined;
+  let healthTimer: NodeJS.Timeout | undefined;
 
   const say = (shortcutId: string, ok: boolean, text: string) =>
     outcomes.set(shortcutId, { ok, text });
@@ -235,13 +257,20 @@ export const createShortcuts = (
       }
       case 'app': {
         const running = matching(shortcut, processes()).length > 0;
+        if (!running) {
+          healthy.delete(shortcut.id);
+        }
+        const up =
+          shortcut.health === undefined || healthy.has(shortcut.id)
+            ? 'on'
+            : 'starting';
         const since = opening.get(shortcut.id);
         if (since === undefined) {
-          return running ? 'on' : 'off';
+          return running ? up : 'off';
         }
         if (running) {
           opening.delete(shortcut.id);
-          return 'on';
+          return up;
         }
         if (Date.now() - since > openWindowMs) {
           opening.delete(shortcut.id);
@@ -332,7 +361,8 @@ export const createShortcuts = (
       return SHORTCUT_BUSY;
     }
     if (
-      (now === 'on' && (what === 'on' || what === 'open')) ||
+      ((now === 'on' || now === 'starting') &&
+        (what === 'on' || what === 'open')) ||
       (now === 'off' && (what === 'off' || what === 'close'))
     ) {
       return undefined;
@@ -518,10 +548,32 @@ export const createShortcuts = (
         }
       };
       void round();
+      // Asks each starting app's health address every `healthMs`, so it
+      // shows running soon after it's ready.
+      const askHealth = async () => {
+        const starting = shortcuts().filter(
+          (shortcut) => stateOf(shortcut) === 'starting',
+        );
+        const answered = await Promise.all(
+          starting.map((shortcut) =>
+            shortcut.kind === 'app' && shortcut.health
+              ? answers(shortcut.health)
+              : false,
+          ),
+        );
+        if (closed) return;
+        starting.forEach((shortcut, at) => {
+          if (answered[at]) healthy.add(shortcut.id);
+        });
+        if (answered.some(Boolean)) publish();
+        healthTimer = setTimeout(() => void askHealth(), healthMs);
+      };
+      void askHealth();
     },
     close: () => {
       closed = true;
       clearTimeout(timer);
+      clearTimeout(healthTimer);
     },
   };
 };

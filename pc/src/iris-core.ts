@@ -500,7 +500,13 @@ export const createIrisCore = (
         ),
       askBeforeStopAi: () => askBeforeStopping(aiWatch.working()),
     },
-    { openWindowMs, checkMs, checkTimeoutMs: CHECK_TIMEOUT_MS },
+    // A starting app's health is asked as often as the process list is read.
+    {
+      openWindowMs,
+      checkMs,
+      checkTimeoutMs: CHECK_TIMEOUT_MS,
+      healthMs: pollMs,
+    },
   );
   // Whether an engine of the stack is running, by the latest process list.
   const engineRunning = (engine: StackEngine) =>
