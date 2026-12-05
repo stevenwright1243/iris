@@ -2,6 +2,8 @@
 
 The planning doc is [getting-started.md](getting-started.md). Read its Status section first.
 
+**Hermit Purple is built here**, as the phone app's page (`phone/.../ui/picture/`, the PC app's `pc/src/picture*.ts` and `quadrant-apps.ts`): the old app, `C:\AI\hermit-purple`, is retired ([ADR 0004](docs/adr/0004-hermit-purple-lives-inside-iris.md)).
+
 ## The PC app: `pc/`
 
 Electron Forge + Vite + TypeScript, set up like Hermit Purple's (`C:\AI\hermit-purple`). Run these in `pc/`:

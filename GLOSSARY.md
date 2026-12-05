@@ -79,7 +79,7 @@ The PC's screen (the LG, or part of it) and the PC's sound, as the phone app sho
 _Avoid_: stream (on its own), video, cast
 
 **Hermit Purple (the page)**:
-The phone app's page that shows the picture and drives the PC, opened from its row under T3 Code's on the main screen (the user's name for it since 2026-12-04; called the Picture page before, and `ui/picture` in the code). It takes its name from the older separate Hermit Purple app it replaces; elsewhere in these docs, Hermit Purple on its own means that app.
+The phone app's page that shows the picture and drives the PC, opened from its row on the main screen (the user's name for it since 2026-12-04; called the Picture page before, and `ui/picture` in the code). A part of Iris, not a plugin, and the one Hermit Purple now: it replaced the older separate app, which is retired (ADR 0004). Hermit Purple on its own means this page; the other is "the old Hermit Purple app".
 _Avoid_: Picture page (in what the user sees)
 
 **View**:
