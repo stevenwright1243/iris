@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "code": "settleFailed",
+  "message": "T3 Code wouldn't settle the thread: Thread t-port is still running. Stop it before settling."
+}

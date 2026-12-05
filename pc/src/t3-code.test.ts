@@ -8,6 +8,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WebSocketServer } from 'ws';
 import { t3Code } from './t3-code';
 
 // What T3 Code's server answers with, cut down to three threads: one
@@ -309,5 +310,109 @@ describe('reading T3 Code’s threads', () => {
       problem:
         "T3 Code's answer about its threads isn't one this Iris can read. It may have been updated to something this Iris doesn't know.",
     });
+  });
+});
+
+describe('settling a T3 Code thread', () => {
+  // The made-up server's WebSocket (`/ws`), each request sent over it, and
+  // how it answers one, as T3 Code 0.1.13's code does.
+  let sockets: WebSocketServer;
+  let sent: { id: string }[];
+  let reply: (request: { id: string }) => unknown;
+
+  beforeEach(() => {
+    sent = [];
+    reply = (request) => ({
+      _tag: 'Exit',
+      requestId: request.id,
+      exit: { _tag: 'Success', value: { sequence: 7 } },
+    });
+    sockets = new WebSocketServer({ noServer: true });
+    server.on('upgrade', (request, socket, head) => {
+      const current = fs
+        .readFileSync(path.join(t3Folder, 'bin', 'token.txt'), 'utf8')
+        .trim();
+      if (
+        request.url !== '/ws?orchestrationProtocol=2' ||
+        request.headers.authorization !== `Bearer ${current}`
+      ) {
+        socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n');
+        return;
+      }
+      sockets.handleUpgrade(request, socket, head, (client) =>
+        client.on('message', (data) => {
+          const got = JSON.parse(String(data)) as { id: string };
+          sent.push(got);
+          // With a Pong first, as T3 Code sends every 20 s.
+          client.send(JSON.stringify([{ _tag: 'Pong' }, reply(got)]));
+        }),
+      );
+    });
+  });
+
+  afterEach(() => sockets.close());
+
+  it('sends T3 Code’s Settle with a short-lived pass that can', async () => {
+    expect(await t3Code().settleThread(t3Folder, 't-lag')).toEqual({
+      ok: true,
+    });
+    expect(sent).toEqual([
+      {
+        _tag: 'Request',
+        id: '1',
+        tag: 'orchestration.dispatchCommand',
+        payload: {
+          type: 'thread.settle',
+          commandId: expect.stringMatching(/^iris:[\w-]+$/),
+          threadId: 't-lag',
+        },
+        headers: [],
+      },
+    ]);
+    expect(asked()).toEqual([
+      'auth session issue --scope orchestration:operate --ttl 5m --label "Iris settle" --token-only',
+    ]);
+  });
+
+  it('says why when T3 Code won’t, in its words', async () => {
+    reply = (request) => ({
+      _tag: 'Exit',
+      requestId: request.id,
+      exit: {
+        _tag: 'Failure',
+        cause: {
+          _tag: 'Fail',
+          error: {
+            _tag: 'OrchestrationV2DispatchCommandError',
+            commandType: 'thread.settle',
+            message: 'Thread t-port is still running. Stop it before settling.',
+          },
+        },
+      },
+    });
+    expect(await t3Code().settleThread(t3Folder, 't-port')).toEqual({
+      ok: false,
+      problem:
+        "T3 Code wouldn't settle the thread: Thread t-port is still running. Stop it before settling.",
+    });
+  });
+
+  it('says so when T3 Code turns its pass down, or isn’t running', async () => {
+    // A command that hands out a pass the server doesn't take.
+    fs.writeFileSync(
+      path.join(t3Folder, 'bin', 't3.cmd'),
+      '@echo off\r\necho not-the-pass\r\n',
+    );
+    expect(await t3Code().settleThread(t3Folder, 't-lag')).toEqual({
+      ok: false,
+      problem:
+        "T3 Code turned down Iris's pass to settle the thread (HTTP 401).",
+    });
+    fs.rmSync(path.join(t3Folder, 'userdata', 'server-runtime.json'));
+    expect(await t3Code().settleThread(t3Folder, 't-lag')).toEqual({
+      ok: false,
+      problem: `T3 Code isn't running on the PC (Iris looks for it in ${t3Folder}).`,
+    });
+    expect(sent).toEqual([]);
   });
 });

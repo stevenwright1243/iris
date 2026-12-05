@@ -168,6 +168,12 @@ export interface IrisCore {
    */
   setThreadWatch(on: boolean): Answer;
   /**
+   * Settles a thread in T3 Code (the user's Settle on the phone), then
+   * reads T3 Code's threads again. Answers with the full state once T3 Code
+   * has settled it, or with why not (T3 Code's own words when it refused).
+   */
+  settleThread(threadId: string): Promise<Answer>;
+  /**
    * Each quadrant's app. The first time, with none saved, they're copied
    * from Hermit Purple's settings (only read) and saved, so it's once.
    */
@@ -937,6 +943,21 @@ export const createIrisCore = (
         void threadWatch.lookNow();
       }
       return answer;
+    },
+    settleThread: async (threadId) => {
+      const settled = await windows.settleThread(settings.t3Folder, threadId);
+      if (!settled.ok) {
+        return {
+          ok: false,
+          error: {
+            type: 'error',
+            code: 'settleFailed',
+            message: settled.problem,
+          },
+        };
+      }
+      void threadWatch.lookNow();
+      return { ok: true, state };
     },
     quadrantApps: () => pick('quadrantApps'),
     setQuadrantApp: (quadrant, app) => {

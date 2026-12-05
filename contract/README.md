@@ -35,7 +35,7 @@ never send an `Origin`.
   which a phone app adds as `?v=<tag>` so a changed icon is fetched again.
 - `/live` (WebSocket): sends the full state as soon as it opens, and again
   every time it changes. Whole states, not differences.
-- `POST /commands`: a command as JSON (`shortcut.json`, `set-thread-watch.json`, `start.json`, `stop.json`,
+- `POST /commands`: a command as JSON (`shortcut.json`, `set-thread-watch.json`, `settle-thread.json`, `start.json`, `stop.json`,
   `add-project.json`, `add-project-folder.json`, `remove-project-folder.json`,
   `edit-project.json`, `reorder-projects.json`, `remove-project.json`,
   `hide-folder.json`, `show-folder.json`, `scan.json`, `list-folder.json`). Answered with the new full state (HTTP 200), which every open
@@ -53,7 +53,9 @@ never send an `Origin`.
   409 `settingsBusy` (the settings file is mid-edit on the PC), 500
   `saveFailed` (the settings couldn't be saved, or a list in them was
   edited into something else), 404 `unknownShortcut`, 409 `shortcutBusy`
-  (a tap on a shortcut still busy with the last one). Stop answers at once
+  (a tap on a shortcut still busy with the last one), 409 `settleFailed`
+  (T3 Code wouldn't settle the thread, or couldn't be asked; its own words
+  when it said why). Stop answers at once
   with the project stopping; it shows stopped once it's gone.
 
 ## The picture: `/picture`
@@ -370,6 +372,11 @@ size, and the viewer's clicks and keys travel over the WebSocket.
 - `set-thread-watch.json`: turns the thread watch on or off (kept in the PC
   app's `threadWatch` setting). Asking for what already is changes nothing.
   Answered at once with the full state, before T3 Code has been read.
+- `settle-thread.json`: settles a thread in T3 Code, by its id, as T3
+  Code's own Settle does (the phone's long press on a thread). Answered
+  once T3 Code has, with the full state (T3 Code's threads are then read
+  again); or with `settle-failed.json`: T3 Code refuses a thread still
+  running, waiting on the user, or with a message queued.
 - `full-state-newer-version.json`: a full state from a PC app with a newer
   protocol version (`2`), which a phone app built for `1` answers with
   "update needed".
@@ -412,5 +419,6 @@ size, and the viewer's clicks and keys travel over the WebSocket.
 - `bad-request.json`, `unknown-project.json`, `already-running.json`,
   `not-running.json`, `bad-command.json`, `bad-web-address.json`, `settings-busy.json`,
   `save-failed.json`, `unknown-shortcut.json`, `shortcut-busy.json`,
-  `wrong-for-shortcut.json`: the errors a command can be answered with.
+  `wrong-for-shortcut.json`, `settle-failed.json`: the errors a command can
+  be answered with.
 - `refused.json`: the answer to any device other than the allowed phone.

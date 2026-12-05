@@ -2,7 +2,7 @@ package io.github.stevenwright1243.iris.ui.projects
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,11 +52,22 @@ internal fun ThreadsBanner(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     onDismissThread: (key: String) -> Unit = {},
+    onSettleThread: (ThreadItem) -> Unit = {},
     initiallyOpen: Boolean = false,
 ) {
     // Open or not, kept across rotations (`rememberSaveable`); closed at
     // first, but for previews.
     var open by rememberSaveable { mutableStateOf(initiallyOpen) }
+    // The thread long-pressed, by its key, whose Settle waits for a yes;
+    // null when none does. (`?.let`: the dialog only while one does, and
+    // only while it's still listed.)
+    var settling by rememberSaveable { mutableStateOf<String?>(null) }
+    card.threads.find { it.key == settling }?.let { thread ->
+        SettleDialog(thread) { settle ->
+            settling = null
+            if (settle) onSettleThread(thread)
+        }
+    }
     val off = card.look == ThreadsCardLook.Off
     val logo = painterResource(R.drawable.t3_logo)
     BannerRow(
@@ -87,22 +100,63 @@ internal fun ThreadsBanner(
         }
         // `key`: each line's swipe stays with its thread as others go.
         for (thread in card.threads) {
-            key(thread.key) { ThreadLine(thread, onOpenThread, onDismissThread) }
+            key(thread.key) {
+                ThreadLine(thread, onOpenThread, onDismissThread, onLongPress = { settling = thread.key })
+            }
         }
     }
+}
+
+// Asks before settling a thread in T3 Code (it's put away there, not just
+// here); or, for one still working or waiting on the user, which T3 Code
+// won't settle, says so.
+@Composable
+private fun SettleDialog(
+    thread: ThreadItem,
+    onAnswer: (settle: Boolean) -> Unit,
+) {
+    val canSettle = thread.kind == ThreadItemKind.Finished || thread.kind == ThreadItemKind.Failed
+    AlertDialog(
+        onDismissRequest = { onAnswer(false) },
+        title = { Text(stringResource(if (canSettle) R.string.t3_settle_title else R.string.t3_settle_cant_title)) },
+        text = {
+            Text(
+                if (canSettle) {
+                    stringResource(R.string.t3_settle_text, thread.title)
+                } else {
+                    stringResource(R.string.t3_settle_cant_text, thread.title)
+                },
+            )
+        },
+        confirmButton = {
+            if (canSettle) {
+                TextButton(onClick = { onAnswer(true) }) { Text(stringResource(R.string.t3_settle)) }
+            } else {
+                TextButton(onClick = { onAnswer(false) }) { Text(stringResource(R.string.ok)) }
+            }
+        },
+        dismissButton =
+            if (canSettle) {
+                { TextButton(onClick = { onAnswer(false) }) { Text(stringResource(R.string.cancel)) } }
+            } else {
+                null
+            },
+    )
 }
 
 // One thread in the dropdown: how it stands, its title, and its project
 // under it. Tapping it opens it in T3 Code's app; one with no page to open
 // can't be tapped. Those that finished or failed are greyer than those
-// still going. Swiped right (or TalkBack's Dismiss action), it goes.
+// still going. Swiped right (or TalkBack's Dismiss action), it goes; long
+// pressed, it offers T3 Code's Settle.
 @Composable
 private fun ThreadLine(
     thread: ThreadItem,
     onOpenThread: (link: String) -> Unit,
     onDismiss: (key: String) -> Unit,
+    onLongPress: () -> Unit,
 ) {
-    val settled = thread.kind == ThreadItemKind.Finished || thread.kind == ThreadItemKind.Failed
+    val stopped = thread.kind == ThreadItemKind.Finished || thread.kind == ThreadItemKind.Failed
     val dismissLabel = stringResource(R.string.t3_thread_dismiss)
     // Swiping right only, so a swipe left by mistake does nothing.
     SwipeToDismissBox(
@@ -121,7 +175,7 @@ private fun ThreadLine(
                         },
                     )
             },
-    ) { ThreadLineContent(thread, settled, onOpenThread) }
+    ) { ThreadLineContent(thread, stopped, onOpenThread, onLongPress) }
 }
 
 // What shows behind a line as it's swiped away: the word for what letting
@@ -144,8 +198,9 @@ private fun DismissBackdrop(label: String) {
 @Composable
 private fun ThreadLineContent(
     thread: ThreadItem,
-    settled: Boolean,
+    stopped: Boolean,
     onOpenThread: (link: String) -> Unit,
+    onLongPress: () -> Unit,
 ) {
     Row(
         Modifier
@@ -153,9 +208,13 @@ private fun ThreadLineContent(
             // The band's colour, painted, so the backdrop is hidden until
             // the line slides off it. (Before `alpha`, so it isn't faded.)
             .background(BAND)
-            .clickable(enabled = thread.link != null) { thread.link?.let(onOpenThread) }
+            // A tap and a long press; a tap does nothing with no page.
+            .combinedClickable(
+                onLongClickLabel = stringResource(R.string.t3_settle),
+                onLongClick = onLongPress,
+            ) { thread.link?.let(onOpenThread) }
             .padding(horizontal = 16.dp, vertical = 10.dp)
-            .alpha(if (settled) 0.7f else 1f),
+            .alpha(if (stopped) 0.7f else 1f),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

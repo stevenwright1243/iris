@@ -220,6 +220,14 @@ class ContractTest {
     }
 
     @Test
+    fun `writes the settle command as the example shows it`() {
+        assertEquals(
+            Json.parseToJsonElement(ContractExamples.text("settle-thread.json")),
+            Json.parseToJsonElement(encodePcCommand(SettleThreadCommand("t-lag"))),
+        )
+    }
+
+    @Test
     fun `reads a shortcut kind or state it doesn't know, from a newer PC app, as unknown`() {
         val newer =
             ContractExamples
@@ -320,6 +328,7 @@ class ContractTest {
                 "unknownShortcut",
                 "shortcutBusy",
                 "badCommand",
+                "settleFailed",
             ),
             listOf(
                 "bad-request.json",
@@ -332,6 +341,7 @@ class ContractTest {
                 "unknown-shortcut.json",
                 "shortcut-busy.json",
                 "wrong-for-shortcut.json",
+                "settle-failed.json",
             ).map {
                 (ContractExamples.message(it) as PcError).code
             },

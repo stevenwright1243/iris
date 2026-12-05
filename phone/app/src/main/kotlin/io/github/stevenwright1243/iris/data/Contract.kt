@@ -380,6 +380,13 @@ data class SetThreadWatchCommand(
     val on: Boolean,
 ) : PcCommand
 
+/** Settle a thread in T3 Code, by its id, as T3 Code's own Settle does. */
+@Serializable
+@SerialName("settleThread")
+data class SettleThreadCommand(
+    val threadId: String,
+) : PcCommand
+
 /** Start a project, by its id. */
 @Serializable
 @SerialName("start")

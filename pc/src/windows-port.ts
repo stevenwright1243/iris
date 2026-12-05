@@ -108,6 +108,9 @@ export type ThreadsRead =
   | { ok: true; threads: T3Thread[] }
   | { ok: false; problem: string };
 
+/** Whether T3 Code settled a thread, or why not, in words for the user. */
+export type ThreadSettled = { ok: true } | { ok: false; problem: string };
+
 export interface WindowsPort {
   /**
    * T3 Code's threads, across all its projects, read from the T3 Code
@@ -116,6 +119,13 @@ export interface WindowsPort {
    * rejects.
    */
   readThreads(t3Folder: string): Promise<ThreadsRead>;
+  /**
+   * Settles a thread in the T3 Code running on this PC (puts it away, as
+   * T3 Code's own Settle does), asking T3 Code for a pass that can, used
+   * once and short-lived. T3 Code refuses one still running or waiting on
+   * the user; why not comes back in words for the user. Never rejects.
+   */
+  settleThread(t3Folder: string, threadId: string): Promise<ThreadSettled>;
   /** Every process on the PC. Rejects if the list can't be read now. */
   listProcesses(): Promise<ProcessInfo[]>;
   /**

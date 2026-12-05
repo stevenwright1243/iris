@@ -114,6 +114,8 @@ const STATUS: Record<ErrorMessage['code'], number> = {
   saveFailed: 500,
   unknownShortcut: 404,
   shortcutBusy: 409,
+  // T3 Code refused (mostly: the thread is still going), or couldn't be asked.
+  settleFailed: 409,
   // Sent only on `/picture`, never as HTTP answers.
   pictureFailed: 500,
   lgResolutionFailed: 500,

@@ -141,6 +141,12 @@ interface PcLink {
 
     /** Asks the PC app to turn its watch on T3 Code's threads on or off. */
     suspend fun setThreadWatch(on: Boolean): CommandAnswer
+
+    /**
+     * Asks the PC app to settle a thread in T3 Code. Answered once T3 Code
+     * has, or with why not (T3 Code's own words when it refused).
+     */
+    suspend fun settleThread(threadId: String): CommandAnswer
 }
 
 /**
@@ -191,6 +197,8 @@ class RealPcLink(
     ) = send(ShortcutCommand(shortcutId, doing))
 
     override suspend fun setThreadWatch(on: Boolean) = send(SetThreadWatchCommand(on))
+
+    override suspend fun settleThread(threadId: String) = send(SettleThreadCommand(threadId))
 
     override suspend fun shortcutIcon(
         shortcutId: String,

@@ -797,6 +797,31 @@ class ThreadsCardViewModelTest {
         }
 
     @Test
+    fun `settles a thread in T3 Code, then takes it off the row and says so`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(on)
+            val lag = viewModel.threads()!!.threads.first { it.threadId == "t-lag" }
+            viewModel.settleThread(lag)
+            assertEquals(listOf("t-lag"), link.settled)
+            link.answer(CommandAnswer.Done(on))
+            assertEquals(false, viewModel.threads()!!.threads.any { it.threadId == "t-lag" })
+            assertEquals("Settled in T3 Code", viewModel.message.value)
+        }
+
+    @Test
+    fun `says why T3 Code wouldn't settle a thread, and keeps it listed`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(on)
+            val refused = ContractExamples.message("settle-failed.json") as PcError
+            viewModel.settleThread(viewModel.threads()!!.threads.first { it.threadId == "t-lag" })
+            link.answer(CommandAnswer.NotDone(refused.message))
+            assertEquals(true, viewModel.threads()!!.threads.any { it.threadId == "t-lag" })
+            assertEquals(refused.message, viewModel.message.value)
+        }
+
+    @Test
     fun `keeps what was swiped away while the threads can't be read`() =
         runTest {
             val viewModel = watchedViewModel()
@@ -978,6 +1003,14 @@ internal class FakePcLink : PcLink {
     }
 
     override suspend fun setThreadWatch(on: Boolean): CommandAnswer = error("not used here")
+
+    /** The threads asked to be settled, in order. */
+    val settled = mutableListOf<String>()
+
+    override suspend fun settleThread(threadId: String): CommandAnswer {
+        settled += threadId
+        return answer.await()
+    }
 
     /** The icons asked for, as `<id>?<tag>`; each answered with those bytes. */
     val iconsAsked = mutableListOf<String>()

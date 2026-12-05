@@ -51,6 +51,11 @@
     <string name="t3_threads_hide">Hide the threads</string>
     <string name="t3_no_threads">No threads working, waiting or finished lately.</string>
     <string name="t3_thread_dismiss">Dismiss</string>
+    <string name="t3_settle">Settle</string>
+    <string name="t3_settle_title">Settle this thread?</string>
+    <string name="t3_settle_text">“%1$s” is put away in T3 Code, as its own Settle does, and leaves this list.</string>
+    <string name="t3_settle_cant_title">Can\'t settle it yet</string>
+    <string name="t3_settle_cant_text">T3 Code only settles a thread once it has stopped, and “%1$s” is still working or waiting on you.</string>
     <string name="thread_badge_waiting">Waiting</string>
     <string name="thread_working">Working</string>
     <string name="project_heading">The project</string>
@@ -94,6 +99,7 @@
     <string name="remove_stopped">Iris stops listing it. Its folder and files stay on the PC.</string>
     <string name="remove_running">It\'s running now, and removing it won\'t stop it: stop it first if you want it stopped. Its folder and files stay on the PC.</string>
     <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
     <string name="pc_address">The PC\'s Tailscale name</string>
     <string name="pc_address_help">Its MagicDNS name, e.g. hyte.your-tailnet.ts.net (add :port if the PC app doesn\'t use 4870).</string>
     <string name="shortcut_needs_you">Needs you</string>

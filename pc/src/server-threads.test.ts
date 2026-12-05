@@ -372,3 +372,34 @@ describe('the thread watch', () => {
     expect(await threadWatchNow()).toEqual({ on: false });
   });
 });
+
+describe('settling a T3 Code thread from the phone', () => {
+  it('asks T3 Code to settle it, in the folder set, and answers with the full state', async () => {
+    writeSettings({
+      allowedPhone: PHONE,
+      projects: PROJECTS,
+      t3Folder: 'C:\\Iris-test\\t3',
+    });
+    await restart();
+    const { status, body } = await send(example('settle-thread.json'));
+    expect(status).toBe(200);
+    expect((body as FullState).type).toBe('fullState');
+    expect(fake.settles).toEqual([
+      { t3Folder: 'C:\\Iris-test\\t3', threadId: 't-lag' },
+    ]);
+  });
+
+  it('says why when T3 Code won’t, in its own words', async () => {
+    const refused = example('settle-failed.json') as { message: string };
+    fake.settled = { ok: false, problem: refused.message };
+    const { status, body } = await send(example('settle-thread.json'));
+    expect(status).toBe(409);
+    expect(body).toEqual(example('settle-failed.json'));
+  });
+
+  it('refuses a command with no thread', async () => {
+    const { status } = await send({ type: 'settleThread', threadId: '' });
+    expect(status).toBe(400);
+    expect(fake.settles).toEqual([]);
+  });
+});

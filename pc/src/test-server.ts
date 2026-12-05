@@ -41,6 +41,7 @@ import type {
   TailnetDevice,
   TailnetPeer,
   MediaSession,
+  ThreadSettled,
   ThreadsRead,
   WindowMove,
   WindowsPort,
@@ -242,6 +243,10 @@ interface Fake {
   toViewer: ((message: PictureFromPc) => void) | undefined;
   // The T3 Code folder each read of the threads was asked for.
   threadReads: string[];
+  // What T3 Code answers a Settle with, and each thread it was asked to
+  // settle, with its folder.
+  settled: ThreadSettled;
+  settles: { t3Folder: string; threadId: string }[];
   // The LG's place on the desktop in real pixels; undefined: no monitor.
   lg: PixelRect | undefined;
   // What the fake port was asked to do with the mouse and keyboard, in order.
@@ -357,6 +362,8 @@ const freshFake = (): Fake => ({
   iconRequests: [],
   threads: { ok: true, threads: [] },
   threadReads: [],
+  settled: { ok: true },
+  settles: [],
   picture: [],
   toViewer: undefined,
   // An LG of 5120 x 2160 to the right of a 2560-wide main monitor.
@@ -461,6 +468,10 @@ const windows: WindowsPort = {
   iconPng: async (file, index, size) => {
     fake.iconRequests.push({ file, index, size });
     return Buffer.from(`icon ${index} of ${file}`);
+  },
+  settleThread: async (t3Folder, threadId) => {
+    fake.settles.push({ t3Folder, threadId });
+    return fake.settled;
   },
   readThreads: async (t3Folder) => {
     fake.threadReads.push(t3Folder);

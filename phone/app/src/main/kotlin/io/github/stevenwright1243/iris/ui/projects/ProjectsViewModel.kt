@@ -118,6 +118,26 @@ class ProjectsViewModel(
     }
 
     /**
+     * Settles a thread in T3 Code (the long press's Settle): once T3 Code
+     * has, it leaves T3 Code's row as a swipe takes it, and says so; or
+     * says why not.
+     */
+    fun settleThread(thread: ThreadItem) {
+        viewModelScope.launch {
+            when (val answer = pcLink.settleThread(thread.threadId)) {
+                is CommandAnswer.NotDone -> {
+                    _message.value = answer.message
+                }
+
+                is CommandAnswer.Done -> {
+                    dismissStore.dismiss(thread.key)
+                    _message.value = SETTLED
+                }
+            }
+        }
+    }
+
+    /**
      * Taps a shortcut: a switch turns to the other state (on, when it can't
      * be told), an app opens, or asks first to close ([closing]), an action
      * runs. Nothing while it's busy, or the PC is out of reach.
@@ -502,6 +522,7 @@ class ProjectsViewModel(
         const val NO_BROWSER = "There's no web browser on this phone to open the page in."
         const val CANT_READ_THREADS = "Can't read T3 threads"
         const val THREADS_OFF = "Thread watch off · tap to turn it on"
+        const val SETTLED = "Settled in T3 Code"
         const val LG_OFF = "LG off"
 
         // The most threads that finished or failed the T3 row lists.

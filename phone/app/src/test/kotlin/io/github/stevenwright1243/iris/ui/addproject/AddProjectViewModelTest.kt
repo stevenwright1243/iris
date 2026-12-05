@@ -288,4 +288,6 @@ private class FakePcLink : PcLink {
     ): ByteArray = error("not used here")
 
     override suspend fun setThreadWatch(on: Boolean): CommandAnswer = error("not used here")
+
+    override suspend fun settleThread(threadId: String): CommandAnswer = error("not used here")
 }

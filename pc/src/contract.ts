@@ -366,10 +366,22 @@ export interface SetThreadWatchCommand {
   on: boolean;
 }
 
+/**
+ * Settle a thread in T3 Code (`POST /commands`), as T3 Code's own Settle
+ * does. Answered with the full state once T3 Code has, or with a
+ * `settleFailed` error saying why not (T3 Code refuses one still running
+ * or waiting on the user).
+ */
+export interface SettleThreadCommand {
+  type: 'settleThread';
+  threadId: string;
+}
+
 /** What the phone app can ask the PC app to do. */
 export type Command =
   | ShortcutCommand
   | SetThreadWatchCommand
+  | SettleThreadCommand
   | StartCommand
   | StopCommand
   | ScanCommand
@@ -398,7 +410,8 @@ export interface ErrorMessage {
     | 'unknownShortcut'
     | 'shortcutBusy'
     | 'pictureFailed'
-    | 'lgResolutionFailed';
+    | 'lgResolutionFailed'
+    | 'settleFailed';
   message: string;
 }
 

@@ -207,6 +207,8 @@ private class FakePcLink : PcLink {
         return answer.await()
     }
 
+    override suspend fun settleThread(threadId: String): CommandAnswer = error("not used here")
+
     // Not used by these tests; `error(...)` fails a test that calls them.
     override suspend fun start(projectId: String): CommandAnswer = error("not used here")
 
