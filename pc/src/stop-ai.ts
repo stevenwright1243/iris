@@ -2,12 +2,12 @@
 // stops every AI engine in the stack file (never a front end) and gives back
 // what they held, GPU memory and RAM alike, saying how much came back.
 // Gracefully, each engine is stopped once it's idle instead of at once.
-import type { StackEngine } from './ai-stack';
 import { inWords, isEngineWorking } from './ai-watch';
 import type { Shortcut } from './settings';
+import type { StackEngine } from './stack-file';
 import type { MemoryUse } from './windows-port';
 
-/** What Stop AI needs from the rest of Iris core. */
+/** What Stop AI needs from the AI stack (`ai-stack.ts`), which runs it. */
 export interface StopAiHelpers {
   /** The stack file's engines, as last read. */
   engines(): readonly StackEngine[];

@@ -17,8 +17,22 @@ import {
   type ShortcutState,
 } from './contract';
 import { processesUnder, withWhatsBelow } from './running-rules';
-import type { Shortcut, ShortcutCheck } from './settings';
+import type { BuiltIn, Shortcut, ShortcutCheck } from './settings';
 import type { ProcessInfo, WindowsPort } from './windows-port';
+
+/**
+ * An action built into the PC app (a shortcut's `builtIn`), as its shortcut
+ * runs it.
+ */
+export interface BuiltInAction {
+  /**
+   * Does it, at once or (`whenIdle`) once nothing would be cut short;
+   * resolves with what it did, in words.
+   */
+  run(whenIdle: boolean): Promise<{ ok: boolean; text: string }>;
+  /** What it would cut short now, for the phone to ask about first. */
+  askFirst(): string | undefined;
+}
 
 /** What the shortcuts need from the rest of Iris core. */
 export interface ShortcutHelpers {
@@ -38,12 +52,10 @@ export interface ShortcutHelpers {
     processesOf: (list: readonly ProcessInfo[]) => ProcessInfo[],
   ): Promise<void>;
   /**
-   * Stop AI, the built-in action: stops the AI engines, at once or each
-   * once idle (`gently`); resolves with what it did, in words.
+   * The built-in actions, by the name a shortcut gives (`builtIn`).
+   * `Record<A, B>`: an object with a `B` for every name in `A`.
    */
-  stopAi(gently: boolean): Promise<{ ok: boolean; text: string }>;
-  /** What Stop AI would cut short now, for the phone to ask about first. */
-  askBeforeStopAi(): string | undefined;
+  builtIns: Record<BuiltIn, BuiltInAction>;
   /** The full path of a shortcut's log file in the data folder. */
   logFile(shortcutId: string): string;
   /** The same as the user sees it: where it is in the data folder. */
@@ -414,8 +426,8 @@ export const createShortcuts = (
       case 'action':
         if ('builtIn' in shortcut) {
           busy.add(shortcut.id);
-          void helpers
-            .stopAi(what === 'runWhenIdle')
+          void helpers.builtIns[shortcut.builtIn]
+            .run(what === 'runWhenIdle')
             .then(({ ok, text }) => say(shortcut.id, ok, text))
             .catch((error: unknown) =>
               say(
@@ -497,7 +509,7 @@ export const createShortcuts = (
             : undefined;
         const askFirst =
           'builtIn' in shortcut && state !== 'busy'
-            ? helpers.askBeforeStopAi()
+            ? helpers.builtIns[shortcut.builtIn].askFirst()
             : undefined;
         return {
           id: shortcut.id,

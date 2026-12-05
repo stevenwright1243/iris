@@ -1,233 +1,152 @@
-// The AI stack file (part of Iris core): `C:\AI\ai-stack\stack.json`, the
-// user's AI engines and front ends, each listed once, in a repo of its own
-// that other projects read too (agreed 2026-12-04; .scratch/ai-stack/). Iris
-// only reads it: each engine, and each front end that is an app with a start
-// command, becomes an app shortcut on the phone.
+// The AI stack (part of Iris core): everything Iris knows of the user's AI
+// engines, behind one interface. It reads the stack file and follows it as
+// it changes (`stack-file.ts`), tells which engines run, asks them what
+// they're doing while a phone app is connected (`ai-watch.ts`), and stops
+// them (Stop AI, `stop-ai.ts`). Iris core holds this one module and gives
+// it the process list and a way to close an app.
 import fs from 'node:fs';
 import path from 'node:path';
-import { readSavedIfWhole } from './app-data';
-import { isObject, isText, type Shortcut } from './settings';
+import { askBeforeStopping, createAiWatch } from './ai-watch';
+import type { ResourcesInfo } from './contract';
+import { processesUnder } from './running-rules';
+import type { Shortcut } from './settings';
+import type { BuiltInAction } from './shortcuts';
+import { NO_STACK, readStack, withStack, type StackEngine } from './stack-file';
+import { stopAi, type StopAiTimings } from './stop-ai';
+import type { ProcessInfo, WindowsPort } from './windows-port';
 
-/**
- * How to ask an engine whether it's working on something now, by the kind
- * of answer its address gives (the stack file's `busy`).
- */
-export interface BusyCheck {
-  how: 'basalt-status' | 'llama-slots' | 'comfyui-queue';
-  url: string;
-}
-const BUSY_HOWS: readonly BusyCheck['how'][] = [
-  'basalt-status',
-  'llama-slots',
-  'comfyui-queue',
-];
-
-/**
- * How to ask a GPU engine what it holds on the card (the stack file's
- * `holdsGpu`): Basalt's models loaded (`/v1/models`), or the memory
- * ComfyUI's PyTorch holds (`/system_stats`).
- */
-export type GpuCheck =
-  | { how: 'basalt-models'; url: string }
-  | { how: 'comfyui'; url: string };
-
-/** An engine (not a front end): what Stop AI stops. */
-export interface StackEngine {
-  /** Its app shortcut: how it's told running, and closed. */
-  shortcut: Shortcut & { kind: 'app' };
-  /** Where it runs its models (the stack file's `device`). */
-  device: 'gpu' | 'cpu';
-  busy?: BusyCheck;
-  holdsGpu?: GpuCheck;
+/** What the AI stack needs from the rest of Iris core. */
+export interface AiStackHelpers {
+  windows: Pick<WindowsPort, 'memoryUse' | 'cpuPercent'>;
+  /** The latest process list. */
+  processes(): readonly ProcessInfo[];
+  /** Reads the process list again now. */
+  lookNow(): Promise<unknown>;
+  /** Stops an app as its tile's Close does; resolves once it's done. */
+  closeApp(shortcut: Shortcut & { kind: 'app' }): Promise<void>;
+  /** The Stop AI shortcut's id, if the user has one, for the phone's AI row. */
+  stopAiId(): string | undefined;
+  /** Works out the full state again and tells the listeners if it's new. */
+  publish(): void;
 }
 
-// A GPU engine's check of what it holds, if it has one Iris knows.
-const gpuCheckOf = (saved: unknown): { holdsGpu?: GpuCheck } => {
-  if (!isObject(saved)) return {};
-  if (saved.how === 'basalt-models' && isText(saved.url)) {
-    return { holdsGpu: { how: 'basalt-models', url: saved.url } };
-  }
-  if (saved.how === 'comfyui' && isText(saved.statsUrl)) {
-    return { holdsGpu: { how: 'comfyui', url: saved.statsUrl } };
-  }
-  return {};
-};
+export interface AiStackTimings {
+  /** How often the engines are asked, while a phone app is connected. */
+  lookMs: number;
+  /** How long the stack file is left to settle after a change. */
+  settleMs: number;
+  stopAi: StopAiTimings;
+}
 
-// What PyTorch holds in ComfyUI with no model loaded (1.1 GB seen,
-// 2026-12-04), and a little over: more than this is models.
-const COMFY_EMPTY_BYTES = 2 * 1024 ** 3;
+export interface AiStack {
+  /**
+   * The hand-written shortcuts with the stack's engines and apps: a stack
+   * entry with the id of a hand-written one takes its place; the others go
+   * after.
+   */
+  shortcutsWith(handWritten: readonly Shortcut[]): Shortcut[];
+  /** What the AI holds, by the last look; none while unwatched or no stack. */
+  resources(): ResourcesInfo | undefined;
+  /** Stop AI, for the shortcut that runs it. */
+  stopAi: BuiltInAction;
+  /**
+   * A phone app is connected: the engines are asked now, then every
+   * `lookMs`, until every caller has called the function it got back.
+   */
+  want(): () => void;
+  close(): void;
+}
 
 /**
- * What a GPU engine holds on the card, in words, from its check's answer;
- * undefined when nothing (or no answer).
+ * The AI stack over the stack file at `stackFile` (none: no engines, and
+ * nothing to stop).
  */
-export const heldOnGpu = (how: GpuCheck['how'], answer: unknown) => {
-  if (how === 'basalt-models') {
-    const models =
-      isObject(answer) && Array.isArray(answer.data) ? answer.data : [];
-    // `flatMap`: each model gives a list (empty, or its id), and the lists
-    // are joined into one.
-    const held = models.flatMap((model: unknown) => {
-      if (!isObject(model) || !isText(model.id) || !isObject(model.status)) {
-        return [];
+export const createAiStack = (
+  stackFile: string | undefined,
+  helpers: AiStackHelpers,
+  { lookMs, settleMs, stopAi: stopAiTimings }: AiStackTimings,
+): AiStack => {
+  // The stack file's engines and apps, as last read whole.
+  let stack = (stackFile && readStack(stackFile)) || NO_STACK;
+
+  // Says in the PC app's log which entries can't be used and why, once
+  // each time that changes.
+  const logProblems = (before: readonly string[]) => {
+    if (stack.unusable.join('\n') !== before.join('\n')) {
+      for (const line of stack.unusable) {
+        console.warn(`${stackFile}: ${line}`);
       }
-      const { value } = model.status;
-      return value === 'loaded'
-        ? [model.id]
-        : value === 'loading'
-          ? [`${model.id} (loading)`]
-          : [];
-    });
-    return held.length > 0 ? held.join(', ') : undefined;
-  }
-  const device =
-    isObject(answer) && Array.isArray(answer.devices)
-      ? answer.devices[0]
-      : undefined;
-  const bytes = isObject(device) ? device.torch_vram_total : undefined;
-  return typeof bytes === 'number' && bytes > COMFY_EMPTY_BYTES
-    ? `models, ${(bytes / 1024 ** 3).toFixed(1)} GB`
-    : undefined;
-};
-
-/** What Iris takes from the stack file. */
-export interface StackRead {
-  /** Its engines and apps, as app shortcuts, engines first, in its order. */
-  shortcuts: Shortcut[];
-  engines: StackEngine[];
-  /** A line for each entry it can't use: which one, and why. */
-  unusable: string[];
-}
-
-/** No stack file (none named, or none there): nothing from it. */
-export const NO_STACK: StackRead = { shortcuts: [], engines: [], unusable: [] };
-
-// An engine's busy check, if it has one Iris knows how to ask.
-const busyOf = (saved: unknown): { busy?: BusyCheck } =>
-  isObject(saved) &&
-  BUSY_HOWS.includes(saved.how as BusyCheck['how']) &&
-  isText(saved.url)
-    ? { busy: { how: saved.how as BusyCheck['how'], url: saved.url } }
-    : {};
-
-/**
- * Whether an engine is working, from its busy address's answer: Basalt's
- * `/status` (busy, or something queued), llama.cpp's `/slots` (a slot
- * processing), ComfyUI's `/queue` (a job running or waiting).
- */
-export const isWorking = (how: BusyCheck['how'], answer: unknown) => {
-  switch (how) {
-    case 'basalt-status':
-      return (
-        isObject(answer) &&
-        (answer.busy === true ||
-          (typeof answer.queued === 'number' && answer.queued > 0))
-      );
-    case 'llama-slots':
-      return (
-        Array.isArray(answer) &&
-        answer.some((slot) => isObject(slot) && slot.is_processing === true)
-      );
-    case 'comfyui-queue':
-      return (
-        isObject(answer) &&
-        [answer.queue_running, answer.queue_pending].some(
-          (list) => Array.isArray(list) && list.length > 0,
-        )
-      );
-  }
-};
-
-// One entry as an app shortcut, or (as text) why it can't be one. An icon
-// named by a relative path is in the stack's own folder (`icons/`).
-const shortcutOf = (
-  entry: Record<string, unknown>,
-  stackFolder: string,
-): Shortcut | string => {
-  const { id, name, folder, start, stop, icon, running, health } = entry;
-  if (!isText(id)) return 'no id';
-  if (!isText(name)) return 'no name';
-  if (!isText(folder)) return 'no folder';
-  if (!isText(start)) return 'no start command';
-  const processes =
-    isObject(running) && isText(running.processes) ? running.processes : folder;
-  return {
-    id,
-    name,
-    folder,
-    kind: 'app',
-    open: start,
-    ...(isText(stop) && { close: stop }),
-    processes,
-    ...(isObject(health) && isText(health.url) && { health: health.url }),
-    ...(isText(icon) && { icon: path.resolve(stackFolder, icon) }),
+    }
   };
-};
+  logProblems([]);
 
-/**
- * The stack file's engines and apps. A missing file gives none; one caught
- * mid-write, or not a stack file, gives undefined (keep the last read).
- * A planned entry, and a front end that isn't an app (an agent, a page),
- * is no shortcut and no problem either.
- */
-export const readStack = (file: string): StackRead | undefined => {
-  if (!fs.existsSync(file)) {
-    return NO_STACK;
-  }
-  const saved = readSavedIfWhole(file);
-  if (!saved) {
-    return undefined;
-  }
-  const entries = [
-    ...(Array.isArray(saved.engines) ? saved.engines : []),
-    ...(Array.isArray(saved.frontEnds)
-      ? saved.frontEnds.filter(
-          (each: unknown) => isObject(each) && each.kind === 'app',
-        )
-      : []),
-  ];
-  const engineCount = Array.isArray(saved.engines) ? saved.engines.length : 0;
-  const read: StackRead = { shortcuts: [], engines: [], unusable: [] };
-  entries.forEach((entry: unknown, index) => {
-    if (!isObject(entry) || entry.planned === true) {
-      return;
+  // Watches the stack file's folder rather than the file (git and editors
+  // replace the file, which a watch on the file itself would lose track
+  // of), reading it again once it settles; one caught mid-write keeps the
+  // last read. If the folder can't be watched, changes are read at the next
+  // start instead.
+  let settle: NodeJS.Timeout | undefined;
+  let watcher: fs.FSWatcher | undefined;
+  const reread = () => {
+    const latest = stackFile && readStack(stackFile);
+    if (latest) {
+      const before = stack.unusable;
+      stack = latest;
+      logProblems(before);
+      helpers.publish();
     }
-    const made = shortcutOf(entry, path.dirname(file));
-    if (typeof made === 'string') {
-      const which = isText(entry.id) ? `"${entry.id}"` : `${index + 1}`;
-      read.unusable.push(`entry ${which} can't be used: ${made}`);
-    } else if (read.shortcuts.some(({ id }) => id === made.id)) {
-      read.unusable.push(
-        `entry "${made.id}" has the same id as an earlier one`,
-      );
-    } else {
-      read.shortcuts.push(made);
-      if (index < engineCount && made.kind === 'app') {
-        read.engines.push({
-          shortcut: made,
-          device: entry.device === 'cpu' ? 'cpu' : 'gpu',
-          ...busyOf(entry.busy),
-          ...gpuCheckOf(entry.holdsGpu),
-        });
-      }
+  };
+  if (stackFile) {
+    try {
+      watcher = fs.watch(path.dirname(stackFile), (_event, name) => {
+        if (name === path.basename(stackFile)) {
+          clearTimeout(settle);
+          settle = setTimeout(reread, settleMs);
+        }
+      });
+    } catch (error) {
+      console.error(`Iris can't watch ${stackFile} for changes:`, error);
     }
-  });
-  return read;
-};
+  }
 
-/**
- * The hand-written shortcuts with the stack's: a stack entry with the id of
- * a hand-written one takes its place; the others go after.
- */
-export const withStack = (
-  handWritten: readonly Shortcut[],
-  stack: StackRead,
-): Shortcut[] => {
-  const byId = new Map(stack.shortcuts.map((each) => [each.id, each]));
-  return [
-    ...handWritten.map((each) => byId.get(each.id) ?? each),
-    ...stack.shortcuts.filter(
-      ({ id }) => !handWritten.some((each) => each.id === id),
-    ),
-  ];
+  // An engine's processes, by the latest process list (none: not running).
+  const processesOf = (engine: StackEngine) =>
+    processesUnder(engine.shortcut.processes, helpers.processes());
+
+  const watch = createAiWatch(
+    {
+      windows: helpers.windows,
+      engines: () => stack.engines,
+      processesOf,
+      stopAiId: helpers.stopAiId,
+      publish: helpers.publish,
+    },
+    lookMs,
+  );
+
+  return {
+    shortcutsWith: (handWritten) => withStack(handWritten, stack),
+    resources: watch.resources,
+    stopAi: {
+      run: (whenIdle) =>
+        stopAi(
+          {
+            engines: () => stack.engines,
+            isRunning: (engine) => processesOf(engine).length > 0,
+            closeApp: helpers.closeApp,
+            lookNow: helpers.lookNow,
+            memoryUse: () => helpers.windows.memoryUse(),
+          },
+          whenIdle,
+          stopAiTimings,
+        ),
+      askFirst: () => askBeforeStopping(watch.working()),
+    },
+    want: watch.want,
+    close: () => {
+      watch.close();
+      clearTimeout(settle);
+      watcher?.close();
+    },
+  };
 };

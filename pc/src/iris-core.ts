@@ -30,10 +30,8 @@ import {
   type ShortcutInfo,
   type ThreadWatchInfo,
 } from './contract';
-import { NO_STACK, readStack, withStack, type StackEngine } from './ai-stack';
-import { askBeforeStopping, createAiWatch } from './ai-watch';
-import { processesUnder } from './running-rules';
-import { stopAi, type StopAiTimings } from './stop-ai';
+import { createAiStack } from './ai-stack';
+import type { StopAiTimings } from './stop-ai';
 import { createShortcuts } from './shortcuts';
 import type { VoiceChannelSeen } from './discord';
 import { createPcStatus } from './pc-status';
@@ -459,10 +457,8 @@ export const createIrisCore = (
   }: IrisCoreOptions = {},
 ): IrisCore => {
   let settings = readSettings(folder);
-  // The stack file's engines and apps, as last read whole.
-  let stack = (stackFile && readStack(stackFile)) || NO_STACK;
-  // Every shortcut: the hand-written ones, with the stack's.
-  const allShortcuts = () => withStack(settings.shortcuts, stack);
+  // Every shortcut: the hand-written ones, with the AI stack's.
+  const allShortcuts = () => aiStack.shortcutsWith(settings.shortcuts);
   // Until the first look, nothing counts as running.
   let processes: readonly ProcessInfo[] = [];
   const launches = createLaunches(startWindowMs, logName);
@@ -475,8 +471,25 @@ export const createIrisCore = (
     }
     return all;
   };
-  // The shortcuts' states and taps. (The helpers are arrows, as what they
-  // call is set up further down.)
+  // The AI stack: the stack file's engines and apps, what they hold, and
+  // Stop AI. (Here and below, the helpers are arrows, as what they call is
+  // set up further down.)
+  const aiStack = createAiStack(
+    stackFile,
+    {
+      windows,
+      processes: () => processes,
+      lookNow: () => readProcesses(),
+      closeApp: (shortcut) => shortcuts.closeApp(shortcut),
+      stopAiId: () =>
+        settings.shortcuts.find(
+          (each) => 'builtIn' in each && each.builtIn === 'stopAi',
+        )?.id,
+      publish: () => publish(),
+    },
+    { lookMs: pcStatusMs, settleMs: SETTLE_MS, stopAi: stopAiTimings },
+  );
+  // The shortcuts' states and taps.
   const shortcuts = createShortcuts(
     {
       windows,
@@ -486,19 +499,7 @@ export const createIrisCore = (
       closeProcesses: (name, processesOf) => closeProcesses(name, processesOf),
       logFile: (shortcutId) => path.join(folder, shortcutLogName(shortcutId)),
       logName: shortcutLogName,
-      stopAi: (gently) =>
-        stopAi(
-          {
-            engines: () => stack.engines,
-            isRunning: engineRunning,
-            closeApp: (shortcut) => shortcuts.closeApp(shortcut),
-            lookNow: () => readProcesses(),
-            memoryUse: () => windows.memoryUse(),
-          },
-          gently,
-          stopAiTimings,
-        ),
-      askBeforeStopAi: () => askBeforeStopping(aiWatch.working()),
+      builtIns: { stopAi: aiStack.stopAi },
     },
     // A starting app's health is asked as often as the process list is read.
     {
@@ -507,26 +508,6 @@ export const createIrisCore = (
       checkTimeoutMs: CHECK_TIMEOUT_MS,
       healthMs: pollMs,
     },
-  );
-  // An engine of the stack's processes, and whether it's running, by the
-  // latest process list.
-  const engineProcesses = (engine: StackEngine) =>
-    processesUnder(engine.shortcut.processes, processes);
-  const engineRunning = (engine: StackEngine) =>
-    engineProcesses(engine).length > 0;
-  // The AI at work and what it holds, read while a phone app is connected.
-  const aiWatch = createAiWatch(
-    {
-      windows,
-      engines: () => stack.engines,
-      processesOf: engineProcesses,
-      stopAiId: () =>
-        settings.shortcuts.find(
-          (each) => 'builtIn' in each && each.builtIn === 'stopAi',
-        )?.id,
-      publish: () => publish(),
-    },
-    pcStatusMs,
   );
   // The thread watch: what it has read of T3 Code's threads.
   const threadWatch = createThreadWatch(
@@ -573,7 +554,7 @@ export const createIrisCore = (
       ...stateOf(settings, statuses(), infos, threadWatch.info()),
       ...lgOf(settings, infos),
       ...pcStatus.info(),
-      ...(aiWatch.resources() && { resources: aiWatch.resources() }),
+      ...(aiStack.resources() && { resources: aiStack.resources() }),
     };
   };
   let state = fullStateNow();
@@ -688,41 +669,6 @@ export const createIrisCore = (
     });
   } catch (error) {
     console.error(`Iris can't watch ${folder} for changes:`, error);
-  }
-
-  // Watches the stack file's folder the same way (git and editors replace
-  // the file), reading it again once it settles; one caught mid-write keeps
-  // the last read. Without a stack folder, none is read.
-  let stackSettle: NodeJS.Timeout | undefined;
-  let stackWatcher: fs.FSWatcher | undefined;
-  const logStackProblems = (before: readonly string[]) => {
-    if (stack.unusable.join('\n') !== before.join('\n')) {
-      for (const line of stack.unusable) {
-        console.warn(`${stackFile}: ${line}`);
-      }
-    }
-  };
-  logStackProblems([]);
-  const rereadStack = () => {
-    const latest = stackFile && readStack(stackFile);
-    if (latest) {
-      const before = stack.unusable;
-      stack = latest;
-      logStackProblems(before);
-      publish();
-    }
-  };
-  if (stackFile) {
-    try {
-      stackWatcher = fs.watch(path.dirname(stackFile), (_event, name) => {
-        if (name === path.basename(stackFile)) {
-          clearTimeout(stackSettle);
-          stackSettle = setTimeout(rereadStack, SETTLE_MS);
-        }
-      });
-    } catch (error) {
-      console.error(`Iris can't watch ${stackFile} for changes:`, error);
-    }
   }
 
   // Looks at the process list now, then again `pollMs` after each look
@@ -858,7 +804,7 @@ export const createIrisCore = (
     fullState: () => state,
     watchPc: () => {
       const stopPc = pcStatus.want();
-      const stopAiWatch = aiWatch.want();
+      const stopAiWatch = aiStack.want();
       return () => {
         stopPc();
         stopAiWatch();
@@ -1109,12 +1055,10 @@ export const createIrisCore = (
       shortcuts.close();
       threadWatch.close();
       pcStatus.close();
-      aiWatch.close();
+      aiStack.close();
       clearTimeout(settle);
-      clearTimeout(stackSettle);
       clearTimeout(poll);
       watcher?.close();
-      stackWatcher?.close();
     },
   };
 };

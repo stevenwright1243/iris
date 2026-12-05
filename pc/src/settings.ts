@@ -113,8 +113,11 @@ export type Shortcut = ShortcutBase &
     | { kind: 'action'; run: string }
     // Built into the PC app rather than a command: Stop AI stops every AI
     // engine in the stack file (the user's ask, 2026-12-05).
-    | { kind: 'action'; builtIn: 'stopAi' }
+    | { kind: 'action'; builtIn: BuiltIn }
   );
+
+/** The actions built into the PC app, by the name a shortcut gives. */
+export type BuiltIn = 'stopAi';
 
 /** The one device let in: the user's phone, as Tailscale names it. */
 export interface AllowedPhone {

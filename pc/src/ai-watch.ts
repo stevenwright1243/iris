@@ -9,12 +9,12 @@ import {
   isWorking,
   type GpuCheck,
   type StackEngine,
-} from './ai-stack';
+} from './stack-file';
 import type { EngineUse, ResourcesInfo } from './contract';
 import { createWatchLoop } from './watch-loop';
 import type { ProcessInfo, WindowsPort } from './windows-port';
 
-/** What the watch needs from the rest of Iris core. */
+/** What the watch needs from the AI stack (`ai-stack.ts`), which makes it. */
 export interface AiWatchHelpers {
   windows: Pick<WindowsPort, 'memoryUse' | 'cpuPercent'>;
   /** The stack file's engines, as last read. */
