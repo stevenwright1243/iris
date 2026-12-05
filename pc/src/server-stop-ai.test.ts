@@ -71,7 +71,10 @@ const useStack = async (answers: {
           'Basalt',
           basalt,
           { how: 'basalt-status', path: '/status' },
-          { stop: 'stop-basalt' },
+          {
+            stop: 'stop-basalt',
+            holdsGpu: { how: 'basalt-models', url: `${basalt}/v1/models` },
+          },
         ),
         engine(
           'llama-cpu',
@@ -80,10 +83,19 @@ const useStack = async (answers: {
           { how: 'llama-slots', path: '/slots' },
           { device: 'cpu' },
         ),
-        engine('comfyui', 'ComfyUI', comfyui, {
-          how: 'comfyui-queue',
-          path: '/queue',
-        }),
+        engine(
+          'comfyui',
+          'ComfyUI',
+          comfyui,
+          { how: 'comfyui-queue', path: '/queue' },
+          {
+            holdsGpu: {
+              how: 'comfyui',
+              queueUrl: `${comfyui}/queue`,
+              statsUrl: `${comfyui}/system_stats`,
+            },
+          },
+        ),
       ],
       frontEnds: [
         {
@@ -234,6 +246,57 @@ it('gracefully, leaves an engine still working after the wait', async () => {
     text: expect.stringContaining('ComfyUI was still working after'),
   });
   expect(fake.kills.flat()).not.toContain(comfyProcess.id);
+});
+
+it('shows what the AI holds, while a phone watches', async () => {
+  const ready = { '/health': { status: 'ok' } };
+  await useStack({
+    basalt: {
+      ...ready,
+      '/status': { busy: false, queued: 0 },
+      '/v1/models': {
+        data: [
+          { id: 'qwen38-27b', status: { value: 'loaded' } },
+          { id: 'hemmingway-1', status: { value: 'unloaded' } },
+        ],
+      },
+    },
+    llama: { ...ready, '/slots': [{ id: 0, is_processing: true }] },
+    comfyui: {
+      ...ready,
+      '/queue': { queue_running: [[1, 'a-job']], queue_pending: [] },
+      // 17.2 GB held by PyTorch.
+      '/system_stats': { devices: [{ torch_vram_total: 18_468_359_782 }] },
+    },
+  });
+  fake.processes.push(
+    aProcess({ path: 'C:\\Iris-test\\basalt\\basalt.exe', memoryMiB: 2048 }),
+    aProcess({
+      path: 'C:\\Iris-test\\llama-cpu\\llama-server.exe',
+      memoryMiB: 50_000,
+    }),
+    aProcess({ path: 'C:\\Iris-test\\llama-cpu\\helper.exe', memoryMiB: 483 }),
+    aProcess({ path: 'C:\\Iris-test\\comfyui\\python.exe', memoryMiB: 4000 }),
+  );
+  fake.memory = {
+    ramUsedMiB: 81_920,
+    ramTotalMiB: 96_256,
+    gpuUsedMiB: 28_672,
+    gpuTotalMiB: 32_768,
+  };
+  fake.cpuPercent = 35;
+  // Nothing of it until a phone watches.
+  expect(await (await fetch(url('/state'))).json()).not.toHaveProperty(
+    'resources',
+  );
+  const live = await openLive();
+  const expected = example('full-state-resources.json');
+  await waitFor(async () => {
+    await polls();
+    const now = await (await fetch(url('/state'))).json();
+    return JSON.stringify(now) === JSON.stringify(expected);
+  });
+  if (live.status === 'open') live.socket.close();
 });
 
 it('asks first, while a phone watches, when an engine is working', async () => {

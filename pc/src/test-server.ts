@@ -307,6 +307,8 @@ interface Fake {
   pcLooks: number;
   // The RAM and graphics card memory in use, as `memoryUse` gives it.
   memory: MemoryUse;
+  // How busy the processor is, as `cpuPercent` gives it.
+  cpuPercent: number | undefined;
 }
 
 /** One thing the fake Windows port was asked to do with the mouse or keys. */
@@ -406,6 +408,7 @@ const freshFake = (): Fake => ({
     gpuUsedMiB: 3_000,
     gpuTotalMiB: 32_000,
   },
+  cpuPercent: 12,
 });
 
 /** Chrome and Discord, open in the fake PC unless a test says otherwise. */
@@ -508,6 +511,7 @@ const windows: WindowsPort = {
   },
   lgBounds: () => fake.lg,
   memoryUse: async () => fake.memory,
+  cpuPercent: () => fake.cpuPercent,
   // Recorded when it starts; done `clickMs` later.
   click: async (x, y, button) => {
     fake.input.push({ click: button, x, y });

@@ -196,15 +196,16 @@ const ANSWER_MS = 10_000;
 const FIRST_ANSWER_MS = 60_000;
 
 // Every process, one line of JSON: an array of {i: id, p: parent id,
-// x: program path, c: command line, t: started, in ms since 1970}. Short
-// names keep the answer small. `-InputObject @(...)` keeps it an array even
-// for one process.
+// x: program path, c: command line, t: started, in ms since 1970, m: its
+// memory in RAM (working set), in MiB}. Short names keep the answer small.
+// `-InputObject @(...)` keeps it an array even for one process.
 const LIST_PROCESSES =
   'ConvertTo-Json -Compress -InputObject @(' +
-  'Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,ExecutablePath,CommandLine,CreationDate | ' +
+  'Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,ExecutablePath,CommandLine,CreationDate,WorkingSetSize | ' +
   'ForEach-Object { [pscustomobject]@{ ' +
   'i = $_.ProcessId; p = $_.ParentProcessId; x = $_.ExecutablePath; c = $_.CommandLine; ' +
-  't = if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { 0 } ' +
+  't = if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { 0 }; ' +
+  'm = [math]::Round($_.WorkingSetSize / 1MB) ' +
   '} })';
 
 // The PowerShell ended (died, was killed, or couldn't start).
@@ -507,6 +508,26 @@ const memoryUse: WindowsPort['memoryUse'] = () =>
     );
   });
 
+// The processor's use since the last ask, from Node's count of each core's
+// time busy and idle.
+const cpuTimes = () =>
+  os.cpus().reduce(
+    (sum, { times }) => {
+      const all = times.user + times.nice + times.sys + times.irq + times.idle;
+      return { idle: sum.idle + times.idle, all: sum.all + all };
+    },
+    { idle: 0, all: 0 },
+  );
+let lastCpu: { idle: number; all: number } | undefined;
+const cpuPercent: WindowsPort['cpuPercent'] = () => {
+  const now = cpuTimes();
+  const before = lastCpu;
+  lastCpu = now;
+  if (!before || now.all === before.all) return undefined;
+  const busy = 1 - (now.idle - before.idle) / (now.all - before.all);
+  return Math.round(Math.min(100, Math.max(0, busy * 100)));
+};
+
 // An icon as a PNG (see windows-port.ts), by a fresh hidden PowerShell
 // running ICON_TO_PNG (about a quarter of a second), not the one kept for
 // the process list, so a slow icon never holds up a look at the processes.
@@ -673,6 +694,7 @@ interface Listed {
   x: string | null;
   c: string | null;
   t: number;
+  m?: number;
 }
 
 // File Explorer's windows' class (the taskbar's is Shell_TrayWnd, the
@@ -859,18 +881,20 @@ export const realWindowsPort = (): RealWindowsPort => {
       const listed = JSON.parse(
         await powerShell.ask(LIST_PROCESSES),
       ) as Listed[];
-      return listed.map(({ i, p, x, c, t }) => ({
+      return listed.map(({ i, p, x, c, t, m }) => ({
         id: i,
         parentId: p,
         path: x ?? undefined,
         commandLine: c ?? undefined,
         created: t,
+        ...(typeof m === 'number' && { memoryMiB: m }),
       }));
     },
     startCommand,
     runCheck,
     iconPng,
     memoryUse,
+    cpuPercent,
     closeWindowsOf: async (processIds) => {
       const windows = shownWindowsOf(processIds);
       for (const hwnd of windows) {

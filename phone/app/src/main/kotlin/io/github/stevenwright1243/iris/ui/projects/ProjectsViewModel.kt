@@ -404,6 +404,7 @@ class ProjectsViewModel(
                     shortcuts = tilesOf(link.state, pendingShortcuts, icons, look.shortcutOrder, live = true),
                     threads = threadsOf(link.state.threadWatch, look.dismissed),
                     hermitPurple = hermitPurpleOf(link.state, icons),
+                    ai = link.state.resources?.let(::aiCardOf),
                 )
             }
 
@@ -736,6 +737,8 @@ sealed interface ProjectsUiState {
         val threads: ThreadsCard? = null,
         /** What Hermit Purple's row says of the PC. */
         val hermitPurple: HermitPurpleCard = HermitPurpleCard(),
+        /** The AI row: what the AI stack holds; null while not read. */
+        val ai: AiCard? = null,
     ) : ProjectsUiState
 
     data class Refused(

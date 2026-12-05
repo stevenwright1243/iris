@@ -569,6 +569,37 @@ class ShortcutGridViewModelTest {
         }
 
     @Test
+    fun `says what the AI holds, warning when two engines share the GPU`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            val state = ContractExamples.message("full-state-resources.json") as FullState
+            link.state.value = PcLinkState.Connected(state)
+            val card = (viewModel.uiState.value as ProjectsUiState.Projects).ai!!
+            assertEquals("GPU 28/32 GB · RAM 80/94 GB · CPU 35%", card.use)
+            assertEquals("Basalt and ComfyUI both hold the GPU", card.warning)
+            assertEquals(
+                listOf(
+                    "Basalt · on the GPU: qwen38-27b · 2.0 GB RAM",
+                    "llama.cpp CPU · on the CPU: answering · 49.3 GB RAM",
+                    "ComfyUI · on the GPU: rendering, models, 17.2 GB · 3.9 GB RAM",
+                ),
+                card.engines,
+            )
+            assertEquals("stop-ai", card.stopAi)
+            // Only Basalt's model: no warning, and a summary instead.
+            val quiet =
+                state.copy(resources = state.resources!!.copy(engines = state.resources!!.engines.take(1)))
+            link.state.value = PcLinkState.Connected(quiet)
+            val calm = (viewModel.uiState.value as ProjectsUiState.Projects).ai!!
+            assertEquals(null, calm.warning)
+            assertEquals("Basalt holds qwen38-27b", calm.summary)
+            // Nothing running.
+            link.state.value =
+                PcLinkState.Connected(state.copy(resources = state.resources!!.copy(engines = emptyList())))
+            assertEquals("No AI engine running", (viewModel.uiState.value as ProjectsUiState.Projects).ai!!.summary)
+        }
+
+    @Test
     fun `asks before closing an engine still starting, as one running`() =
         runTest {
             val viewModel = watchedViewModel()

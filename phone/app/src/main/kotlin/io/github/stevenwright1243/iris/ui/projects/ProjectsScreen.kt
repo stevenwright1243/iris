@@ -200,6 +200,7 @@ internal fun ProjectsScreen(
                     onOpenPicture,
                     onDismissThread,
                     onSettleThread,
+                    onTapShortcut,
                 )
             }
         }
@@ -220,6 +221,7 @@ private fun ProjectList(
     onOpenPicture: () -> Unit,
     onDismissThread: (key: String) -> Unit,
     onSettleThread: (ThreadItem) -> Unit,
+    onTapShortcut: (shortcutId: String) -> Unit,
 ) {
     Column(modifier) {
         state.offlineSince?.let { since ->
@@ -257,6 +259,17 @@ private fun ProjectList(
                     onOpenPicture,
                     Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
                 )
+            }
+            // Then the AI row, while the PC app reads the AI stack. Its Stop
+            // AI is the grid's tile's tap (which asks first when it should).
+            state.ai?.let { card ->
+                item(key = "ai") {
+                    AiBanner(
+                        card,
+                        onStopAi = onTapShortcut,
+                        Modifier.padding(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 8.dp),
+                    )
+                }
             }
             if (state.projects.isEmpty()) {
                 item(key = "none") { Message(Modifier.fillMaxWidth(), stringResource(R.string.no_projects)) }

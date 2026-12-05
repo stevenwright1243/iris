@@ -22,12 +22,71 @@ const BUSY_HOWS: readonly BusyCheck['how'][] = [
   'comfyui-queue',
 ];
 
+/**
+ * How to ask a GPU engine what it holds on the card (the stack file's
+ * `holdsGpu`): Basalt's models loaded (`/v1/models`), or the memory
+ * ComfyUI's PyTorch holds (`/system_stats`).
+ */
+export type GpuCheck =
+  | { how: 'basalt-models'; url: string }
+  | { how: 'comfyui'; url: string };
+
 /** An engine (not a front end): what Stop AI stops. */
 export interface StackEngine {
   /** Its app shortcut: how it's told running, and closed. */
   shortcut: Shortcut & { kind: 'app' };
+  /** Where it runs its models (the stack file's `device`). */
+  device: 'gpu' | 'cpu';
   busy?: BusyCheck;
+  holdsGpu?: GpuCheck;
 }
+
+// A GPU engine's check of what it holds, if it has one Iris knows.
+const gpuCheckOf = (saved: unknown): { holdsGpu?: GpuCheck } => {
+  if (!isObject(saved)) return {};
+  if (saved.how === 'basalt-models' && isText(saved.url)) {
+    return { holdsGpu: { how: 'basalt-models', url: saved.url } };
+  }
+  if (saved.how === 'comfyui' && isText(saved.statsUrl)) {
+    return { holdsGpu: { how: 'comfyui', url: saved.statsUrl } };
+  }
+  return {};
+};
+
+// What PyTorch holds in ComfyUI with no model loaded (1.1 GB seen,
+// 2026-12-04), and a little over: more than this is models.
+const COMFY_EMPTY_BYTES = 2 * 1024 ** 3;
+
+/**
+ * What a GPU engine holds on the card, in words, from its check's answer;
+ * undefined when nothing (or no answer).
+ */
+export const heldOnGpu = (how: GpuCheck['how'], answer: unknown) => {
+  if (how === 'basalt-models') {
+    const models =
+      isObject(answer) && Array.isArray(answer.data) ? answer.data : [];
+    const held = models.flatMap((model: unknown) => {
+      if (!isObject(model) || !isText(model.id) || !isObject(model.status)) {
+        return [];
+      }
+      const { value } = model.status;
+      return value === 'loaded'
+        ? [model.id]
+        : value === 'loading'
+          ? [`${model.id} (loading)`]
+          : [];
+    });
+    return held.length > 0 ? held.join(', ') : undefined;
+  }
+  const device =
+    isObject(answer) && Array.isArray(answer.devices)
+      ? answer.devices[0]
+      : undefined;
+  const bytes = isObject(device) ? device.torch_vram_total : undefined;
+  return typeof bytes === 'number' && bytes > COMFY_EMPTY_BYTES
+    ? `models, ${(bytes / 1024 ** 3).toFixed(1)} GB`
+    : undefined;
+};
 
 /** What Iris takes from the stack file. */
 export interface StackRead {
@@ -142,7 +201,12 @@ export const readStack = (file: string): StackRead | undefined => {
     } else {
       read.shortcuts.push(made);
       if (index < engineCount && made.kind === 'app') {
-        read.engines.push({ shortcut: made, ...busyOf(entry.busy) });
+        read.engines.push({
+          shortcut: made,
+          device: entry.device === 'cpu' ? 'cpu' : 'gpu',
+          ...busyOf(entry.busy),
+          ...gpuCheckOf(entry.holdsGpu),
+        });
       }
     }
   });

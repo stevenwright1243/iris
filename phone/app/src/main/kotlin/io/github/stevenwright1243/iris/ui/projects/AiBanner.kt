@@ -1,0 +1,128 @@
+package io.github.stevenwright1243.iris.ui.projects
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.data.EngineUse
+import io.github.stevenwright1243.iris.data.MemoryAmount
+import io.github.stevenwright1243.iris.data.Resources
+import io.github.stevenwright1243.iris.ui.theme.IrisTheme
+
+// The AI row, under Hermit Purple's (the user's ask, 2026-12-05): what the
+// AI stack holds of the PC, read every few seconds while connected. Under
+// its title, the GPU, RAM and CPU in use, then who holds what (or a warning
+// when two engines share the GPU). Tapped, it opens into a bar for each,
+// a line per engine, and Stop AI.
+
+// The band: a deep blue-grey, to go with the chip's blue.
+private val AI_BAND = Color(0xFF141B26)
+
+@Composable
+internal fun AiBanner(
+    card: AiCard,
+    onStopAi: (shortcutId: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Open or closed, kept across rotations (`rememberSaveable`).
+    var open by rememberSaveable { mutableStateOf(false) }
+    val chip = painterResource(R.drawable.ai_stack_icon)
+    BannerRow(
+        icon = chip,
+        title = stringResource(R.string.ai_title),
+        lines = listOf(BannerLine(card.warning ?: card.use), BannerLine(card.summary)),
+        // The chip again, big and faint, on the right.
+        art = BannerArt(chip, 150.dp, 150.dp, past = 30.dp, alpha = 0.35f, solidFrom = 0.6f),
+        modifier = modifier,
+        band = AI_BAND,
+        subtitleWarns = card.warning != null,
+        expanded = open,
+        onClick = { open = !open },
+        clickLabel = stringResource(if (open) R.string.ai_close else R.string.ai_open),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (card.warning != null) {
+                Text(card.use, style = MaterialTheme.typography.bodyMedium, color = Color.White)
+            }
+            card.gpuFull?.let { UseBar(stringResource(R.string.ai_gpu), it) }
+            UseBar(stringResource(R.string.ai_ram), card.ramFull)
+            card.cpuFull?.let { UseBar(stringResource(R.string.ai_cpu), it) }
+            card.engines.forEach {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
+            }
+            card.stopAi?.let { id ->
+                OutlinedButton(onClick = { onStopAi(id) }) { Text(stringResource(R.string.ai_stop)) }
+            }
+        }
+    }
+}
+
+// One bar: what it measures, then how full, as a line that fills.
+@Composable
+private fun UseBar(
+    label: String,
+    full: Float,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(label, Modifier.width(40.dp), style = MaterialTheme.typography.labelMedium, color = Color.White)
+        LinearProgressIndicator(
+            progress = { full.coerceIn(0f, 1f) },
+            modifier = Modifier.weight(1f),
+            // Red when nearly full: what slows renders.
+            color = if (full > 0.9f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun AiBannerPreview() {
+    IrisTheme {
+        AiBanner(
+            aiCardOf(
+                Resources(
+                    gpu = MemoryAmount(28_672, 32_768),
+                    ram = MemoryAmount(81_920, 96_256),
+                    cpuPercent = 35,
+                    engines =
+                        listOf(
+                            EngineUse("llama-cpu", "llama.cpp CPU", "cpu", 50_483, doing = "answering"),
+                            EngineUse(
+                                "comfyui",
+                                "ComfyUI",
+                                "gpu",
+                                4000,
+                                doing = "rendering",
+                                holds = "models, 17.2 GB",
+                            ),
+                        ),
+                    stopAi = "vram",
+                ),
+            ),
+            onStopAi = {},
+            modifier = Modifier.padding(12.dp),
+        )
+    }
+}

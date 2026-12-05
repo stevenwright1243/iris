@@ -44,7 +44,45 @@ data class FullState(
     val nowPlaying: NowPlaying? = null,
     /** Discord on the PC, while its window is open; null otherwise, or from an older PC app. */
     val discord: DiscordInfo? = null,
+    /** What the AI stack holds of the PC; null while not read (or no stack file). */
+    val resources: Resources? = null,
 ) : PcMessage
+
+/** Memory in use and in all, in MiB. */
+@Serializable
+data class MemoryAmount(
+    val usedMiB: Long,
+    val totalMiB: Long,
+)
+
+/** One running engine of the AI stack, and what it holds. */
+@Serializable
+data class EngineUse(
+    val id: String,
+    val name: String,
+    /** "gpu" or "cpu": where it runs its models. */
+    val device: String,
+    /** The RAM its processes hold now. */
+    val ramMiB: Long,
+    /** What it's working on now, in a word ("rendering"); null while idle. */
+    val doing: String? = null,
+    /** On the GPU, what it holds there, in words; null if nothing. */
+    val holds: String? = null,
+)
+
+/** What the AI stack holds of the PC (the AI row). */
+@Serializable
+data class Resources(
+    /** The graphics card's memory; null if the PC can't say. */
+    val gpu: MemoryAmount? = null,
+    val ram: MemoryAmount,
+    /** The processor's use, 0 to 100; null until read twice. */
+    val cpuPercent: Int? = null,
+    /** The engines running, in the stack file's order. */
+    val engines: List<EngineUse> = emptyList(),
+    /** The Stop AI shortcut's id, if there is one. */
+    val stopAi: String? = null,
+)
 
 /** The LG's state, as its shortcut switch says. */
 @Serializable

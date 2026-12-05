@@ -50,6 +50,8 @@ export interface ProcessInfo {
   commandLine?: string;
   /** When it started, in milliseconds since 1970 (with the id, unique). */
   created: number;
+  /** How much RAM it holds now (its working set), in MiB, when Windows says. */
+  memoryMiB?: number;
 }
 
 /** Memory in use, in MiB (see `memoryUse`). */
@@ -205,6 +207,11 @@ export interface WindowsPort {
    * nvidia-smi says (none if it can't). Never rejects.
    */
   memoryUse(): Promise<MemoryUse>;
+  /**
+   * How busy the processor has been since the last time this was asked
+   * (all cores, 0 to 100), or undefined the first time.
+   */
+  cpuPercent(): number | undefined;
   /**
    * Clicks at a point on the desktop (real pixels) as the real mouse would:
    * the cursor moves there, waits a moment so the program sees it hover,

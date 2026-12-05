@@ -209,6 +209,44 @@ export interface FullState {
   nowPlaying?: NowPlaying;
   /** Discord on the PC, while its window is open; read only while a phone app is connected. */
   discord?: DiscordInfo;
+  /**
+   * What the AI stack holds of the PC; read only while a phone app is
+   * connected, and only with a stack file.
+   */
+  resources?: ResourcesInfo;
+}
+
+/** Memory in use and in all, in MiB. */
+export interface MemoryAmount {
+  usedMiB: number;
+  totalMiB: number;
+}
+
+/** One running engine of the AI stack, and what it holds. */
+export interface EngineUse {
+  id: string;
+  name: string;
+  /** Where it runs its models: the graphics card, or the processor and RAM. */
+  device: 'gpu' | 'cpu';
+  /** The RAM its processes hold now. */
+  ramMiB: number;
+  /** What it's working on now, in a word ("rendering", "answering"); none while idle. */
+  doing?: string;
+  /** On the GPU, what it holds there, in words ("qwen38-27b"); none if nothing. */
+  holds?: string;
+}
+
+/** What the AI stack holds of the PC (the phone's AI row). */
+export interface ResourcesInfo {
+  /** The graphics card's memory; none if nvidia-smi can't say. */
+  gpu?: MemoryAmount;
+  ram: MemoryAmount;
+  /** The processor's use, 0 to 100; none until it has been read twice. */
+  cpuPercent?: number;
+  /** The engines running, in the stack file's order. */
+  engines: EngineUse[];
+  /** The Stop AI shortcut's id, if there is one. */
+  stopAi?: string;
 }
 
 /** A folder the project finder offers as a project. */

@@ -508,14 +508,19 @@ export const createIrisCore = (
       healthMs: pollMs,
     },
   );
-  // Whether an engine of the stack is running, by the latest process list.
+  // An engine of the stack's processes, and whether it's running, by the
+  // latest process list.
+  const engineProcesses = (engine: StackEngine) =>
+    processesUnder(engine.shortcut.processes, processes);
   const engineRunning = (engine: StackEngine) =>
-    processesUnder(engine.shortcut.processes, processes).length > 0;
-  // The engines at work, asked while a phone app is connected.
+    engineProcesses(engine).length > 0;
+  // The AI at work and what it holds, read while a phone app is connected.
   const aiWatch = createAiWatch(
     {
+      windows,
       engines: () => stack.engines,
-      isRunning: engineRunning,
+      processesOf: engineProcesses,
+      stopAiId: () => settings.shortcuts.find((each) => 'builtIn' in each)?.id,
       publish: () => publish(),
     },
     pcStatusMs,
@@ -565,6 +570,7 @@ export const createIrisCore = (
       ...stateOf(settings, statuses(), infos, threadWatch.info()),
       ...lgOf(settings, infos),
       ...pcStatus.info(),
+      ...(aiWatch.resources() && { resources: aiWatch.resources() }),
     };
   };
   let state = fullStateNow();
