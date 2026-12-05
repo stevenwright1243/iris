@@ -74,6 +74,7 @@ export const stopAi = async (
   if (gently) {
     let waiting = running;
     const since = Date.now();
+    // `for (;;)`: a loop with no condition of its own; the `break`s end it.
     for (;;) {
       const working = await Promise.all(waiting.map(isEngineWorking));
       waiting.filter((_, at) => !working[at]).forEach(stop);
@@ -92,13 +93,22 @@ export const stopAi = async (
   await helpers.lookNow();
   await sleep(settleMs);
   const after = await helpers.memoryUse();
+  // Asked to stop doesn't mean stopped (a stop command can fail, a process
+  // refuse to end): only those gone from the process list count.
+  const still = stopped.filter(helpers.isRunning);
+  const gone = stopped.filter((engine) => !still.includes(engine));
   const names = (list: readonly StackEngine[]) =>
     inWords(list.map(({ shortcut }) => shortcut.name));
+  const isOrAre = (list: readonly unknown[]) =>
+    list.length === 1 ? 'is' : 'are';
   const parts = [
-    stopped.length > 0 &&
-      `Stopped ${names(stopped)}: ${cameBack(before, after)} back.`,
+    gone.length > 0 &&
+      `Stopped ${names(gone)}: ${cameBack(before, after)} back.`,
+    still.length > 0 && `${names(still)} ${isOrAre(still)} still running.`,
     left.length > 0 &&
       `${names(left)} ${left.length === 1 ? 'was' : 'were'} still working after ${howLong(idleLimitMs)}, so left running.`,
+    // `(part): part is string`: tells TypeScript that what's kept is text,
+    // dropping the `false`s from parts that don't apply.
   ].filter((part): part is string => typeof part === 'string');
-  return { ok: left.length === 0, text: parts.join(' ') };
+  return { ok: still.length === 0 && left.length === 0, text: parts.join(' ') };
 };

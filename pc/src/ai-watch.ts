@@ -97,9 +97,10 @@ export const createAiWatch = (
       helpers.windows.memoryUse(),
     ]);
     looking = false;
-    if (closed) return;
+    // Closed, or the last phone gone while it looked: what it saw is stale.
+    if (closed || wanted === 0) return;
     working = running.filter((_, at) => answers[at]!.working).map(doing);
-    if (wanted > 0 && all.length > 0) {
+    if (all.length > 0) {
       const cpuPercent = helpers.windows.cpuPercent();
       const stopAi = helpers.stopAiId();
       resources = {
@@ -149,9 +150,11 @@ export const createAiWatch = (
         wanted -= 1;
         if (wanted === 0) {
           clearTimeout(timer);
-          // Unwatched, what it last saw goes stale: say nothing.
+          // Unwatched, what it last saw goes stale: say nothing, so the
+          // next phone to connect isn't sent it.
           working = [];
           resources = undefined;
+          helpers.publish();
         }
       };
     },

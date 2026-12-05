@@ -192,6 +192,21 @@ it('stops every running engine, but no front end, and says what came back', asyn
   expect(fake.closeRequests.flat()).not.toContain(tavernProcess.id);
 });
 
+it('says so when an engine is still running after its stop', async () => {
+  await useStack({});
+  fake.processes.push(runningIn('basalt'));
+  await polls();
+  await send({ type: 'shortcut', shortcutId: 'stop-ai', do: 'run' });
+  await waitFor(() => fake.starts.length === 1);
+  // Its stop command ends, but Basalt doesn't.
+  fake.starts[0]!.exit(0);
+  await waitFor(async () => (await stopAiNow()).outcome !== undefined);
+  expect((await stopAiNow()).outcome).toMatchObject({
+    ok: false,
+    text: expect.stringContaining('Basalt is still running'),
+  });
+});
+
 it('says so when no engine is running', async () => {
   await useStack({});
   await send({ type: 'shortcut', shortcutId: 'stop-ai', do: 'run' });

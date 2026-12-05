@@ -27,6 +27,7 @@ import io.github.stevenwright1243.iris.data.EngineUse
 import io.github.stevenwright1243.iris.data.MemoryAmount
 import io.github.stevenwright1243.iris.data.Resources
 import io.github.stevenwright1243.iris.ui.theme.IrisTheme
+import kotlin.math.roundToInt
 
 // The AI row, under Hermit Purple's (the user's ask, 2026-12-05): what the
 // AI stack holds of the PC, read every few seconds while connected. Under
@@ -66,12 +67,14 @@ internal fun AiBanner(
             if (card.warning != null) {
                 Text(card.use, style = MaterialTheme.typography.bodyMedium, color = Color.White)
             }
+            // `?.let`: a bar only when the PC could say (`it` is the value).
             card.gpuFull?.let { UseBar(stringResource(R.string.ai_gpu), it) }
             UseBar(stringResource(R.string.ai_ram), card.ramFull)
             card.cpuFull?.let { UseBar(stringResource(R.string.ai_cpu), it) }
             card.engines.forEach {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
             }
+            // The button only when there's a Stop AI shortcut to tap.
             card.stopAi?.let { id ->
                 OutlinedButton(onClick = { onStopAi(id) }) { Text(stringResource(R.string.ai_stop)) }
             }
@@ -79,22 +82,33 @@ internal fun AiBanner(
     }
 }
 
-// One bar: what it measures, then how full, as a line that fills.
+// One bar: what it measures, a line that fills, and how full in words.
+// Nearly full (what slows renders) it turns red and says so, never by
+// colour alone.
 @Composable
 private fun UseBar(
     label: String,
     full: Float,
 ) {
+    val nearlyFull = full > NEARLY_FULL
+    val percent = (full.coerceIn(0f, 1f) * 100).roundToInt()
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(label, Modifier.width(40.dp), style = MaterialTheme.typography.labelMedium, color = Color.White)
         LinearProgressIndicator(
             progress = { full.coerceIn(0f, 1f) },
             modifier = Modifier.weight(1f),
-            // Red when nearly full: what slows renders.
-            color = if (full > 0.9f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            color = if (nearlyFull) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            if (nearlyFull) stringResource(R.string.ai_nearly_full, percent) else "$percent%",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (nearlyFull) MaterialTheme.colorScheme.error else Color.White,
         )
     }
 }
+
+// Past this much, a bar counts as nearly full.
+private const val NEARLY_FULL = 0.9f
 
 @Preview(showBackground = true)
 @Composable

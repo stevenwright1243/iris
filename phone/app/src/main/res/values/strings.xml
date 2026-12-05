@@ -37,6 +37,7 @@
     <string name="ai_ram">RAM</string>
     <string name="ai_cpu">CPU</string>
     <string name="ai_stop">Stop AI</string>
+    <string name="ai_nearly_full">%1$d%% · nearly full</string>
     <string name="ask_first_title">%1$s now?</string>
     <string name="ask_first_text">%1$s\n\nGracefully waits for each to finish its work, then stops it (up to an hour).</string>
     <string name="ask_first_when_idle">Gracefully</string>

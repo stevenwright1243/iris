@@ -520,7 +520,10 @@ export const createIrisCore = (
       windows,
       engines: () => stack.engines,
       processesOf: engineProcesses,
-      stopAiId: () => settings.shortcuts.find((each) => 'builtIn' in each)?.id,
+      stopAiId: () =>
+        settings.shortcuts.find(
+          (each) => 'builtIn' in each && each.builtIn === 'stopAi',
+        )?.id,
       publish: () => publish(),
     },
     pcStatusMs,

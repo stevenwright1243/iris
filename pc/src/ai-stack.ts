@@ -65,6 +65,8 @@ export const heldOnGpu = (how: GpuCheck['how'], answer: unknown) => {
   if (how === 'basalt-models') {
     const models =
       isObject(answer) && Array.isArray(answer.data) ? answer.data : [];
+    // `flatMap`: each model gives a list (empty, or its id), and the lists
+    // are joined into one.
     const held = models.flatMap((model: unknown) => {
       if (!isObject(model) || !isText(model.id) || !isObject(model.status)) {
         return [];
