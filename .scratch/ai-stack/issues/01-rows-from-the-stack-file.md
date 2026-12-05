@@ -2,13 +2,13 @@
 
 **What to build:** the PC app reads `C:\AI\ai-stack\stack.json` and turns each engine and each front end with a `start` (not `planned`) into an app shortcut in the phone's grid, beside the hand-written ones. Parent spec: [spec.md](../spec.md).
 
-**Status:** needs-triage (waits on the user's go-ahead)
+**Status:** built (2026-12-05)
 
 **Blocked by:** none
 
-- [ ] The stack file's path is a setting (`stackFile`), defaulting to `C:\AI\ai-stack\stack.json`; the file is read at start and again when it changes on disk (the way `settings.json` is watched).
-- [ ] Each entry becomes an app shortcut: `open` = its `start` run in its `folder`; `close` = its `stop`, or without one the Stop sequence on what `running.processes` finds; running = processes under `running.processes` (the running rules projects and shortcuts already use).
-- [ ] An entry whose id matches a hand-written shortcut replaces it; then remove the hand-written `basalt` and `comfyui` from the real and the trial `settings.json` (ask the user before touching the real one).
-- [ ] A missing or broken stack file costs only its rows: the hand-written shortcuts still work and the reason is logged, the way a broken shortcut is.
-- [ ] Ask the user first: icons from an optional `icon` in stack.json, or from `settings.json` keyed by id. Recommend stack.json (one place, other front ends can use it).
-- [ ] Tests with a stack file in the test's temporary folder (never the real one); a stack example in `contract/` only if the phone has to see something new.
+- [x] The stack file's path is given to Iris core by `main.ts` (`stackFile`, `C:\AI\ai-stack\stack.json`); the tests give one in their own folder. Read at start and again when it changes on disk (its folder watched, as the settings' is); a file caught mid-write keeps the last read. A setting for the path waits until there's a second place for it (the AI box).
+- [x] Each entry becomes an app shortcut (`pc/src/ai-stack.ts`): `open` = its `start` run in its `folder`; `close` = its `stop`, or without one the Stop sequence on what `running.processes` finds; running = processes under `running.processes`.
+- [x] An entry whose id matches a hand-written shortcut takes its place; the others go after the hand-written ones. The hand-written Basalt, ComfyUI and T3 Code are gone from `tools/shortcuts/shortcuts.json` (T3 Code's id there was `t3`, the stack's `t3-code`).
+- [x] A missing stack file gives no rows; an entry that can't be used is logged (`<stack file>: entry "<id>" can't be used: ...`) and costs only itself.
+- [x] Icons: an optional `icon` in stack.json (the user's choice, 2026-12-05), a full path or one relative to the stack file (`icons/`).
+- [x] Tests: `pc/src/server-stack.test.ts`, with a stack file in the test's temporary folder.

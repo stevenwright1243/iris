@@ -248,9 +248,9 @@ const settingsFile = (folder: string) => path.join(folder, 'settings.json');
 export const isWebAddress = (value: unknown): value is string =>
   typeof value === 'string' && /^https?:\/\/\S+$/i.test(value);
 
-const isObject = (value: unknown): value is Saved =>
+export const isObject = (value: unknown): value is Saved =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-const isText = (value: unknown): value is string =>
+export const isText = (value: unknown): value is string =>
   typeof value === 'string' && value !== '';
 
 // A project this version can use, or (as text) what's wrong with the entry.

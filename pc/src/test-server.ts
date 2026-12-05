@@ -741,6 +741,8 @@ const startCore = () =>
     // In the test's own folder: none unless a test writes one.
     hermitPurpleFolder: path.join(fake.folder, 'Hermit Purple'),
     startingFolders: STARTING_FOLDERS,
+    // In the test's own folder: none unless a test writes one.
+    stackFile: path.join(fake.folder, 'stack.json'),
   });
 
 /** File Explorer's menu's folders until the user changes them, in tests. */

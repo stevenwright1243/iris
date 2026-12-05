@@ -30,6 +30,7 @@ import {
   type ShortcutInfo,
   type ThreadWatchInfo,
 } from './contract';
+import { NO_STACK, readStack, withStack } from './ai-stack';
 import { createShortcuts } from './shortcuts';
 import type { VoiceChannelSeen } from './discord';
 import { createPcStatus } from './pc-status';
@@ -234,6 +235,11 @@ export interface IrisCoreOptions {
    * and C:\AI, the user's ask, 2026-12-04).
    */
   startingFolders?: string[];
+  /**
+   * The AI stack file (`C:\AI\ai-stack\stack.json` in the real app), whose
+   * engines and apps become shortcuts; none unless given.
+   */
+  stackFile?: string;
 }
 
 // How long to wait after the settings file changes before reading it, so
@@ -434,9 +440,14 @@ export const createIrisCore = (
     pcStatusMs = PC_STATUS_MS,
     hermitPurpleFolder = path.join(path.dirname(folder), 'Hermit Purple'),
     startingFolders = [],
+    stackFile,
   }: IrisCoreOptions = {},
 ): IrisCore => {
   let settings = readSettings(folder);
+  // The stack file's engines and apps, as last read whole.
+  let stack = (stackFile && readStack(stackFile)) || NO_STACK;
+  // Every shortcut: the hand-written ones, with the stack's.
+  const allShortcuts = () => withStack(settings.shortcuts, stack);
   // Until the first look, nothing counts as running.
   let processes: readonly ProcessInfo[] = [];
   const launches = createLaunches(startWindowMs, logName);
@@ -503,7 +514,7 @@ export const createIrisCore = (
     }
   };
   const fullStateNow = () => {
-    const infos = shortcuts.infos(settings.shortcuts);
+    const infos = shortcuts.infos(allShortcuts());
     return {
       ...stateOf(settings, statuses(), infos, threadWatch.info()),
       ...lgOf(settings, infos),
@@ -622,6 +633,41 @@ export const createIrisCore = (
     });
   } catch (error) {
     console.error(`Iris can't watch ${folder} for changes:`, error);
+  }
+
+  // Watches the stack file's folder the same way (git and editors replace
+  // the file), reading it again once it settles; one caught mid-write keeps
+  // the last read. Without a stack folder, none is read.
+  let stackSettle: NodeJS.Timeout | undefined;
+  let stackWatcher: fs.FSWatcher | undefined;
+  const logStackProblems = (before: readonly string[]) => {
+    if (stack.unusable.join('\n') !== before.join('\n')) {
+      for (const line of stack.unusable) {
+        console.warn(`${stackFile}: ${line}`);
+      }
+    }
+  };
+  logStackProblems([]);
+  const rereadStack = () => {
+    const latest = stackFile && readStack(stackFile);
+    if (latest) {
+      const before = stack.unusable;
+      stack = latest;
+      logStackProblems(before);
+      publish();
+    }
+  };
+  if (stackFile) {
+    try {
+      stackWatcher = fs.watch(path.dirname(stackFile), (_event, name) => {
+        if (name === path.basename(stackFile)) {
+          clearTimeout(stackSettle);
+          stackSettle = setTimeout(rereadStack, SETTLE_MS);
+        }
+      });
+    } catch (error) {
+      console.error(`Iris can't watch ${stackFile} for changes:`, error);
+    }
   }
 
   // Looks at the process list now, then again `pollMs` after each look
@@ -749,7 +795,7 @@ export const createIrisCore = (
     }
   };
 
-  shortcuts.watch(() => settings.shortcuts);
+  shortcuts.watch(allShortcuts);
   threadWatch.watch();
 
   return {
@@ -925,11 +971,11 @@ export const createIrisCore = (
       return () => phoneListeners.delete(listener);
     },
     shortcutIcon: (shortcutId) => {
-      const shortcut = settings.shortcuts.find(({ id }) => id === shortcutId);
+      const shortcut = allShortcuts().find(({ id }) => id === shortcutId);
       return shortcut ? shortcuts.icon(shortcut) : Promise.resolve(undefined);
     },
     shortcut: (shortcutId, what) => {
-      const shortcut = settings.shortcuts.find(({ id }) => id === shortcutId);
+      const shortcut = allShortcuts().find(({ id }) => id === shortcutId);
       if (!shortcut) {
         return { ok: false, error: UNKNOWN_SHORTCUT };
       }
@@ -1002,8 +1048,10 @@ export const createIrisCore = (
       threadWatch.close();
       pcStatus.close();
       clearTimeout(settle);
+      clearTimeout(stackSettle);
       clearTimeout(poll);
       watcher?.close();
+      stackWatcher?.close();
     },
   };
 };

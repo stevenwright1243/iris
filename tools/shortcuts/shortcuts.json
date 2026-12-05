@@ -36,23 +36,6 @@
     "icon": "C:\\Windows\\System32\\imageres.dll,104"
   },
   {
-    "id": "basalt",
-    "name": "Basalt",
-    "kind": "app",
-    "folder": "C:\\AI\\basalt",
-    "open": "powershell -NoProfile -ExecutionPolicy Bypass -File start-basalt.ps1",
-    "close": "powershell -NoProfile -ExecutionPolicy Bypass -File stop-basalt.ps1",
-    "icon": "C:\\AI\\basalt\\basalt.ico"
-  },
-  {
-    "id": "t3",
-    "name": "T3 Code",
-    "kind": "app",
-    "folder": "C:\\Users\\steve\\AppData\\Local\\Programs\\t3code",
-    "open": "start \"\" \"C:\\Users\\steve\\AppData\\Local\\Programs\\t3code\\T3 Code (Beta).exe\"",
-    "icon": "C:\\Users\\steve\\AppData\\Local\\Programs\\t3code\\T3 Code (Beta).exe"
-  },
-  {
     "id": "claude",
     "name": "Claude",
     "kind": "app",
@@ -60,14 +43,6 @@
     "open": "start \"\" shell:AppsFolder\\Claude_pzs8sxrjxfjjc!Claude",
     "processes": "C:\\Program Files\\WindowsApps\\Claude_*_x64__pzs8sxrjxfjjc",
     "icon": "C:\\AI\\Iris\\tools\\shortcuts\\icons\\claude.png"
-  },
-  {
-    "id": "comfyui",
-    "name": "ComfyUI",
-    "kind": "app",
-    "folder": "C:\\AI\\comfyui",
-    "open": "start-comfyui.bat",
-    "icon": "C:\\AI\\Iris\\tools\\shortcuts\\icons\\comfyui.png"
   },
   {
     "id": "vram",

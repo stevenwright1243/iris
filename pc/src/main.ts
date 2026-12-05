@@ -112,6 +112,8 @@ app.whenReady().then(() => {
     ),
     // File Explorer's menu starts with these (the user's ask, 2026-12-04).
     startingFolders: [app.getPath('desktop'), VIDEOS_FOLDER, 'C:\\AI'],
+    // The user's AI stack, in its own repo (.scratch/ai-stack/).
+    stackFile: 'C:\\AI\\ai-stack\\stack.json',
   });
   // Listens on the PC's Tailscale address once there is one.
   // The picture helper sends the picture when it's been built
