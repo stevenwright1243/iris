@@ -64,9 +64,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.sp
 import io.github.stevenwright1243.iris.R
-import io.github.stevenwright1243.iris.data.ShortcutKind
-import io.github.stevenwright1243.iris.data.ShortcutState
 import io.github.stevenwright1243.iris.data.inOrder
+import io.github.stevenwright1243.iris.ui.shortcuts.AskAnswer
+import io.github.stevenwright1243.iris.ui.shortcuts.ShortcutTile
+import io.github.stevenwright1243.iris.ui.shortcuts.TileBadge
 import kotlinx.coroutines.launch
 
 // The shortcut grid at the bottom of the projects screen: five tiles to a
@@ -311,7 +312,7 @@ private fun ShortcutTileView(
     onLater: (() -> Unit)?,
 ) {
     val colours = MaterialTheme.colorScheme
-    val lit = tile.state == ShortcutState.On
+    val lit = tile.lit
     // 0 resting, 1 lifted; the spring overshoots a little, for a pop.
     val lift by animateFloatAsState(if (lifted) 1f else 0f, LIFT, label = "lift")
     val shape = RoundedCornerShape(12.dp)
@@ -369,7 +370,7 @@ private fun ShortcutTileView(
             ) {
                 TileIcon(tile, Modifier.size(40.dp).alpha(if (lit) 1f else 0.45f))
             }
-            if (tile.state == ShortcutState.Busy || tile.state == ShortcutState.Starting) {
+            if (tile.spinning) {
                 CircularProgressIndicator(Modifier.size(60.dp), strokeWidth = 3.dp)
             }
             Badge(tile, Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp))
@@ -384,14 +385,9 @@ private fun ShortcutTileView(
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         )
         Text(
-            stateWord(tile),
+            stringResource(tile.word),
             style = MaterialTheme.typography.labelSmall,
-            color =
-                if ((tile.failed && tile.kind == ShortcutKind.Action) || tile.warning != null) {
-                    colours.error
-                } else {
-                    colours.onSurfaceVariant
-                },
+            color = if (tile.wordIsAlarm) colours.error else colours.onSurfaceVariant,
             maxLines = 1,
         )
     }
@@ -422,9 +418,10 @@ private fun TileIcon(
     }
 }
 
-// The badge in the tile's corner: a green check while on, a question mark
-// when it can't be told, an exclamation mark when the last tap didn't
-// work; none otherwise.
+// The badge in the tile's corner, as the tile says it ([ShortcutTile.badge]):
+// a green check while on, a question mark when it can't be told, an
+// exclamation mark when the last tap didn't work; none otherwise. This only
+// maps each to its glyph and colour.
 @Composable
 private fun Badge(
     tile: ShortcutTile,
@@ -432,12 +429,11 @@ private fun Badge(
 ) {
     val colours = MaterialTheme.colorScheme
     val (glyph, background) =
-        when {
-            tile.state == ShortcutState.Busy || tile.state == ShortcutState.Starting -> return
-            tile.failed || tile.warning != null -> "!" to colours.error
-            tile.state == ShortcutState.On -> "✓" to OnGreen
-            tile.state == ShortcutState.Unknown -> "?" to colours.outline
-            else -> return
+        when (tile.badge) {
+            TileBadge.NeedsAttention -> "!" to colours.error
+            TileBadge.On -> "✓" to OnGreen
+            TileBadge.CantTell -> "?" to colours.outline
+            null -> return
         }
     Box(
         modifier
@@ -450,26 +446,6 @@ private fun Badge(
         Text(glyph, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }
-
-// The word under a tile's name: what its state means for its kind. A switch
-// or app says its state even after a tap that didn't work (the badge says
-// that); an action, which has no state, says it didn't work.
-@Composable
-private fun stateWord(tile: ShortcutTile): String =
-    stringResource(
-        when {
-            tile.state == ShortcutState.Busy -> R.string.shortcut_busy
-            tile.state == ShortcutState.Starting -> R.string.shortcut_starting
-            tile.warning != null -> R.string.shortcut_needs_you
-            tile.kind == ShortcutKind.Action && tile.failed -> R.string.shortcut_didnt_work
-            tile.state == ShortcutState.Unknown -> R.string.shortcut_unknown
-            tile.kind == ShortcutKind.Action -> R.string.shortcut_ready
-            tile.kind == ShortcutKind.App && tile.state == ShortcutState.On -> R.string.shortcut_running
-            tile.kind == ShortcutKind.App -> R.string.shortcut_closed
-            tile.state == ShortcutState.On -> R.string.shortcut_on
-            else -> R.string.shortcut_off
-        },
-    )
 
 /**
  * Asks before an action that would cut short what's at work (Stop AI while

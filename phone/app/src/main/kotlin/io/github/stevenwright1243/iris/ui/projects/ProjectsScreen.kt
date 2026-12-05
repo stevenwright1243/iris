@@ -52,6 +52,7 @@ import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.ProjectState
 import io.github.stevenwright1243.iris.data.ShortcutKind
 import io.github.stevenwright1243.iris.data.ShortcutState
+import io.github.stevenwright1243.iris.ui.shortcuts.ShortcutTile
 import io.github.stevenwright1243.iris.ui.theme.IrisTheme
 import java.util.Date
 

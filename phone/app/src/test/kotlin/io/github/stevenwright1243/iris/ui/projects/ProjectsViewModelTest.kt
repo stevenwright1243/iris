@@ -24,6 +24,8 @@ import io.github.stevenwright1243.iris.data.ShortcutOutcome
 import io.github.stevenwright1243.iris.data.ShortcutState
 import io.github.stevenwright1243.iris.data.ThreadNews
 import io.github.stevenwright1243.iris.data.ThreadNewsKind
+import io.github.stevenwright1243.iris.ui.shortcuts.AskAnswer
+import io.github.stevenwright1243.iris.ui.shortcuts.ShortcutTile
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

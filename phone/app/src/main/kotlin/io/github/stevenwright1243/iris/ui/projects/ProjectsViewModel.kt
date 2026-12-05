@@ -22,9 +22,12 @@ import io.github.stevenwright1243.iris.data.WebPageOpener
 import io.github.stevenwright1243.iris.data.inOrder
 import io.github.stevenwright1243.iris.data.isWebAddress
 import io.github.stevenwright1243.iris.data.settleThread
-import io.github.stevenwright1243.iris.data.shortcut
 import io.github.stevenwright1243.iris.data.start
 import io.github.stevenwright1243.iris.data.stop
+import io.github.stevenwright1243.iris.ui.shortcuts.AskAnswer
+import io.github.stevenwright1243.iris.ui.shortcuts.ShortcutTap
+import io.github.stevenwright1243.iris.ui.shortcuts.ShortcutTaps
+import io.github.stevenwright1243.iris.ui.shortcuts.ShortcutTile
 import io.github.stevenwright1243.iris.watch.WarningWatch
 import io.github.stevenwright1243.iris.watch.threadSummary
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -95,18 +98,10 @@ class ProjectsViewModel(
     /** A message to show once (why a tap didn't work); null when there's none. */
     val message: StateFlow<String?> = _message.asStateFlow()
 
-    // A tap on a shortcut whose result isn't shown yet: its state when
-    // tapped, and whether the PC app has answered.
-    private data class ShortcutTap(
-        val from: ShortcutState?,
-        val answered: Boolean = false,
-    )
-
-    // The shortcuts tapped whose new state isn't shown yet, by id.
-    private val pendingShortcuts = MutableStateFlow(emptyMap<String, ShortcutTap>())
-
-    // Each shortcut's state as last shown, by id.
-    private var shownShortcuts = emptyMap<String, ShortcutState>()
+    // Everything about tapping a shortcut (what a tap does, the taps pending,
+    // "close?", "ask first?"); this holds the rest of the grid. Its messages
+    // go to the same one-at-a-time message as this screen's own.
+    private val taps = ShortcutTaps(pcLink, viewModelScope, say = { _message.value = it })
 
     // The shortcuts' icons fetched (PNG bytes), by `<id>?<tag>`; and those
     // asked for, so each is fetched once.
@@ -118,15 +113,11 @@ class ProjectsViewModel(
     // again once it's back.
     private var threadsOn = false
 
-    private val _closing = MutableStateFlow<ShortcutTile?>(null)
-
     /** The app shortcut whose Close waits for the user to say yes; null when none does. */
-    val closing: StateFlow<ShortcutTile?> = _closing.asStateFlow()
-
-    private val _asking = MutableStateFlow<ShortcutTile?>(null)
+    val closing: StateFlow<ShortcutTile?> = taps.closing
 
     /** The action whose run waits for the user's answer (something's at work); null when none does. */
-    val asking: StateFlow<ShortcutTile?> = _asking.asStateFlow()
+    val asking: StateFlow<ShortcutTile?> = taps.asking
 
     // `combine`: a new screen state whenever the PC link's state, the pending
     // taps or the icons change. `stateIn` turns that into a state that
@@ -135,7 +126,7 @@ class ProjectsViewModel(
     // doesn't reconnect.
     // `onEach` notes each new state from the PC link as it passes, first.
     val uiState: StateFlow<ProjectsUiState> =
-        combine(pcLink.state.onEach(::noteShown), pending, pendingShortcuts, icons, ownLook, ::uiStateOf)
+        combine(pcLink.state.onEach(::noteShown), pending, taps.pending, icons, ownLook, ::uiStateOf)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ProjectsUiState.Loading)
 
     /**
@@ -179,94 +170,21 @@ class ProjectsViewModel(
      * runs. Nothing while it's busy, or the PC is out of reach.
      */
     fun tapShortcut(shortcutId: String) {
-        val tile = (uiState.value as? ProjectsUiState.Projects)?.shortcuts?.find { it.id == shortcutId }
-        if (tile == null || !tile.canTap) return
-        val doing =
-            when (tile.kind) {
-                ShortcutKind.Switch -> {
-                    if (tile.state == ShortcutState.On) "off" else "on"
-                }
-
-                ShortcutKind.App -> {
-                    if (tile.state == ShortcutState.On ||
-                        tile.state == ShortcutState.Starting
-                    ) {
-                        null
-                    } else {
-                        "open"
-                    }
-                }
-
-                ShortcutKind.Action -> {
-                    "run"
-                }
-
-                ShortcutKind.Unknown -> {
-                    return
-                }
-            }
-        when {
-            doing == null -> _closing.value = tile
-            tile.askFirst != null -> _asking.value = tile
-            else -> sendShortcut(shortcutId, doing)
-        }
+        // `?.let`: only when the shortcut is in the grid now.
+        (uiState.value as? ProjectsUiState.Projects)?.shortcuts?.find { it.id == shortcutId }?.let(taps::tap)
     }
 
     /** The user said yes to closing the app [closing] names (or no: [close] false). */
-    fun confirmClose(close: Boolean) {
-        val tile = _closing.value ?: return
-        _closing.value = null
-        if (close) sendShortcut(tile.id, "close")
-    }
+    fun confirmClose(close: Boolean) = taps.confirmClose(close)
 
     /** The user's answer about the action [asking] names: now, when idle, or not at all. */
-    fun answerAsk(answer: AskAnswer) {
-        val tile = _asking.value ?: return
-        _asking.value = null
-        when (answer) {
-            AskAnswer.Now -> sendShortcut(tile.id, "run")
-            AskAnswer.WhenIdle -> sendShortcut(tile.id, "runWhenIdle")
-            AskAnswer.Cancel -> Unit
-        }
-    }
+    fun answerAsk(answer: AskAnswer) = taps.answerAsk(answer)
 
-    // Sends a tap on a shortcut, marking it pending until its result shows
-    // (or the PC app says why not), as `send` does for projects.
-    private fun sendShortcut(
-        shortcutId: String,
-        doing: String,
-    ) {
-        if (shortcutId in pendingShortcuts.value) return
-        val from = shownShortcuts[shortcutId]
-        pendingShortcuts.update { it + (shortcutId to ShortcutTap(from)) }
-        viewModelScope.launch {
-            when (val answer = pcLink.shortcut(shortcutId, doing)) {
-                is CommandAnswer.NotDone -> {
-                    pendingShortcuts.update { it - shortcutId }
-                    _message.value = answer.message
-                }
-
-                is CommandAnswer.Done -> {
-                    val after =
-                        answer.state.shortcuts
-                            .find { it.id == shortcutId }
-                            ?.state
-                    if (after == from || shownShortcuts[shortcutId] != from) {
-                        pendingShortcuts.update { it - shortcutId }
-                    } else {
-                        pendingShortcuts.update { it + (shortcutId to ShortcutTap(from, answered = true)) }
-                    }
-                }
-            }
-        }
-    }
-
-    // Notes the shortcuts as shown: says what a tap came to once its
-    // shortcut stops being busy, drops the marker of each answered tap whose
-    // new state shows, and fetches each icon not fetched yet.
+    // Notes the shortcuts as shown: asks for the background watch when a
+    // switch that can warn comes on, says a warning new since the last state,
+    // lets the taps note it (what a tap came to, the markers), and fetches
+    // each icon not fetched yet.
     private fun noteShortcuts(state: FullState) {
-        val before = shownShortcuts
-        shownShortcuts = state.shortcuts.associate { it.id to it.state }
         val warners =
             state.shortcuts
                 .filter { it.canWarn && it.state == ShortcutState.On }
@@ -280,12 +198,7 @@ class ProjectsViewModel(
         state.shortcuts
             .lastOrNull { it.warning != null && warningsBefore[it.id] != it.warning }
             ?.let { _message.value = "${it.name}: ${it.warning}" }
-        state.shortcuts
-            .lastOrNull { before[it.id] == ShortcutState.Busy && it.state != ShortcutState.Busy && it.outcome != null }
-            ?.let { _message.value = it.outcome?.text }
-        pendingShortcuts.update { taps ->
-            taps.filter { (id, tap) -> !tap.answered || shownShortcuts[id] == tap.from }
-        }
+        taps.note(state)
         for (shortcut in state.shortcuts) {
             val tag = shortcut.icon ?: continue
             val key = "${shortcut.id}?$tag"
@@ -679,45 +592,6 @@ data class ThreadItem(
 )
 
 enum class ThreadItemKind { Waiting, Working, Finished, Failed }
-
-/** What the user answers when an action asks first: go ahead now, when what's at work is done, or not. */
-enum class AskAnswer { Now, WhenIdle, Cancel }
-
-/** One tile of the shortcut grid. */
-data class ShortcutTile(
-    val id: String,
-    val name: String,
-    val kind: ShortcutKind,
-    /** Busy from the tap until the result shows. */
-    val state: ShortcutState,
-    /** Whether a tap does anything now. */
-    val canTap: Boolean = false,
-    /** Its icon, a PNG, once fetched; null until then, or if it has none. */
-    val icon: ByteArray? = null,
-    /** Whether its last tap didn't work (the message said why). */
-    val failed: Boolean = false,
-    /** What needs the user about it now (a switch that's on); null when nothing does. */
-    val warning: String? = null,
-    /** What a tap would cut short, asked about first; null when nothing would. */
-    val askFirst: String? = null,
-) {
-    // A ByteArray compares by identity, not content, so Kotlin asks for
-    // these to be written out; two tiles are the same if their icons are
-    // the same bytes.
-    override fun equals(other: Any?) =
-        other is ShortcutTile &&
-            id == other.id &&
-            name == other.name &&
-            kind == other.kind &&
-            state == other.state &&
-            canTap == other.canTap &&
-            failed == other.failed &&
-            warning == other.warning &&
-            askFirst == other.askFirst &&
-            icon.contentEquals(other.icon)
-
-    override fun hashCode() = id.hashCode() * 31 + state.hashCode()
-}
 
 // What the projects screen can show. `sealed` means these are the only
 // kinds, so a `when` over them must handle each (ProjectsScreen.kt does).
