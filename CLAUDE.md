@@ -26,6 +26,7 @@ What the two halves exchange, as example JSON files that both halves' tests read
 Kotlin + Jetpack Compose (Material 3), one module (`:app`), made with Google's Android CLI (`android`, in `%USERPROFILE%\AppData\AndroidCLI`; its `android-cli` skill says how to drive it). Versions are in `phone/gradle/libs.versions.toml`. Run these in `phone/` (`.\gradlew.bat` in PowerShell); one Gradle build at a time, since two fight over its locks on Windows:
 
 - `./gradlew assembleDebug`: build the app (`app/build/outputs/apk/debug/iris-<version>-debug.apk`).
+- **A change to the phone app means a new APK on the user's phone, every time:** after its commit, build it (`./gradlew assembleDebug`) and send it by Taildrop (`tailscale file cp app/build/outputs/apk/debug/iris-<version>-debug.apk stevens-s24:`), then say it's sent.
 - Trying a build on the phone, away from home (Taildrop, the PC app on a scratch data folder, what to tell the user): follow [docs/agents/phone-trial.md](docs/agents/phone-trial.md). On the same Wi-Fi, `android run` in `phone/` should build, install and open it over wireless debugging (not tried yet); wireless debugging goes on only for the install and off after (CVE-2026-0073).
 - Checks: `./gradlew lintDebug` (Android lint), `./gradlew ktlintCheck` (ktlint), `./gradlew testDebugUnitTest` (JUnit). `./gradlew ktlintFormat` fixes ktlint's findings; run it as its own Gradle run, then the checks (in one run, the check can come first and fail).
 
