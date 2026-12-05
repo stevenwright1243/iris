@@ -86,6 +86,7 @@ fun ProjectsScreen(
         onAddProject = onAddProject,
         onEditProject = onEditProject,
         onMessageShown = viewModel::messageShown,
+        onDismissThread = viewModel::dismissThread,
     )
 }
 
@@ -106,6 +107,7 @@ internal fun ProjectsScreen(
     onAddProject: () -> Unit = {},
     onEditProject: (projectId: String) -> Unit = {},
     onMessageShown: () -> Unit = {},
+    onDismissThread: (key: String) -> Unit = {},
 ) {
     // A message (why a tap didn't work) shows once, at the bottom, then
     // goes. `remember` keeps the same host across redraws; the effect runs
@@ -180,7 +182,17 @@ internal fun ProjectsScreen(
             }
 
             is ProjectsUiState.Projects -> {
-                ProjectList(state, inner, onStart, onStop, onOpenWebPage, onEditProject, onOpenSettings, onOpenPicture)
+                ProjectList(
+                    state,
+                    inner,
+                    onStart,
+                    onStop,
+                    onOpenWebPage,
+                    onEditProject,
+                    onOpenSettings,
+                    onOpenPicture,
+                    onDismissThread,
+                )
             }
         }
     }
@@ -198,6 +210,7 @@ private fun ProjectList(
     onEditProject: (projectId: String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenPicture: () -> Unit,
+    onDismissThread: (key: String) -> Unit,
 ) {
     Column(modifier) {
         state.offlineSince?.let { since ->
@@ -222,6 +235,7 @@ private fun ProjectList(
                         onOpenThread = onOpenWebPage,
                         onOpenSettings = onOpenSettings,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        onDismissThread = onDismissThread,
                     )
                 }
             }

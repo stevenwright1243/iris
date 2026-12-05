@@ -6,6 +6,7 @@ import androidx.compose.ui.platform.LocalContext
 import io.github.stevenwright1243.iris.data.AndroidWebPageOpener
 import io.github.stevenwright1243.iris.data.DataStoreFoldStore
 import io.github.stevenwright1243.iris.data.DataStorePcAddressStore
+import io.github.stevenwright1243.iris.data.DataStoreThreadDismissStore
 import io.github.stevenwright1243.iris.data.DataStoreThreadNoticeStore
 import io.github.stevenwright1243.iris.data.DataStoreWarningSettingStore
 import io.github.stevenwright1243.iris.data.FoldStore
@@ -14,6 +15,7 @@ import io.github.stevenwright1243.iris.data.PcAddressStore
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PictureTransport
 import io.github.stevenwright1243.iris.data.RealPcLink
+import io.github.stevenwright1243.iris.data.ThreadDismissStore
 import io.github.stevenwright1243.iris.data.ThreadNoticeStore
 import io.github.stevenwright1243.iris.data.WarningSettingStore
 import io.github.stevenwright1243.iris.data.WebPageOpener
@@ -32,6 +34,7 @@ class IrisApp : Application() {
     val pcAddressStore: PcAddressStore by lazy { DataStorePcAddressStore(this) }
     val pcLink: PcLink by lazy { RealPcLink(pcAddressStore.address) }
     val foldStore: FoldStore by lazy { DataStoreFoldStore(this) }
+    val threadDismissStore: ThreadDismissStore by lazy { DataStoreThreadDismissStore(this) }
     val webPages: WebPageOpener by lazy { AndroidWebPageOpener(this) }
     val warningSetting: WarningSettingStore by lazy { DataStoreWarningSettingStore(this) }
 

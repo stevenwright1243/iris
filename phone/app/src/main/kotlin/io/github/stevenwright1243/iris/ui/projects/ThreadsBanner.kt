@@ -7,15 +7,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -25,6 +29,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -33,14 +40,16 @@ import io.github.stevenwright1243.iris.ui.theme.IrisTheme
 
 // T3 Code's row at the top of the projects screen: its logo, how its threads
 // stand ("1 working · 1 waiting on you"), and, tapped, a dropdown of the
-// threads, each of which opens in T3 Code's app. While the thread watch is
-// off, a tap opens Settings, where its switch is.
+// threads, each of which opens in T3 Code's app and can be swiped right to
+// take it off the list. While the thread watch is off, a tap opens
+// Settings, where its switch is.
 @Composable
 internal fun ThreadsBanner(
     card: ThreadsCard,
     onOpenThread: (link: String) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onDismissThread: (key: String) -> Unit = {},
     initiallyOpen: Boolean = false,
 ) {
     // Open or not, kept across rotations (`rememberSaveable`); closed at
@@ -76,23 +85,74 @@ internal fun ThreadsBanner(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             )
         }
-        for (thread in card.threads) ThreadLine(thread, onOpenThread)
+        // `key`: each line's swipe stays with its thread as others go.
+        for (thread in card.threads) {
+            key(thread.key) { ThreadLine(thread, onOpenThread, onDismissThread) }
+        }
     }
 }
 
 // One thread in the dropdown: how it stands, its title, and its project
 // under it. Tapping it opens it in T3 Code's app; one with no page to open
 // can't be tapped. Those that finished or failed are greyer than those
-// still going.
+// still going. Swiped right (or TalkBack's Dismiss action), it goes.
 @Composable
 private fun ThreadLine(
     thread: ThreadItem,
     onOpenThread: (link: String) -> Unit,
+    onDismiss: (key: String) -> Unit,
 ) {
     val settled = thread.kind == ThreadItemKind.Finished || thread.kind == ThreadItemKind.Failed
+    val dismissLabel = stringResource(R.string.t3_thread_dismiss)
+    // Swiping right only, so a swipe left by mistake does nothing.
+    SwipeToDismissBox(
+        rememberSwipeToDismissBoxState(),
+        backgroundContent = { DismissBackdrop(dismissLabel) },
+        enableDismissFromEndToStart = false,
+        onDismiss = { onDismiss(thread.key) },
+        modifier =
+            Modifier.semantics {
+                // The action's lambda answers whether it did something.
+                customActions =
+                    listOf(
+                        CustomAccessibilityAction(dismissLabel) {
+                            onDismiss(thread.key)
+                            true
+                        },
+                    )
+            },
+    ) { ThreadLineContent(thread, settled, onOpenThread) }
+}
+
+// What shows behind a line as it's swiped away: the word for what letting
+// go does, at the left where the line has moved off.
+@Composable
+private fun DismissBackdrop(label: String) {
+    Box(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun ThreadLineContent(
+    thread: ThreadItem,
+    settled: Boolean,
+    onOpenThread: (link: String) -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
+            // The band's colour, painted, so the backdrop is hidden until
+            // the line slides off it. (Before `alpha`, so it isn't faded.)
+            .background(BAND)
             .clickable(enabled = thread.link != null) { thread.link?.let(onOpenThread) }
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .alpha(if (settled) 0.7f else 1f),

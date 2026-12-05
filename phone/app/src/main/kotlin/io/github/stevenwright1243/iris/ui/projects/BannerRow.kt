@@ -58,8 +58,10 @@ import io.github.stevenwright1243.iris.ui.theme.IrisTheme
 // take the same look later, each with its own icon and artwork.
 
 // The band's usual colour: near black, whatever the phone's theme, so the
-// white text and the artwork read the same in light and dark.
-private val BAND = Color(0xFF121417)
+// white text and the artwork read the same in light and dark. (Internal:
+// the T3 row's thread lines are painted with it, to slide over what's
+// behind them when swiped.)
+internal val BAND = Color(0xFF121417)
 
 // A soft dark shadow under the white text, so it stands out over the art.
 private val TEXT_SHADOW = Shadow(Color.Black, Offset(0f, 2f), blurRadius = 6f)

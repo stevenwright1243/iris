@@ -6,12 +6,14 @@ import io.github.stevenwright1243.iris.data.ActiveThreadKind
 import io.github.stevenwright1243.iris.data.CommandAnswer
 import io.github.stevenwright1243.iris.data.FullState
 import io.github.stevenwright1243.iris.data.LgState
+import io.github.stevenwright1243.iris.data.MemoryThreadDismissStore
 import io.github.stevenwright1243.iris.data.PROTOCOL_VERSION
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
 import io.github.stevenwright1243.iris.data.ProjectState
 import io.github.stevenwright1243.iris.data.ShortcutKind
 import io.github.stevenwright1243.iris.data.ShortcutState
+import io.github.stevenwright1243.iris.data.ThreadDismissStore
 import io.github.stevenwright1243.iris.data.ThreadNewsKind
 import io.github.stevenwright1243.iris.data.ThreadWatch
 import io.github.stevenwright1243.iris.data.WebPageOpener
@@ -35,8 +37,14 @@ class ProjectsViewModel(
     private val pcLink: PcLink,
     // Before `webPages` so the tests' trailing `{ }` still means `webPages`.
     private val warningWatch: WarningWatch = WarningWatch {},
+    private val dismissStore: ThreadDismissStore = MemoryThreadDismissStore(),
     private val webPages: WebPageOpener,
 ) : ViewModel() {
+    // The keys of the threads swiped away from T3 Code's row, as saved.
+    // `stateIn(Eagerly)`: read from the start, so the row has them at once.
+    private val dismissed =
+        dismissStore.dismissed.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
     // The switches that can warn and were on, by id, as last seen: the
     // background watch is asked for when that changes and isn't empty.
     private var warnersOn = emptySet<String>()
@@ -101,8 +109,13 @@ class ProjectsViewModel(
     // doesn't reconnect.
     // `onEach` notes each new state from the PC link as it passes, first.
     val uiState: StateFlow<ProjectsUiState> =
-        combine(pcLink.state.onEach(::noteShown), pending, pendingShortcuts, icons, ::uiStateOf)
+        combine(pcLink.state.onEach(::noteShown), pending, pendingShortcuts, icons, dismissed, ::uiStateOf)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ProjectsUiState.Loading)
+
+    /** Takes a thread off T3 Code's row (swiped away) until it does something new. */
+    fun dismissThread(key: String) {
+        viewModelScope.launch { dismissStore.dismiss(key) }
+    }
 
     /**
      * Taps a shortcut: a switch turns to the other state (on, when it can't
@@ -265,10 +278,23 @@ class ProjectsViewModel(
         val threads = link.state.threadWatch.on
         if (threads && !threadsOn) warningWatch.keepWatching(forThreads = true)
         threadsOn = threads
+        forgetGoneThreads(link.state.threadWatch)
         lastKnown = link.state
         shown = link.state.projects.associate { it.id to it.state }
         pending.update { taps -> taps.filter { (id, tap) -> !tap.answered || shown[id] == tap.from } }
         noteShortcuts(link.state)
+    }
+
+    // Forgets the threads swiped away that the PC app no longer sends (one
+    // that has moved on, or news too old to list), so the saved list stays
+    // short. Only while the watch reads T3 Code: off, or with a problem,
+    // the threads sent may not be all there are.
+    private fun forgetGoneThreads(watch: ThreadWatch) {
+        if (!watch.on || watch.problem != null) return
+        val sent = watch.active.map { activeKey(it.threadId, it.what) } + watch.news.map { newsKey(it.id) }
+        if (dismissed.value.any { it !in sent }) {
+            viewModelScope.launch { dismissStore.keepOnly(sent.toSet()) }
+        }
     }
 
     /** The screen has shown [message]. */
@@ -281,6 +307,7 @@ class ProjectsViewModel(
         pending: Map<String, PendingTap>,
         pendingShortcuts: Map<String, ShortcutTap>,
         icons: Map<String, ByteArray>,
+        dismissed: Set<String>,
     ): ProjectsUiState =
         when (link) {
             PcLinkState.NoPcAddress -> {
@@ -295,7 +322,7 @@ class ProjectsViewModel(
                 ProjectsUiState.Projects(
                     rowsOf(link.state, pending, live = true),
                     shortcuts = tilesOf(link.state, pendingShortcuts, icons, live = true),
-                    threads = threadsOf(link.state.threadWatch),
+                    threads = threadsOf(link.state.threadWatch, dismissed),
                     hermitPurple = hermitPurpleOf(link.state, icons),
                 )
             }
@@ -316,7 +343,7 @@ class ProjectsViewModel(
                         rowsOf(it, pending, live = false),
                         offlineSince = link.since,
                         shortcuts = tilesOf(it, pendingShortcuts, icons, live = false),
-                        threads = threadsOf(it.threadWatch),
+                        threads = threadsOf(it.threadWatch, dismissed),
                     )
                 } ?: ProjectsUiState.Unreachable(link.reason, link.since)
             }
@@ -392,8 +419,13 @@ class ProjectsViewModel(
     // how the threads stand while it's on, or, while the PC app can't read
     // them, that it can't (Settings says why: the PC app's own words are
     // too long for here). Its dropdown lists the threads waiting on the
-    // user, then those working, then the last few that finished or failed.
-    private fun threadsOf(watch: ThreadWatch): ThreadsCard {
+    // user, then those working, then the last few that finished or failed;
+    // less those swiped away ([dismissed]), which don't make room for older
+    // ones. (The counts still count them.)
+    private fun threadsOf(
+        watch: ThreadWatch,
+        dismissed: Set<String>,
+    ): ThreadsCard {
         if (!watch.on) return ThreadsCard(THREADS_OFF, ThreadsCardLook.Off)
 
         // Only a web page's address is ever opened, whatever the PC app sends.
@@ -401,7 +433,7 @@ class ProjectsViewModel(
         val active =
             watch.active.map {
                 val kind = if (it.what == ActiveThreadKind.Waiting) ThreadItemKind.Waiting else ThreadItemKind.Working
-                ThreadItem(it.threadId, it.title, it.project, kind, page(it.link))
+                ThreadItem(it.threadId, it.title, it.project, kind, page(it.link), activeKey(it.threadId, it.what))
             }
         val listed = active.map { it.threadId }.toSet()
         val recent =
@@ -418,14 +450,25 @@ class ProjectsViewModel(
                             // version can't read isn't listed.
                             else -> return@mapNotNull null
                         }
-                    ThreadItem(it.threadId, it.title, it.project, kind, page(it.link))
+                    ThreadItem(it.threadId, it.title, it.project, kind, page(it.link), newsKey(it.id))
                 }.take(MOST_RECENT)
+        val shown = (active + recent).filter { it.key !in dismissed }
         return if (watch.problem != null) {
-            ThreadsCard(CANT_READ_THREADS, ThreadsCardLook.Problem, active + recent)
+            ThreadsCard(CANT_READ_THREADS, ThreadsCardLook.Problem, shown)
         } else {
-            ThreadsCard(threadSummary(watch), ThreadsCardLook.On, active + recent)
+            ThreadsCard(threadSummary(watch), ThreadsCardLook.On, shown)
         }
     }
+
+    // What a thread swiped away is kept by: one working or waiting by its id
+    // and which (so it comes back when it turns to the other, or stops); one
+    // that has stopped by its news's id (so it comes back if it stops again).
+    private fun activeKey(
+        threadId: String,
+        what: ActiveThreadKind,
+    ) = "$threadId/${what.name.lowercase()}"
+
+    private fun newsKey(newsId: String) = "news/$newsId"
 
     // The shortcut grid's tiles, in the PC app's order, less those the
     // Picture page shows (Voice). While not [live], none can be tapped.
@@ -543,6 +586,8 @@ data class ThreadItem(
     val kind: ThreadItemKind,
     /** Its page, which opens it in T3 Code's app; null if it can't be opened. */
     val link: String?,
+    /** What it's kept by once swiped away; it stays away until this changes. */
+    val key: String = threadId,
 )
 
 enum class ThreadItemKind { Waiting, Working, Finished, Failed }

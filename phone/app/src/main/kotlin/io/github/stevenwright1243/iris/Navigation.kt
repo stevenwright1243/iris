@@ -97,6 +97,7 @@ fun MainNavigation() {
                                     ProjectsViewModel(
                                         app.pcLink,
                                         app.warningWatch,
+                                        app.threadDismissStore,
                                         app.webPages,
                                     )
                                 },

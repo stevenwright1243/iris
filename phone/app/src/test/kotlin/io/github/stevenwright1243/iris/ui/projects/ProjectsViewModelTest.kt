@@ -8,6 +8,7 @@ import io.github.stevenwright1243.iris.data.DiscordInfo
 import io.github.stevenwright1243.iris.data.FullState
 import io.github.stevenwright1243.iris.data.LgState
 import io.github.stevenwright1243.iris.data.ListingAnswer
+import io.github.stevenwright1243.iris.data.MemoryThreadDismissStore
 import io.github.stevenwright1243.iris.data.NowPlaying
 import io.github.stevenwright1243.iris.data.PROTOCOL_VERSION
 import io.github.stevenwright1243.iris.data.PcError
@@ -25,6 +26,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -652,8 +654,11 @@ class ThreadsCardViewModelTest {
     // Each time the background watch was asked for, and whether for threads.
     private val asked = mutableListOf<Boolean>()
 
+    // The threads swiped away, kept as the phone would keep them.
+    private val dismissStore = MemoryThreadDismissStore()
+
     private fun TestScope.watchedViewModel(): ProjectsViewModel {
-        val viewModel = ProjectsViewModel(link, { forThreads -> asked += forThreads }) { true }
+        val viewModel = ProjectsViewModel(link, { forThreads -> asked += forThreads }, dismissStore) { true }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         return viewModel
     }
@@ -678,6 +683,7 @@ class ThreadsCardViewModelTest {
                     "Iris",
                     ThreadItemKind.Waiting,
                     "https://app.t3.codes/threads/env-1/t-port",
+                    "t-port/waiting",
                 ),
                 ThreadItem(
                     "t-a",
@@ -685,6 +691,7 @@ class ThreadsCardViewModelTest {
                     "basalt test",
                     ThreadItemKind.Working,
                     "https://app.t3.codes/threads/env-1/t-a",
+                    "t-a/working",
                 ),
                 ThreadItem(
                     "t-b",
@@ -692,6 +699,7 @@ class ThreadsCardViewModelTest {
                     "Iris",
                     ThreadItemKind.Working,
                     "https://app.t3.codes/threads/env-1/t-b",
+                    "t-b/working",
                 ),
                 ThreadItem(
                     "t-lag",
@@ -699,8 +707,16 @@ class ThreadsCardViewModelTest {
                     "Iris",
                     ThreadItemKind.Finished,
                     "https://app.t3.codes/threads/env-1/t-lag",
+                    "news/t-lag|finished:run-8",
                 ),
-                ThreadItem("t-notepad", "Type Hello in Notepad", "", ThreadItemKind.Failed, null),
+                ThreadItem(
+                    "t-notepad",
+                    "Type Hello in Notepad",
+                    "",
+                    ThreadItemKind.Failed,
+                    null,
+                    "news/t-notepad|failed:run-9",
+                ),
             ),
         )
 
@@ -734,6 +750,61 @@ class ThreadsCardViewModelTest {
             val threads = viewModel.threads()!!.threads
             assertEquals(listOf("w", "f1", "f2", "f3", "f4", "f5"), threads.map { it.threadId })
             assertEquals(null, threads.first().link)
+        }
+
+    @Test
+    fun `leaves out a thread swiped away, without an older one taking its place, and keeps the counts`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            val finished =
+                (1..7).map { ThreadNews("n$it", "f$it", "Finished $it", what = ThreadNewsKind.Finished) }
+            link.state.value =
+                PcLinkState.Connected(on.copy(threadWatch = on.threadWatch.copy(active = emptyList(), news = finished)))
+            viewModel.dismissThread("news/n2")
+            val card = viewModel.threads()!!
+            assertEquals(listOf("f1", "f3", "f4", "f5"), card.threads.map { it.threadId })
+            assertEquals("2 working · 1 waiting on you", card.summary)
+        }
+
+    @Test
+    fun `brings a thread back once it does something new, and forgets it then`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(on)
+            viewModel.dismissThread("t-a/working")
+            assertEquals(false, viewModel.threads()!!.threads.any { it.threadId == "t-a" })
+            // Now waiting on the user: back, and its old key forgotten.
+            val waiting =
+                on.threadWatch.active.map {
+                    if (it.threadId ==
+                        "t-a"
+                    ) {
+                        it.copy(what = ActiveThreadKind.Waiting)
+                    } else {
+                        it
+                    }
+                }
+            link.state.value = PcLinkState.Connected(on.copy(threadWatch = on.threadWatch.copy(active = waiting)))
+            assertEquals(
+                ThreadItemKind.Waiting,
+                viewModel
+                    .threads()!!
+                    .threads
+                    .find { it.threadId == "t-a" }
+                    ?.kind,
+            )
+            assertEquals(emptySet<String>(), dismissStore.dismissed.first())
+        }
+
+    @Test
+    fun `keeps what was swiped away while the threads can't be read`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(on)
+            viewModel.dismissThread("t-a/working")
+            link.state.value =
+                PcLinkState.Connected(ContractExamples.message("full-state-threads-problem.json") as FullState)
+            assertEquals(setOf("t-a/working"), dismissStore.dismissed.first())
         }
 
     @Test
