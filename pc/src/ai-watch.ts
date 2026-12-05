@@ -11,12 +11,15 @@ import {
   type StackEngine,
 } from './stack-file';
 import type { EngineUse, ResourcesInfo } from './contract';
+import { heavyApps } from './heavy-apps';
 import { createWatchLoop } from './watch-loop';
 import type { ProcessInfo, WindowsPort } from './windows-port';
 
 /** What the watch needs from the AI stack (`ai-stack.ts`), which makes it. */
 export interface AiWatchHelpers {
-  windows: Pick<WindowsPort, 'memoryUse' | 'cpuPercent'>;
+  windows: Pick<WindowsPort, 'memoryUse' | 'cpuPercent' | 'gpuMemoryByProcess'>;
+  /** Every process on the PC, by the latest process list. */
+  processes(): readonly ProcessInfo[];
   /** The stack file's engines, as last read. */
   engines(): readonly StackEngine[];
   /** An engine's processes, by the latest process list (none: not running). */
@@ -92,7 +95,7 @@ export const createAiWatch = (
     const running = all.filter(
       (engine) => helpers.processesOf(engine).length > 0,
     );
-    const [answers, memory] = await Promise.all([
+    const [answers, memory, gpuByProcess] = await Promise.all([
       Promise.all(
         running.map(async (engine) => ({
           working: (await askEngine(engine)) === 'working',
@@ -100,9 +103,19 @@ export const createAiWatch = (
         })),
       ),
       helpers.windows.memoryUse(),
+      helpers.windows.gpuMemoryByProcess(),
     ]);
-    return { all, running, answers, memory };
+    return { all, running, answers, memory, gpuByProcess };
   };
+
+  // The engine a process belongs to, by name, for the list of heavy apps
+  // ("ComfyUI" says more than "python").
+  const engineOf = (process: ProcessInfo) =>
+    helpers
+      .engines()
+      .find((engine) =>
+        helpers.processesOf(engine).some(({ id }) => id === process.id),
+      )?.shortcut.name;
 
   // The timing (only while a phone app is connected, one look at a time, a
   // late look's finds dropped) is the watch loop's.
@@ -110,7 +123,7 @@ export const createAiWatch = (
     {
       look,
       // Shows what a look saw.
-      keep: ({ all, running, answers, memory }) => {
+      keep: ({ all, running, answers, memory, gpuByProcess }) => {
         checked = true;
         working = running.filter((_, at) => answers[at]!.working).map(doing);
         if (all.length > 0) {
@@ -138,6 +151,12 @@ export const createAiWatch = (
                 ...(holds && { holds }),
               };
             }),
+            apps: heavyApps(
+              helpers.processes(),
+              gpuByProcess,
+              memory.gpuTotalMiB,
+              engineOf,
+            ),
           };
         }
         helpers.publish();

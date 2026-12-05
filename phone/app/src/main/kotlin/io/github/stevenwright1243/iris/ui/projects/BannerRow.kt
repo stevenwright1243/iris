@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -28,7 +28,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,14 +44,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.ui.theme.IrisTheme
 
@@ -88,59 +84,15 @@ internal data class BannerArt(
 
 /**
  * A line under a styled row's title: its [text], after a small [icon] (a
- * drawable) if any. With [widest] (the longest the text can get), its font
- * is made small enough for that to fit in one line, so the text is never
- * cut short, and stays one size as it changes.
+ * drawable) if any. With [runsOn], the text is never cut short with "…":
+ * longer than its room, it carries on to the right (under the row's arrow)
+ * and is cut only at the row's edge.
  */
 internal data class BannerLine(
     val text: String,
     @param:DrawableRes val icon: Int? = null,
-    val widest: String? = null,
+    val runsOn: Boolean = false,
 )
-
-// The smallest a fitted line's font goes; and how much it shrinks at a time.
-private const val SMALLEST_SP = 9f
-private const val SHRINK_SP = 0.5f
-
-// A line in the biggest font, from [style]'s own down, at which [widest]
-// fits the room there is, in one line.
-@Composable
-private fun FittedLine(
-    text: String,
-    widest: String,
-    style: TextStyle,
-    colour: Color,
-) {
-    // Measures text without drawing it.
-    val measurer = rememberTextMeasurer()
-    // `BoxWithConstraints`: a box that knows how much room it's given
-    // (`constraints.maxWidth`, in pixels).
-    BoxWithConstraints {
-        val room = constraints.maxWidth
-        // `remember(...)`: worked out again only when the room, the widest
-        // text or the style changes.
-        val size =
-            remember(room, widest, style) {
-                var size = style.fontSize.value
-                while (
-                    size > SMALLEST_SP &&
-                    measurer
-                        .measure(widest, style.copy(fontSize = size.sp), softWrap = false, maxLines = 1)
-                        .size.width > room
-                ) {
-                    size -= SHRINK_SP
-                }
-                size.sp
-            }
-        Text(
-            text,
-            style = style.copy(fontSize = size),
-            color = colour,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
 
 /**
  * A styled row: [icon] in a square, [title] and under it up to two [lines]
@@ -265,8 +217,22 @@ internal fun BannerRow(
                                         )
                                     }
                                     val style = MaterialTheme.typography.bodyMedium.copy(shadow = TEXT_SHADOW)
-                                    if (line.widest != null) {
-                                        FittedLine(line.text, line.widest, style, colour)
+                                    if (line.runsOn) {
+                                        // One line at the usual size that
+                                        // takes the width it needs
+                                        // (`unbounded`), however little room
+                                        // the column gives it; what passes
+                                        // the band's edge is cut by the
+                                        // band's `clipToBounds`.
+                                        Text(
+                                            line.text,
+                                            modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true),
+                                            style = style,
+                                            color = colour,
+                                            softWrap = false,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Visible,
+                                        )
                                     } else {
                                         Text(
                                             line.text,

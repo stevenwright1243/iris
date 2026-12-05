@@ -11,9 +11,11 @@ import {
   ALREADY_RUNNING,
   FOLDER_LISTED,
   FOLDER_NOT_LISTED,
+  APP_NOT_RUNNING,
   FOLDER_TAKEN,
   NO_COMMAND,
   NO_SUCH_FOLDER,
+  noWindowToClose,
   NOT_A_FULL_PATH,
   NOT_A_WEB_ADDRESS,
   NOT_RUNNING,
@@ -31,6 +33,7 @@ import {
   type ThreadWatchInfo,
 } from './contract';
 import { createAiStack } from './ai-stack';
+import { runningApps } from './heavy-apps';
 import { createProcessList } from './process-list';
 import type { StopAiTimings } from './stop-ai';
 import { createShortcuts } from './shortcuts';
@@ -176,6 +179,13 @@ export interface IrisCore {
    * has settled it, or with why not (T3 Code's own words when it refused).
    */
   settleThread(threadId: string): Promise<Answer>;
+  /**
+   * Closes one of the apps the resources list (the phone's Close app), by
+   * the id it has there: its windows are asked to close, or (`force`: the
+   * phone's Force close) its processes are ended. Never a part of Windows
+   * or Iris itself. Answers with the full state, or with why not.
+   */
+  closeApp(appId: string, force: boolean): Promise<Answer>;
   /**
    * Each quadrant's app. The first time, with none saved, they're copied
    * from Hermit Purple's settings (only read) and saved, so it's once.
@@ -879,6 +889,24 @@ export const createIrisCore = (
         };
       }
       void threadWatch.lookNow();
+      return { ok: true, state };
+    },
+    closeApp: async (appId, force) => {
+      // The app's processes, from a fresh list: only a program the user
+      // may close has any (`runningApps` leaves Windows and Iris out).
+      let name = '';
+      const done = await processList.closeOnce((list) => {
+        const app = runningApps(list).find(({ id }) => id === appId);
+        name = app?.name ?? '';
+        return app?.processes ?? [];
+      }, force);
+      if (done.picked === 0) {
+        return { ok: false, error: APP_NOT_RUNNING };
+      }
+      if (!force && done.asked === 0) {
+        return { ok: false, error: noWindowToClose(name) };
+      }
+      publish();
       return { ok: true, state };
     },
     quadrantApps: () => pick('quadrantApps'),

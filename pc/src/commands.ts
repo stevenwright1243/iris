@@ -29,6 +29,8 @@ export const commandIn = (body: unknown): Command | undefined => {
     do: what,
     on,
     threadId,
+    app,
+    force,
   } = body as Record<string, unknown>;
   // `value is string`: where this check passes, TypeScript treats the value
   // as text.
@@ -50,6 +52,9 @@ export const commandIn = (body: unknown): Command | undefined => {
   }
   if (type === 'settleThread' && isText(threadId) && threadId !== '') {
     return { type, threadId };
+  }
+  if (type === 'closeApp' && isText(app) && app !== '') {
+    return { type, app, ...(force === true && { force: true }) };
   }
   if (
     (type === 'start' || type === 'stop' || type === 'removeProject') &&
@@ -121,6 +126,10 @@ export const replyTo = async (
       return fromAnswer(core.setThreadWatch(command.on));
     case 'settleThread':
       return fromAnswer(await core.settleThread(command.threadId));
+    case 'closeApp':
+      return fromAnswer(
+        await core.closeApp(command.app, command.force === true),
+      );
     case 'start':
       return fromAnswer(await core.start(command.projectId));
     case 'stop':

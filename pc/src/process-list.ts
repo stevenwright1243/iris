@@ -41,6 +41,19 @@ export interface ProcessList {
     name: string,
     pick: (list: readonly ProcessInfo[]) => ProcessInfo[],
   ): Promise<void>;
+  /**
+   * One step of that, for an app the user closes from the phone in two
+   * presses (Close app, then Force close): the processes `pick` picks from
+   * a fresh list either have their windows asked to close, or (`force`)
+   * are ended at once, each only if it's still the one listed, and never
+   * the PC app itself or what started it. Resolves with how many processes
+   * it picked and, when asking, how many of them had a window to ask.
+   * Rejects if the list can't be read.
+   */
+  closeOnce(
+    pick: (list: readonly ProcessInfo[]) => ProcessInfo[],
+    force: boolean,
+  ): Promise<{ picked: number; asked: number }>;
   /** Stops reading. */
   close(): void;
 }
@@ -194,6 +207,22 @@ export const createProcessList = (
     lookNow: readProcesses,
     under: (folder) => processesUnder(folder, processes),
     closeProcesses,
+    closeOnce: async (pick, force) => {
+      const list = await readProcesses();
+      const own = ownLine(list);
+      const picked = pick(list).filter(({ id }) => !own.has(id));
+      if (picked.length === 0) {
+        return { picked: 0, asked: 0 };
+      }
+      if (force) {
+        // (`forceKill` checks each is still the one listed as it ends it.)
+        await windows.forceKill(picked);
+        await readProcesses();
+        return { picked: picked.length, asked: 0 };
+      }
+      const asked = await windows.closeWindowsOf(picked.map(({ id }) => id));
+      return { picked: picked.length, asked };
+    },
     close: () => {
       closed = true;
       clearTimeout(poll);

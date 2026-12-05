@@ -1,27 +1,32 @@
 package io.github.stevenwright1243.iris.ui.projects
 
 import io.github.stevenwright1243.iris.data.EngineUse
+import io.github.stevenwright1243.iris.data.HeavyApp
 import io.github.stevenwright1243.iris.data.Resources
 import java.util.Locale
 import kotlin.math.roundToInt
 
-// What the AI row says, worked out from what the PC app reads of the AI
-// stack (the user's ask, 2026-12-05): the PC's memory and processor in use,
-// each engine running and what it holds, and a warning when two engines
-// hold the graphics card at once (what makes renders slow). The words are
-// written here, like the view model's messages, so tests can read them.
+// What the Resources row says (once the AI row), worked out from what the PC
+// app reads (the user's asks, 2026-12-05): the PC's memory and processor in
+// use, each engine running and what it holds, a warning when two engines
+// hold the graphics card at once (what makes renders slow), and the
+// heaviest apps with a Close app button. The words are written here, like
+// the view model's messages, so tests can read them.
 
-/** The AI row's words and bars. */
+/** One heavy app's line in the dropdown: its [text], and whether its Close app was [pressed]. */
+data class AppLine(
+    /** The app's id, as [io.github.stevenwright1243.iris.data.CloseAppCommand] names it. */
+    val id: String,
+    /** "chrome · 1.3 GB RAM · 0.3 GB GPU". */
+    val text: String,
+    /** Close app was pressed and the app is still listed: the button reads Force close. */
+    val pressed: Boolean,
+)
+
+/** The Resources row's words and bars. */
 data class AiCard(
     /** "GPU 28/32 GB · RAM 80/94 GB · CPU 35%". */
     val use: String,
-    /**
-     * [use] at its widest: three digits for each amount of memory and two
-     * for the processor ("GPU 888/888 GB · RAM 888/888 GB · CPU 88%"). The
-     * row picks the font size at which this fits in one line, so [use] is
-     * never cut short and doesn't change size as the numbers do.
-     */
-    val widestUse: String,
     /** Who holds what, in a line: "ComfyUI rendering · llama.cpp CPU on the CPU, answering". */
     val summary: String,
     /** Two engines holding the GPU at once; null otherwise. */
@@ -32,6 +37,8 @@ data class AiCard(
     val cpuFull: Float?,
     /** One line for each engine running. */
     val engines: List<String>,
+    /** One line for each heavy app, heaviest first. */
+    val apps: List<AppLine>,
 )
 
 // MiB as whole GB, and as GB with one decimal (1024 MiB to the GB, as
@@ -60,26 +67,27 @@ private fun EngineUse.line(): String {
     return "$name · on the ${device.uppercase(Locale.ROOT)}: $what · ${gb(ramMiB)} RAM"
 }
 
-/** The AI row from what the PC app read. */
-fun aiCardOf(resources: Resources): AiCard {
+// A heavy app's line: its name, the RAM it holds, and the GPU memory when it
+// holds any.
+private fun HeavyApp.line(): String = "$name · ${gb(ramMiB)} RAM" + (gpuMiB?.let { " · ${gb(it)} GPU" } ?: "")
+
+/**
+ * The Resources row from what the PC app read. [pressed] holds the ids of the
+ * apps whose Close app was pressed and which are still listed.
+ */
+fun aiCardOf(
+    resources: Resources,
+    pressed: Set<String> = emptySet(),
+): AiCard {
     val use =
         listOfNotNull(
             resources.gpu?.let { "GPU ${wholeGb(it.usedMiB)}/${wholeGb(it.totalMiB)} GB" },
             "RAM ${wholeGb(resources.ram.usedMiB)}/${wholeGb(resources.ram.totalMiB)} GB",
             resources.cpuPercent?.let { "CPU $it%" },
         ).joinToString(" · ")
-    // The same parts with the widest numbers they're made to fit (8 is as
-    // wide as any digit).
-    val widestUse =
-        listOfNotNull(
-            resources.gpu?.let { "GPU 888/888 GB" },
-            "RAM 888/888 GB",
-            resources.cpuPercent?.let { "CPU 88%" },
-        ).joinToString(" · ")
     val sharing = resources.engines.filter { it.onGpu() }.map { it.name }
     return AiCard(
         use = use,
-        widestUse = widestUse,
         summary =
             resources.engines
                 .joinToString(" · ") { it.phrase() }
@@ -94,5 +102,6 @@ fun aiCardOf(resources: Resources): AiCard {
         ramFull = resources.ram.usedMiB.toFloat() / resources.ram.totalMiB.coerceAtLeast(1),
         cpuFull = resources.cpuPercent?.let { it / 100f },
         engines = resources.engines.map { it.line() },
+        apps = resources.apps.map { AppLine(it.id, it.line(), it.id in pressed) },
     )
 }

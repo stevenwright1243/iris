@@ -245,6 +245,23 @@ export interface ResourcesInfo {
   cpuPercent?: number;
   /** The engines running, in the stack file's order. */
   engines: EngineUse[];
+  /**
+   * The heaviest apps on the PC: every program holding more than 1 GB of
+   * RAM or more than 500 MB of the graphics card's memory, its processes
+   * added up, the heaviest first. Not parts of Windows, nor Iris.
+   */
+  apps: HeavyAppInfo[];
+}
+
+/** One heavy app, which `closeApp` closes. */
+export interface HeavyAppInfo {
+  /** What `closeApp` names it by (its program's path, in small letters). */
+  id: string;
+  /** Its program's name, or its engine's if it's one of the AI stack's. */
+  name: string;
+  ramMiB: number;
+  /** The graphics card's memory it holds; none when none, or not known. */
+  gpuMiB?: number;
 }
 
 /** A folder the project finder offers as a project. */
@@ -428,11 +445,26 @@ export interface SettleThreadCommand {
   threadId: string;
 }
 
+/**
+ * Close one of the heavy apps the resources list (`POST /commands`), named
+ * by its `id` there: its windows are asked to close, as the user closing
+ * them would; or, with `force`, its processes are ended at once, as Task
+ * Manager's End task does. Answered with the full state, or with a
+ * `badCommand` error saying why not (it has no window to ask; it isn't
+ * running any more).
+ */
+export interface CloseAppCommand {
+  type: 'closeApp';
+  app: string;
+  force?: boolean;
+}
+
 /** What the phone app can ask the PC app to do. */
 export type Command =
   | ShortcutCommand
   | SetThreadWatchCommand
   | SettleThreadCommand
+  | CloseAppCommand
   | StartCommand
   | StopCommand
   | ScanCommand
@@ -1273,6 +1305,15 @@ const badCommand = (message: string): ErrorMessage => ({
   code: 'badCommand',
   message,
 });
+
+/** Close app, for an app that has gone (or was never one to close). */
+export const APP_NOT_RUNNING = badCommand("That app isn't running any more.");
+
+/** Close app, for an app with no window: only Force close can end it. */
+export const noWindowToClose = (name: string) =>
+  badCommand(
+    `${name} has no window to ask to close. Press Force close to end it.`,
+  );
 
 export const NO_COMMAND = badCommand(
   'A project needs a command that starts it.',

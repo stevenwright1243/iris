@@ -70,7 +70,19 @@ data class EngineUse(
     val holds: String? = null,
 )
 
-/** What the AI stack holds of the PC (the AI row). */
+/** One of the heaviest apps on the PC: all the processes of one program, added up. */
+@Serializable
+data class HeavyApp(
+    /** What [CloseAppCommand] names it by. */
+    val id: String,
+    val name: String,
+    /** The RAM its processes hold now. */
+    val ramMiB: Long,
+    /** The graphics card's memory they hold; null if none or the PC can't say. */
+    val gpuMiB: Long? = null,
+)
+
+/** What the PC holds in use (the Resources row). */
 @Serializable
 data class Resources(
     /** The graphics card's memory; null if the PC can't say. */
@@ -80,6 +92,8 @@ data class Resources(
     val cpuPercent: Int? = null,
     /** The engines running, in the stack file's order. */
     val engines: List<EngineUse> = emptyList(),
+    /** The heaviest apps on the PC, heaviest first. */
+    val apps: List<HeavyApp> = emptyList(),
 )
 
 /** The LG's state, as its shortcut switch says. */
@@ -431,6 +445,18 @@ data class SetThreadWatchCommand(
 @SerialName("settleThread")
 data class SettleThreadCommand(
     val threadId: String,
+) : PcCommand
+
+/**
+ * Close one of the heavy apps, by its id: its windows are asked to close, or
+ * with [force] (the second press) its processes are ended. `force` is left
+ * out of the JSON while false, as the example shows.
+ */
+@Serializable
+@SerialName("closeApp")
+data class CloseAppCommand(
+    val app: String,
+    val force: Boolean = false,
 ) : PcCommand
 
 /** Start a project, by its id. */

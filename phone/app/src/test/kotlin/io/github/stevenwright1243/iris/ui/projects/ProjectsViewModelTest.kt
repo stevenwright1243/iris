@@ -2,6 +2,7 @@ package io.github.stevenwright1243.iris.ui.projects
 
 import io.github.stevenwright1243.iris.data.ActiveThread
 import io.github.stevenwright1243.iris.data.ActiveThreadKind
+import io.github.stevenwright1243.iris.data.CloseAppCommand
 import io.github.stevenwright1243.iris.data.CommandAnswer
 import io.github.stevenwright1243.iris.data.ContractExamples
 import io.github.stevenwright1243.iris.data.DiscordInfo
@@ -13,6 +14,7 @@ import io.github.stevenwright1243.iris.data.MemoryShortcutOrderStore
 import io.github.stevenwright1243.iris.data.MemoryThreadDismissStore
 import io.github.stevenwright1243.iris.data.NowPlaying
 import io.github.stevenwright1243.iris.data.PROTOCOL_VERSION
+import io.github.stevenwright1243.iris.data.PcCommand
 import io.github.stevenwright1243.iris.data.PcError
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
@@ -579,10 +581,15 @@ class ShortcutGridViewModelTest {
             link.state.value = PcLinkState.Connected(state)
             val card = (viewModel.uiState.value as ProjectsUiState.Projects).ai!!
             assertEquals("GPU 28/32 GB · RAM 80/94 GB · CPU 35%", card.use)
-            // The widest it's made to fit in one line: three digits of
-            // memory, two of the processor.
-            assertEquals("GPU 888/888 GB · RAM 888/888 GB · CPU 88%", card.widestUse)
             assertEquals("Basalt and ComfyUI both hold the GPU", card.warning)
+            assertEquals(
+                listOf(
+                    AppLine("c:\\iris-test\\llama-cpu\\llama-server.exe", "llama.cpp CPU · 48.8 GB RAM", false),
+                    AppLine("c:\\iris-test\\comfyui\\python.exe", "ComfyUI · 3.9 GB RAM", false),
+                    AppLine("c:\\iris-test\\basalt\\basalt.exe", "Basalt · 2.0 GB RAM", false),
+                ),
+                card.apps,
+            )
             assertEquals(
                 listOf(
                     "Basalt · on the GPU: qwen38-27b · 2.0 GB RAM",
@@ -602,6 +609,39 @@ class ShortcutGridViewModelTest {
             link.state.value =
                 PcLinkState.Connected(state.copy(resources = state.resources!!.copy(engines = emptyList())))
             assertEquals("No AI engine running", (viewModel.uiState.value as ProjectsUiState.Projects).ai!!.summary)
+        }
+
+    @Test
+    fun `closes a heavy app normally, then by force, and forgets the press once it's gone`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            val state = ContractExamples.message("full-state-resources.json") as FullState
+            val comfy = "c:\\iris-test\\comfyui\\python.exe"
+            link.state.value = PcLinkState.Connected(state)
+
+            fun comfyLine() = (viewModel.uiState.value as ProjectsUiState.Projects).ai!!.apps.single { it.id == comfy }
+
+            assertEquals(false, comfyLine().pressed)
+            // First press: a normal close, and the button's words change at once.
+            viewModel.closeApp(comfy)
+            assertEquals(listOf<PcCommand>(CloseAppCommand(comfy, force = false)), link.sent)
+            assertEquals(true, comfyLine().pressed)
+            // The PC app says why not; the app still counts as pressed.
+            link.answer(CommandAnswer.NotDone("ComfyUI has no window to ask to close. Press Force close to end it."))
+            assertEquals("ComfyUI has no window to ask to close. Press Force close to end it.", viewModel.message.value)
+            assertEquals(true, comfyLine().pressed)
+            // Pressed again: by force.
+            viewModel.closeApp(comfy)
+            assertEquals(CloseAppCommand(comfy, force = true), link.sent.last())
+            link.answer(CommandAnswer.Done(state))
+            // A state without the app: forgotten as pressed.
+            val without = state.resources!!.apps.filterNot { it.id == comfy }
+            link.state.value = PcLinkState.Connected(state.copy(resources = state.resources!!.copy(apps = without)))
+            // Listed again: the first press is a normal close again.
+            link.state.value = PcLinkState.Connected(state)
+            assertEquals(false, comfyLine().pressed)
+            viewModel.closeApp(comfy)
+            assertEquals(CloseAppCommand(comfy, force = false), link.sent.last())
         }
 
     @Test

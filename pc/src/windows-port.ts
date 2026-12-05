@@ -175,6 +175,14 @@ export interface WindowsPort {
   /** Every process on the PC. Rejects if the list can't be read now. */
   listProcesses(): Promise<ProcessInfo[]>;
   /**
+   * How much of the graphics cards' own memory each process holds, in MiB,
+   * by process id, as Task Manager shows it (nvidia-smi can't say on
+   * Windows). Empty when Windows can't say. A reading can be nonsense (the
+   * window manager's, at times, more than the card has): whoever uses it
+   * checks it against the card's size. Never rejects.
+   */
+  gpuMemoryByProcess(): Promise<ReadonlyMap<number, number>>;
+  /**
    * Runs `command` in `folder` through `cmd.exe`, hidden (no console
    * window). What it starts keeps running if the PC app quits; only the
    * `cmd.exe` itself ends with the PC app.

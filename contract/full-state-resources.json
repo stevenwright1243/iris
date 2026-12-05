@@ -48,6 +48,23 @@
         "doing": "rendering",
         "holds": "models, 17.2 GB"
       }
+    ],
+    "apps": [
+      {
+        "id": "c:\\iris-test\\llama-cpu\\llama-server.exe",
+        "name": "llama.cpp CPU",
+        "ramMiB": 50000
+      },
+      {
+        "id": "c:\\iris-test\\comfyui\\python.exe",
+        "name": "ComfyUI",
+        "ramMiB": 4000
+      },
+      {
+        "id": "c:\\iris-test\\basalt\\basalt.exe",
+        "name": "Basalt",
+        "ramMiB": 2048
+      }
     ]
   }
 }

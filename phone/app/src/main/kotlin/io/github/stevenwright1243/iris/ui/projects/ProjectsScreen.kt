@@ -91,6 +91,7 @@ fun ProjectsScreen(
         onMessageShown = viewModel::messageShown,
         onDismissThread = viewModel::dismissThread,
         onSettleThread = viewModel::settleThread,
+        onCloseApp = viewModel::closeApp,
         onMoveShortcuts = viewModel::moveShortcuts,
     )
 }
@@ -114,6 +115,7 @@ internal fun ProjectsScreen(
     onMessageShown: () -> Unit = {},
     onDismissThread: (key: String) -> Unit = {},
     onSettleThread: (ThreadItem) -> Unit = {},
+    onCloseApp: (appId: String) -> Unit = {},
     onMoveShortcuts: (ids: List<String>) -> Unit = {},
 ) {
     // A message (why a tap didn't work) shows once, at the bottom, then
@@ -201,6 +203,7 @@ internal fun ProjectsScreen(
                     onOpenPicture,
                     onDismissThread,
                     onSettleThread,
+                    onCloseApp,
                 )
             }
         }
@@ -221,6 +224,7 @@ private fun ProjectList(
     onOpenPicture: () -> Unit,
     onDismissThread: (key: String) -> Unit,
     onSettleThread: (ThreadItem) -> Unit,
+    onCloseApp: (appId: String) -> Unit,
 ) {
     Column(modifier) {
         state.offlineSince?.let { since ->
@@ -240,7 +244,7 @@ private fun ProjectList(
             // app reads the AI stack. (`?.let`: only when there is one.)
             state.ai?.let { card ->
                 item(key = "ai") {
-                    AiBanner(card, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                    AiBanner(card, onCloseApp, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 }
             }
             // Then T3 Code's row.

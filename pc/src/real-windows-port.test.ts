@@ -73,6 +73,16 @@ describe.runIf(process.platform === 'win32')(
       expect(me?.created).toBeGreaterThan(Date.now() - 10 * 60_000);
     }, 90_000);
 
+    it('gives the graphics memory each process holds, or nothing where Windows can’t say', async () => {
+      // Whatever this PC has (GitHub's runners have no such counters, and
+      // give none): whole amounts by process id, and never a failure.
+      const held = await windows.gpuMemoryByProcess();
+      for (const [id, mib] of held) {
+        expect(Number.isInteger(id)).toBe(true);
+        expect(mib).toBeGreaterThanOrEqual(0);
+      }
+    }, 90_000);
+
     it('runs a shortcut’s check command: its exit code, or null once it hangs', async () => {
       const folder = os.tmpdir();
       expect(await windows.runCheck('exit 0', folder, 10_000)).toBe(0);

@@ -162,6 +162,16 @@ suspend fun PcLink.setThreadWatch(on: Boolean): CommandAnswer = send(SetThreadWa
 suspend fun PcLink.settleThread(threadId: String): CommandAnswer = send(SettleThreadCommand(threadId))
 
 /**
+ * Asks the PC app to close one of the heavy apps (by its id): its windows
+ * asked to close, or with [force] its processes ended. Answered with the
+ * full state, or with why not.
+ */
+suspend fun PcLink.closeApp(
+    app: String,
+    force: Boolean,
+): CommandAnswer = send(CloseAppCommand(app, force))
+
+/**
  * The real PC link: its connection is [pcConnection] to the address saved
  * (reconnecting with backoff, the version check, unreachable since), and it
  * sends commands (`POST /commands`) to the address saved at the time, both

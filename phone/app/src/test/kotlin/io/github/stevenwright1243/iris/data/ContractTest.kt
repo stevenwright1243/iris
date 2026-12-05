@@ -228,6 +228,32 @@ class ContractTest {
     }
 
     @Test
+    fun `reads the heavy apps in the resources`() {
+        val apps = (ContractExamples.message("full-state-resources.json") as FullState).resources!!.apps
+        assertEquals(
+            listOf(
+                HeavyApp("c:\\iris-test\\llama-cpu\\llama-server.exe", "llama.cpp CPU", 50_000),
+                HeavyApp("c:\\iris-test\\comfyui\\python.exe", "ComfyUI", 4000),
+                HeavyApp("c:\\iris-test\\basalt\\basalt.exe", "Basalt", 2048),
+            ),
+            apps,
+        )
+    }
+
+    @Test
+    fun `writes the close app commands as the examples show them`() {
+        val app = "c:\\program files\\google\\chrome\\application\\chrome.exe"
+        assertEquals(
+            Json.parseToJsonElement(ContractExamples.text("close-app.json")),
+            Json.parseToJsonElement(encodePcCommand(CloseAppCommand(app))),
+        )
+        assertEquals(
+            Json.parseToJsonElement(ContractExamples.text("close-app-by-force.json")),
+            Json.parseToJsonElement(encodePcCommand(CloseAppCommand(app, force = true))),
+        )
+    }
+
+    @Test
     fun `reads a shortcut kind or state it doesn't know, from a newer PC app, as unknown`() {
         val newer =
             ContractExamples

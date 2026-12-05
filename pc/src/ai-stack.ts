@@ -26,12 +26,15 @@ import type { WindowsPort } from './windows-port';
 export interface AiStackHelpers {
   // `A & B`: everything in both lists (what the AI stack reads itself, and
   // what asking the threads to pause needs).
-  windows: Pick<WindowsPort, 'memoryUse' | 'cpuPercent'> &
+  windows: Pick<
+    WindowsPort,
+    'memoryUse' | 'cpuPercent' | 'gpuMemoryByProcess'
+  > &
     ThreadsHelpers['windows'];
   /** T3 Code's own folder, from the settings. */
   t3Folder(): string;
   /** What's running on the PC. */
-  processList: Pick<ProcessList, 'under' | 'lookNow'>;
+  processList: Pick<ProcessList, 'latest' | 'under' | 'lookNow'>;
   /** Stops an app as its tile's Close does; resolves once it's done. */
   closeApp(shortcut: Shortcut & { kind: 'app' }): Promise<void>;
   /** Works out the full state again and tells the listeners if it's new. */
@@ -135,6 +138,7 @@ export const createAiStack = (
   const watch = createAiWatch(
     {
       windows: helpers.windows,
+      processes: helpers.processList.latest,
       engines: () => stack.engines,
       processesOf,
       publish: helpers.publish,

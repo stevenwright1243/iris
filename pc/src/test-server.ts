@@ -320,6 +320,8 @@ interface Fake {
   memory: MemoryUse;
   // Whether reading the memory fails (as a broken nvidia-smi might make it).
   memoryFails: boolean;
+  // The graphics card's memory each process holds, in MiB, by process id.
+  gpuByProcess: Map<number, number>;
   // How busy the processor is, as `cpuPercent` gives it.
   cpuPercent: number | undefined;
 }
@@ -427,6 +429,7 @@ const freshFake = (): Fake => ({
     gpuTotalMiB: 32_000,
   },
   memoryFails: false,
+  gpuByProcess: new Map(),
   cpuPercent: 12,
 });
 
@@ -549,6 +552,7 @@ const windows: WindowsPort = {
     return fake.memory;
   },
   cpuPercent: () => fake.cpuPercent,
+  gpuMemoryByProcess: async () => fake.gpuByProcess,
   // Recorded when it starts; done `clickMs` later.
   click: async (x, y, button) => {
     fake.input.push({ click: button, x, y });

@@ -35,7 +35,7 @@ never send an `Origin`.
   which a phone app adds as `?v=<tag>` so a changed icon is fetched again.
 - `/live` (WebSocket): sends the full state as soon as it opens, and again
   every time it changes. Whole states, not differences.
-- `POST /commands`: a command as JSON (`shortcut.json`, `set-thread-watch.json`, `settle-thread.json`, `start.json`, `stop.json`,
+- `POST /commands`: a command as JSON (`shortcut.json`, `set-thread-watch.json`, `settle-thread.json`, `close-app.json`, `start.json`, `stop.json`,
   `add-project.json`, `add-project-folder.json`, `remove-project-folder.json`,
   `edit-project.json`, `reorder-projects.json`, `remove-project.json`,
   `hide-folder.json`, `show-folder.json`, `scan.json`, `list-folder.json`). Answered with the new full state (HTTP 200), which every open
@@ -339,7 +339,12 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   hold, what it's `doing` in a word while at work (`rendering`,
   `answering`; none while idle), and on the GPU what
   it `holds` there, in words (a Basalt model, ComfyUI's models), if
-  anything.
+  anything. `apps` is the heaviest apps on the PC, the heaviest first:
+  every program whose processes together hold more than 1 GB of RAM or
+  more than 500 MB of the graphics card's memory (`gpuMiB`, none when it
+  holds none or Windows can't say), each with the `id` that `close-app.json`
+  names it by and a `name` (its program's, or its engine's). Parts of
+  Windows, and Iris itself, are never listed.
 - `full-state-no-host.json`: a full state whose host config folder is
   missing, so `artemis` has only a `problem`.
 - `full-state-every-state.json`: a full state with a project in each state,
@@ -400,6 +405,14 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   once T3 Code has, with the full state (T3 Code's threads are then read
   again); or with `settle-failed.json`: T3 Code refuses a thread still
   running, waiting on the user, or with a message queued.
+- `close-app.json`: closes one of the resources' heavy apps, by its `id`
+  there: its windows are asked to close, as the user closing them would.
+  `close-app-by-force.json` (`force`: true) ends its processes at once, as
+  Task Manager's End task does: the phone's second press. Answered with the
+  full state (the list follows within a few seconds); or with a
+  `badCommand` error whose message says why not: it has no window to ask
+  (only force can end it), or it isn't running any more. A part of Windows,
+  or Iris itself, counts as not running.
 - `full-state-newer-version.json`: a full state from a PC app with a newer
   protocol version (`2`), which a phone app built for `1` answers with
   "update needed".

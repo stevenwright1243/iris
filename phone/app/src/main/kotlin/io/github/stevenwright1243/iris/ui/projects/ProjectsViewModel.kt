@@ -19,6 +19,7 @@ import io.github.stevenwright1243.iris.data.ThreadDismissStore
 import io.github.stevenwright1243.iris.data.ThreadNewsKind
 import io.github.stevenwright1243.iris.data.ThreadWatch
 import io.github.stevenwright1243.iris.data.WebPageOpener
+import io.github.stevenwright1243.iris.data.closeApp
 import io.github.stevenwright1243.iris.data.inOrder
 import io.github.stevenwright1243.iris.data.isWebAddress
 import io.github.stevenwright1243.iris.data.settleThread
@@ -60,14 +61,20 @@ class ProjectsViewModel(
     private val shortcutOrder =
         orderStore.order.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    // The heavy apps whose Close app was pressed and which are still listed,
+    // by id: their button reads Force close, and a second press forces.
+    private val pressedApps = MutableStateFlow(emptySet<String>())
+
     // What this phone keeps of how the screen looks, as one flow (`combine`
-    // takes five at most): the threads swiped away and the grid's order.
+    // takes five at most): the threads swiped away, the grid's order and the
+    // apps pressed.
     private data class OwnLook(
         val dismissed: Set<String>,
         val shortcutOrder: List<String>,
+        val pressedApps: Set<String>,
     )
 
-    private val ownLook = combine(dismissed, shortcutOrder, ::OwnLook)
+    private val ownLook = combine(dismissed, shortcutOrder, pressedApps, ::OwnLook)
 
     // The switches that can warn and were on, by id, as last seen: the
     // background watch is asked for when that changes and isn't empty.
@@ -160,6 +167,23 @@ class ProjectsViewModel(
                     dismissStore.dismiss(thread.key)
                     _message.value = SETTLED
                 }
+            }
+        }
+    }
+
+    /**
+     * The Close app button of a heavy app (by its id): the first press asks
+     * its windows to close; pressed again while it's still listed, it ends
+     * its processes. A refusal is said as any command's is, and the app
+     * still counts as pressed, so the button offers Force close.
+     */
+    fun closeApp(appId: String) {
+        val force = appId in pressedApps.value
+        pressedApps.update { it + appId }
+        viewModelScope.launch {
+            when (val answer = pcLink.closeApp(appId, force)) {
+                is CommandAnswer.NotDone -> _message.value = answer.message
+                is CommandAnswer.Done -> Unit
             }
         }
     }
@@ -277,6 +301,12 @@ class ProjectsViewModel(
         threadsOn = threads
         forgetGoneThreads(link.state.threadWatch)
         lastKnown = link.state
+        // An app no longer listed is forgotten as pressed, so if it comes
+        // back, the first press is a normal close again.
+        link.state.resources?.let { resources ->
+            val listed = resources.apps.map { it.id }.toSet()
+            pressedApps.update { it intersect listed }
+        }
         shown = link.state.projects.associate { it.id to it.state }
         pending.update { taps -> taps.filter { (id, tap) -> !tap.answered || shown[id] == tap.from } }
         noteShortcuts(link.state)
@@ -321,7 +351,7 @@ class ProjectsViewModel(
                     shortcuts = tilesOf(link.state, pendingShortcuts, icons, look.shortcutOrder, live = true),
                     threads = threadsOf(link.state.threadWatch, look.dismissed),
                     hermitPurple = hermitPurpleOf(link.state, icons),
-                    ai = link.state.resources?.let(::aiCardOf),
+                    ai = link.state.resources?.let { aiCardOf(it, look.pressedApps) },
                 )
             }
 

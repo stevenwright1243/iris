@@ -209,6 +209,15 @@ const LIST_PROCESSES =
   'm = [math]::Round($_.WorkingSetSize / 1MB) ' +
   '} })';
 
+// How much of the graphics cards' own memory each process holds (what Task
+// Manager shows; nvidia-smi can't say on Windows), from Windows' performance
+// counters: one row for each process and graphics adapter, as JSON: {n: the
+// row's name (`pid_<id>_luid_..._phys_0`), d: MiB of dedicated memory}.
+const GPU_BY_PROCESS =
+  'ConvertTo-Json -Compress -InputObject @(' +
+  'Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory -Property Name,DedicatedUsage | ' +
+  'ForEach-Object { [pscustomobject]@{ n = $_.Name; d = [math]::Round($_.DedicatedUsage / 1MB) } })';
+
 // The PowerShell ended (died, was killed, or couldn't start).
 class EndedError extends Error {}
 
@@ -890,6 +899,27 @@ export const realWindowsPort = (): RealWindowsPort => {
         created: t,
         ...(typeof m === 'number' && { memoryMiB: m }),
       }));
+    },
+    gpuMemoryByProcess: async () => {
+      const held = new Map<number, number>();
+      try {
+        const rows = JSON.parse(await powerShell.ask(GPU_BY_PROCESS)) as {
+          n?: unknown;
+          d?: unknown;
+        }[];
+        for (const { n, d } of rows) {
+          // A row is one process on one graphics adapter:
+          // `pid_<id>_luid_..._phys_0`. A process's rows are added up.
+          const id = typeof n === 'string' && /^pid_(\d+)_/.exec(n)?.[1];
+          if (id && typeof d === 'number') {
+            held.set(Number(id), (held.get(Number(id)) ?? 0) + d);
+          }
+        }
+      } catch {
+        // Windows can't say (no such counters, or its PowerShell ended):
+        // nothing known.
+      }
+      return held;
     },
     startCommand,
     runCheck,
