@@ -6,6 +6,7 @@
 import type { DiscordInfo, NowPlaying } from './contract';
 import type { VoiceChannelSeen } from './discord';
 import { browserOf } from './media-session';
+import { createWatchLoop } from './watch-loop';
 import type { WindowsPort } from './windows-port';
 
 /** What the PC status needs from the rest of Iris core. */
@@ -72,11 +73,6 @@ export const createPcStatus = (
   const pick = createNowPlayingPicker();
   let nowPlaying: NowPlaying | undefined;
   let discord: DiscordInfo | undefined;
-  let wanted = 0;
-  let closed = false;
-  let timer: NodeJS.Timeout | undefined;
-  // Whether a look is under way.
-  let looking = false;
 
   // The videos open now: those in web browsers' media sessions, and VLC's.
   const videosOpen = async (): Promise<NowPlaying[]> => {
@@ -110,85 +106,45 @@ export const createPcStatus = (
     return videos;
   };
 
-  const look = async () => {
-    looking = true;
-    try {
-      const [videos, panel] = await Promise.all([
-        videosOpen(),
-        windows.discordPanel(),
-      ]);
-      // Stopped wanting, or closed, while asking: what came is dropped.
-      if (closed || wanted === 0) {
-        return;
-      }
-      nowPlaying = pick(videos);
-      discord = panel;
-      const voice = panel?.voice;
-      if (voice?.link) {
-        seenInVoice({
-          channel: voice.channel,
-          server: voice.server,
-          link: voice.link,
-        });
-      }
-      publish();
-    } catch (error) {
-      console.error("Reading the PC's status went wrong:", error);
-    } finally {
-      looking = false;
-    }
-  };
-
-  // Whether the looks are going (a look under way, or the next one waiting):
-  // there's only ever one round of them.
-  let going = false;
-  const round = async () => {
-    going = true;
-    await look();
-    if (!closed && wanted > 0) {
-      timer = setTimeout(() => void round(), lookMs);
-    } else {
-      going = false;
-    }
-  };
+  // The timing (only while a phone app is connected, one look at a time, a
+  // late look's finds dropped) is the watch loop's.
+  const loop = createWatchLoop(
+    {
+      look: () => Promise.all([videosOpen(), windows.discordPanel()]),
+      // `[videos, panel]`: the two answers, in the order they were asked.
+      keep: ([videos, panel]) => {
+        nowPlaying = pick(videos);
+        discord = panel;
+        const voice = panel?.voice;
+        if (voice?.link) {
+          seenInVoice({
+            channel: voice.channel,
+            server: voice.server,
+            link: voice.link,
+          });
+        }
+        publish();
+      },
+      stopped: () => {
+        // Discord's panel may change unseen from now on: dropped, rather
+        // than shown stale to the next phone app. The video last played
+        // stays until the next look.
+        if (discord) {
+          discord = undefined;
+          publish();
+        }
+      },
+    },
+    lookMs,
+    "Reading the PC's status",
+  );
 
   return {
     info: () => ({
       ...(nowPlaying && { nowPlaying }),
       ...(discord && { discord }),
     }),
-    want: () => {
-      wanted++;
-      if (!going && !closed) {
-        void round();
-      }
-      let released = false;
-      return () => {
-        if (released) {
-          return;
-        }
-        released = true;
-        wanted--;
-        if (wanted === 0) {
-          // The next look, if it's waiting, is called off; one under way
-          // ends the round itself.
-          if (!looking) {
-            clearTimeout(timer);
-            going = false;
-          }
-          // Discord's panel may change unseen from now on: dropped, rather
-          // than shown stale to the next phone app. The video last played
-          // stays until the next look.
-          if (discord) {
-            discord = undefined;
-            publish();
-          }
-        }
-      };
-    },
-    close: () => {
-      closed = true;
-      clearTimeout(timer);
-    },
+    want: loop.want,
+    close: loop.close,
   };
 };

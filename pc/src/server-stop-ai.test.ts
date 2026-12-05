@@ -314,6 +314,26 @@ it('shows what the AI holds, while a phone watches', async () => {
   if (live.status === 'open') live.socket.close();
 });
 
+it('keeps watching after a look that fails', async () => {
+  await useStack({ basalt: { '/status': { busy: false, queued: 0 } } });
+  fake.processes.push(runningIn('basalt'));
+  fake.memoryFails = true;
+  const live = await openLive();
+  // A few looks fail: nothing of the AI is shown, and nothing breaks.
+  const resources = async () => {
+    await polls();
+    return (
+      (await (await fetch(url('/state'))).json()) as { resources?: object }
+    ).resources;
+  };
+  await polls(3);
+  expect(await resources()).toBeUndefined();
+  // The memory reads again: the next look shows it.
+  fake.memoryFails = false;
+  await waitFor(async () => (await resources()) !== undefined);
+  if (live.status === 'open') live.socket.close();
+});
+
 it('asks first, while a phone watches, when an engine is working', async () => {
   const comfyQueue = { queue_running: [[1, 'a-job']], queue_pending: [] };
   const answers = {

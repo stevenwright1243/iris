@@ -11,6 +11,7 @@ import {
   type StackEngine,
 } from './ai-stack';
 import type { EngineUse, ResourcesInfo } from './contract';
+import { createWatchLoop } from './watch-loop';
 import type { ProcessInfo, WindowsPort } from './windows-port';
 
 /** What the watch needs from the rest of Iris core. */
@@ -75,14 +76,9 @@ export const createAiWatch = (
 ): AiWatch => {
   let working: string[] = [];
   let resources: ResourcesInfo | undefined;
-  let wanted = 0;
-  let timer: NodeJS.Timeout | undefined;
-  let looking = false;
-  let closed = false;
 
-  // Asks every running engine at once, reads the PC's use, then shows it.
+  // Asks every running engine at once, and reads the PC's memory.
   const look = async () => {
-    looking = true;
     const all = helpers.engines();
     const running = all.filter(
       (engine) => helpers.processesOf(engine).length > 0,
@@ -96,72 +92,67 @@ export const createAiWatch = (
       ),
       helpers.windows.memoryUse(),
     ]);
-    looking = false;
-    // Closed, or the last phone gone while it looked: what it saw is stale.
-    if (closed || wanted === 0) return;
-    working = running.filter((_, at) => answers[at]!.working).map(doing);
-    if (all.length > 0) {
-      const cpuPercent = helpers.windows.cpuPercent();
-      const stopAi = helpers.stopAiId();
-      resources = {
-        ...(memory.gpuUsedMiB !== undefined &&
-          memory.gpuTotalMiB !== undefined && {
-            gpu: { usedMiB: memory.gpuUsedMiB, totalMiB: memory.gpuTotalMiB },
-          }),
-        ram: { usedMiB: memory.ramUsedMiB, totalMiB: memory.ramTotalMiB },
-        ...(cpuPercent !== undefined && { cpuPercent }),
-        engines: running.map((engine, at): EngineUse => {
-          const { working: busy, holds } = answers[at]!;
-          return {
-            id: engine.shortcut.id,
-            name: engine.shortcut.name,
-            device: engine.device,
-            ramMiB: helpers
-              .processesOf(engine)
-              .reduce((sum, { memoryMiB }) => sum + (memoryMiB ?? 0), 0),
-            ...(busy && { doing: verb(engine) }),
-            ...(holds && { holds }),
-          };
-        }),
-        ...(stopAi && { stopAi }),
-      };
-    }
-    helpers.publish();
-    if (wanted > 0) {
-      timer = setTimeout(() => void look(), lookMs);
-    }
+    return { all, running, answers, memory };
   };
+
+  // The timing (only while a phone app is connected, one look at a time, a
+  // late look's finds dropped) is the watch loop's.
+  const loop = createWatchLoop(
+    {
+      look,
+      // Shows what a look saw.
+      keep: ({ all, running, answers, memory }) => {
+        working = running.filter((_, at) => answers[at]!.working).map(doing);
+        if (all.length > 0) {
+          const cpuPercent = helpers.windows.cpuPercent();
+          const stopAi = helpers.stopAiId();
+          resources = {
+            ...(memory.gpuUsedMiB !== undefined &&
+              memory.gpuTotalMiB !== undefined && {
+                gpu: {
+                  usedMiB: memory.gpuUsedMiB,
+                  totalMiB: memory.gpuTotalMiB,
+                },
+              }),
+            ram: { usedMiB: memory.ramUsedMiB, totalMiB: memory.ramTotalMiB },
+            ...(cpuPercent !== undefined && { cpuPercent }),
+            engines: running.map((engine, at): EngineUse => {
+              const { working: busy, holds } = answers[at]!;
+              return {
+                id: engine.shortcut.id,
+                name: engine.shortcut.name,
+                device: engine.device,
+                ramMiB: helpers
+                  .processesOf(engine)
+                  .reduce((sum, { memoryMiB }) => sum + (memoryMiB ?? 0), 0),
+                ...(busy && { doing: verb(engine) }),
+                ...(holds && { holds }),
+              };
+            }),
+            ...(stopAi && { stopAi }),
+          };
+        }
+        helpers.publish();
+      },
+      // The first reading of the processor only starts its count.
+      started: () => void helpers.windows.cpuPercent(),
+      stopped: () => {
+        // Unwatched, what it last saw goes stale: say nothing, so the next
+        // phone to connect isn't sent it.
+        working = [];
+        resources = undefined;
+        helpers.publish();
+      },
+    },
+    lookMs,
+    'Asking the AI engines',
+  );
 
   return {
     working: () => working,
     resources: () => resources,
-    want: () => {
-      wanted += 1;
-      if (wanted === 1 && !looking) {
-        clearTimeout(timer);
-        // The first reading of the processor only starts its count.
-        helpers.windows.cpuPercent();
-        void look();
-      }
-      let done = false;
-      return () => {
-        if (done) return;
-        done = true;
-        wanted -= 1;
-        if (wanted === 0) {
-          clearTimeout(timer);
-          // Unwatched, what it last saw goes stale: say nothing, so the
-          // next phone to connect isn't sent it.
-          working = [];
-          resources = undefined;
-          helpers.publish();
-        }
-      };
-    },
-    close: () => {
-      closed = true;
-      clearTimeout(timer);
-    },
+    want: loop.want,
+    close: loop.close,
   };
 };
 

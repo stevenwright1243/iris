@@ -307,6 +307,8 @@ interface Fake {
   pcLooks: number;
   // The RAM and graphics card memory in use, as `memoryUse` gives it.
   memory: MemoryUse;
+  // Whether reading the memory fails (as a broken nvidia-smi might make it).
+  memoryFails: boolean;
   // How busy the processor is, as `cpuPercent` gives it.
   cpuPercent: number | undefined;
 }
@@ -408,6 +410,7 @@ const freshFake = (): Fake => ({
     gpuUsedMiB: 3_000,
     gpuTotalMiB: 32_000,
   },
+  memoryFails: false,
   cpuPercent: 12,
 });
 
@@ -510,7 +513,12 @@ const windows: WindowsPort = {
     return { id, exited };
   },
   lgBounds: () => fake.lg,
-  memoryUse: async () => fake.memory,
+  memoryUse: async () => {
+    if (fake.memoryFails) {
+      throw new Error("The memory couldn't be read");
+    }
+    return fake.memory;
+  },
   cpuPercent: () => fake.cpuPercent,
   // Recorded when it starts; done `clickMs` later.
   click: async (x, y, button) => {
