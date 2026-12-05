@@ -73,6 +73,8 @@ fun ProjectsScreen(
     val closing by viewModel.closing.collectAsStateWithLifecycle()
     // `?.let`: the dialog only while an app's Close waits for an answer.
     closing?.let { CloseAppDialog(it, viewModel::confirmClose) }
+    val asking by viewModel.asking.collectAsStateWithLifecycle()
+    asking?.let { AskFirstDialog(it, viewModel::answerAsk) }
     ProjectsScreen(
         uiState,
         onOpenSettings,

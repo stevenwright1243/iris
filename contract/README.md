@@ -320,6 +320,12 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   by package name, which a phone app opens from its warning.
   `onPicturePage` (only when true): the phone app shows it on its Picture
   page, under the LG's resolution button, instead of in the grid.
+  `askFirst`, only while something is at work that a tap would cut short:
+  what, in words for the user (Stop AI: "ComfyUI is rendering."). The phone
+  app asks before tapping, offering to go ahead now (`run`), when idle
+  (`runWhenIdle`), or not at all.
+- `full-state-ask-first.json`: a full state with Stop AI asking first, as
+  the AI stack's engines it would stop are at work.
 - `full-state-no-host.json`: a full state whose host config folder is
   missing, so `artemis` has only a `problem`.
 - `full-state-every-state.json`: a full state with a project in each state,
@@ -329,7 +335,9 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   off, so has no warning.
 - `shortcut.json`: a tap on a shortcut: `do` is `on` or `off` for a switch,
   `open` or `close` for an app, `run` for an action (anything else, for
-  that kind, is refused with `wrong-for-shortcut.json`). Asking for what
+  that kind, is refused with `wrong-for-shortcut.json`). Stop AI also
+  takes `runWhenIdle` (`shortcut-when-idle.json`): each engine stopped once
+  it's idle. Asking for what
   already is (on when it's on) changes nothing. Answered at once with the
   full state, the shortcut busy.
 - `full-state-threads.json`: a full state with the thread watch on.

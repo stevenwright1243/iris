@@ -10,6 +10,7 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { t3Code } from './t3-code';
 import {
@@ -478,6 +479,34 @@ public static class IrisIcon {
 [IrisIcon]::Png($env:IRIS_ICON_FILE, [int]$env:IRIS_ICON_INDEX, [int]$env:IRIS_ICON_SIZE)
 `;
 
+// RAM from Node (Windows' available memory is what `os.freemem` gives), and
+// the graphics card's from nvidia-smi (about 60 ms), its first card only.
+const MIB = 1024 * 1024;
+const memoryUse: WindowsPort['memoryUse'] = () =>
+  new Promise((resolve) => {
+    const ram = {
+      ramUsedMiB: Math.round((os.totalmem() - os.freemem()) / MIB),
+      ramTotalMiB: Math.round(os.totalmem() / MIB),
+    };
+    execFile(
+      'nvidia-smi',
+      ['--query-gpu=memory.used,memory.total', '--format=csv,noheader,nounits'],
+      { windowsHide: true, timeout: 5000 },
+      (error, stdout) => {
+        const numbers = /^\s*(\d+)\s*,\s*(\d+)/.exec(error ? '' : stdout);
+        resolve(
+          numbers
+            ? {
+                ...ram,
+                gpuUsedMiB: Number(numbers[1]),
+                gpuTotalMiB: Number(numbers[2]),
+              }
+            : ram,
+        );
+      },
+    );
+  });
+
 // An icon as a PNG (see windows-port.ts), by a fresh hidden PowerShell
 // running ICON_TO_PNG (about a quarter of a second), not the one kept for
 // the process list, so a slow icon never holds up a look at the processes.
@@ -841,6 +870,7 @@ export const realWindowsPort = (): RealWindowsPort => {
     startCommand,
     runCheck,
     iconPng,
+    memoryUse,
     closeWindowsOf: async (processIds) => {
       const windows = shownWindowsOf(processIds);
       for (const hwnd of windows) {

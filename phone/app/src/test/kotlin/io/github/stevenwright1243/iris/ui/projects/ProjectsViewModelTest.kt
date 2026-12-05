@@ -569,6 +569,26 @@ class ShortcutGridViewModelTest {
         }
 
     @Test
+    fun `asks first when something is at work, then stops now or when idle`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            val asking = ContractExamples.message("full-state-ask-first.json") as FullState
+            link.state.value = PcLinkState.Connected(asking)
+            viewModel.tapShortcut("stop-ai")
+            assertEquals("llama.cpp CPU is answering and ComfyUI is rendering.", viewModel.asking.value?.askFirst)
+            assertEquals(emptyList<String>(), link.tapped)
+            // Cancel: nothing; Gracefully: when idle; Stop now: at once.
+            viewModel.answerAsk(AskAnswer.Cancel)
+            assertEquals(null, viewModel.asking.value)
+            viewModel.tapShortcut("stop-ai")
+            viewModel.answerAsk(AskAnswer.WhenIdle)
+            link.answer(CommandAnswer.Done(asking))
+            viewModel.tapShortcut("stop-ai")
+            viewModel.answerAsk(AskAnswer.Now)
+            assertEquals(listOf("stop-ai runWhenIdle", "stop-ai run"), link.tapped)
+        }
+
+    @Test
     fun `marks a shortcut busy from the tap, with nothing more to tap until it's done`() =
         runTest {
             val viewModel = watchedViewModel()

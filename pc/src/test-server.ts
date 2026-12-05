@@ -37,6 +37,7 @@ import {
 } from './settings-window-calls';
 import type {
   PixelRect,
+  MemoryUse,
   ProcessInfo,
   TailnetDevice,
   TailnetPeer,
@@ -302,6 +303,8 @@ interface Fake {
   discordPanel: DiscordInfo | undefined;
   // How many times the PC's status has been read.
   pcLooks: number;
+  // The RAM and graphics card memory in use, as `memoryUse` gives it.
+  memory: MemoryUse;
 }
 
 /** One thing the fake Windows port was asked to do with the mouse or keys. */
@@ -395,6 +398,12 @@ const freshFake = (): Fake => ({
   vlcFile: undefined,
   discordPanel: undefined,
   pcLooks: 0,
+  memory: {
+    ramUsedMiB: 20_000,
+    ramTotalMiB: 96_000,
+    gpuUsedMiB: 3_000,
+    gpuTotalMiB: 32_000,
+  },
 });
 
 /** Chrome and Discord, open in the fake PC unless a test says otherwise. */
@@ -496,6 +505,7 @@ const windows: WindowsPort = {
     return { id, exited };
   },
   lgBounds: () => fake.lg,
+  memoryUse: async () => fake.memory,
   // Recorded when it starts; done `clickMs` later.
   click: async (x, y, button) => {
     fake.input.push({ click: button, x, y });
@@ -743,6 +753,7 @@ const startCore = () =>
     startingFolders: STARTING_FOLDERS,
     // In the test's own folder: none unless a test writes one.
     stackFile: path.join(fake.folder, 'stack.json'),
+    stopAi: { settleMs: 0, lookMs: POLL_MS, idleLimitMs: 2000 },
   });
 
 /** File Explorer's menu's folders until the user changes them, in tests. */

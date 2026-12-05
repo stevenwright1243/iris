@@ -82,7 +82,7 @@ interface ShortcutBase {
  * when the phone's mic has been disconnected a while). An app runs
  * `open`, is running while a process is under `processes` (its folder unless
  * given), and is closed by `close` if given, otherwise the way a project is
- * stopped; an action runs `run`.
+ * stopped; an action runs `run`, or does what's built in (`builtIn`).
  */
 export type Shortcut = ShortcutBase &
   (
@@ -101,6 +101,9 @@ export type Shortcut = ShortcutBase &
       }
     | { kind: 'app'; open: string; close?: string; processes: string }
     | { kind: 'action'; run: string }
+    // Built into the PC app rather than a command: Stop AI stops every AI
+    // engine in the stack file (the user's ask, 2026-12-05).
+    | { kind: 'action'; builtIn: 'stopAi' }
   );
 
 /** The one device let in: the user's phone, as Tailscale names it. */
@@ -374,7 +377,8 @@ const readShortcut = (saved: unknown): Shortcut | string => {
     };
   }
   if (kind === 'action') {
-    const { run } = saved;
+    const { run, builtIn } = saved;
+    if (builtIn === 'stopAi') return { ...base, kind, builtIn };
     if (!isText(run)) return 'no run command';
     return { ...base, kind, run };
   }

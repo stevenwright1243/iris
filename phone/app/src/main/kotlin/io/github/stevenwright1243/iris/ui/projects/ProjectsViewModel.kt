@@ -119,6 +119,11 @@ class ProjectsViewModel(
     /** The app shortcut whose Close waits for the user to say yes; null when none does. */
     val closing: StateFlow<ShortcutTile?> = _closing.asStateFlow()
 
+    private val _asking = MutableStateFlow<ShortcutTile?>(null)
+
+    /** The action whose run waits for the user's answer (something's at work); null when none does. */
+    val asking: StateFlow<ShortcutTile?> = _asking.asStateFlow()
+
     // `combine`: a new screen state whenever the PC link's state, the pending
     // taps or the icons change. `stateIn` turns that into a state that
     // starts as `Loading`, and reads the PC link (so keeps the connection
@@ -179,10 +184,10 @@ class ProjectsViewModel(
                 ShortcutKind.Action -> "run"
                 ShortcutKind.Unknown -> return
             }
-        if (doing == null) {
-            _closing.value = tile
-        } else {
-            sendShortcut(shortcutId, doing)
+        when {
+            doing == null -> _closing.value = tile
+            tile.askFirst != null -> _asking.value = tile
+            else -> sendShortcut(shortcutId, doing)
         }
     }
 
@@ -191,6 +196,17 @@ class ProjectsViewModel(
         val tile = _closing.value ?: return
         _closing.value = null
         if (close) sendShortcut(tile.id, "close")
+    }
+
+    /** The user's answer about the action [asking] names: now, when idle, or not at all. */
+    fun answerAsk(answer: AskAnswer) {
+        val tile = _asking.value ?: return
+        _asking.value = null
+        when (answer) {
+            AskAnswer.Now -> sendShortcut(tile.id, "run")
+            AskAnswer.WhenIdle -> sendShortcut(tile.id, "runWhenIdle")
+            AskAnswer.Cancel -> Unit
+        }
     }
 
     // Sends a tap on a shortcut, marking it pending until its result shows
@@ -537,6 +553,7 @@ class ProjectsViewModel(
             icon = it.icon?.let { tag -> icons["${it.id}?$tag"] },
             failed = it.outcome?.ok == false,
             warning = it.warning,
+            askFirst = it.askFirst,
         )
     }
 
@@ -641,6 +658,9 @@ data class ThreadItem(
 
 enum class ThreadItemKind { Waiting, Working, Finished, Failed }
 
+/** What the user answers when an action asks first: go ahead now, when what's at work is done, or not. */
+enum class AskAnswer { Now, WhenIdle, Cancel }
+
 /** One tile of the shortcut grid. */
 data class ShortcutTile(
     val id: String,
@@ -656,6 +676,8 @@ data class ShortcutTile(
     val failed: Boolean = false,
     /** What needs the user about it now (a switch that's on); null when nothing does. */
     val warning: String? = null,
+    /** What a tap would cut short, asked about first; null when nothing would. */
+    val askFirst: String? = null,
 ) {
     // A ByteArray compares by identity, not content, so Kotlin asks for
     // these to be written out; two tiles are the same if their icons are
@@ -669,6 +691,7 @@ data class ShortcutTile(
             canTap == other.canTap &&
             failed == other.failed &&
             warning == other.warning &&
+            askFirst == other.askFirst &&
             icon.contentEquals(other.icon)
 
     override fun hashCode() = id.hashCode() * 31 + state.hashCode()

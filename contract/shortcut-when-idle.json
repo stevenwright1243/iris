@@ -1,0 +1,1 @@
+{ "type": "shortcut", "shortcutId": "stop-ai", "do": "runWhenIdle" }

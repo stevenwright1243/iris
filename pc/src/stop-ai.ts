@@ -1,0 +1,104 @@
+// Stop AI (part of Iris core; was Dump VRAM, the user's ask, 2026-12-05):
+// stops every AI engine in the stack file (never a front end) and gives back
+// what they held, GPU memory and RAM alike, saying how much came back.
+// Gracefully, each engine is stopped once it's idle instead of at once.
+import type { StackEngine } from './ai-stack';
+import { inWords, isEngineWorking } from './ai-watch';
+import type { Shortcut } from './settings';
+import type { MemoryUse } from './windows-port';
+
+/** What Stop AI needs from the rest of Iris core. */
+export interface StopAiHelpers {
+  /** The stack file's engines, as last read. */
+  engines(): readonly StackEngine[];
+  /** Whether an engine's processes are running, by the latest process list. */
+  isRunning(engine: StackEngine): boolean;
+  /** Stops an app as its tile's Close does; resolves once it's done. */
+  closeApp(shortcut: Shortcut & { kind: 'app' }): Promise<void>;
+  /** Reads the process list again now. */
+  lookNow(): Promise<unknown>;
+  memoryUse(): Promise<MemoryUse>;
+}
+
+export interface StopAiTimings {
+  /** How long to let the memory come back before measuring it again. */
+  settleMs: number;
+  /** Gracefully: how often to ask the engines still working. */
+  lookMs: number;
+  /** Gracefully: how long to wait for an engine to finish. */
+  idleLimitMs: number;
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// MiB as GB (as Windows counts them: 1024 MiB), with one decimal.
+const gb = (mib: number) => (Math.max(0, mib) / 1024).toFixed(1);
+
+// A wait in words: "an hour", "10 minutes", "2 seconds".
+const howLong = (ms: number) =>
+  ms === 3_600_000
+    ? 'an hour'
+    : ms >= 60_000
+      ? `${Math.round(ms / 60_000)} minutes`
+      : `${Math.round(ms / 1000)} seconds`;
+
+// What came back between two readings, in words.
+const cameBack = (before: MemoryUse, after: MemoryUse) => {
+  const ram = `${gb(before.ramUsedMiB - after.ramUsedMiB)} GB of RAM`;
+  return before.gpuUsedMiB !== undefined && after.gpuUsedMiB !== undefined
+    ? `${gb(before.gpuUsedMiB - after.gpuUsedMiB)} GB of GPU memory and ${ram}`
+    : ram;
+};
+
+/**
+ * Stops the running engines, at once or (`gently`) each once it's idle,
+ * and says what it did, in words for the user.
+ */
+export const stopAi = async (
+  helpers: StopAiHelpers,
+  gently: boolean,
+  { settleMs, lookMs, idleLimitMs }: StopAiTimings,
+): Promise<{ ok: boolean; text: string }> => {
+  const running = helpers.engines().filter(helpers.isRunning);
+  if (running.length === 0) {
+    return { ok: true, text: 'No AI engine was running.' };
+  }
+  const before = await helpers.memoryUse();
+  const stopping: Promise<void>[] = [];
+  const stopped: StackEngine[] = [];
+  const stop = (engine: StackEngine) => {
+    stopped.push(engine);
+    stopping.push(helpers.closeApp(engine.shortcut));
+  };
+  let left: StackEngine[] = [];
+  if (gently) {
+    let waiting = running;
+    const since = Date.now();
+    for (;;) {
+      const working = await Promise.all(waiting.map(isEngineWorking));
+      waiting.filter((_, at) => !working[at]).forEach(stop);
+      waiting = waiting.filter((_, at) => working[at]);
+      if (waiting.length === 0) break;
+      if (Date.now() - since >= idleLimitMs) {
+        left = waiting;
+        break;
+      }
+      await sleep(lookMs);
+    }
+  } else {
+    running.forEach(stop);
+  }
+  await Promise.all(stopping);
+  await helpers.lookNow();
+  await sleep(settleMs);
+  const after = await helpers.memoryUse();
+  const names = (list: readonly StackEngine[]) =>
+    inWords(list.map(({ shortcut }) => shortcut.name));
+  const parts = [
+    stopped.length > 0 &&
+      `Stopped ${names(stopped)}: ${cameBack(before, after)} back.`,
+    left.length > 0 &&
+      `${names(left)} ${left.length === 1 ? 'was' : 'were'} still working after ${howLong(idleLimitMs)}, so left running.`,
+  ].filter((part): part is string => typeof part === 'string');
+  return { ok: left.length === 0, text: parts.join(' ') };
+};

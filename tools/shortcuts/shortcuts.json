@@ -46,11 +46,11 @@
   },
   {
     "id": "vram",
-    "name": "Dump VRAM",
+    "name": "Stop AI",
     "kind": "action",
     "folder": "C:\\AI\\Iris\\tools\\shortcuts",
-    "run": "powershell -NoProfile -ExecutionPolicy Bypass -File dump-vram.ps1",
-    "icon": "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\CEF\\NVIDIA App.exe"
+    "builtIn": "stopAi",
+    "icon": "C:\\AI\\Iris\\tools\\shortcuts\\icons\\stop-ai.png"
   },
   {
     "id": "voice",

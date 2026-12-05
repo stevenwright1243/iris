@@ -4,7 +4,7 @@
 
 **Type:** trial
 
-**Status:** needs-triage (waits on the user's go-ahead)
+**Status:** wontfix (2026-12-05: Stop AI stops Basalt's server outright, the user's choice, so whether its unload frees the card no longer decides anything)
 
 **Blocked by:** none, but only when the card is free: nothing rendering in ComfyUI, no game, no other thread's GPU job (check `nvidia-smi` and ComfyUI's `/queue` first; the user's rule is one heavy job per GPU).
 

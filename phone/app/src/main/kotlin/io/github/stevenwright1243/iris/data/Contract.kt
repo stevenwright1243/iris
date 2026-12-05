@@ -185,6 +185,12 @@ data class Shortcut(
     val phoneApp: String? = null,
     /** Shown on the Picture page (under the LG's resolution button) instead of in the shortcut grid. */
     val onPicturePage: Boolean = false,
+    /**
+     * What's at work that a tap would cut short, in words for the user (Stop
+     * AI's "ComfyUI is rendering."): asked about first, offering now or when
+     * idle. Null when nothing is.
+     */
+    val askFirst: String? = null,
 )
 
 /** A switch (on and off), an app (opened and closed) or an action (one command). */

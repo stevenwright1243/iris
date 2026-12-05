@@ -37,6 +37,13 @@ export interface ShortcutHelpers {
     name: string,
     processesOf: (list: readonly ProcessInfo[]) => ProcessInfo[],
   ): Promise<void>;
+  /**
+   * Stop AI, the built-in action: stops the AI engines, at once or each
+   * once idle (`gently`); resolves with what it did, in words.
+   */
+  stopAi(gently: boolean): Promise<{ ok: boolean; text: string }>;
+  /** What Stop AI would cut short now, for the phone to ask about first. */
+  askBeforeStopAi(): string | undefined;
   /** The full path of a shortcut's log file in the data folder. */
   logFile(shortcutId: string): string;
   /** The same as the user sees it: where it is in the data folder. */
@@ -61,6 +68,11 @@ export interface Shortcuts {
    */
   tap(shortcut: Shortcut, what: ShortcutDo): ErrorMessage | undefined;
   /**
+   * Closes an app as a tap on Close does (busy meanwhile), resolving once
+   * it's done: by its close command, or the way a project is stopped.
+   */
+  closeApp(shortcut: Shortcut & { kind: 'app' }): Promise<void>;
+  /**
    * A shortcut's icon as a PNG (`ICON_SIZE` pixels square), or undefined if
    * it has none or it can't be read.
    */
@@ -74,7 +86,7 @@ export interface Shortcuts {
 const FITS: Record<Shortcut['kind'], readonly ShortcutDo[]> = {
   switch: ['on', 'off'],
   app: ['open', 'close'],
-  action: ['run'],
+  action: ['run', 'runWhenIdle'],
 };
 
 // The processes a check or an app names: under its folder pattern (as the
@@ -365,18 +377,21 @@ export const createShortcuts = (
               );
               publish();
             });
-        } else if (shortcut.close !== undefined) {
-          runForTap(shortcut, shortcut.close, async (code) => {
-            failedIf(shortcut, code);
-            await lookNow();
-          });
         } else {
+          void closeApp(shortcut);
+        }
+        break;
+      case 'action':
+        if ('builtIn' in shortcut) {
           busy.add(shortcut.id);
           void helpers
-            .closeProcesses(shortcut.name, (list) =>
-              withWhatsBelow(
-                matching(shortcut, list).map(({ id }) => id),
-                list,
+            .stopAi(what === 'runWhenIdle')
+            .then(({ ok, text }) => say(shortcut.id, ok, text))
+            .catch((error: unknown) =>
+              say(
+                shortcut.id,
+                false,
+                `${shortcut.name} didn't work: ${error instanceof Error ? error.message : String(error)}`,
               ),
             )
             .finally(() => {
@@ -385,20 +400,53 @@ export const createShortcuts = (
                 publish();
               }
             });
+        } else if (what === 'runWhenIdle') {
+          return WRONG_FOR_SHORTCUT;
+        } else {
+          runForTap(shortcut, shortcut.run, (code) => {
+            if (code === 0) {
+              say(shortcut.id, true, lastLine(logFile(shortcut.id)) ?? 'Done.');
+            } else {
+              failedIf(shortcut, code);
+            }
+          });
         }
-        break;
-      case 'action':
-        runForTap(shortcut, shortcut.run, (code) => {
-          if (code === 0) {
-            say(shortcut.id, true, lastLine(logFile(shortcut.id)) ?? 'Done.');
-          } else {
-            failedIf(shortcut, code);
-          }
-        });
         break;
     }
     publish();
     return undefined;
+  };
+
+  const closeApp = (shortcut: Shortcut & { kind: 'app' }) => {
+    busy.add(shortcut.id);
+    publish();
+    const closing =
+      shortcut.close !== undefined
+        ? windows
+            .startCommand(shortcut.close, shortcut.folder, logFile(shortcut.id))
+            .then(async (started) => {
+              failedIf(shortcut, await started.exited);
+              await lookNow();
+            })
+            .catch((error: unknown) => {
+              say(
+                shortcut.id,
+                false,
+                `${shortcut.name} couldn't be closed: ${error instanceof Error ? error.message : String(error)}`,
+              );
+            })
+        : helpers.closeProcesses(shortcut.name, (list) =>
+            withWhatsBelow(
+              matching(shortcut, list).map(({ id }) => id),
+              list,
+            ),
+          );
+    return closing.finally(() => {
+      busy.delete(shortcut.id);
+      if (!closed) {
+        publish();
+      }
+    });
   };
 
   return {
@@ -417,6 +465,10 @@ export const createShortcuts = (
           warns && state === 'on'
             ? warningIn(warningFile, shortcut.folder)
             : undefined;
+        const askFirst =
+          'builtIn' in shortcut && state !== 'busy'
+            ? helpers.askBeforeStopAi()
+            : undefined;
         return {
           id: shortcut.id,
           name: shortcut.name,
@@ -428,9 +480,11 @@ export const createShortcuts = (
           ...(warning && { warning }),
           ...(shortcut.phoneApp && { phoneApp: shortcut.phoneApp }),
           ...(shortcut.onPicturePage && { onPicturePage: true as const }),
+          ...(askFirst && { askFirst }),
         };
       }),
     tap,
+    closeApp,
     icon: (shortcut) => {
       const tag = shortcut.icon && iconTag(shortcut.icon);
       if (!shortcut.icon || !tag) {

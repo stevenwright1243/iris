@@ -52,6 +52,15 @@ export interface ProcessInfo {
   created: number;
 }
 
+/** Memory in use, in MiB (see `memoryUse`). */
+export interface MemoryUse {
+  ramUsedMiB: number;
+  ramTotalMiB: number;
+  /** The graphics card's; none when nvidia-smi can't say. */
+  gpuUsedMiB?: number;
+  gpuTotalMiB?: number;
+}
+
 /** A command the PC app has started. */
 export interface StartedCommand {
   /** The process id of the `cmd.exe` running it: the root of its tree. */
@@ -190,6 +199,12 @@ export interface WindowsPort {
    * monitor. Read afresh each time, so a new resolution is seen at once.
    */
   lgBounds(): PixelRect | undefined;
+  /**
+   * How much RAM and graphics card memory is in use now, in MiB: RAM as
+   * Windows counts it (all of it less what's available), the card's as
+   * nvidia-smi says (none if it can't). Never rejects.
+   */
+  memoryUse(): Promise<MemoryUse>;
   /**
    * Clicks at a point on the desktop (real pixels) as the real mouse would:
    * the cursor moves there, waits a moment so the program sees it hover,

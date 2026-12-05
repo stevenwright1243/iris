@@ -8,16 +8,74 @@ import path from 'node:path';
 import { readSavedIfWhole } from './app-data';
 import { isObject, isText, type Shortcut } from './settings';
 
+/**
+ * How to ask an engine whether it's working on something now, by the kind
+ * of answer its address gives (the stack file's `busy`).
+ */
+export interface BusyCheck {
+  how: 'basalt-status' | 'llama-slots' | 'comfyui-queue';
+  url: string;
+}
+const BUSY_HOWS: readonly BusyCheck['how'][] = [
+  'basalt-status',
+  'llama-slots',
+  'comfyui-queue',
+];
+
+/** An engine (not a front end): what Stop AI stops. */
+export interface StackEngine {
+  /** Its app shortcut: how it's told running, and closed. */
+  shortcut: Shortcut & { kind: 'app' };
+  busy?: BusyCheck;
+}
+
 /** What Iris takes from the stack file. */
 export interface StackRead {
   /** Its engines and apps, as app shortcuts, engines first, in its order. */
   shortcuts: Shortcut[];
+  engines: StackEngine[];
   /** A line for each entry it can't use: which one, and why. */
   unusable: string[];
 }
 
 /** No stack file (none named, or none there): nothing from it. */
-export const NO_STACK: StackRead = { shortcuts: [], unusable: [] };
+export const NO_STACK: StackRead = { shortcuts: [], engines: [], unusable: [] };
+
+// An engine's busy check, if it has one Iris knows how to ask.
+const busyOf = (saved: unknown): { busy?: BusyCheck } =>
+  isObject(saved) &&
+  BUSY_HOWS.includes(saved.how as BusyCheck['how']) &&
+  isText(saved.url)
+    ? { busy: { how: saved.how as BusyCheck['how'], url: saved.url } }
+    : {};
+
+/**
+ * Whether an engine is working, from its busy address's answer: Basalt's
+ * `/status` (busy, or something queued), llama.cpp's `/slots` (a slot
+ * processing), ComfyUI's `/queue` (a job running or waiting).
+ */
+export const isWorking = (how: BusyCheck['how'], answer: unknown) => {
+  switch (how) {
+    case 'basalt-status':
+      return (
+        isObject(answer) &&
+        (answer.busy === true ||
+          (typeof answer.queued === 'number' && answer.queued > 0))
+      );
+    case 'llama-slots':
+      return (
+        Array.isArray(answer) &&
+        answer.some((slot) => isObject(slot) && slot.is_processing === true)
+      );
+    case 'comfyui-queue':
+      return (
+        isObject(answer) &&
+        [answer.queue_running, answer.queue_pending].some(
+          (list) => Array.isArray(list) && list.length > 0,
+        )
+      );
+  }
+};
 
 // One entry as an app shortcut, or (as text) why it can't be one. An icon
 // named by a relative path is in the stack's own folder (`icons/`).
@@ -66,7 +124,8 @@ export const readStack = (file: string): StackRead | undefined => {
         )
       : []),
   ];
-  const read: StackRead = { shortcuts: [], unusable: [] };
+  const engineCount = Array.isArray(saved.engines) ? saved.engines.length : 0;
+  const read: StackRead = { shortcuts: [], engines: [], unusable: [] };
   entries.forEach((entry: unknown, index) => {
     if (!isObject(entry) || entry.planned === true) {
       return;
@@ -81,6 +140,9 @@ export const readStack = (file: string): StackRead | undefined => {
       );
     } else {
       read.shortcuts.push(made);
+      if (index < engineCount && made.kind === 'app') {
+        read.engines.push({ shortcut: made, ...busyOf(entry.busy) });
+      }
     }
   });
   return read;

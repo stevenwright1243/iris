@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -468,6 +469,35 @@ private fun stateWord(tile: ShortcutTile): String =
             else -> R.string.shortcut_off
         },
     )
+
+/**
+ * Asks before an action that would cut short what's at work (Stop AI while
+ * ComfyUI renders): now, gracefully (each engine once it's idle), or not.
+ */
+@Composable
+internal fun AskFirstDialog(
+    tile: ShortcutTile,
+    onAnswer: (AskAnswer) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { onAnswer(AskAnswer.Cancel) },
+        title = { Text(stringResource(R.string.ask_first_title, tile.name)) },
+        text = { Text(stringResource(R.string.ask_first_text, tile.askFirst.orEmpty())) },
+        confirmButton = {
+            Row {
+                TextButton(
+                    onClick = { onAnswer(AskAnswer.WhenIdle) },
+                ) { Text(stringResource(R.string.ask_first_when_idle)) }
+                TextButton(onClick = { onAnswer(AskAnswer.Now) }) { Text(stringResource(R.string.ask_first_now)) }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = { onAnswer(AskAnswer.Cancel) },
+            ) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
 
 /** Asks before closing an app: closing can lose what isn't saved in it. */
 @Composable

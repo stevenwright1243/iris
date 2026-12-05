@@ -40,7 +40,8 @@ export const commandIn = (body: unknown): Command | undefined => {
       what === 'off' ||
       what === 'open' ||
       what === 'close' ||
-      what === 'run')
+      what === 'run' ||
+      what === 'runWhenIdle')
   ) {
     return { type, shortcutId, do: what };
   }

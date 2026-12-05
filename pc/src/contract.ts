@@ -89,6 +89,12 @@ export interface ShortcutInfo {
   phoneApp?: string;
   /** Shown on the phone's Picture page instead of in the grid. Only when true. */
   onPicturePage?: true;
+  /**
+   * What's at work that a tap would cut short, in words for the user (Stop
+   * AI's "ComfyUI is rendering."): the phone asks first, offering to run it
+   * now (`run`) or when idle (`runWhenIdle`). None when nothing is.
+   */
+  askFirst?: string;
 }
 
 /**
@@ -343,11 +349,18 @@ export interface RemoveProjectCommand {
 
 /**
  * What a tap on a shortcut asks for: a switch `on` or `off`, an app
- * `open`ed or `close`d, an action `run`. Asking for what already is (on
- * when it's on) changes nothing. Answered with the new full state, the
- * shortcut busy until it's done.
+ * `open`ed or `close`d, an action `run`; or Stop AI run gracefully
+ * (`runWhenIdle`: each engine stopped once it's idle). Asking for what
+ * already is (on when it's on) changes nothing. Answered with the new full
+ * state, the shortcut busy until it's done.
  */
-export type ShortcutDo = 'on' | 'off' | 'open' | 'close' | 'run';
+export type ShortcutDo =
+  | 'on'
+  | 'off'
+  | 'open'
+  | 'close'
+  | 'run'
+  | 'runWhenIdle';
 
 /** Tap a shortcut (`POST /commands`). */
 export interface ShortcutCommand {

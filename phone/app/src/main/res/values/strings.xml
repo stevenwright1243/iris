@@ -29,6 +29,10 @@
     <string name="shortcut_move">Move</string>
     <string name="shortcut_move_earlier">Move earlier</string>
     <string name="shortcut_move_later">Move later</string>
+    <string name="ask_first_title">%1$s now?</string>
+    <string name="ask_first_text">%1$s\n\nGracefully waits for each to finish its work, then stops it (up to an hour).</string>
+    <string name="ask_first_when_idle">Gracefully</string>
+    <string name="ask_first_now">Stop now</string>
     <string name="close_app_title">Close %1$s?</string>
     <string name="close_app_text">Its windows are asked to close; whatever is still running a few seconds later is ended. Work not saved in it may be lost.</string>
     <string name="add_project">Add project</string>

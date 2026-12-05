@@ -30,7 +30,10 @@ import {
   type ShortcutInfo,
   type ThreadWatchInfo,
 } from './contract';
-import { NO_STACK, readStack, withStack } from './ai-stack';
+import { NO_STACK, readStack, withStack, type StackEngine } from './ai-stack';
+import { askBeforeStopping, createAiWatch } from './ai-watch';
+import { processesUnder } from './running-rules';
+import { stopAi, type StopAiTimings } from './stop-ai';
 import { createShortcuts } from './shortcuts';
 import type { VoiceChannelSeen } from './discord';
 import { createPcStatus } from './pc-status';
@@ -240,7 +243,18 @@ export interface IrisCoreOptions {
    * engines and apps become shortcuts; none unless given.
    */
   stackFile?: string;
+  /** Stop AI's waits (tests make them short). */
+  stopAi?: StopAiTimings;
 }
+
+// Stop AI's waits: a moment for the memory to come back before it's
+// measured again; gracefully, how often to ask the engines still working,
+// and how long to wait for one (a render can take most of an hour).
+const STOP_AI: StopAiTimings = {
+  settleMs: 2000,
+  lookMs: 3000,
+  idleLimitMs: 60 * 60_000,
+};
 
 // How long to wait after the settings file changes before reading it, so
 // an editor's several writes count as one change.
@@ -441,6 +455,7 @@ export const createIrisCore = (
     hermitPurpleFolder = path.join(path.dirname(folder), 'Hermit Purple'),
     startingFolders = [],
     stackFile,
+    stopAi: stopAiTimings = STOP_AI,
   }: IrisCoreOptions = {},
 ): IrisCore => {
   let settings = readSettings(folder);
@@ -471,8 +486,33 @@ export const createIrisCore = (
       closeProcesses: (name, processesOf) => closeProcesses(name, processesOf),
       logFile: (shortcutId) => path.join(folder, shortcutLogName(shortcutId)),
       logName: shortcutLogName,
+      stopAi: (gently) =>
+        stopAi(
+          {
+            engines: () => stack.engines,
+            isRunning: engineRunning,
+            closeApp: (shortcut) => shortcuts.closeApp(shortcut),
+            lookNow: () => readProcesses(),
+            memoryUse: () => windows.memoryUse(),
+          },
+          gently,
+          stopAiTimings,
+        ),
+      askBeforeStopAi: () => askBeforeStopping(aiWatch.working()),
     },
     { openWindowMs, checkMs, checkTimeoutMs: CHECK_TIMEOUT_MS },
+  );
+  // Whether an engine of the stack is running, by the latest process list.
+  const engineRunning = (engine: StackEngine) =>
+    processesUnder(engine.shortcut.processes, processes).length > 0;
+  // The engines at work, asked while a phone app is connected.
+  const aiWatch = createAiWatch(
+    {
+      engines: () => stack.engines,
+      isRunning: engineRunning,
+      publish: () => publish(),
+    },
+    pcStatusMs,
   );
   // The thread watch: what it has read of T3 Code's threads.
   const threadWatch = createThreadWatch(
@@ -801,7 +841,14 @@ export const createIrisCore = (
   return {
     settings: () => settings,
     fullState: () => state,
-    watchPc: () => pcStatus.want(),
+    watchPc: () => {
+      const stopPc = pcStatus.want();
+      const stopAiWatch = aiWatch.want();
+      return () => {
+        stopPc();
+        stopAiWatch();
+      };
+    },
     onChange: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -1047,6 +1094,7 @@ export const createIrisCore = (
       shortcuts.close();
       threadWatch.close();
       pcStatus.close();
+      aiWatch.close();
       clearTimeout(settle);
       clearTimeout(stackSettle);
       clearTimeout(poll);

@@ -37,8 +37,26 @@ _Avoid_: file picker, explorer
 ## Shortcuts
 
 **Shortcut**:
-One button in the phone app's shortcut grid: one tap does one thing on the PC. A **switch** turns something on and off (Autopilot, the RGB lights), an **app** shortcut opens and closes a program, found running however it was started (Basalt, T3 Code), and an **action** runs one command (Dump VRAM). Written in the PC app's settings by hand for now. Not a project: an app shortcut's open command may end at once.
+One button in the phone app's shortcut grid: one tap does one thing on the PC. A **switch** turns something on and off (Autopilot, the RGB lights), an **app** shortcut opens and closes a program, found running however it was started (Basalt, T3 Code), and an **action** runs one command, or does something built into the PC app (Stop AI). Written in the PC app's settings by hand, or made from the stack file. Not a project: an app shortcut's open command may end at once.
 _Avoid_: button (on its own), macro, quick action, tile
+
+## The AI stack
+
+**Stack file**:
+`C:\AI\ai-stack\stack.json`, in a repo of its own: every engine and front end of the user's AI, listed once, with how to start, stop and ask each. Iris only reads it; each engine, and each front end that is an app, becomes an app shortcut.
+_Avoid_: config, registry
+
+**Engine**:
+A program that runs models (Basalt, llama.cpp CPU, ComfyUI), with a fixed port. What Stop AI stops.
+_Avoid_: backend, server (on its own), model
+
+**Front end**:
+What the user talks to the models through: an app with its own window (SillyTavern), a page (ComfyUI's), or an agent in a T3 Code thread (OpenCode, Claude Code). Stop AI never stops one.
+_Avoid_: client, UI
+
+**Stop AI**:
+The built-in action that stops every running engine and says how much GPU memory and RAM came back; gracefully, each once it's idle. Was Dump VRAM.
+_Avoid_: dump, reset
 
 ## Threads
 
