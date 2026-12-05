@@ -216,6 +216,7 @@ function Update-Qbittorrent {
     if ($null -eq $downloading) { Write-Log "qBittorrent $version is out, but its Web UI didn't answer: next time."; $version = $null }
     elseif ($downloading) { Write-Log "qBittorrent $version is out, but it's downloading: next time."; $version = $null }
     elseif (-not (Stop-Qbittorrent)) { Write-Log "qBittorrent $version is out, but it didn't quit: next time."; $version = $null }
+    else { Write-Log 'Quit qBittorrent to update it.' }
   }
   # Closed now (or it was all along): its update check can go off.
   Set-NotifierOff 'qBittorrent'
