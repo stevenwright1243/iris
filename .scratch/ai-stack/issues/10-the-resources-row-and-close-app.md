@@ -27,4 +27,9 @@
 - [x] CODING_STANDARDS.md's Processes rules say what Close app may reach; contract/README.md has `apps` and the command.
 - [x] Tests: `pc/src/server-heavy-apps.test.ts` (the list; the two presses; no window; gone; never a part of Windows), the real port's reading on this PC (`real-windows-port.test.ts`), the phone's `ContractTest` and `ProjectsViewModelTest`.
 
+## After the user's first look (2026-12-05)
+
+- [x] "msedgewebview2" showed as an app of its own (55 processes, 2.8 GB, belonging to five apps: Bambu Studio's alone 1.4 GB), and Close app on it would have blanked all five. A web view's processes are now counted as the app's that started them (`HELPERS` in `pc/src/heavy-apps.ts`: the first process above it that isn't a web view too), hidden with it if it's a part of Windows, and closed with it. One whose app has gone is still listed on its own, so it can be closed. Test: "counts an app's web view processes as the app's own".
+- [x] "java" at 5 GB was the phone app's build tool left loaded after today's builds (Gradle's daemon and the Kotlin compiler's, 3 hours by default): `phone/gradle.properties` now lets them go after 5 idle minutes (`org.gradle.daemon.idletimeout`).
+
 Not covered: the RAM is each process's working set added up, which counts memory shared between an app's processes more than once (Task Manager's figure is lower for apps like Chrome). After a press, the list follows at the next reading, a few seconds later.

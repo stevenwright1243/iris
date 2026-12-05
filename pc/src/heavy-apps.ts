@@ -28,24 +28,54 @@ export interface RunningApp {
 const windowsFolder = () =>
   `${(process.env.SystemRoot ?? 'C:\\Windows').toLowerCase()}\\`;
 
+// Programs other apps run parts of themselves in, by file name: Microsoft's
+// web view, which apps draw their windows with (55 processes of it for five
+// apps on the user's PC, 2026-12-05). Such a process is counted as its
+// app's, not as a program of its own: closing "msedgewebview2" would blank
+// every app using it.
+const HELPERS = new Set(['msedgewebview2.exe']);
+const isHelper = (each: ProcessInfo) =>
+  each.path !== undefined &&
+  HELPERS.has(path.win32.basename(each.path).toLowerCase());
+
 /**
  * The programs running that the user may close, each with its processes:
  * not a part of Windows (anything under its folder), not one Windows names
- * no program for, and not Iris itself (the program this code runs in).
+ * no program for, and not Iris itself (the program this code runs in). A
+ * helper's process (a web view) goes with the app that started it.
  */
 export const runningApps = (
   processes: readonly ProcessInfo[],
 ): RunningApp[] => {
   const own = process.execPath.toLowerCase();
+  const byId = new Map(processes.map((each) => [each.id, each]));
+  // The process a helper's belongs to: the first above it (what started
+  // it, and what started that) that isn't a helper's too. One whose app has
+  // gone stays its own. (A parent began before its child: one that didn't
+  // has an earlier owner's id, as Windows reuses them.)
+  const ownerOf = (each: ProcessInfo) => {
+    let current = each;
+    const seen = new Set([each.id]);
+    while (isHelper(current)) {
+      const parent = byId.get(current.parentId);
+      if (!parent || seen.has(parent.id) || parent.created > current.created) {
+        return each;
+      }
+      seen.add(parent.id);
+      current = parent;
+    }
+    return current;
+  };
   const apps = new Map<string, RunningApp>();
   for (const each of processes) {
-    const id = each.path?.toLowerCase();
+    const owner = ownerOf(each);
+    const id = owner.path?.toLowerCase();
     if (!id || id.startsWith(windowsFolder()) || id === own) {
       continue;
     }
     const app = apps.get(id) ?? {
       id,
-      name: path.win32.basename(each.path!, '.exe'),
+      name: path.win32.basename(owner.path!, '.exe'),
       processes: [],
     };
     app.processes.push(each);

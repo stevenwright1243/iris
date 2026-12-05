@@ -154,3 +154,61 @@ it('never closes a part of Windows', async () => {
   expect(fake.closeRequests).toEqual([]);
   expect(fake.processes).toContain(dwm);
 });
+
+// Microsoft's web view, which other apps draw their windows with: its
+// processes run from one program of Microsoft's, whoever they belong to.
+const WEB_VIEW =
+  'C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\msedgewebview2.exe';
+
+it('counts an app’s web view processes as the app’s own', async () => {
+  // Bambu Studio with a web view, which has one of its own below it.
+  const bambu = aProcess({
+    path: 'C:\\Program Files\\Bambu Studio\\bambu-studio.exe',
+    memoryMiB: 600,
+  });
+  const view = aProcess({
+    path: WEB_VIEW,
+    parentId: bambu.id,
+    memoryMiB: 500,
+  });
+  const below = aProcess({ path: WEB_VIEW, parentId: view.id, memoryMiB: 400 });
+  // Windows Search's: hidden with it, as a part of Windows.
+  const search = aProcess({
+    path: 'C:\\Windows\\SystemApps\\Search\\SearchHost.exe',
+    memoryMiB: 300,
+  });
+  const searchView = aProcess({
+    path: WEB_VIEW,
+    parentId: search.id,
+    memoryMiB: 2000,
+  });
+  // One whose app has gone: listed on its own, so it can still be closed.
+  const orphan = aProcess({
+    path: WEB_VIEW,
+    parentId: 999_999,
+    memoryMiB: 1200,
+  });
+  fake.processes.push(bambu, view, below, search, searchView, orphan);
+  fake.gpuByProcess = new Map([[view.id, 700]]);
+  const live = await watch();
+  expect(await appsNow()).toEqual([
+    {
+      id: 'c:\\program files\\bambu studio\\bambu-studio.exe',
+      name: 'bambu-studio',
+      ramMiB: 1500,
+      gpuMiB: 700,
+    },
+    { id: WEB_VIEW.toLowerCase(), name: 'msedgewebview2', ramMiB: 1200 },
+  ]);
+  // Closing Bambu Studio by force ends its web views with it, and no
+  // other app's.
+  await send({
+    type: 'closeApp',
+    app: 'c:\\program files\\bambu studio\\bambu-studio.exe',
+    force: true,
+  });
+  expect(fake.kills).toEqual([[bambu.id, view.id, below.id]]);
+  expect(fake.processes).toContain(searchView);
+  expect(fake.processes).toContain(orphan);
+  if (live.status === 'open') live.socket.close();
+});
