@@ -35,7 +35,8 @@ With -Shortcuts, the trial's shortcuts are replaced by that file's first
 (e.g. tools\shortcuts\shortcuts.json after a change to it). No build,
 nothing sent.
 
-stop: closes the PC app through its window, ends whatever of it is left,
+stop: ends the PC app's processes (it runs in the tray, with no window to
+close),
 with -EndProjects also ends every process of the trial's projects (by their
 folders: those it started with, even if removed from Iris meanwhile, and
 any added), checks the port is free, and deletes <DataDir>.
@@ -281,17 +282,13 @@ if ($Action -eq 'stop') {
     }
   }
 
-  # The PC app quits when its window closes, as when the user closes it.
-  $tree = Get-Tree $trial.rootPid $since
-  foreach ($p in $tree) {
-    $window = Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue
-    if ($window -and $window.MainWindowTitle -eq 'Iris') { taskkill /PID $p.ProcessId | Out-Null }
-  }
-  $deadline = (Get-Date).AddSeconds(10)
-  while ((Get-Tree $trial.rootPid $since).Count -gt 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+  # The PC app can't be asked to quit from outside: it starts in the tray
+  # with no window, and closing its settings window leaves it running (only
+  # the tray menu's Quit ends it). So its processes are ended, as restart
+  # does.
   $left = Get-Tree $trial.rootPid $since
   $left | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-  Say "The PC app is closed ($($left.Count) process(es) had to be ended by force)."
+  Say "The PC app is closed ($($left.Count) process(es) ended)."
 
   if (netstat -ano | Select-String ':4870 .*LISTENING') {
     Say 'Something still listens on port 4870: look before starting another trial.'

@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] The installed (Squirrel) build registers itself as a login item pointing at Squirrel's stub launcher, with a `--hidden` flag that skips opening the settings window.
+- [ ] The installed (Squirrel) build registers itself as a login item pointing at Squirrel's stub launcher, with a `--hidden` flag that skips opening the settings window. (Since 2026-12-05 every start is in the tray with no window, unless no phone is let in yet, so the flag may not be needed: `pc/src/main.ts`.)
 - [ ] A development copy (`npm start`) never registers a login item.
 - [ ] The settings window has an on/off switch for starting at sign-in, saved in settings and applied to the login item.
 - [ ] A single-instance lock makes a second launch open the existing copy's settings window and exit, so two copies never fight over the port.

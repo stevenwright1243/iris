@@ -204,11 +204,16 @@ app.whenReady().then(() => {
     core.close();
     windows.close();
   });
-  // Until starting at sign-in (ticket 13) brings a `--hidden` start, the
-  // settings window opens with the app.
-  openSettings();
+  // Iris starts in the tray, with no window (the user's ask, 2026-12-05):
+  // the tray icon opens the settings window. Only while no phone is let in
+  // yet (a first run) does the window open by itself, since there's
+  // something to set up there.
+  if (!core.settings().allowedPhone) {
+    openSettings();
+  }
 });
 
-// Closing the settings window leaves Iris in the tray (a listener here
-// stops Electron's default of quitting); the tray's menu quits it.
+// Closing the settings window (its X) leaves Iris running in the tray (a
+// listener here stops Electron's default of quitting); only the tray menu's
+// "Quit Iris" ends it.
 app.on('window-all-closed', () => {});
