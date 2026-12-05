@@ -62,7 +62,13 @@ const ask = async (url: string) => {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(ASK_TIMEOUT_MS),
     });
-    return response.ok ? ((await response.json()) as unknown) : undefined;
+    if (!response.ok) {
+      // An answer that's refused still has a body: let it go, or its
+      // connection stays held and each later ask opens another.
+      await response.body?.cancel();
+      return undefined;
+    }
+    return (await response.json()) as unknown;
   } catch {
     return undefined;
   }

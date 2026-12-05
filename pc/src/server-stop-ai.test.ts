@@ -272,7 +272,9 @@ it("gracefully, waits on an engine that doesn't answer", async () => {
   fake.processes.push(llamaProcess);
   await polls();
   await send(example('shortcut-when-idle.json'));
-  await new Promise((resolve) => setTimeout(resolve, 150));
+  // Long enough to be asked several times, and well short of the tests'
+  // 2 seconds' wait (the app's hour), on a slow machine too.
+  await new Promise((resolve) => setTimeout(resolve, 60));
   expect(fake.kills.flat()).not.toContain(llamaProcess.id);
   // It answers again, idle: stopped.
   answers.llama['/slots'] = [{ id: 0, is_processing: false }];

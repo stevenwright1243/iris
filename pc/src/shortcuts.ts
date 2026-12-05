@@ -78,6 +78,9 @@ const answers = async (url: string) => {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
     });
+    // The answer's body isn't read: let it go, or its connection stays
+    // held and each later ask opens another.
+    await response.body?.cancel();
     return response.ok;
   } catch {
     return false;
