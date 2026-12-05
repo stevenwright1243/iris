@@ -28,10 +28,11 @@ class PictureSessionTest {
     ) {
         val toPhone = Channel<String>(Channel.UNLIMITED)
 
-        // Everything sent but the ask for the app in focus, which every
-        // opening starts with (kept apart in `everything`).
+        // Everything sent but the asks for the app in focus and the
+        // quadrants' apps, which every opening starts with (kept apart in
+        // `everything`).
         val everything = mutableListOf<String>()
-        val sent get() = everything.filterNot { it.contains("\"watchFocusedApp\"") }
+        val sent get() = everything.drop(2)
         val end = CompletableDeferred<Int?>()
     }
 
@@ -324,6 +325,26 @@ class PictureSessionTest {
             runCurrent()
             assertTrue(session.view.value.same(View.WHOLE))
             assertEquals(example("picture-maximize.json"), connection.sentMessages.last())
+        }
+
+    @Test
+    fun `File Explorer's quadrant button goes to its own view, kept in its quarter`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            runCurrent()
+            // Every opening asks for the quadrants' apps.
+            assertEquals(example("picture-ask-quadrant-choices.json"), connection.everything[1].asJson())
+            connection.toPhone.send(
+                """{"type":"quadrantChoices","quadrants":{"bottomLeft":{"name":"explorer","exe":"C:\\Windows\\explorer.exe","open":true}},"programs":[]}""",
+            )
+            runCurrent()
+            session.bringQuadrantApp(Quadrant.BottomLeft)
+            assertTrue(session.view.value.same(View(337.0 / 3840, 0.5 + 200.0 / 2160, 0.25)))
+            assertTrue(session.bounds.value.same(View.quarter(right = false, bottom = true)))
+            // Another quadrant shows its quarter.
+            session.bringQuadrantApp(Quadrant.TopRight)
+            assertTrue(session.view.value.same(View.quarter(right = true, bottom = false)))
         }
 
     @Test

@@ -228,6 +228,7 @@ fun PictureScreen(
                             ) {
                                 QuadrantRow(
                                     view = view,
+                                    choices = quadrantChoices,
                                     panelOpen = panelOpen,
                                     // Going to a quadrant, or the whole LG,
                                     // closes the panel or the app's menu (the

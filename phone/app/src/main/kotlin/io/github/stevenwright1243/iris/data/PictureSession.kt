@@ -161,13 +161,13 @@ class PictureSession(
     val quadrantChoices: StateFlow<QuadrantChoices?> = mutableQuadrantChoices.asStateFlow()
 
     /**
-     * A quadrant button: shows that quarter of the LG, and has the PC app
-     * bring the quadrant's app forward into it (any notice comes back).
+     * A quadrant button: shows that quarter of the LG (File Explorer's at
+     * its own view: [quadrantView]), and has the PC app bring the
+     * quadrant's app forward into it (any notice comes back).
      */
     fun bringQuadrantApp(quadrant: Quadrant) {
-        val quarter = View.quarter(right = quadrant.right, bottom = quadrant.bottom)
-        mutableBounds.value = quarter
-        chooseView(quarter)
+        mutableBounds.value = View.quarter(right = quadrant.right, bottom = quadrant.bottom)
+        chooseView(quadrantView(quadrant, mutableQuadrantChoices.value))
         sendControl(PictureQuadrantApp(quadrant))
     }
 
@@ -392,6 +392,9 @@ class PictureSession(
         // And tells the app in focus, once asked: first thing, so the app
         // button follows it.
         out.trySend(encodePictureFromPhone(PictureWatchFocusedApp))
+        // And the quadrants' apps, so File Explorer's quadrant button goes
+        // to its own view from the first tap.
+        out.trySend(encodePictureFromPhone(PictureAskQuadrantChoices))
         return try {
             val code =
                 supervisorScope {

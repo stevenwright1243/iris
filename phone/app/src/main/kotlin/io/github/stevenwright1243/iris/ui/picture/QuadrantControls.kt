@@ -36,6 +36,7 @@ import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.Quadrant
 import io.github.stevenwright1243.iris.data.QuadrantChoices
 import io.github.stevenwright1243.iris.data.View
+import io.github.stevenwright1243.iris.data.quadrantView
 
 // Hermit Purple's quadrant buttons and its settings panel's Quadrants' apps.
 // A quadrant button shows that quarter of the LG and brings its app forward
@@ -61,6 +62,7 @@ private val quadrantNames =
 @Composable
 fun QuadrantRow(
     view: View,
+    choices: QuadrantChoices?,
     panelOpen: Boolean,
     onQuadrant: (Quadrant) -> Unit,
     onWhole: () -> Unit,
@@ -73,7 +75,7 @@ fun QuadrantRow(
             RowButton(
                 QuadrantIcons.quadrant(quadrant),
                 stringResource(quadrantNames.getValue(quadrant)),
-                lit = view.same(View.quarter(right = quadrant.right, bottom = quadrant.bottom)),
+                lit = view.same(quadrantView(quadrant, choices)),
             ) { onQuadrant(quadrant) }
         }
         RowButton(QuadrantIcons.Whole, stringResource(R.string.show_whole_lg), lit = view.same(View.WHOLE)) {
