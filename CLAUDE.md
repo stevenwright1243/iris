@@ -7,11 +7,11 @@ The planning doc is [getting-started.md](getting-started.md). Read its Status se
 Electron Forge + Vite + TypeScript, set up like Hermit Purple's (`C:\AI\hermit-purple`). Run these in `pc/`:
 
 - `npm start`: run the PC app in development. For a run made by an agent, set `IRIS_DATA_DIR` to a new empty folder in the scratchpad first, and delete it after.
-- Checks: `npm run typecheck` (`tsc --noEmit`), `npm run lint` (oxlint, then an oxfmt format check; `npm run lint:fix` fixes both), `npm test` (Vitest, once).
+- Checks: `npm run typecheck` (`tsc --noEmit`), `npm run lint` (oxlint, then an oxfmt format check of `pc/` and of the repo's Markdown; `npm run lint:fix` fixes both), `npm test` (Vitest, once).
 
 `tools/`'s PowerShell is checked too: `Invoke-ScriptAnalyzer -Path tools -Recurse -Settings tools/PSScriptAnalyzerSettings.psd1` (no findings), from the repo root; `npm test` also checks `tools/shortcuts/shortcuts.json`.
 
-Data: `Documents\Apps\Iris` (`pc/src/app-data.ts`, the `app-data-safety` way). `IRIS_DATA_DIR` points a run elsewhere; every test gets a fresh temporary folder through it (`pc/src/test-data-folder.ts`).
+Data: `Documents\Apps\Iris` (`pc/src/app-data.ts`, the `app-data-safety` way). `IRIS_DATA_DIR` points a run elsewhere; every test gets a fresh temporary folder through it (`pc/src/test-data-folder.ts`). **The user's everyday PC app runs on a phone trial's scratch folder for now**, not `Documents\Apps\Iris`: their live shortcuts, projects and thread watch are there (`tools/phone-trial.current` names it; `.scratch/everyday-use/` moves it).
 
 ## The picture helper: `picture-helper/`
 

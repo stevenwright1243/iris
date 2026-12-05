@@ -135,12 +135,12 @@ Sources: `ClassicOldSong/moonlight-android`, default branch **`moonlight-noir`**
 
 ### 2.2 Exported entry points (`app/src/main/AndroidManifest.xml`)
 
-| Activity | Exported | Filter | Use |
-| --- | --- | --- | --- |
-| `.PcView` | yes | MAIN/LAUNCHER | Normal app start |
-| `.ShortcutTrampoline` | yes | VIEW `content:`/`file:` `*.art` | Launcher shortcuts, `.art` files, explicit intents |
-| `.preferences.AddComputerManually` | yes | VIEW, `scheme="art"` (DEFAULT, BROWSABLE) | `art://` links: pairing **and `art://launch`** |
-| `.Game` | not exported | none | The stream itself (`singleTask`, `noHistory`, `resizeableActivity`, PiP) |
+| Activity                           | Exported     | Filter                                    | Use                                                                      |
+| ---------------------------------- | ------------ | ----------------------------------------- | ------------------------------------------------------------------------ |
+| `.PcView`                          | yes          | MAIN/LAUNCHER                             | Normal app start                                                         |
+| `.ShortcutTrampoline`              | yes          | VIEW `content:`/`file:` `*.art`           | Launcher shortcuts, `.art` files, explicit intents                       |
+| `.preferences.AddComputerManually` | yes          | VIEW, `scheme="art"` (DEFAULT, BROWSABLE) | `art://` links: pairing **and `art://launch`**                           |
+| `.Game`                            | not exported | none                                      | The stream itself (`singleTask`, `noHistory`, `resizeableActivity`, PiP) |
 
 ### 2.3 The `art://launch` deep link
 
@@ -207,11 +207,12 @@ startActivity(intent)
   ```
 
   The host UUID is also the host's `uniqueid` in `sunshine_state.json`. That file holds secrets, so read only that field.
+
 - **The app UUID:** the host's web API `/api/apps` (section 4) or the `.art` file.
 
 **Package visibility (Android 11+):** _"Because the startActivity() method doesn't require package visibility to start another application's activity, you don't need to add a `<queries>` element … This is true for both implicit and explicit intents"_ (https://developer.android.com/training/package-visibility/use-cases, read 2026-12-01).
 
-- `<queries>` is only needed to *check beforehand* whether Artemis is installed (e.g. greying out the button): `<queries><package android:name="com.limelight.noir"/></queries>`.
+- `<queries>` is only needed to _check beforehand_ whether Artemis is installed (e.g. greying out the button): `<queries><package android:name="com.limelight.noir"/></queries>`.
 - Otherwise catch `ActivityNotFoundException`.
 
 **Supporting evidence:**
@@ -256,14 +257,14 @@ startActivity(intent)
 
 Both serve the web UI's JSON API at `https://localhost:47990` (self-signed certificate).
 
-| Need | Apollo 0.4.6 (`src/confighttp.cpp`, tag v0.4.6) | Vibepollo 2.24.0 (`src/confighttp.cpp:6481-6573`) |
-| --- | --- | --- |
-| List paired clients | `GET /api/clients/list`; each entry has `"connected"` (`nvhttp.cpp:1017-1060`) | the same, plus `enabled`, `last_seen` and `"connected"` (`nvhttp.cpp:4773-4835`) |
-| Is anyone streaming? | via `connected` above | also `GET /api/session/status` → `activeSessions`, `appRunning`, `appName`, `paused` |
-| End a client's session | `POST /api/clients/disconnect {"uuid"}` | the same (the graceful end was restored 2026-10-17, #510) |
-| Apps | `GET/POST /api/apps`, `POST /api/apps/launch`, `POST /api/apps/close` | the same, plus `/api/history/sessions` |
-| Other | `/api/otp`, `/api/pin`, `/api/quit`, `/api/restart` | `/api/otp`, `/api/pin`, `/api/token(s)`, `/api/auth/*` |
-| Auth | **Cookie only**: `POST /api/login`, then the `auth` cookie (`authenticate()`, lines 178-211). Also an IP check, `origin_web_ui_allowed` (LAN by default). | Basic auth (username/password), session cookie, or a **scoped API token**: _"Access tokens can be tightly scoped—down to specific methods"_; `Authorization: Bearer <token>` (`docs/api.md`). CSRF tokens only for cross-origin requests. |
+| Need                   | Apollo 0.4.6 (`src/confighttp.cpp`, tag v0.4.6)                                                                                                           | Vibepollo 2.24.0 (`src/confighttp.cpp:6481-6573`)                                                                                                                                                                                         |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| List paired clients    | `GET /api/clients/list`; each entry has `"connected"` (`nvhttp.cpp:1017-1060`)                                                                            | the same, plus `enabled`, `last_seen` and `"connected"` (`nvhttp.cpp:4773-4835`)                                                                                                                                                          |
+| Is anyone streaming?   | via `connected` above                                                                                                                                     | also `GET /api/session/status` → `activeSessions`, `appRunning`, `appName`, `paused`                                                                                                                                                      |
+| End a client's session | `POST /api/clients/disconnect {"uuid"}`                                                                                                                   | the same (the graceful end was restored 2026-10-17, #510)                                                                                                                                                                                 |
+| Apps                   | `GET/POST /api/apps`, `POST /api/apps/launch`, `POST /api/apps/close`                                                                                     | the same, plus `/api/history/sessions`                                                                                                                                                                                                    |
+| Other                  | `/api/otp`, `/api/pin`, `/api/quit`, `/api/restart`                                                                                                       | `/api/otp`, `/api/pin`, `/api/token(s)`, `/api/auth/*`                                                                                                                                                                                    |
+| Auth                   | **Cookie only**: `POST /api/login`, then the `auth` cookie (`authenticate()`, lines 178-211). Also an IP check, `origin_web_ui_allowed` (LAN by default). | Basic auth (username/password), session cookie, or a **scoped API token**: _"Access tokens can be tightly scoped—down to specific methods"_; `Authorization: Bearer <token>` (`docs/api.md`). CSRF tokens only for cross-origin requests. |
 
 - **Option for Iris:** on Vibepollo, create one token limited to `GET /api/clients/list` and `GET /api/session/status` (and maybe `POST /api/clients/disconnect`), and keep it in Electron `safeStorage`.
 - On Apollo 0.4.6 Iris would need the admin password to get a cookie.

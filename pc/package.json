@@ -12,8 +12,10 @@
     "start": "electron-forge start",
     "package": "electron-forge package",
     "make": "electron-forge make",
-    "lint": "oxlint && oxfmt --check",
-    "lint:fix": "oxlint --fix && oxfmt --write",
+    "lint": "oxlint && oxfmt --check && npm run lint:docs",
+    "lint:fix": "oxlint --fix && oxfmt --write && npm run lint:docs:fix",
+    "lint:docs": "cd .. && oxfmt --check -c pc/.oxfmtrc.json \"**/*.md\"",
+    "lint:docs:fix": "cd .. && oxfmt -c pc/.oxfmtrc.json \"**/*.md\"",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

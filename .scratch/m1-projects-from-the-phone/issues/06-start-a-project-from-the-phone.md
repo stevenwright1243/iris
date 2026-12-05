@@ -8,7 +8,7 @@
 
 - [x] The real Windows port starts a command with `cmd.exe /d /s /c <command>` in the project's folder, hidden and not detached (unless trial 03 found otherwise), and returns the process id.
 - [x] The project's output goes to a latest-run log file per project in the data folder.
-- [x] Iris core counts the process trees it started as part of that project (the third running rule), shows *starting* from the command until detected, and *failed* with the reason when the command exits straight away (with its exit code) or is never seen running before a timeout.
+- [x] Iris core counts the process trees it started as part of that project (the third running rule), shows _starting_ from the command until detected, and _failed_ with the reason when the command exits straight away (with its exit code) or is never seen running before a timeout.
 - [x] Start on a project that's running, starting or stopping is refused with `alreadyRunning`; an unknown project id with `unknownProject`.
 - [x] Contract examples exist for the start command, a starting project, a failed project and each error; both sides parse them.
 - [x] Server tests with the fake port cover starting, detection through the started tree, each failure, and the refusals; a real-Windows test starts a dummy project through the real port and sees it running.
@@ -31,7 +31,7 @@
 
 - `POST /commands` with `{"type": "start", "projectId": ...}` (contract/README.md). Iris core marks the project starting and publishes before asking the Windows port, so a second Start meanwhile is refused; it answers after.
 - The starts are tracked in `pc/src/launches.ts`. Each start remembers the processes of its tree it has seen (by id and creation time), so a process whose parent has ended still counts, and a process id Windows reuses later doesn't. The root `cmd.exe` is never forgotten.
-- A choice beyond the spec's words: the started `cmd.exe` counts at once, so *starting* is brief. To still catch a command that fails (`npm strat`), a start is *failed* when its `cmd.exe` ends within 15 s with an exit code other than 0, or before anything of it was seen running, or when nothing of it is seen within 15 s. A project that ran past 15 s and then ended shows as stopped, whatever its exit code. The failure says where the output went (`logs\<id>.log` in the data folder, now named in ABOUT.md).
+- A choice beyond the spec's words: the started `cmd.exe` counts at once, so _starting_ is brief. To still catch a command that fails (`npm strat`), a start is _failed_ when its `cmd.exe` ends within 15 s with an exit code other than 0, or before anything of it was seen running, or when nothing of it is seen within 15 s. A project that ran past 15 s and then ended shows as stopped, whatever its exit code. The failure says where the output went (`logs\<id>.log` in the data folder, now named in ABOUT.md).
 - The real port runs `cmd.exe /d /s /c "<command>"` with `windowsVerbatimArguments`, so quotes inside a command reach the program as typed (a real-Windows test runs `node -e "process.exit(3)"` and sees exit code 3). A missing folder is reported before anything runs.
 - `badRequest` (400) is new: the answer to a body that isn't a command this version knows.
 - The phone app: a Start button per project (enabled only for stopped or failed), a spinner in its place from the tap until the new state shows, the failure's reason under a failed project, and a refusal or a network failure as a snackbar.

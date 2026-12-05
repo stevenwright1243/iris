@@ -14,16 +14,16 @@ There are three kinds:
 
 ## The user's eight (2026-12-03)
 
-| Shortcut | Kind | What it runs | How Iris tells its state |
-| --- | --- | --- | --- |
-| Autopilot | switch | `~/.claude/tools/autopilot/toggle.ps1` (flips it, and the desktop icon) | `~/.claude/autopilot.on` exists |
-| Quick RGB | switch | `rgb.pyw fast-on` / `fast-off` (`C:\AI\Personal\rgb-toggle`) | the rainbow process (`rgb.pyw run`) is running |
-| LG monitor | switch | `rgb.pyw lg` | a check: `lg_screen.is_on()` |
-| Basalt | app | `open-basalt.ps1`; closed by `stop-basalt.ps1` | processes under `C:\AI\basalt` (finds a second server started elsewhere too) |
-| T3 Code | app | its exe | processes under its install folder |
-| Claude | app | the Claude desktop app, by its Start menu entry | processes under `WindowsApps\Claude_*` |
-| ComfyUI | app | the portable one, `C:\AI\comfyui\start-comfyui.bat` | processes under `C:\AI\comfyui` |
-| Dump VRAM | action | a script: ComfyUI unloads its models (stays running), Basalt is closed | none |
+| Shortcut   | Kind   | What it runs                                                            | How Iris tells its state                                                     |
+| ---------- | ------ | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Autopilot  | switch | `~/.claude/tools/autopilot/toggle.ps1` (flips it, and the desktop icon) | `~/.claude/autopilot.on` exists                                              |
+| Quick RGB  | switch | `rgb.pyw fast-on` / `fast-off` (`C:\AI\Personal\rgb-toggle`)            | the rainbow process (`rgb.pyw run`) is running                               |
+| LG monitor | switch | `rgb.pyw lg`                                                            | a check: `lg_screen.is_on()`                                                 |
+| Basalt     | app    | `open-basalt.ps1`; closed by `stop-basalt.ps1`                          | processes under `C:\AI\basalt` (finds a second server started elsewhere too) |
+| T3 Code    | app    | its exe                                                                 | processes under its install folder                                           |
+| Claude     | app    | the Claude desktop app, by its Start menu entry                         | processes under `WindowsApps\Claude_*`                                       |
+| ComfyUI    | app    | the portable one, `C:\AI\comfyui\start-comfyui.bat`                     | processes under `C:\AI\comfyui`                                              |
+| Dump VRAM  | action | a script: ComfyUI unloads its models (stays running), Basalt is closed  | none                                                                         |
 
 ## Decisions
 

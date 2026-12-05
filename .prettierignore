@@ -1,0 +1,2 @@
+# What `npm run lint:docs` (in pc/) leaves alone: a vendored crate's README.
+picture-helper/vendor/

@@ -6,10 +6,10 @@
 
 **Status:** done
 
-- [x] The real Windows port lists the top-level windows of given processes and asks them to close (Hermit Purple's koffi helpers, copied over), and force-kills processes and their trees (`taskkill /T /F`). *Changed in review: it ends each process by handle instead of `taskkill /T /F`; see Comments.*
+- [x] The real Windows port lists the top-level windows of given processes and asks them to close (Hermit Purple's koffi helpers, copied over), and force-kills processes and their trees (`taskkill /T /F`). _Changed in review: it ends each process by handle instead of `taskkill /T /F`; see Comments._
 - [x] Iris core's stop sequence: snapshot the project's process trees first, ask their windows to close, wait about 5 seconds, snapshot again, force-kill the roots first and then any survivors by process id. Windowless projects go straight to the force step.
 - [x] Before killing a process id from an earlier snapshot, its creation time is checked; a mismatch (a reused id) is never killed.
-- [x] The project shows *stopping* until it's gone, then *stopped*. Stop on a project that isn't running is refused with `notRunning`.
+- [x] The project shows _stopping_ until it's gone, then _stopped_. Stop on a project that isn't running is refused with `notRunning`.
 - [x] Contract examples exist for the stop command, a stopping project and `notRunning`; both sides parse them.
 - [x] Server tests with the fake port cover: a project that closes when asked (no force), one that doesn't (force after the wait), a windowless one (force at once), a reused process id (not killed), and the refusal.
 - [x] A real-Windows test stops a windowless dummy project and a dummy project with a window through the real port.
