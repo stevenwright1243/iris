@@ -62,6 +62,7 @@ import io.github.stevenwright1243.iris.data.LgMode
 import io.github.stevenwright1243.iris.data.MouseButton
 import io.github.stevenwright1243.iris.data.PictureKeyName
 import io.github.stevenwright1243.iris.data.PictureState
+import io.github.stevenwright1243.iris.data.PictureTouchActions
 import io.github.stevenwright1243.iris.data.View
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
 import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowserDialog
@@ -190,20 +191,10 @@ fun PictureScreen(
     val appLogos by viewModel.appLogos.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalAppLogos provides appLogos) {
         BoxWithConstraints(modifier) {
-            // Theater in a window too short for the picture's own place (split
-            // screen; the user's ask, 2026-12-03): it fills the window's width
-            // until it would be too tall, then the window's height, centred
-            // both ways. With room, it stays at Hermit Purple's place (the
-            // user's choice).
+            // Theater's size in a window too short for the picture's own place
+            // (null otherwise): the rule is `theaterSize`'s.
             val window = DpSize(maxWidth, maxHeight)
-            val atOwnPlace = maxWidth / 3 + maxWidth / shape <= maxHeight
-            val theaterSize =
-                if (inTheater && !atOwnPlace) {
-                    val width = minOf(window.width, window.height * shape)
-                    DpSize(width, width / shape)
-                } else {
-                    null
-                }
+            val theaterSize = theaterSize(window, shape, inTheater)
             if (inTheater) TheaterBackdrop(picture, Modifier.matchParentSize())
             PictureScaffold(
                 inTheater = inTheater,

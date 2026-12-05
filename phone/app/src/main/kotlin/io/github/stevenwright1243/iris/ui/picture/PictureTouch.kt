@@ -26,47 +26,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.stevenwright1243.iris.data.DragStage
 import io.github.stevenwright1243.iris.data.MouseButton
+import io.github.stevenwright1243.iris.data.PictureTouchActions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 // The ring shown under a finger held long enough to right-click.
 private val RING_SIZE = 48.dp
-
-/**
- * What fingers on the picture do. Points and distances are fractions (0 to
- * 1) of the picture.
- */
-interface PictureTouchActions {
-    /** A tap (left) or a long press lifting (right) at [x], [y]. */
-    fun click(
-        x: Double,
-        y: Double,
-        button: MouseButton,
-    )
-
-    /** One finger sliding the picture by [byX], [byY]: moves the view. */
-    fun pan(
-        byX: Double,
-        byY: Double,
-    )
-
-    /** Two fingers spreading by [factor] around [atX], [atY], having slid by [byX], [byY]: zooms the view. */
-    fun pinch(
-        factor: Double,
-        atX: Double,
-        atY: Double,
-        byX: Double,
-        byY: Double,
-    )
-
-    /** One finger dragging on the LG in drag mode, at [x], [y]. */
-    fun drag(
-        stage: DragStage,
-        x: Double,
-        y: Double,
-    )
-}
 
 /**
  * Lies over the picture and turns fingers on it into [actions]: a tap

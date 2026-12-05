@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.data.PanelRowActions
 import io.github.stevenwright1243.iris.data.PictureChromeGpu
 import io.github.stevenwright1243.iris.data.PictureProtonVpn
 import io.github.stevenwright1243.iris.data.ProtonVpnDo
@@ -50,23 +51,6 @@ import java.util.TimeZone
 // VPN's row, and the watch history (played again in VLC), folded away.
 
 private val ROW_SHAPE = RoundedCornerShape(12.dp)
-
-/** What the rows under the tiles do on the PC. */
-interface PanelRowActions {
-    fun openWebAddress(
-        address: String,
-        save: Boolean,
-        name: String,
-    )
-
-    fun removeWebAddress(id: String)
-
-    fun askChromeGpu()
-
-    fun setChromeGpu(on: Boolean)
-
-    fun protonVpn(what: ProtonVpnDo)
-}
 
 /**
  * The rows under the tiles; [protonVpn] is null while it's being looked up

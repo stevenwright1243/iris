@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.Direction
+import io.github.stevenwright1243.iris.data.KeysBarActions
 import io.github.stevenwright1243.iris.data.ModifierName
 import io.github.stevenwright1243.iris.data.ModifierState
 import io.github.stevenwright1243.iris.data.PictureKeyName
@@ -49,15 +50,6 @@ import io.github.stevenwright1243.iris.data.ShortcutName
 internal val KEY_SHAPE = RoundedCornerShape(10.dp)
 private val GAP = 6.dp
 internal val KEY_HEIGHT = 44.dp
-
-/** What the keys bar does on the PC. */
-interface KeysBarActions {
-    fun pressKey(key: PictureKeyName)
-
-    fun pressShortcut(shortcut: ShortcutName)
-
-    fun tapModifier(modifier: ModifierName)
-}
 
 // The extended keys' menus: the F keys, or the shortcuts by name.
 private enum class Menu { FKeys, Shortcuts }

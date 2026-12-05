@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.DiscordAction
+import io.github.stevenwright1243.iris.data.DiscordMenuActions
 import io.github.stevenwright1243.iris.data.PictureDiscordVoice
 
 // Discord's menu on the app button (the user's ask, 2026-12-04): Mute and
@@ -31,13 +32,6 @@ import io.github.stevenwright1243.iris.data.PictureDiscordVoice
 // app presses Discord's own buttons by name, wherever its window is.
 
 private val SHAPE = RoundedCornerShape(10.dp)
-
-/** What Discord's menu does on the PC. */
-interface DiscordMenuActions {
-    fun askDiscord()
-
-    fun discord(action: DiscordAction)
-}
 
 /** Discord's menu; [voice] is null until the PC app has said. [onDone] closes it after a status or Go Live. */
 @Composable

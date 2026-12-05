@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.AppLogos
+import io.github.stevenwright1243.iris.data.ExplorerFolderActions
 import io.github.stevenwright1243.iris.data.ModifierName
 import io.github.stevenwright1243.iris.data.PictureExplorerFolders
 import io.github.stevenwright1243.iris.data.PictureFocusedApp
@@ -168,22 +169,13 @@ private val ROW_SHAPE = RoundedCornerShape(12.dp)
 // Shift and Ctrl on File Explorer's menu: narrow, so the title still fits.
 private val MODIFIER_KEY = Modifier.width(52.dp)
 
-/** What File Explorer's menu does on the PC. */
-interface ExplorerMenuActions {
-    fun askExplorerFolders()
-
-    /** Adds [folder], or (null) the folder File Explorer in focus shows. */
-    fun addExplorerFolder(folder: String?)
-
-    fun removeExplorerFolder(folder: String)
-
-    fun openExplorerFolder(folder: String)
-
+/**
+ * What File Explorer's menu does: what it asks of the PC (the session answers
+ * those) and opening the phone's own folder browser.
+ */
+interface ExplorerMenuActions : ExplorerFolderActions {
     /** Opens the phone's folder browser, to pick a folder to add. */
     fun browseForFolder()
-
-    /** Plays the files selected in File Explorer in VLC, the first now and the rest queued. */
-    fun playExplorerSelection()
 }
 
 /**

@@ -121,7 +121,12 @@ class PictureSession(
     private val calls: PictureCalls,
     private val retryMs: Long = 1000,
     private val statsMs: Long = 1000,
-) {
+) : PictureTouchActions,
+    KeysBarActions,
+    PanelRowActions,
+    VlcPanelActions,
+    ExplorerFolderActions,
+    DiscordMenuActions {
     private val mutableState = MutableStateFlow<PictureState>(PictureState.Connecting)
     val state: StateFlow<PictureState> = mutableState.asStateFlow()
 
@@ -224,7 +229,7 @@ class PictureSession(
      * if Chrome is a quadrant's app, that quadrant is brought forward and
      * shown, as Hermit Purple did.
      */
-    fun openWebAddress(
+    override fun openWebAddress(
         address: String,
         save: Boolean,
         name: String,
@@ -242,15 +247,15 @@ class PictureSession(
         chrome?.let { bringQuadrantApp(it) }
     }
 
-    fun removeWebAddress(id: String) = sendControl(PictureRemoveWebAddress(id))
+    override fun removeWebAddress(id: String) = sendControl(PictureRemoveWebAddress(id))
 
     /** Starts or quits Proton VPN; [protonVpn] says how it stands once done. */
-    fun protonVpn(what: ProtonVpnDo) {
+    override fun protonVpn(what: ProtonVpnDo) {
         mutableProtonVpn.value = null
         sendControl(PictureProtonVpnDo(what))
     }
 
-    fun playWatched(file: String) = sendControl(PicturePlayWatched(file))
+    override fun playWatched(file: String) = sendControl(PicturePlayWatched(file))
 
     // The VLC panel: VLC's state, the video library and a title's videos,
     // as the PC app last said (null until it has).
@@ -261,23 +266,23 @@ class PictureSession(
     private val mutableTitleVideos = MutableStateFlow<PictureTitleVideos?>(null)
     val titleVideos: StateFlow<PictureTitleVideos?> = mutableTitleVideos.asStateFlow()
 
-    fun askVlc() = sendControl(PictureAskVlc)
+    override fun askVlc() = sendControl(PictureAskVlc)
 
-    fun vlcButton(button: VlcButton) = sendControl(PictureVlcButton(button))
+    override fun vlcButton(button: VlcButton) = sendControl(PictureVlcButton(button))
 
-    fun vlcTrack(
+    override fun vlcTrack(
         kind: VlcTrackKind,
         id: Int,
     ) = sendControl(PictureVlcTrack(kind, id))
 
-    fun askLibrary() = sendControl(PictureAskLibrary)
+    override fun askLibrary() = sendControl(PictureAskLibrary)
 
-    fun askTitle(path: String) {
+    override fun askTitle(path: String) {
         mutableTitleVideos.value = null
         sendControl(PictureAskTitle(path))
     }
 
-    fun playFromLibrary(file: String) = sendControl(PicturePlayFromLibrary(file))
+    override fun playFromLibrary(file: String) = sendControl(PicturePlayFromLibrary(file))
 
     // The app button: the app in focus on the PC (told live once connected),
     // and File Explorer's menu of folder shortcuts.
@@ -288,16 +293,16 @@ class PictureSession(
     private val mutableExplorerFolders = MutableStateFlow<PictureExplorerFolders?>(null)
     val explorerFolders: StateFlow<PictureExplorerFolders?> = mutableExplorerFolders.asStateFlow()
 
-    fun askExplorerFolders() = sendControl(PictureAskExplorerFolders)
+    override fun askExplorerFolders() = sendControl(PictureAskExplorerFolders)
 
     /** Adds [folder] (picked on the phone), or the folder File Explorer in focus shows (null). */
-    fun addExplorerFolder(folder: String?) = sendControl(PictureAddExplorerFolder(folder))
+    override fun addExplorerFolder(folder: String?) = sendControl(PictureAddExplorerFolder(folder))
 
-    fun removeExplorerFolder(folder: String) = sendControl(PictureRemoveExplorerFolder(folder))
+    override fun removeExplorerFolder(folder: String) = sendControl(PictureRemoveExplorerFolder(folder))
 
-    fun openExplorerFolder(folder: String) = sendControl(PictureOpenExplorerFolder(folder))
+    override fun openExplorerFolder(folder: String) = sendControl(PictureOpenExplorerFolder(folder))
 
-    fun playExplorerSelection() = sendControl(PicturePlayExplorerSelection)
+    override fun playExplorerSelection() = sendControl(PicturePlayExplorerSelection)
 
     // Discord's menu and Chrome's graphics acceleration switch.
     private val mutableDiscordVoice = MutableStateFlow<PictureDiscordVoice?>(null)
@@ -305,13 +310,13 @@ class PictureSession(
     private val mutableChromeGpu = MutableStateFlow<PictureChromeGpu?>(null)
     val chromeGpu: StateFlow<PictureChromeGpu?> = mutableChromeGpu.asStateFlow()
 
-    fun askDiscord() = sendControl(PictureAskDiscord)
+    override fun askDiscord() = sendControl(PictureAskDiscord)
 
-    fun discord(action: DiscordAction) = sendControl(PictureDiscord(action))
+    override fun discord(action: DiscordAction) = sendControl(PictureDiscord(action))
 
-    fun askChromeGpu() = sendControl(PictureAskChromeGpu)
+    override fun askChromeGpu() = sendControl(PictureAskChromeGpu)
 
-    fun setChromeGpu(on: Boolean) = sendControl(PictureSetChromeGpu(on))
+    override fun setChromeGpu(on: Boolean) = sendControl(PictureSetChromeGpu(on))
 
     // The controls for the LG's apps go whenever the PC app is connected,
     // picture or not: the PC app answers what they did in words.
@@ -557,7 +562,7 @@ class PictureSession(
      * [y] on the picture, as fractions of it: clicks the LG there, by the
      * view shown.
      */
-    fun click(
+    override fun click(
         x: Double,
         y: Double,
         button: MouseButton,
@@ -565,6 +570,22 @@ class PictureSession(
         val (lgX, lgY) = aimAt(x, y)
         sendInput(PictureClick(lgX, lgY, button))
     }
+
+    /** One finger sliding the picture by [byX], [byY]: the view moves by its rules (View.kt). */
+    override fun pan(
+        byX: Double,
+        byY: Double,
+    ) = chooseView(mutableView.value.pan(byX, byY))
+
+    // Hermit Purple's pinch: the slide moves the view, then the spread
+    // zooms it around the fingers.
+    override fun pinch(
+        factor: Double,
+        atX: Double,
+        atY: Double,
+        byX: Double,
+        byY: Double,
+    ) = chooseView(mutableView.value.pan(byX, byY).zoomAround(factor, atX, atY))
 
     /**
      * Hover mode's tap at [x], [y] on the picture (fractions of it): the PC's
@@ -621,7 +642,7 @@ class PictureSession(
      * LG's left button goes down at its start, follows it, and comes up at
      * its end.
      */
-    fun drag(
+    override fun drag(
         stage: DragStage,
         x: Double,
         y: Double,
@@ -658,10 +679,13 @@ class PictureSession(
         if (text.isNotEmpty()) sendInput(PictureText(text))
     }
 
+    /** One press of [key] (the keys bar's). */
+    override fun pressKey(key: PictureKeyName) = pressKey(key, 1)
+
     /** Presses [key] [times] times on the PC (more than 200 go as several messages). */
     fun pressKey(
         key: PictureKeyName,
-        times: Int = 1,
+        times: Int,
     ) {
         var left = times
         while (left > 0) {
@@ -682,10 +706,10 @@ class PictureSession(
     ) = sendControl(PictureHoldModifier(modifier, held))
 
     /** A tap on a sticky modifier: once, locked on a quick second tap, or off. */
-    fun tapModifier(modifier: ModifierName) = sendInput(PictureModifier(modifier))
+    override fun tapModifier(modifier: ModifierName) = sendInput(PictureModifier(modifier))
 
     /** A shortcut (Copy, Paste, the shortcuts menu's), with the modifiers that are on. */
-    fun pressShortcut(shortcut: ShortcutName) = sendInput(PictureShortcut(shortcut))
+    override fun pressShortcut(shortcut: ShortcutName) = sendInput(PictureShortcut(shortcut))
 
     // Clicks and keys go only while a call shows the picture: without one,
     // the user can't see where they'd land.

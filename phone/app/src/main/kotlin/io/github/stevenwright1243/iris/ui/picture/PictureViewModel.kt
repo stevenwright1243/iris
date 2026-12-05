@@ -2,23 +2,22 @@ package io.github.stevenwright1243.iris.ui.picture
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.stevenwright1243.iris.data.DiscordAction
-import io.github.stevenwright1243.iris.data.DragStage
+import io.github.stevenwright1243.iris.data.DiscordMenuActions
+import io.github.stevenwright1243.iris.data.ExplorerFolderActions
 import io.github.stevenwright1243.iris.data.FolderListing
+import io.github.stevenwright1243.iris.data.KeysBarActions
 import io.github.stevenwright1243.iris.data.LgMode
-import io.github.stevenwright1243.iris.data.ModifierName
 import io.github.stevenwright1243.iris.data.MouseButton
+import io.github.stevenwright1243.iris.data.PanelRowActions
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PictureKeyName
 import io.github.stevenwright1243.iris.data.PictureSession
 import io.github.stevenwright1243.iris.data.PictureState
+import io.github.stevenwright1243.iris.data.PictureTouchActions
 import io.github.stevenwright1243.iris.data.PictureTransport
-import io.github.stevenwright1243.iris.data.ProtonVpnDo
 import io.github.stevenwright1243.iris.data.Quadrant
-import io.github.stevenwright1243.iris.data.ShortcutName
 import io.github.stevenwright1243.iris.data.View
-import io.github.stevenwright1243.iris.data.VlcButton
-import io.github.stevenwright1243.iris.data.VlcTrackKind
+import io.github.stevenwright1243.iris.data.VlcPanelActions
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
 import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowser
 import io.github.stevenwright1243.iris.watch.WarningWatch
@@ -29,25 +28,40 @@ import kotlinx.coroutines.launch
 
 /**
  * The picture page's state holder: the picture session (PictureSession
- * decides everything) for as long as the page is open, plus the decoder
- * switch, which takes effect with a fresh call. Fingers on the picture come
- * here (`PictureTouchActions`): taps click, slides and pinches move the
- * view by its rules (View.kt).
+ * decides everything) for as long as the page is open, plus what needs the
+ * page's lifetime: the decoder switch (which takes effect with a fresh call),
+ * the page shortcut, theater and the in-app floating player, and the modes
+ * that change what a finger on the picture does.
+ *
+ * `X by session` below means every function of the interface X is passed on
+ * to [session], with nothing written out here. The few that do more than
+ * that are written out (`click`, `browseForFolder`).
+ *
+ * It is made from the five values the app shares (the secondary constructor
+ * below); the primary one takes the session already made, because the class
+ * header can only use a value that exists before the class body runs.
  */
-class PictureViewModel(
-    pcAddress: Flow<String?>,
-    transport: PictureTransport,
+class PictureViewModel private constructor(
+    private val session: PictureSession,
     private val picture: WebRtcPicture,
     pcLink: PcLink,
     warningWatch: WarningWatch,
 ) : ViewModel(),
-    PictureTouchActions,
-    KeysBarActions,
-    PanelRowActions,
-    VlcPanelActions,
+    PictureTouchActions by session,
+    KeysBarActions by session,
+    PanelRowActions by session,
+    VlcPanelActions by session,
+    ExplorerFolderActions by session,
     ExplorerMenuActions,
-    DiscordMenuActions {
-    private val session = PictureSession(pcAddress, transport, picture)
+    DiscordMenuActions by session {
+    /** (A secondary constructor: another way to make the class, which hands the primary one its session.) */
+    constructor(
+        pcAddress: Flow<String?>,
+        transport: PictureTransport,
+        picture: WebRtcPicture,
+        pcLink: PcLink,
+        warningWatch: WarningWatch,
+    ) : this(PictureSession(pcAddress, transport, picture), picture, pcLink, warningWatch)
 
     /** The shortcut switch shown in the zoom pad (Voice), under the LG's resolution button. */
     val pageShortcut = PageShortcut(pcLink, warningWatch, viewModelScope)
@@ -73,10 +87,10 @@ class PictureViewModel(
 
     fun showHere() = session.showHere()
 
-    // What fingers on the picture do (PictureTouch).
-    // In hover mode, a tap or long press only moves the PC's cursor there;
-    // in the right-click mode, it right-clicks (in the Shift and Ctrl modes
-    // it clicks as usual, with the key held on the PC).
+    // What a tap or long press does (the rest of PictureTouchActions is the
+    // session's). In hover mode, it only moves the PC's cursor there; in the
+    // right-click mode, it right-clicks (in the Shift and Ctrl modes it
+    // clicks as usual, with the key held on the PC).
     override fun click(
         x: Double,
         y: Double,
@@ -106,27 +120,6 @@ class PictureViewModel(
             }
         }
     }
-
-    override fun pan(
-        byX: Double,
-        byY: Double,
-    ) = session.chooseView(view.value.pan(byX, byY))
-
-    // Hermit Purple's pinch: the slide moves the view, then the spread
-    // zooms it around the fingers.
-    override fun pinch(
-        factor: Double,
-        atX: Double,
-        atY: Double,
-        byX: Double,
-        byY: Double,
-    ) = session.chooseView(view.value.pan(byX, byY).zoomAround(factor, atX, atY))
-
-    override fun drag(
-        stage: DragStage,
-        x: Double,
-        y: Double,
-    ) = session.drag(stage, x, y)
 
     // Drag mode: a one-finger slide on the picture drags on the LG instead
     // of moving the view. Off each time the page opens, as in Hermit Purple.
@@ -181,41 +174,14 @@ class PictureViewModel(
 
     fun askQuadrantChoices() = session.askQuadrantChoices()
 
+    // What the PC app last said, for the panels (their actions are the
+    // session's, passed on above).
     val webAddresses = session.webAddresses
     val protonVpn = session.protonVpn
     val watchHistory = session.watchHistory
-
-    override fun openWebAddress(
-        address: String,
-        save: Boolean,
-        name: String,
-    ) = session.openWebAddress(address, save, name)
-
-    override fun removeWebAddress(id: String) = session.removeWebAddress(id)
-
-    override fun protonVpn(what: ProtonVpnDo) = session.protonVpn(what)
-
-    override fun playWatched(file: String) = session.playWatched(file)
-
-    // The VLC panel and its video library.
     val vlc = session.vlc
     val library = session.library
     val titleVideos = session.titleVideos
-
-    override fun askVlc() = session.askVlc()
-
-    override fun vlcButton(button: VlcButton) = session.vlcButton(button)
-
-    override fun vlcTrack(
-        kind: VlcTrackKind,
-        id: Int,
-    ) = session.vlcTrack(kind, id)
-
-    override fun askLibrary() = session.askLibrary()
-
-    override fun askTitle(path: String) = session.askTitle(path)
-
-    override fun playFromLibrary(file: String) = session.playFromLibrary(file)
 
     fun setQuadrantApp(
         quadrant: Quadrant,
@@ -229,29 +195,12 @@ class PictureViewModel(
     val explorerFolders = session.explorerFolders
     val folderBrowser = FolderBrowser(pcLink, viewModelScope)
 
-    override fun askExplorerFolders() = session.askExplorerFolders()
-
-    override fun addExplorerFolder(folder: String?) = session.addExplorerFolder(folder)
-
-    override fun removeExplorerFolder(folder: String) = session.removeExplorerFolder(folder)
-
-    override fun openExplorerFolder(folder: String) = session.openExplorerFolder(folder)
-
+    // The phone's own folder browser, which the session knows nothing of.
     override fun browseForFolder() = folderBrowser.open("")
-
-    override fun playExplorerSelection() = session.playExplorerSelection()
 
     // Discord's menu, and Chrome's graphics acceleration switch.
     val discordVoice = session.discordVoice
     val chromeGpu = session.chromeGpu
-
-    override fun askDiscord() = session.askDiscord()
-
-    override fun discord(action: DiscordAction) = session.discord(action)
-
-    override fun askChromeGpu() = session.askChromeGpu()
-
-    override fun setChromeGpu(on: Boolean) = session.setChromeGpu(on)
 
     /** The folder browser's pick: added to File Explorer's menu. */
     fun useFolder(listing: FolderListing) {
@@ -306,15 +255,9 @@ class PictureViewModel(
         session.type(change.text)
     }
 
-    override fun pressKey(key: PictureKeyName) = session.pressKey(key)
-
-    // The keys bar: its sticky modifiers' states (from the PC app), taps on
-    // them, and its shortcuts.
+    // The keys bar's sticky modifiers' states (from the PC app); its taps
+    // and shortcuts are the session's.
     val modifiers = session.modifiers
-
-    override fun tapModifier(modifier: ModifierName) = session.tapModifier(modifier)
-
-    override fun pressShortcut(shortcut: ShortcutName) = session.pressShortcut(shortcut)
 
     /** Android's low-latency decoding on or off, for the next call, which starts now. */
     fun setLowLatency(on: Boolean) {

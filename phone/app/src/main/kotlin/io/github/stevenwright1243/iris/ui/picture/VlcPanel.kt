@@ -34,6 +34,7 @@ import io.github.stevenwright1243.iris.data.PictureTitleVideos
 import io.github.stevenwright1243.iris.data.PictureVideoLibrary
 import io.github.stevenwright1243.iris.data.PictureVlc
 import io.github.stevenwright1243.iris.data.VlcButton
+import io.github.stevenwright1243.iris.data.VlcPanelActions
 import io.github.stevenwright1243.iris.data.VlcStateName
 import io.github.stevenwright1243.iris.data.VlcTrack
 import io.github.stevenwright1243.iris.data.VlcTrackKind
@@ -53,27 +54,6 @@ import java.util.TimeZone
 
 private val SHAPE = RoundedCornerShape(10.dp)
 private val GAP = 6.dp
-
-/** What the VLC panel does on the PC. */
-interface VlcPanelActions {
-    fun askVlc()
-
-    fun vlcButton(button: VlcButton)
-
-    fun vlcTrack(
-        kind: VlcTrackKind,
-        id: Int,
-    )
-
-    fun askLibrary()
-
-    fun askTitle(path: String)
-
-    fun playFromLibrary(file: String)
-
-    /** Plays a video from the watch history again. */
-    fun playWatched(file: String)
-}
 
 /**
  * The VLC panel; VLC is asked for its state as it opens (and the PC app
