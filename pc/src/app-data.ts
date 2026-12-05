@@ -93,6 +93,12 @@ written by its PC app.
   - \`explorerFolders\`: File Explorer's menu's folder shortcuts on the
     Picture page, full paths, in order (the Desktop, the videos folder and
     C:\\AI until first changed).
+  - \`discordLastVoice\`: the voice channel Discord was last seen in, which
+    Discord's menu's Reconnect joins.
+  - \`qbittorrentPaused\`: the torrents qBittorrent's menu's Pause stopped,
+    each its \`hash\` and when (\`pausedAt\`), so Resume starts again only
+    those, and only within 24 hours. Recorded by the PC app; Resume clears
+    it.
 - \`settings.json.broken-<date>\`: a settings file the app couldn't read, set
   aside instead of written over (if there is one).
 - \`logs\\<project id>.log\`: what a project printed the last time the PC app

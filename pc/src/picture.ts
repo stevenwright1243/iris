@@ -11,6 +11,7 @@ import type {
   PictureKeyName,
   PictureToSender,
   ModifierName,
+  QbittorrentAction,
   Quadrant,
   ShortcutName,
   VlcButtonName,
@@ -19,6 +20,7 @@ import {
   DISCORD_ACTIONS,
   MODIFIERS,
   PICTURE_KEYS,
+  QBITTORRENT_ACTIONS,
   QUADRANTS,
   SHORTCUTS,
   VLC_BUTTONS,
@@ -87,7 +89,9 @@ export const isAppControl = (
   message.type === 'askDiscord' ||
   message.type === 'discord' ||
   message.type === 'askChromeGpu' ||
-  message.type === 'setChromeGpu';
+  message.type === 'setChromeGpu' ||
+  message.type === 'askQbittorrent' ||
+  message.type === 'qbittorrentDo';
 
 /**
  * The message in a viewer's WebSocket text, or undefined if it isn't one
@@ -251,9 +255,16 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     type === 'askExplorerFolders' ||
     type === 'playExplorerSelection' ||
     type === 'askDiscord' ||
-    type === 'askChromeGpu'
+    type === 'askChromeGpu' ||
+    type === 'askQbittorrent'
   ) {
     return { type };
+  }
+  if (
+    type === 'qbittorrentDo' &&
+    QBITTORRENT_ACTIONS.includes(does as QbittorrentAction)
+  ) {
+    return { type, do: does as QbittorrentAction };
   }
   if (type === 'discord' && DISCORD_ACTIONS.includes(does as DiscordAction)) {
     return { type, do: does as DiscordAction };

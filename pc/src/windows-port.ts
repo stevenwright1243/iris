@@ -20,6 +20,18 @@ export interface PixelRect {
   height: number;
 }
 
+/** A torrent in qBittorrent, as its Web UI lists it. */
+export interface Torrent {
+  hash: string;
+  name: string;
+  /** qBittorrent's word for where it is: `downloading`, `stalledUP`, `stoppedDL`... */
+  state: string;
+  /** What it downloaded: its own folder, or for a single file, that file. */
+  contentPath: string;
+  /** When it finished downloading, in seconds since 1970; -1 until it has. */
+  completedOn: number;
+}
+
 /** A device on the tailnet, as Tailscale names it. */
 export interface TailnetDevice {
   /** Tailscale's stable device id (e.g. `nXXXXXXCNTRL`), which never changes. */
@@ -419,6 +431,21 @@ export interface WindowsPort {
   startProgram(exe: string, args?: string[]): Promise<boolean>;
   /** The Chrome installed (for every user, or for this one), or undefined. */
   installedChrome(): string | undefined;
+  /** qBittorrent's program, where it installs, or undefined if it isn't there. */
+  installedQbittorrent(): string | undefined;
+  /**
+   * qBittorrent's torrents, through its Web UI on this PC (qbittorrent.ts);
+   * undefined when it doesn't answer (qBittorrent not running, or its Web
+   * UI off). Never rejects.
+   */
+  qbittorrentTorrents(): Promise<Torrent[] | undefined>;
+  /** Stops or starts the torrents with these hashes; answers whether qBittorrent took it. */
+  qbittorrentDo(what: 'stop' | 'start', hashes: string[]): Promise<boolean>;
+  /**
+   * Asks qBittorrent to quit (its Web UI's shutdown, as its File menu's
+   * Exit: no tray, no confirmation); answers whether it was asked.
+   */
+  quitQbittorrent(): Promise<boolean>;
   /** Whether Proton VPN is installed, and running (its app, or its service still). */
   protonVpn(): Promise<{ installed: boolean; running: boolean }>;
   /**

@@ -105,6 +105,13 @@ interface ExplorerFolderActions {
     fun playExplorerSelection()
 }
 
+/** What qBittorrent's menu (and Chrome's menu's qBittorrent button) does on the PC. */
+interface QbittorrentMenuActions {
+    fun askQbittorrent()
+
+    fun qbittorrent(action: QbittorrentAction)
+}
+
 /** What Discord's menu does on the PC. */
 interface DiscordMenuActions {
     fun askDiscord()

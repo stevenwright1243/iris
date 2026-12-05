@@ -1038,7 +1038,13 @@ export interface PictureFocusedApp {
 }
 
 /** The apps whose logos the phone shows on their menus' buttons. */
-export const LOGO_APPS = ['chrome', 'discord', 'explorer', 'vlc'] as const;
+export const LOGO_APPS = [
+  'chrome',
+  'discord',
+  'explorer',
+  'vlc',
+  'qbittorrent',
+] as const;
 export type LogoApp = (typeof LOGO_APPS)[number];
 
 /**
@@ -1168,6 +1174,52 @@ export interface PictureChromeGpu {
   on: boolean | null;
 }
 
+/** qBittorrent's menu's actions. */
+export const QBITTORRENT_ACTIONS = [
+  'show',
+  'backToChrome',
+  'stop',
+  'pause',
+  'resume',
+  'openLatest',
+  'quit',
+] as const;
+export type QbittorrentAction = (typeof QBITTORRENT_ACTIONS)[number];
+
+/** Asks for qBittorrent's state (`qbittorrent`) and Proton VPN's (`protonVpn`). */
+export interface PictureAskQbittorrent {
+  type: 'askQbittorrent';
+}
+
+/**
+ * qBittorrent's menu: `show` (qBittorrent in Chrome's quadrant, started if
+ * need be), `backToChrome` (Chrome's quadrant's app brought back), `stop`
+ * (every torrent not stopped, stopped), `pause` (the same, the PC app
+ * noting which and when), `resume` (those it paused in the last 24 hours
+ * started again), `openLatest` (the folder of the torrent that finished
+ * downloading last, in File Explorer) or `quit` (qBittorrent quits, not
+ * to the tray); answered with notices and `qbittorrent`.
+ */
+export interface PictureQbittorrentDo {
+  type: 'qbittorrentDo';
+  do: QbittorrentAction;
+}
+
+/**
+ * How qBittorrent stands: not installed, not running, running without its
+ * Web UI answering (so Iris can't see its torrents), or running; then how
+ * many torrents aren't stopped (`active`), how many Pause stopped in the
+ * last 24 hours that are still stopped (`resumable`), and the name of the
+ * one that finished downloading last (`latest`, null for none).
+ */
+export interface PictureQbittorrent {
+  type: 'qbittorrent';
+  state: 'notInstalled' | 'notRunning' | 'noWebUi' | 'running';
+  active: number;
+  resumable: number;
+  latest: string | null;
+}
+
 /** The Picture page's controls for the LG's apps, which answer with notices. */
 export type PictureAppControl =
   | PictureQuadrantApp
@@ -1195,7 +1247,9 @@ export type PictureAppControl =
   | PictureAskDiscord
   | PictureDiscord
   | PictureAskChromeGpu
-  | PictureSetChromeGpu;
+  | PictureSetChromeGpu
+  | PictureAskQbittorrent
+  | PictureQbittorrentDo;
 
 /** What the phone app does on the PC through the picture: clicks and keys. */
 export type PictureInput =
@@ -1253,6 +1307,7 @@ export type PictureFromPc =
   | PictureExplorerFolders
   | PictureDiscordVoice
   | PictureChromeGpu
+  | PictureQbittorrent
   | PictureWebAddresses
   | PictureProtonVpn
   | PictureWatchHistory

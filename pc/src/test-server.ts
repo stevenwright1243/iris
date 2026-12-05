@@ -47,6 +47,7 @@ import type {
   ThreadMessage,
   ThreadSettled,
   ThreadsRead,
+  Torrent,
   WindowMove,
   WindowsPort,
 } from './windows-port';
@@ -166,6 +167,11 @@ export const aProcess = (fields: Partial<ProcessInfo>): ProcessInfo => ({
   created: 1_700_000_000_000,
   ...fields,
 });
+
+/** qBittorrent, where it installs; a test adds its process to say it runs. */
+export const QBITTORRENT_EXE =
+  'C:\\Program Files\\qBittorrent\\qbittorrent.exe';
+export const qbittorrentProcess = () => aProcess({ path: QBITTORRENT_EXE });
 
 // What runs on the PC unless a test says otherwise: mobile novels' dev
 // server (started by npm's shim, so its folder is in the command line), and
@@ -308,6 +314,12 @@ interface Fake {
   // whether Chrome quits when asked (its processes then end).
   chromeGpu: boolean | undefined;
   chromeQuits: boolean;
+  // qBittorrent's torrents through its Web UI (undefined: it isn't
+  // answering), whether it's installed, and whether it quits when asked
+  // when asked through it (its processes then end).
+  torrents: Torrent[] | undefined;
+  qbittorrentInstalled: boolean;
+  qbittorrentQuits: boolean;
   // Windows' media sessions; VLC's window title and what it says of its
   // file; Discord's voice panel (undefined: Discord isn't open).
   mediaSessions: MediaSession[];
@@ -355,6 +367,8 @@ export type FakeInput =
   | { discord: DiscordAction; channel?: string }
   | { quitChrome: string }
   | { chromeGpu: boolean }
+  | { torrents: 'stop' | 'start'; hashes: string[] }
+  | { quitQbittorrent: true }
   | { maximize: true };
 
 // The fake PC as every test finds it. `Object.assign` below copies these
@@ -417,6 +431,9 @@ const freshFake = (): Fake => ({
   discordNotice: undefined,
   chromeGpu: true,
   chromeQuits: true,
+  torrents: undefined,
+  qbittorrentInstalled: true,
+  qbittorrentQuits: true,
   mediaSessions: [],
   vlcTitle: undefined,
   vlcFile: undefined,
@@ -622,6 +639,44 @@ const windows: WindowsPort = {
     }
     return true;
   },
+  installedQbittorrent: () =>
+    fake.qbittorrentInstalled ? QBITTORRENT_EXE : undefined,
+  qbittorrentTorrents: async () => fake.torrents?.map((each) => ({ ...each })),
+  // Stopping and starting change the fake torrents' states as qBittorrent's.
+  qbittorrentDo: async (what, hashes) => {
+    fake.input.push({ torrents: what, hashes });
+    if (!fake.torrents) {
+      return false;
+    }
+    for (const each of fake.torrents) {
+      if (hashes.includes(each.hash)) {
+        const finished = each.completedOn > 0;
+        each.state =
+          what === 'stop'
+            ? finished
+              ? 'stoppedUP'
+              : 'stoppedDL'
+            : finished
+              ? 'uploading'
+              : 'downloading';
+      }
+    }
+    return true;
+  },
+  // Through its Web UI: only while it answers.
+  quitQbittorrent: async () => {
+    fake.input.push({ quitQbittorrent: true });
+    if (!fake.torrents) {
+      return false;
+    }
+    if (fake.qbittorrentQuits) {
+      fake.processes = fake.processes.filter(
+        ({ path: exe }) => exe !== QBITTORRENT_EXE,
+      );
+      fake.torrents = undefined;
+    }
+    return true;
+  },
   openPrograms: () => fake.programs,
   hasWindow: (exe) =>
     fake.programs.some((program) => sameProgram(program.exe, exe)),
@@ -776,7 +831,13 @@ const serverOnly = () =>
     // Iris's own switch of a 5K2K LG to 4K, only in the tests that ask.
     lgWhileViewing: fake.lgWhileViewing ? { putBackMs: 200 } : undefined,
     // A started app has this long to open its window (20 s in the real app).
-    appOptions: { startMs: 100, lookMs: 5, settleMs: 0, chromeQuitMs: 100 },
+    appOptions: {
+      startMs: 100,
+      lookMs: 5,
+      settleMs: 0,
+      chromeQuitMs: 100,
+      qbittorrentQuitMs: 100,
+    },
     // The test's own: none unless a test makes it.
     videosFolder: path.join(fake.folder, 'videos'),
   });

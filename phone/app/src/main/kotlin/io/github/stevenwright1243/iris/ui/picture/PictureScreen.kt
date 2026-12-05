@@ -63,6 +63,7 @@ import io.github.stevenwright1243.iris.data.MouseButton
 import io.github.stevenwright1243.iris.data.PictureKeyName
 import io.github.stevenwright1243.iris.data.PictureState
 import io.github.stevenwright1243.iris.data.PictureTouchActions
+import io.github.stevenwright1243.iris.data.QbittorrentAction
 import io.github.stevenwright1243.iris.data.View
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
 import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowserDialog
@@ -113,6 +114,7 @@ fun PictureScreen(
     val explorerFolders by viewModel.explorerFolders.collectAsStateWithLifecycle()
     val discordVoice by viewModel.discordVoice.collectAsStateWithLifecycle()
     val chromeGpu by viewModel.chromeGpu.collectAsStateWithLifecycle()
+    val qbittorrent by viewModel.qbittorrent.collectAsStateWithLifecycle()
     val browsing by viewModel.folderBrowser.state.collectAsStateWithLifecycle()
     // `?.let`: only while the folder browser is open (File Explorer's menu's
     // Pick a folder).
@@ -331,6 +333,12 @@ fun PictureScreen(
                                     addresses = webAddresses.orEmpty(),
                                     gpu = chromeGpu,
                                     actions = viewModel,
+                                    // qBittorrent in Chrome's quadrant, with
+                                    // its own menu in this one's place.
+                                    onQbittorrent = {
+                                        viewModel.qbittorrent(QbittorrentAction.Show)
+                                        appMenu = AppMenu.Qbittorrent
+                                    },
                                     onClose = closeMenu,
                                     onOpened = closeMenu,
                                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -370,6 +378,19 @@ fun PictureScreen(
                                     actions = viewModel,
                                     onClose = closeMenu,
                                     onDone = closeMenu,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                                return@Column
+                            }
+
+                            AppMenu.Qbittorrent -> {
+                                QbittorrentMenu(
+                                    state = qbittorrent,
+                                    protonVpn = protonVpn,
+                                    actions = viewModel,
+                                    panelActions = viewModel,
+                                    onChrome = { appMenu = AppMenu.Chrome },
+                                    onClose = closeMenu,
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                 )
                                 return@Column

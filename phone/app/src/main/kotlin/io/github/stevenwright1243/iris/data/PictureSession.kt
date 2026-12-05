@@ -126,7 +126,8 @@ class PictureSession(
     PanelRowActions,
     VlcPanelActions,
     ExplorerFolderActions,
-    DiscordMenuActions {
+    DiscordMenuActions,
+    QbittorrentMenuActions {
     private val mutableState = MutableStateFlow<PictureState>(PictureState.Connecting)
     val state: StateFlow<PictureState> = mutableState.asStateFlow()
 
@@ -318,6 +319,15 @@ class PictureSession(
 
     override fun setChromeGpu(on: Boolean) = sendControl(PictureSetChromeGpu(on))
 
+    // qBittorrent's menu, as the PC app last said (null until it has).
+    private val mutableQbittorrent = MutableStateFlow<PictureQbittorrent?>(null)
+    val qbittorrent: StateFlow<PictureQbittorrent?> = mutableQbittorrent.asStateFlow()
+
+    /** qBittorrent's state, and Proton VPN's (its row tops the menu). */
+    override fun askQbittorrent() = sendControl(PictureAskQbittorrent)
+
+    override fun qbittorrent(action: QbittorrentAction) = sendControl(PictureQbittorrentDo(action))
+
     // The controls for the LG's apps go whenever the PC app is connected,
     // picture or not: the PC app answers what they did in words.
     private fun sendControl(message: PictureFromPhone) {
@@ -459,6 +469,10 @@ class PictureSession(
 
             is PictureChromeGpu -> {
                 mutableChromeGpu.value = message
+            }
+
+            is PictureQbittorrent -> {
+                mutableQbittorrent.value = message
             }
 
             is PictureWebAddresses -> {

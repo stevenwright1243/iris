@@ -1,0 +1,117 @@
+package io.github.stevenwright1243.iris.ui.picture
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.data.PanelRowActions
+import io.github.stevenwright1243.iris.data.PictureProtonVpn
+import io.github.stevenwright1243.iris.data.PictureQbittorrent
+import io.github.stevenwright1243.iris.data.QbittorrentAction
+import io.github.stevenwright1243.iris.data.QbittorrentMenuActions
+import io.github.stevenwright1243.iris.data.QbittorrentState
+
+// qBittorrent's menu (the user's ask, 2026-12-05), opened from Chrome's
+// menu's qBittorrent button (qBittorrent then fills Chrome's quadrant for
+// now) or the app button while qBittorrent has focus: Proton VPN's row
+// first, then the torrents' Stop, Pause and Resume, and the latest
+// download's folder. Chrome's logo brings Chrome back; Close quits
+// qBittorrent for real.
+
+private val SHAPE = RoundedCornerShape(10.dp)
+
+/**
+ * qBittorrent's menu; [state] and [protonVpn] are null until the PC app
+ * has said. [onChrome] switches to Chrome's menu, [onClose] closes this one.
+ */
+@Composable
+fun QbittorrentMenu(
+    state: PictureQbittorrent?,
+    protonVpn: PictureProtonVpn?,
+    actions: QbittorrentMenuActions,
+    panelActions: PanelRowActions,
+    onChrome: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) = Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LaunchedEffect(Unit) { actions.askQbittorrent() }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        MenuTitle(AppMenu.Qbittorrent, stringResource(R.string.qbittorrent), Modifier.weight(1f))
+        LogoButton(AppMenu.Chrome, stringResource(R.string.chrome), stringResource(R.string.swap_to_chrome)) {
+            actions.qbittorrent(QbittorrentAction.BackToChrome)
+            onChrome()
+        }
+        // Close quits qBittorrent itself (the user's ask), then the menu.
+        OutlinedButton(onClick = {
+            actions.qbittorrent(QbittorrentAction.Quit)
+            onClose()
+        }) { Text(stringResource(R.string.close)) }
+    }
+    ProtonVpnRow(protonVpn, panelActions)
+    Text(
+        when (state?.state) {
+            null -> stringResource(R.string.qbittorrent_checking)
+            QbittorrentState.NotInstalled -> stringResource(R.string.qbittorrent_not_installed)
+            QbittorrentState.NotRunning -> stringResource(R.string.qbittorrent_not_running)
+            QbittorrentState.NoWebUi -> stringResource(R.string.qbittorrent_no_web_ui)
+            QbittorrentState.Running -> stringResource(R.string.qbittorrent_running, state.active, state.resumable)
+        },
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    val running = state?.state == QbittorrentState.Running
+    val anyActive = running && (state?.active ?: 0) > 0
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(
+            onClick = { actions.qbittorrent(QbittorrentAction.Stop) },
+            enabled = anyActive,
+            shape = SHAPE,
+            modifier = Modifier.weight(1f).height(48.dp),
+        ) { Text(stringResource(R.string.torrents_stop)) }
+        FilledTonalButton(
+            onClick = { actions.qbittorrent(QbittorrentAction.Pause) },
+            enabled = anyActive,
+            shape = SHAPE,
+            modifier = Modifier.weight(1f).height(48.dp),
+        ) { Text(stringResource(R.string.torrents_pause)) }
+    }
+    Button(
+        onClick = { actions.qbittorrent(QbittorrentAction.Resume) },
+        enabled = running && (state?.resumable ?: 0) > 0,
+        shape = SHAPE,
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+    ) { Text(stringResource(R.string.torrents_resume)) }
+    // The folder of the torrent that finished last, in File Explorer's
+    // quadrant on the PC.
+    val latest = state?.latest
+    FilledTonalButton(
+        onClick = { actions.qbittorrent(QbittorrentAction.OpenLatest) },
+        enabled = running && latest != null,
+        shape = SHAPE,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.torrents_open_latest), style = MaterialTheme.typography.titleSmall)
+            Text(
+                latest ?: stringResource(R.string.torrents_none_finished),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}

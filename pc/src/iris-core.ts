@@ -62,6 +62,7 @@ import {
   settingPick,
   settingQuadrantApp,
   settingLastVoice,
+  settingQbittorrentPaused,
   settingThreadWatch,
   showingFolder,
   unusableEntries,
@@ -70,6 +71,7 @@ import {
   type Picks,
   type Project,
   type QuadrantApp,
+  type PausedTorrent,
   type QuadrantApps,
   type Settings,
 } from './settings';
@@ -211,6 +213,10 @@ export interface IrisCore {
   explorerFolders(): string[];
   /** Saves the folder shortcuts (the whole list, as the menu changes it). */
   setExplorerFolders(folders: string[]): Answer;
+  /** The torrents qBittorrent's menu's Pause stopped, with when. */
+  qbittorrentPaused(): PausedTorrent[];
+  /** Keeps the torrents Pause stopped (the whole list); or answers why not. */
+  setQbittorrentPaused(paused: PausedTorrent[]): Answer;
   /** Stops watching the settings file, the process list and the threads. */
   close(): void;
 }
@@ -934,6 +940,8 @@ export const createIrisCore = (
       save(settingPick('explorerFolders', folders)),
     lastVoiceChannel: () => settings.discordLastVoice,
     rememberVoiceChannel,
+    qbittorrentPaused: () => settings.qbittorrentPaused ?? [],
+    setQbittorrentPaused: (paused) => save(settingQbittorrentPaused(paused)),
     recordWatched: (video) => {
       // Once (an earlier entry for the same file goes), newest first, the
       // last 20.

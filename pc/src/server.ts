@@ -389,6 +389,8 @@ export const startServer = ({
         'explorer.exe',
       ),
       vlc: programNamed('vlc') ?? VLC,
+      qbittorrent:
+        programNamed('qbittorrent') ?? windows.installedQbittorrent(),
     }),
     focusEveryMs,
   );

@@ -236,7 +236,7 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   focus, the taskbar and the desktop counting as none), and again whenever
   that changes, while it's the viewer. After the first, once,
   `picture-app-icons.json`: the logos of the apps with menus (`chrome`,
-  `discord`, `explorer`, `vlc`), each its program's icon as a PNG in
+  `discord`, `explorer`, `vlc`, `qbittorrent`), each its program's icon as a PNG in
   base64 (null if not found), for their menus' buttons. The menus (their messages answered
   with notices, as the LG's apps' are):
   - Chrome's: the web addresses above (`picture-open-web-address.json`),
@@ -279,6 +279,27 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     name, numbers by value; File Explorer gives the focused file first),
     the first now and the rest queued, answered with a notice.
   - VLC's: the VLC panel above.
+  - qBittorrent's (opened from Chrome's menu's qBittorrent button, or when
+    qBittorrent has focus), through qBittorrent's Web UI on 127.0.0.1
+    (on, with "Bypass authentication for clients on localhost"; its port
+    read from qBittorrent's settings file). `{"type":"askQbittorrent"}` is
+    answered with `picture-qbittorrent.json` (`state`: `notInstalled`,
+    `notRunning`, `noWebUi` or `running`; how many torrents aren't stopped,
+    `active`; how many Pause stopped in the last 24 hours that are still
+    stopped, `resumable`; and the `latest` torrent to finish downloading,
+    by name, null for none), then `picture-proton-vpn.json` (its row tops
+    the menu). `picture-qbittorrent-do.json` does `show` (qBittorrent
+    brought into Chrome's quadrant, started if need be; the quadrant's app
+    stays Chrome), `backToChrome`, `stop` (every torrent that isn't stopped),
+    `pause` (the same, the PC app keeping which and when in its
+    `qbittorrentPaused` setting), `resume` (only those Pause stopped in the
+    last 24 hours and still stopped; the note then cleared), `openLatest`
+    (the latest download's own folder, or for one file the folder it's in,
+    opened in File Explorer's quadrant's window when it has one, else a new
+    window; never a folder the phone names) or `quit` (qBittorrent quits
+    for real, through the Web UI's shutdown, else its windows asked to
+    close; a notice once its processes have gone, or that they haven't
+    within 15 s); each answered with notices and the state.
 - **The readout** (`picture-sender-stats.json`): once a second while
   connected, what the PC app's encoder is doing (see `SenderStats` in
   `pc/src/contract.ts`).

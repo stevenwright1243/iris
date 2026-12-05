@@ -51,7 +51,7 @@ import io.github.stevenwright1243.iris.data.PictureModifiers
 // folders, VLC's panel. An app with no menu shows its icon greyed out.
 
 /** The apps with a menu on the app button. */
-enum class AppMenu { Chrome, Explorer, Vlc, Discord }
+enum class AppMenu { Chrome, Explorer, Vlc, Discord, Qbittorrent }
 
 /** The menu for the program named [name] (its file's name, no `.exe`), if it has one. */
 fun appMenuFor(name: String?): AppMenu? =
@@ -60,6 +60,7 @@ fun appMenuFor(name: String?): AppMenu? =
         "explorer" -> AppMenu.Explorer
         "vlc" -> AppMenu.Vlc
         "discord" -> AppMenu.Discord
+        "qbittorrent" -> AppMenu.Qbittorrent
         else -> null
     }
 
@@ -76,6 +77,7 @@ fun AppLogos.of(menu: AppMenu): String? =
         AppMenu.Explorer -> explorer
         AppMenu.Vlc -> vlc
         AppMenu.Discord -> discord
+        AppMenu.Qbittorrent -> qbittorrent
     }
 
 /** A PNG in base64, decoded once; null if there's none or it's broken. */
@@ -108,6 +110,32 @@ fun MenuTitle(
 ) = Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
     AppLogo(menu, 32.dp)
     Text(words, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/**
+ * A button that is [menu]'s app's logo ([label] for screen readers; the
+ * app's [name] shown instead until the PC has sent the logo), for swapping
+ * between apps.
+ */
+@Composable
+fun LogoButton(
+    menu: AppMenu,
+    name: String,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val logo = rememberIcon(LocalAppLogos.current.of(menu))
+    OutlinedButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        modifier = Modifier.semantics { contentDescription = label },
+    ) {
+        if (logo != null) {
+            Image(logo, contentDescription = null, modifier = Modifier.size(28.dp))
+        } else {
+            Text(name, maxLines = 1)
+        }
+    }
 }
 
 // Greyed out: the icon's colours drained, and faded as a disabled button's

@@ -15,6 +15,7 @@ import io.github.stevenwright1243.iris.data.PictureSession
 import io.github.stevenwright1243.iris.data.PictureState
 import io.github.stevenwright1243.iris.data.PictureTouchActions
 import io.github.stevenwright1243.iris.data.PictureTransport
+import io.github.stevenwright1243.iris.data.QbittorrentMenuActions
 import io.github.stevenwright1243.iris.data.Quadrant
 import io.github.stevenwright1243.iris.data.View
 import io.github.stevenwright1243.iris.data.VlcPanelActions
@@ -53,7 +54,8 @@ class PictureViewModel private constructor(
     VlcPanelActions by session,
     ExplorerFolderActions by session,
     ExplorerMenuActions,
-    DiscordMenuActions by session {
+    DiscordMenuActions by session,
+    QbittorrentMenuActions by session {
     /** (A secondary constructor: another way to make the class, which hands the primary one its session.) */
     constructor(
         pcAddress: Flow<String?>,
@@ -201,6 +203,9 @@ class PictureViewModel private constructor(
     // Discord's menu, and Chrome's graphics acceleration switch.
     val discordVoice = session.discordVoice
     val chromeGpu = session.chromeGpu
+
+    // qBittorrent's menu.
+    val qbittorrent = session.qbittorrent
 
     /** The folder browser's pick: added to File Explorer's menu. */
     fun useFolder(listing: FolderListing) {

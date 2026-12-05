@@ -183,7 +183,24 @@ export interface Settings {
   // The voice channel Discord was last seen in (by the PC status, or as
   // Disconnect left it), which Reconnect joins; undefined before any.
   discordLastVoice?: VoiceChannelSeen;
+  // The torrents qBittorrent's menu's Pause stopped, each by its hash with
+  // when (an ISO time), for its Resume; undefined before any.
+  qbittorrentPaused?: PausedTorrent[];
 }
+
+/** A torrent Pause stopped: its hash, and when (an ISO time). */
+export interface PausedTorrent {
+  hash: string;
+  pausedAt: string;
+}
+
+const readPaused = (saved: unknown): PausedTorrent | undefined =>
+  isObject(saved) &&
+  isText(saved.hash) &&
+  typeof saved.pausedAt === 'string' &&
+  !Number.isNaN(Date.parse(saved.pausedAt))
+    ? { hash: saved.hash, pausedAt: saved.pausedAt }
+    : undefined;
 
 // A saved web address: an id, a name, and a plain http(s) address of a site.
 const readWebAddress = (saved: unknown): WebAddressInfo | undefined =>
@@ -493,6 +510,7 @@ const known = (saved: Saved): Settings => ({
     isText(entry) ? entry : undefined,
   ),
   discordLastVoice: readVoiceChannel(saved.discordLastVoice),
+  qbittorrentPaused: readList(saved.qbittorrentPaused, readPaused),
 });
 
 // What a save writes back of the known settings. Not the lists (projects,
@@ -512,6 +530,7 @@ const knownToWrite = (saved: Saved): Partial<Settings> => {
   delete settings.webAddresses;
   delete settings.watchHistory;
   delete settings.explorerFolders;
+  delete settings.qbittorrentPaused;
   // Nor T3 Code's folder unless the file names one: its default is in the
   // PC's own user folder, and a file copied to another PC should find that
   // PC's.
@@ -766,6 +785,11 @@ export const settingAllowedPhone =
 export const settingLastVoice =
   (channel: VoiceChannelSeen): Change =>
   (saved) => ({ saved: { ...saved, discordLastVoice: channel } });
+
+/** The change that keeps the torrents Pause stopped (the whole list). */
+export const settingQbittorrentPaused =
+  (paused: PausedTorrent[]): Change =>
+  (saved) => ({ saved: { ...saved, qbittorrentPaused: paused } });
 
 /** The change that turns the thread watch on or off. */
 export const settingThreadWatch =

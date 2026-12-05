@@ -17,6 +17,7 @@ import {
   openPicture,
   pcLooks,
   PHONE,
+  QBITTORRENT_EXE,
   restart,
   STARTING_FOLDERS,
   useServerHarness,
@@ -58,6 +59,7 @@ const logos = {
     discord: icon(DISCORD.exe),
     explorer: icon(EXPLORER),
     vlc: icon(VLC),
+    qbittorrent: icon(QBITTORRENT_EXE),
   },
 };
 const DESKTOP = STARTING_FOLDERS[0]!;
@@ -123,12 +125,14 @@ describe('the app in focus', () => {
     await viewer.next();
     fake.focusedProgram = { name: 'Discord', exe: fake.programs[1]!.exe };
     expect(await viewer.next()).toEqual(example('picture-focused-app.json'));
-    // Discord's, then Chrome's, File Explorer's and VLC's for the logos.
+    // Discord's, then Chrome's, File Explorer's, VLC's and qBittorrent's
+    // for the logos.
     expect(fake.iconRequests.map(({ file }) => file)).toEqual([
       DISCORD.exe,
       CHROME.exe,
       EXPLORER,
       VLC,
+      QBITTORRENT_EXE,
     ]);
   });
 

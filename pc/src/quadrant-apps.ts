@@ -27,6 +27,8 @@ import {
 } from './contract';
 import type { IrisCore } from './iris-core';
 import type { PictureInputs } from './picture-input';
+import { qbittorrentMenu } from './qbittorrent-menu';
+import type { QuadrantApp } from './settings';
 import type { WindowMove, WindowsPort } from './windows-port';
 
 /** How bringing a quadrant's app forward went, with the app's name. */
@@ -46,6 +48,8 @@ export interface AppControlsOptions {
   settleMs?: number;
   /** How long Chrome has to quit before its graphics switch (tests make it short). */
   chromeQuitMs?: number;
+  /** How long qBittorrent has to quit (tests make it short). */
+  qbittorrentQuitMs?: number;
 }
 
 /** Takes the viewer's app controls (`take`), answering on `toViewer`. */
@@ -133,6 +137,8 @@ export const appControls = (
       | 'setExplorerFolders'
       | 'lastVoiceChannel'
       | 'rememberVoiceChannel'
+      | 'qbittorrentPaused'
+      | 'setQbittorrentPaused'
     >;
     toViewer: (message: PictureFromPc) => void;
   },
@@ -141,6 +147,7 @@ export const appControls = (
     lookMs = LOOK_MS,
     settleMs = SETTLE_MS,
     chromeQuitMs = CHROME_QUIT_MS,
+    qbittorrentQuitMs,
   }: AppControlsOptions = {},
 ): AppControls => {
   const notify = (message: string) => toViewer({ type: 'notice', message });
@@ -171,13 +178,12 @@ export const appControls = (
     }
   };
 
-  // Brings a quadrant's app forward: started first if it has no window.
-  const bring = async (quadrant: Quadrant): Promise<Brought> => {
-    const app = core.quadrantApps()[quadrant];
-    if (!app) {
-      return { outcome: 'noApp' };
-    }
-    const { name, exe } = app;
+  // Brings an app forward into a quadrant: started first if it has no
+  // window.
+  const bringApp = async (
+    { name, exe }: QuadrantApp,
+    quadrant: Quadrant,
+  ): Promise<Brought> => {
     if (starting.has(exe.toLowerCase())) {
       return { outcome: 'alreadyStarting' };
     }
@@ -195,6 +201,12 @@ export const appControls = (
       'failed',
     );
     return { outcome, name };
+  };
+
+  // Brings a quadrant's app forward.
+  const bring = async (quadrant: Quadrant): Promise<Brought> => {
+    const app = core.quadrantApps()[quadrant];
+    return app ? bringApp(app, quadrant) : { outcome: 'noApp' };
   };
 
   // Place all: each quadrant's app in turn, then how it went, in the
@@ -612,6 +624,20 @@ export const appControls = (
     sendChromeGpu();
   };
 
+  // qBittorrent's menu (qbittorrent-menu.ts).
+  const torrents = qbittorrentMenu(
+    {
+      windows,
+      core,
+      inTurn,
+      toViewer,
+      bringApp: async (app, quadrant) =>
+        noticeFor(await bringApp(app, quadrant)),
+      sendProtonVpn,
+    },
+    { quitMs: qbittorrentQuitMs, lookMs },
+  );
+
   // Logged rather than lost: nothing waits on these.
   const run = (what: string, action: () => Promise<void>) =>
     void action().catch((error: unknown) =>
@@ -753,6 +779,12 @@ export const appControls = (
           return run(
             "Playing File Explorer's selection",
             playExplorerSelection,
+          );
+        case 'askQbittorrent':
+          return run("Reading qBittorrent's state", torrents.ask);
+        case 'qbittorrentDo':
+          return run(`qBittorrent's ${message.do}`, () =>
+            torrents.do(message.do),
           );
       }
     },

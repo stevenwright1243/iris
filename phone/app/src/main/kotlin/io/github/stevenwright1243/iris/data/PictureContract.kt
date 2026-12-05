@@ -841,6 +841,7 @@ data class AppLogos(
     val discord: String? = null,
     val explorer: String? = null,
     val vlc: String? = null,
+    val qbittorrent: String? = null,
 )
 
 /** The logos of the apps with menus, for their menus' buttons. */
@@ -950,6 +951,78 @@ data class PictureSetChromeGpu(
 @SerialName("chromeGpu")
 data class PictureChromeGpu(
     val on: Boolean? = null,
+) : PictureFromPc
+
+/** qBittorrent's menu's actions. */
+@Serializable
+enum class QbittorrentAction {
+    /** qBittorrent into Chrome's quadrant (started if need be). */
+    @SerialName("show")
+    Show,
+
+    /** Chrome's quadrant's app (Chrome) back to the front. */
+    @SerialName("backToChrome")
+    BackToChrome,
+
+    @SerialName("stop")
+    Stop,
+
+    /** Stop, the PC app noting which and when, for Resume. */
+    @SerialName("pause")
+    Pause,
+
+    /** Starts again only what Pause stopped in the last 24 hours. */
+    @SerialName("resume")
+    Resume,
+
+    /** The latest download's folder, in File Explorer. */
+    @SerialName("openLatest")
+    OpenLatest,
+
+    /** qBittorrent quits for real (not to the tray). */
+    @SerialName("quit")
+    Quit,
+}
+
+@Serializable
+@SerialName("askQbittorrent")
+data object PictureAskQbittorrent : PictureFromPhone
+
+@Serializable
+@SerialName("qbittorrentDo")
+data class PictureQbittorrentDo(
+    @SerialName("do") val what: QbittorrentAction,
+) : PictureFromPhone
+
+/** How qBittorrent stands, for its menu. */
+@Serializable
+enum class QbittorrentState {
+    @SerialName("notInstalled")
+    NotInstalled,
+
+    @SerialName("notRunning")
+    NotRunning,
+
+    /** Running, but its Web UI doesn't answer, so its torrents can't be seen. */
+    @SerialName("noWebUi")
+    NoWebUi,
+
+    @SerialName("running")
+    Running,
+}
+
+/**
+ * qBittorrent's [state]; how many torrents aren't stopped ([active]), how
+ * many Pause stopped in the last 24 hours ([resumable]), and the name of
+ * the one that finished downloading last ([latest]).
+ */
+@Serializable
+@SerialName("qbittorrent")
+data class PictureQbittorrent(
+    val state: QbittorrentState = QbittorrentState.NotRunning,
+    val active: Int = 0,
+    val resumable: Int = 0,
+    val latest: String? = null,
 ) : PictureFromPc
 
 // As for the PC app's other messages: fields this version doesn't know are

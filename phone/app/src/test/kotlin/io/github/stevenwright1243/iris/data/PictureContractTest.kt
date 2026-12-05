@@ -140,6 +140,14 @@ class PictureContractTest {
     }
 
     @Test
+    fun `reads qBittorrent's state`() {
+        assertEquals(
+            PictureQbittorrent(QbittorrentState.Running, active = 1, resumable = 2, latest = "Spirited Away (2001)"),
+            decodePictureFromPc(ContractExamples.text("picture-qbittorrent.json")),
+        )
+    }
+
+    @Test
     fun `reads a notice`() {
         assertEquals(
             PictureNotice("Starting Discord…"),
@@ -175,6 +183,7 @@ class PictureContractTest {
                     PictureOpenWebAddress("github.com/stevenwright1243/iris", save = true, name = "Iris on GitHub"),
                 "picture-remove-web-address.json" to PictureRemoveWebAddress("7c1e2b3a-0d4f-4a5b-9c6d-1e2f3a4b5c6d"),
                 "picture-proton-vpn-do.json" to PictureProtonVpnDo(ProtonVpnDo.Start),
+                "picture-qbittorrent-do.json" to PictureQbittorrentDo(QbittorrentAction.Pause),
                 "picture-play-watched.json" to PicturePlayWatched("D:\\Torrents\\Show S01\\Show.S01E01.1080p.mkv"),
                 "picture-modifier.json" to PictureModifier(ModifierName.Shift),
                 "picture-quadrant-app.json" to PictureQuadrantApp(Quadrant.TopRight),

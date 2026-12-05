@@ -78,6 +78,7 @@ fun ChromeMenu(
     addresses: List<WebAddress>,
     gpu: PictureChromeGpu?,
     actions: PanelRowActions,
+    onQbittorrent: () -> Unit,
     onClose: () -> Unit,
     onOpened: () -> Unit,
     modifier: Modifier = Modifier,
@@ -85,8 +86,16 @@ fun ChromeMenu(
     var address by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(Unit) { actions.askChromeGpu() }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         MenuTitle(AppMenu.Chrome, stringResource(R.string.chrome), Modifier.weight(1f))
+        // qBittorrent in Chrome's place for now, with its own menu (the
+        // user's ask, 2026-12-05).
+        LogoButton(
+            AppMenu.Qbittorrent,
+            stringResource(R.string.qbittorrent),
+            stringResource(R.string.swap_to_qbittorrent),
+            onQbittorrent,
+        )
         OutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) }
     }
     // Graphics acceleration (the user's ask, 2026-12-04): what it is, and a
@@ -184,9 +193,9 @@ fun ChromeMenu(
     }
 }
 
-// Proton VPN: whether it's running, with Start and Quit.
+/** Proton VPN: whether it's running, with Start and Quit (in the panel, and atop qBittorrent's menu). */
 @Composable
-private fun ProtonVpnRow(
+fun ProtonVpnRow(
     state: PictureProtonVpn?,
     actions: PanelRowActions,
 ) {

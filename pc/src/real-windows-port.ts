@@ -54,6 +54,7 @@ import {
   togglePlayPauseCommand,
 } from './media-session';
 import { protonVpnPort } from './proton-vpn';
+import { qbittorrentPort } from './qbittorrent';
 import {
   playInVlc,
   playVideosInVlc,
@@ -954,6 +955,7 @@ export const realWindowsPort = (): RealWindowsPort => {
     ...inputPort,
     ...windowMover(lgMonitor),
     ...protonVpnPort,
+    ...qbittorrentPort,
     vlcOpenFile,
     playInVlc,
     vlcState,
