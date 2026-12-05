@@ -8,6 +8,7 @@ import io.github.stevenwright1243.iris.data.DiscordInfo
 import io.github.stevenwright1243.iris.data.FullState
 import io.github.stevenwright1243.iris.data.LgState
 import io.github.stevenwright1243.iris.data.ListingAnswer
+import io.github.stevenwright1243.iris.data.MemoryShortcutOrderStore
 import io.github.stevenwright1243.iris.data.MemoryThreadDismissStore
 import io.github.stevenwright1243.iris.data.NowPlaying
 import io.github.stevenwright1243.iris.data.PROTOCOL_VERSION
@@ -471,6 +472,27 @@ class ShortcutGridViewModelTest {
                 ),
                 (viewModel.uiState.value as ProjectsUiState.Projects).shortcuts,
             )
+        }
+
+    @Test
+    fun `keeps the order the tiles are moved into, with shortcuts new since after them`() =
+        runTest {
+            val store = MemoryShortcutOrderStore()
+            val viewModel = ProjectsViewModel(link, orderStore = store) { true }
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+            link.state.value = PcLinkState.Connected(example)
+
+            fun order() = (viewModel.uiState.value as ProjectsUiState.Projects).shortcuts.map { it.id }
+            viewModel.moveShortcuts(listOf("vram", "autopilot", "basalt"))
+            assertEquals(listOf("vram", "autopilot", "basalt"), order())
+            // One added on the PC goes last; one gone keeps its saved place
+            // for when it's back.
+            val added = example.shortcuts[0].copy(id = "lg", name = "LG monitor")
+            link.state.value =
+                PcLinkState.Connected(example.copy(shortcuts = listOf(added) + example.shortcuts.drop(1)))
+            assertEquals(listOf("vram", "basalt", "lg"), order())
+            viewModel.moveShortcuts(listOf("lg", "vram", "basalt"))
+            assertEquals(listOf("lg", "vram", "basalt", "autopilot"), store.order.first())
         }
 
     @Test

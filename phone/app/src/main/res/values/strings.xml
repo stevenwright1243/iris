@@ -26,6 +26,9 @@
     <string name="shortcut_ready">Tap to run</string>
     <string name="shortcut_busy">Working</string>
     <string name="shortcut_didnt_work">Didn\'t work</string>
+    <string name="shortcut_move">Move</string>
+    <string name="shortcut_move_earlier">Move earlier</string>
+    <string name="shortcut_move_later">Move later</string>
     <string name="close_app_title">Close %1$s?</string>
     <string name="close_app_text">Its windows are asked to close; whatever is still running a few seconds later is ended. Work not saved in it may be lost.</string>
     <string name="add_project">Add project</string>

@@ -6,17 +6,20 @@ import io.github.stevenwright1243.iris.data.ActiveThreadKind
 import io.github.stevenwright1243.iris.data.CommandAnswer
 import io.github.stevenwright1243.iris.data.FullState
 import io.github.stevenwright1243.iris.data.LgState
+import io.github.stevenwright1243.iris.data.MemoryShortcutOrderStore
 import io.github.stevenwright1243.iris.data.MemoryThreadDismissStore
 import io.github.stevenwright1243.iris.data.PROTOCOL_VERSION
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PcLinkState
 import io.github.stevenwright1243.iris.data.ProjectState
 import io.github.stevenwright1243.iris.data.ShortcutKind
+import io.github.stevenwright1243.iris.data.ShortcutOrderStore
 import io.github.stevenwright1243.iris.data.ShortcutState
 import io.github.stevenwright1243.iris.data.ThreadDismissStore
 import io.github.stevenwright1243.iris.data.ThreadNewsKind
 import io.github.stevenwright1243.iris.data.ThreadWatch
 import io.github.stevenwright1243.iris.data.WebPageOpener
+import io.github.stevenwright1243.iris.data.inOrder
 import io.github.stevenwright1243.iris.data.isWebAddress
 import io.github.stevenwright1243.iris.watch.WarningWatch
 import io.github.stevenwright1243.iris.watch.threadSummary
@@ -38,12 +41,26 @@ class ProjectsViewModel(
     // Before `webPages` so the tests' trailing `{ }` still means `webPages`.
     private val warningWatch: WarningWatch = WarningWatch {},
     private val dismissStore: ThreadDismissStore = MemoryThreadDismissStore(),
+    private val orderStore: ShortcutOrderStore = MemoryShortcutOrderStore(),
     private val webPages: WebPageOpener,
 ) : ViewModel() {
     // The keys of the threads swiped away from T3 Code's row, as saved.
     // `stateIn(Eagerly)`: read from the start, so the row has them at once.
     private val dismissed =
         dismissStore.dismissed.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    // The order the user put the shortcut grid in, as saved.
+    private val shortcutOrder =
+        orderStore.order.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    // What this phone keeps of how the screen looks, as one flow (`combine`
+    // takes five at most): the threads swiped away and the grid's order.
+    private data class OwnLook(
+        val dismissed: Set<String>,
+        val shortcutOrder: List<String>,
+    )
+
+    private val ownLook = combine(dismissed, shortcutOrder, ::OwnLook)
 
     // The switches that can warn and were on, by id, as last seen: the
     // background watch is asked for when that changes and isn't empty.
@@ -109,8 +126,18 @@ class ProjectsViewModel(
     // doesn't reconnect.
     // `onEach` notes each new state from the PC link as it passes, first.
     val uiState: StateFlow<ProjectsUiState> =
-        combine(pcLink.state.onEach(::noteShown), pending, pendingShortcuts, icons, dismissed, ::uiStateOf)
+        combine(pcLink.state.onEach(::noteShown), pending, pendingShortcuts, icons, ownLook, ::uiStateOf)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ProjectsUiState.Loading)
+
+    /**
+     * Puts the shortcut grid in the order [ids] gives (the tiles' ids, as
+     * dragged), kept for next time. Ids saved before and not in it (a
+     * shortcut the PC doesn't send just now) keep their place after.
+     */
+    fun moveShortcuts(ids: List<String>) {
+        val order = ids + shortcutOrder.value.filterNot { it in ids }
+        viewModelScope.launch { orderStore.save(order) }
+    }
 
     /** Takes a thread off T3 Code's row (swiped away) until it does something new. */
     fun dismissThread(key: String) {
@@ -327,7 +354,7 @@ class ProjectsViewModel(
         pending: Map<String, PendingTap>,
         pendingShortcuts: Map<String, ShortcutTap>,
         icons: Map<String, ByteArray>,
-        dismissed: Set<String>,
+        look: OwnLook,
     ): ProjectsUiState =
         when (link) {
             PcLinkState.NoPcAddress -> {
@@ -341,8 +368,8 @@ class ProjectsViewModel(
             is PcLinkState.Connected -> {
                 ProjectsUiState.Projects(
                     rowsOf(link.state, pending, live = true),
-                    shortcuts = tilesOf(link.state, pendingShortcuts, icons, live = true),
-                    threads = threadsOf(link.state.threadWatch, dismissed),
+                    shortcuts = tilesOf(link.state, pendingShortcuts, icons, look.shortcutOrder, live = true),
+                    threads = threadsOf(link.state.threadWatch, look.dismissed),
                     hermitPurple = hermitPurpleOf(link.state, icons),
                 )
             }
@@ -362,8 +389,8 @@ class ProjectsViewModel(
                     ProjectsUiState.Projects(
                         rowsOf(it, pending, live = false),
                         offlineSince = link.since,
-                        shortcuts = tilesOf(it, pendingShortcuts, icons, live = false),
-                        threads = threadsOf(it.threadWatch, dismissed),
+                        shortcuts = tilesOf(it, pendingShortcuts, icons, look.shortcutOrder, live = false),
+                        threads = threadsOf(it.threadWatch, look.dismissed),
                     )
                 } ?: ProjectsUiState.Unreachable(link.reason, link.since)
             }
@@ -496,8 +523,9 @@ class ProjectsViewModel(
         state: FullState,
         pending: Map<String, ShortcutTap>,
         icons: Map<String, ByteArray>,
+        order: List<String>,
         live: Boolean,
-    ) = state.shortcuts.filterNot { it.onPicturePage }.map {
+    ) = state.shortcuts.filterNot { it.onPicturePage }.inOrder(order) { it.id }.map {
         val isPending = it.id in pending
         ShortcutTile(
             id = it.id,

@@ -88,6 +88,7 @@ fun ProjectsScreen(
         onMessageShown = viewModel::messageShown,
         onDismissThread = viewModel::dismissThread,
         onSettleThread = viewModel::settleThread,
+        onMoveShortcuts = viewModel::moveShortcuts,
     )
 }
 
@@ -110,6 +111,7 @@ internal fun ProjectsScreen(
     onMessageShown: () -> Unit = {},
     onDismissThread: (key: String) -> Unit = {},
     onSettleThread: (ThreadItem) -> Unit = {},
+    onMoveShortcuts: (ids: List<String>) -> Unit = {},
 ) {
     // A message (why a tap didn't work) shows once, at the bottom, then
     // goes. `remember` keeps the same host across redraws; the effect runs
@@ -140,6 +142,7 @@ internal fun ProjectsScreen(
                             .fillMaxWidth()
                             .navigationBarsPadding()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
+                        onMove = onMoveShortcuts,
                     )
                 }
             }

@@ -98,6 +98,7 @@ fun MainNavigation() {
                                         app.pcLink,
                                         app.warningWatch,
                                         app.threadDismissStore,
+                                        app.shortcutOrderStore,
                                         app.webPages,
                                     )
                                 },
