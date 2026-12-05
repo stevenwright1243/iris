@@ -339,7 +339,7 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   hold, what it's `doing` in a word while at work (`rendering`,
   `answering`; none while idle), and on the GPU what
   it `holds` there, in words (a Basalt model, ComfyUI's models), if
-  anything. `stopAi` is the Stop AI shortcut's id, if there is one.
+  anything.
 - `full-state-no-host.json`: a full state whose host config folder is
   missing, so `artemis` has only a `problem`.
 - `full-state-every-state.json`: a full state with a project in each state,

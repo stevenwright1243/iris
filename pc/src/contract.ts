@@ -245,8 +245,6 @@ export interface ResourcesInfo {
   cpuPercent?: number;
   /** The engines running, in the stack file's order. */
   engines: EngineUse[];
-  /** The Stop AI shortcut's id, if there is one. */
-  stopAi?: string;
 }
 
 /** A folder the project finder offers as a project. */

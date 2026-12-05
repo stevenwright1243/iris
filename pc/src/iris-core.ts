@@ -429,7 +429,8 @@ export const createIrisCore = (
 ): IrisCore => {
   let settings = readSettings(folder);
   // Every shortcut: the hand-written ones, with the AI stack's.
-  const allShortcuts = () => aiStack.shortcutsWith(settings.shortcuts);
+  const allShortcuts = () =>
+    aiStack.shortcutsWith(settings.shortcuts, settings.stackShortcuts);
   // What's running on the PC, read every `pollMs`; each read shows in the
   // full state. (Here and below, the helpers are arrows, as what they call
   // is set up further down.)
@@ -461,11 +462,8 @@ export const createIrisCore = (
       t3Folder: () => settings.t3Folder,
       processList,
       closeApp: (shortcut) => shortcuts.closeApp(shortcut),
-      stopAiId: () =>
-        settings.shortcuts.find(
-          (each) => 'builtIn' in each && each.builtIn === 'stopAi',
-        )?.id,
       publish: () => publish(),
+      stackChanged: () => logUnusableEntries(),
     },
     { lookMs: pcStatusMs, settleMs: SETTLE_MS, stopAi: stopAiTimings },
   );
@@ -571,7 +569,12 @@ export const createIrisCore = (
   let unusable: string[] = [];
   const unusableListeners = new Set<(entries: string[]) => void>();
   const logUnusableEntries = () => {
-    const latest = unusableEntries(folder);
+    // With the places the shortcut list gives to stack entries that the
+    // stack file hasn't.
+    const latest = [
+      ...unusableEntries(folder),
+      ...aiStack.missing(settings.stackShortcuts),
+    ];
     if (latest.join('\n') !== unusable.join('\n')) {
       unusable = latest;
       for (const line of unusable) {

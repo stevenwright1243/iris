@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,11 +28,11 @@ import io.github.stevenwright1243.iris.data.Resources
 import io.github.stevenwright1243.iris.ui.theme.IrisTheme
 import kotlin.math.roundToInt
 
-// The AI row, under Hermit Purple's (the user's ask, 2026-12-05): what the
-// AI stack holds of the PC, read every few seconds while connected. Under
-// its title, the GPU, RAM and CPU in use, then who holds what (or a warning
-// when two engines share the GPU). Tapped, it opens into a bar for each,
-// a line per engine, and Stop AI.
+// The AI row, the first on the main screen (the user's asks, 2026-12-05):
+// what the AI stack holds of the PC, read every few seconds while
+// connected. Under its title, the GPU, RAM and CPU in use, then who holds
+// what (or a warning when two engines share the GPU). Tapped, it opens into
+// a bar for each and a line per engine. Stop AI is in the shortcut grid.
 
 // The band: a deep blue-grey, to go with the chip's blue.
 private val AI_BAND = Color(0xFF141B26)
@@ -41,16 +40,18 @@ private val AI_BAND = Color(0xFF141B26)
 @Composable
 internal fun AiBanner(
     card: AiCard,
-    onStopAi: (shortcutId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Open or closed, kept across rotations (`rememberSaveable`).
     var open by rememberSaveable { mutableStateOf(false) }
     val chip = painterResource(R.drawable.ai_stack_icon)
+    // What's in use, in a font small enough to show whole whatever the
+    // numbers (its `widest`); a warning takes its place, at the usual size.
+    val first = card.warning?.let { BannerLine(it) } ?: BannerLine(card.use, widest = card.widestUse)
     BannerRow(
         icon = chip,
         title = stringResource(R.string.ai_title),
-        lines = listOf(BannerLine(card.warning ?: card.use), BannerLine(card.summary)),
+        lines = listOf(first, BannerLine(card.summary)),
         // The chip again, big and faint, on the right.
         art = BannerArt(chip, 150.dp, 150.dp, past = 30.dp, alpha = 0.35f, solidFrom = 0.6f),
         modifier = modifier,
@@ -73,10 +74,6 @@ internal fun AiBanner(
             card.cpuFull?.let { UseBar(stringResource(R.string.ai_cpu), it) }
             card.engines.forEach {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
-            }
-            // The button only when there's a Stop AI shortcut to tap.
-            card.stopAi?.let { id ->
-                OutlinedButton(onClick = { onStopAi(id) }) { Text(stringResource(R.string.ai_stop)) }
             }
         }
     }
@@ -132,10 +129,8 @@ fun AiBannerPreview() {
                                 holds = "models, 17.2 GB",
                             ),
                         ),
-                    stopAi = "vram",
                 ),
             ),
-            onStopAi = {},
             modifier = Modifier.padding(12.dp),
         )
     }

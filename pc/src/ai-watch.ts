@@ -21,8 +21,6 @@ export interface AiWatchHelpers {
   engines(): readonly StackEngine[];
   /** An engine's processes, by the latest process list (none: not running). */
   processesOf(engine: StackEngine): readonly ProcessInfo[];
-  /** The Stop AI shortcut's id, if there is one. */
-  stopAiId(): string | undefined;
   /** Works out the full state again and tells the listeners if it's new. */
   publish(): void;
 }
@@ -117,7 +115,6 @@ export const createAiWatch = (
         working = running.filter((_, at) => answers[at]!.working).map(doing);
         if (all.length > 0) {
           const cpuPercent = helpers.windows.cpuPercent();
-          const stopAi = helpers.stopAiId();
           resources = {
             ...(memory.gpuUsedMiB !== undefined &&
               memory.gpuTotalMiB !== undefined && {
@@ -141,7 +138,6 @@ export const createAiWatch = (
                 ...(holds && { holds }),
               };
             }),
-            ...(stopAi && { stopAi }),
           };
         }
         helpers.publish();

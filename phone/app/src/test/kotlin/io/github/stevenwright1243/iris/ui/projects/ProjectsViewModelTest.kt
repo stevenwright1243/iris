@@ -579,6 +579,9 @@ class ShortcutGridViewModelTest {
             link.state.value = PcLinkState.Connected(state)
             val card = (viewModel.uiState.value as ProjectsUiState.Projects).ai!!
             assertEquals("GPU 28/32 GB · RAM 80/94 GB · CPU 35%", card.use)
+            // The widest it's made to fit in one line: three digits of
+            // memory, two of the processor.
+            assertEquals("GPU 888/888 GB · RAM 888/888 GB · CPU 88%", card.widestUse)
             assertEquals("Basalt and ComfyUI both hold the GPU", card.warning)
             assertEquals(
                 listOf(
@@ -588,7 +591,6 @@ class ShortcutGridViewModelTest {
                 ),
                 card.engines,
             )
-            assertEquals("stop-ai", card.stopAi)
             // Only Basalt's model: no warning, and a summary instead.
             val quiet =
                 state.copy(resources = state.resources!!.copy(engines = state.resources!!.engines.take(1)))

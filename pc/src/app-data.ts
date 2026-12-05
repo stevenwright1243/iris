@@ -66,6 +66,12 @@ written by its PC app.
       part of one folder's name). Closed by its \`close\` command if it has
       one, otherwise as a project is stopped.
     - \`action\`: a \`run\` command; the phone shows its last line of output.
+      Or \`builtIn\` in place of \`run\`, for one built into the PC app
+      (\`stopAi\`: Stop AI).
+    An entry can instead be \`{ "stack": "<id>" }\`: a place in the grid for
+    that engine or app of the AI stack file (C:\\AI\\ai-stack\\stack.json),
+    which says the rest. Only what this list names is shown: nothing from
+    the stack file appears by itself.
   - \`threadWatch\`: \`true\` while the thread watch is on (the switch in the
     phone's Settings): the PC app then reads T3 Code's threads every few
     seconds, and the phone notifies when one finishes, fails or waits on

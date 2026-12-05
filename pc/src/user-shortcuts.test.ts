@@ -25,5 +25,8 @@ it('the user’s shortcuts are all usable', () => {
     JSON.stringify({ shortcuts }),
   );
   expect(unusableEntries(folder)).toEqual([]);
-  expect(readSettings(folder).shortcuts).toHaveLength(shortcuts.length);
+  // Each entry is one of the list's own shortcuts or a place for a stack
+  // entry (`{ "stack": "<id>" }`).
+  const { shortcuts: own, stackShortcuts } = readSettings(folder);
+  expect(own.length + stackShortcuts.length).toBe(shortcuts.length);
 });

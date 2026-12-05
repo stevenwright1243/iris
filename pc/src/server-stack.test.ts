@@ -10,11 +10,16 @@ import {
   example,
   fake,
   fakeEngine,
+  PHONE,
   polls,
+  PROJECTS,
   restart,
   send,
+  settingsWindow,
+  shortcutsIn,
   url,
   useServerHarness,
+  writeSettings,
 } from './test-server';
 
 useServerHarness();
@@ -74,8 +79,22 @@ const writeStack = (engines: object[], frontEnds: object[] = []) =>
     JSON.stringify({ version: 1, hosts: [], engines, frontEnds }),
   );
 
-it('shows an engine as an app shortcut, opened by its start command', async () => {
+// Writes the settings with their usual three shortcuts, in a `list` that
+// also gives places to stack entries: `{ stack: '<id>' }`. (Autopilot,
+// Basalt and Dump VRAM are `own[0]`, `own[1]` and `own[2]`.)
+const listShortcuts = (list: (own: object[]) => object[]) =>
+  writeSettings({
+    allowedPhone: PHONE,
+    projects: PROJECTS,
+    shortcuts: list(shortcutsIn(fake.folder)),
+  });
+// The usual three, then these stack entries.
+const nameInList = (...ids: string[]) =>
+  listShortcuts((own) => [...own, ...ids.map((stack) => ({ stack }))]);
+
+it('shows an engine the shortcut list names, opened by its start command', async () => {
   writeStack([LLAMA]);
+  nameInList('llama-cpu');
   await restart();
   expect(await shortcutNow('llama-cpu')).toEqual({
     name: 'llama.cpp CPU',
@@ -94,39 +113,71 @@ it('shows an engine as an app shortcut, opened by its start command', async () =
   ]);
 });
 
-it('takes the place of a hand-written shortcut with the same id', async () => {
-  writeStack([
-    {
-      ...LLAMA,
-      id: 'basalt',
-      name: 'Basalt',
-      folder: 'C:\\Iris-test\\basalt',
-      start: 'start-basalt.ps1',
-      stop: 'stop-basalt.ps1',
-      running: { processes: 'C:\\Iris-test\\basalt' },
-    },
-  ]);
+// A front end of the stack that's an app.
+const SILLYTAVERN = {
+  id: 'sillytavern',
+  name: 'SillyTavern',
+  kind: 'app',
+  folder: 'C:\\Iris-test\\SillyTavern',
+  start: 'Start.bat',
+  uses: ['basalt'],
+};
+
+it('shows nothing of the stack file that the shortcut list does not name', async () => {
+  // An engine with the id of one of the list's own shortcuts, another
+  // engine, and an app: none is named.
+  writeStack(
+    [
+      { ...LLAMA, id: 'basalt', name: 'Basalt', start: 'start-basalt.ps1' },
+      LLAMA,
+    ],
+    [SILLYTAVERN],
+  );
   await restart();
   expect(await shortcutIds()).toEqual(['autopilot', 'basalt', 'vram']);
+  // The list's own Basalt is the one shown: the stack's doesn't take its
+  // place.
   await send({ type: 'shortcut', shortcutId: 'basalt', do: 'open' });
-  expect(fake.starts).toMatchObject([{ command: 'start-basalt.ps1' }]);
+  expect(fake.starts).toMatchObject([{ command: 'open-basalt' }]);
 });
 
-it('shows the front ends that are apps, but nothing planned', async () => {
+it('puts each stack entry where the shortcut list names it', async () => {
+  writeStack([LLAMA], [SILLYTAVERN]);
+  listShortcuts(([autopilot, basalt, vram]) => [
+    { stack: 'sillytavern' },
+    autopilot!,
+    basalt!,
+    { stack: 'llama-cpu' },
+    vram!,
+  ]);
+  await restart();
+  expect(await shortcutIds()).toEqual([
+    'sillytavern',
+    'autopilot',
+    'basalt',
+    'llama-cpu',
+    'vram',
+  ]);
+});
+
+it("shows nothing for a name the stack file can't give a shortcut", async () => {
   writeStack(
     [{ ...LLAMA, planned: true }],
     [
-      {
-        id: 'sillytavern',
-        name: 'SillyTavern',
-        kind: 'app',
-        folder: 'C:\\Iris-test\\SillyTavern',
-        start: 'Start.bat',
-        uses: ['basalt'],
-      },
+      SILLYTAVERN,
       { id: 'opencode', name: 'OpenCode', kind: 'agent', uses: [] },
       { id: 'novella-app', name: 'Novella', kind: 'app', planned: true },
     ],
+  );
+  // Named: a planned engine, an app, an agent (no app to open), a planned
+  // app, one the file hasn't at all, and the app a second time.
+  nameInList(
+    'llama-cpu',
+    'sillytavern',
+    'opencode',
+    'novella-app',
+    'no-such',
+    'sillytavern',
   );
   await restart();
   expect(await shortcutIds()).toEqual([
@@ -135,11 +186,20 @@ it('shows the front ends that are apps, but nothing planned', async () => {
     'vram',
     'sillytavern',
   ]);
+  // And says which, where the settings window lists what can't be used.
+  expect(settingsWindow().unusableEntries()).toEqual([
+    `shortcut 9 ("sillytavern") can't be used: the same id as an earlier shortcut`,
+    `shortcut "llama-cpu" can't be shown: the AI stack file has no entry with that id that Iris can use`,
+    `shortcut "opencode" can't be shown: the AI stack file has no entry with that id that Iris can use`,
+    `shortcut "novella-app" can't be shown: the AI stack file has no entry with that id that Iris can use`,
+    `shortcut "no-such" can't be shown: the AI stack file has no entry with that id that Iris can use`,
+  ]);
 });
 
 it("finds an icon named by a relative path in the stack file's folder", async () => {
   fs.writeFileSync(path.join(fake.folder, 'llama.png'), 'made-up png');
   writeStack([{ ...LLAMA, icon: 'llama.png' }]);
+  nameInList('llama-cpu');
   await restart();
   expect(await shortcutNow('llama-cpu')).toMatchObject({
     icon: expect.any(String),
@@ -152,6 +212,7 @@ it('shows Starting while running until its health check answers', async () => {
   const answers: Record<string, unknown> = {};
   const at = await fakeEngine(answers);
   writeStack([{ ...LLAMA, url: at, health: { url: `${at}/health` } }]);
+  nameInList('llama-cpu');
   await restart();
   fake.processes.push(
     aProcess({ path: 'C:\\Iris-test\\llama.cpp-cpu\\llama-server.exe' }),
@@ -182,6 +243,7 @@ it('shows Starting while running until its health check answers', async () => {
 
 it('follows the stack file as it changes, keeping the last whole one', async () => {
   writeStack([LLAMA]);
+  nameInList('llama-cpu');
   await restart();
   expect(await shortcutNow('llama-cpu')).toBeDefined();
   writeStack([{ ...LLAMA, name: 'Qwen on the CPU' }]);

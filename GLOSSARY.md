@@ -37,13 +37,13 @@ _Avoid_: file picker, explorer
 ## Shortcuts
 
 **Shortcut**:
-One button in the phone app's shortcut grid: one tap does one thing on the PC. A **switch** turns something on and off (Autopilot, the RGB lights), an **app** shortcut opens and closes a program, found running however it was started (Basalt, T3 Code), and an **action** runs one command, or does something built into the PC app (Stop AI). Written in the PC app's settings by hand, or made from the stack file. Not a project: an app shortcut's open command may end at once.
+One button in the phone app's shortcut grid: one tap does one thing on the PC. A **switch** turns something on and off (Autopilot, the RGB lights), an **app** shortcut opens and closes a program, found running however it was started (Basalt, T3 Code), and an **action** runs one command, or does something built into the PC app (Stop AI). The grid shows only what the PC app's settings list, written by hand: each entry is a whole shortcut, or the name of an engine or app in the stack file, which then says the rest. Not a project: an app shortcut's open command may end at once.
 _Avoid_: button (on its own), macro, quick action, tile
 
 ## The AI stack
 
 **Stack file**:
-`C:\AI\ai-stack\stack.json`, in a repo of its own: every engine and front end of the user's AI, listed once, with how to start, stop and ask each. Iris only reads it; each engine, and each front end that is an app, becomes an app shortcut.
+`C:\AI\ai-stack\stack.json`, in a repo of its own: every engine and front end of the user's AI, listed once, with how to start, stop and ask each. Iris only reads it; an engine, or a front end that is an app, becomes an app shortcut when the settings' shortcut list names it, and not otherwise.
 _Avoid_: config, registry
 
 **Engine**:

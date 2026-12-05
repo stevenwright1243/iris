@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { readSavedIfWhole } from './app-data';
-import { isObject, isText, type Shortcut } from './settings';
+import { isObject, isText, type Shortcut, type StackPlace } from './settings';
 
 /**
  * How to ask an engine whether it's working on something now, by the kind
@@ -216,18 +216,42 @@ export const readStack = (file: string): StackRead | undefined => {
 };
 
 /**
- * The hand-written shortcuts with the stack's: a stack entry with the id of
- * a hand-written one takes its place; the others go after.
+ * The user's shortcut list: its own shortcuts, with each stack entry it
+ * names put at its place (`places`). Only what the list names is shown
+ * (the user's rule, 2026-12-05): a stack entry nobody named is no shortcut,
+ * and a place naming an entry the stack file hasn't (see `missingFrom`)
+ * shows nothing.
  */
 export const withStack = (
   handWritten: readonly Shortcut[],
+  places: readonly StackPlace[],
   stack: StackRead,
 ): Shortcut[] => {
   const byId = new Map(stack.shortcuts.map((each) => [each.id, each]));
+  // The stack's shortcuts that go just before the list's own shortcut
+  // number `at` (or, for `at` past the last, at the end).
+  const before = (at: number) =>
+    places.flatMap((place) => {
+      const found = place.at === at ? byId.get(place.id) : undefined;
+      return found ? [found] : [];
+    });
   return [
-    ...handWritten.map((each) => byId.get(each.id) ?? each),
-    ...stack.shortcuts.filter(
-      ({ id }) => !handWritten.some((each) => each.id === id),
-    ),
+    ...handWritten.flatMap((each, at) => [...before(at), each]),
+    ...before(handWritten.length),
   ];
 };
+
+/**
+ * A line for each place naming an entry the stack file hasn't (or can't
+ * use), for the user to see why a shortcut isn't shown.
+ */
+export const missingFrom = (
+  places: readonly StackPlace[],
+  stack: StackRead,
+): string[] =>
+  places
+    .filter(({ id }) => !stack.shortcuts.some((each) => each.id === id))
+    .map(
+      ({ id }) =>
+        `shortcut "${id}" can't be shown: the AI stack file has no entry with that id that Iris can use`,
+    );

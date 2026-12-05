@@ -9,9 +9,15 @@ import path from 'node:path';
 import { askBeforeStopping, createAiWatch, inWords } from './ai-watch';
 import type { ResourcesInfo } from './contract';
 import type { ProcessList } from './process-list';
-import type { Shortcut } from './settings';
+import type { Shortcut, StackPlace } from './settings';
 import type { BuiltInAction } from './shortcuts';
-import { NO_STACK, readStack, withStack, type StackEngine } from './stack-file';
+import {
+  missingFrom,
+  NO_STACK,
+  readStack,
+  withStack,
+  type StackEngine,
+} from './stack-file';
 import type { ThreadsHelpers } from './pause-threads';
 import { stopAi, type StopAiTimings } from './stop-ai';
 import type { WindowsPort } from './windows-port';
@@ -28,10 +34,13 @@ export interface AiStackHelpers {
   processList: Pick<ProcessList, 'under' | 'lookNow'>;
   /** Stops an app as its tile's Close does; resolves once it's done. */
   closeApp(shortcut: Shortcut & { kind: 'app' }): Promise<void>;
-  /** The Stop AI shortcut's id, if the user has one, for the phone's AI row. */
-  stopAiId(): string | undefined;
   /** Works out the full state again and tells the listeners if it's new. */
   publish(): void;
+  /**
+   * The stack file was read again: a place in the shortcut list may now
+   * name an entry it hasn't, or have found one.
+   */
+  stackChanged(): void;
 }
 
 export interface AiStackTimings {
@@ -44,11 +53,16 @@ export interface AiStackTimings {
 
 export interface AiStack {
   /**
-   * The hand-written shortcuts with the stack's engines and apps: a stack
-   * entry with the id of a hand-written one takes its place; the others go
-   * after.
+   * The user's shortcut list: its own shortcuts, with each stack entry it
+   * names (`places`) at its place. Nothing from the stack file is a
+   * shortcut unless the list names it.
    */
-  shortcutsWith(handWritten: readonly Shortcut[]): Shortcut[];
+  shortcutsWith(
+    handWritten: readonly Shortcut[],
+    places: readonly StackPlace[],
+  ): Shortcut[];
+  /** A line for each place naming an entry the stack file hasn't. */
+  missing(places: readonly StackPlace[]): string[];
   /** What the AI holds, by the last look; none while unwatched or no stack. */
   resources(): ResourcesInfo | undefined;
   /** Stop AI, for the shortcut that runs it. */
@@ -97,6 +111,7 @@ export const createAiStack = (
       const before = stack.unusable;
       stack = latest;
       logProblems(before);
+      helpers.stackChanged();
       helpers.publish();
     }
   };
@@ -122,14 +137,15 @@ export const createAiStack = (
       windows: helpers.windows,
       engines: () => stack.engines,
       processesOf,
-      stopAiId: helpers.stopAiId,
       publish: helpers.publish,
     },
     lookMs,
   );
 
   return {
-    shortcutsWith: (handWritten) => withStack(handWritten, stack),
+    shortcutsWith: (handWritten, places) =>
+      withStack(handWritten, places, stack),
+    missing: (places) => missingFrom(places, stack),
     resources: watch.resources,
     stopAi: {
       run: (whenIdle) =>

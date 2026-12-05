@@ -119,6 +119,19 @@ export type Shortcut = ShortcutBase &
 /** The actions built into the PC app, by the name a shortcut gives. */
 export type BuiltIn = 'stopAi';
 
+/**
+ * A place in the shortcut list given to an entry of the AI stack file: the
+ * list says `{ "stack": "<the entry's id>" }`, and the stack file says the
+ * rest (its name, how it starts and stops, its icon). The grid shows only
+ * what the list names (the user's rule, 2026-12-05): nothing from the stack
+ * file appears by itself. `at`: how many of the list's own shortcuts come
+ * before it.
+ */
+export interface StackPlace {
+  id: string;
+  at: number;
+}
+
 /** The one device let in: the user's phone, as Tailscale names it. */
 export interface AllowedPhone {
   /** Tailscale's stable device id. */
@@ -144,6 +157,9 @@ export interface Settings {
   // The phone's shortcut buttons, in the file's order. Written by hand for
   // now: no command changes them.
   shortcuts: Shortcut[];
+  // The entries of the AI stack file the same list names, each with its
+  // place among the shortcuts above.
+  stackShortcuts: StackPlace[];
   // Whether the thread watch is on: the PC app reads T3 Code's threads and
   // the phone is told when one finishes, fails or waits on the user. Turned
   // on and off from the phone.
@@ -246,6 +262,7 @@ export const DEFAULTS: Settings = {
   projectFolders: [],
   hiddenFolders: [],
   shortcuts: [],
+  stackShortcuts: [],
   projects: [],
   allowedPhone: null,
   port: 4870,
@@ -398,26 +415,42 @@ const readShortcut = (saved: unknown): Shortcut | string => {
   return 'a kind other than switch, app or action';
 };
 
-// The shortcuts this version can use, and a line for each entry it can't
-// (which one, and why). Of two with the same id, the first is the shortcut.
+// The shortcuts this version can use, the places the list gives to entries
+// of the AI stack file (`{ "stack": "<id>" }`), and a line for each entry it
+// can't use (which one, and why). Of two with the same id, the first is the
+// shortcut.
 const readShortcuts = (saved: unknown) => {
   const shortcuts: Shortcut[] = [];
+  const fromStack: StackPlace[] = [];
   const unusable: string[] = [];
   const entries: unknown[] = Array.isArray(saved) ? saved : [];
+  const taken = (id: string) =>
+    shortcuts.some((each) => each.id === id) ||
+    fromStack.some((each) => each.id === id);
   entries.forEach((entry, index) => {
+    const again = 'the same id as an earlier shortcut';
+    if (isObject(entry) && isText(entry.stack)) {
+      if (taken(entry.stack)) {
+        unusable.push(
+          `shortcut ${index + 1} ("${entry.stack}") can't be used: ${again}`,
+        );
+      } else {
+        fromStack.push({ id: entry.stack, at: shortcuts.length });
+      }
+      return;
+    }
     const read = readShortcut(entry);
-    const isCopy =
-      typeof read !== 'string' && shortcuts.some(({ id }) => id === read.id);
+    const isCopy = typeof read !== 'string' && taken(read.id);
     if (typeof read !== 'string' && !isCopy) {
       shortcuts.push(read);
       return;
     }
-    const problem = isCopy ? 'the same id as an earlier shortcut' : read;
+    const problem = isCopy ? again : read;
     const name =
       isObject(entry) && isText(entry.name) ? ` ("${entry.name}")` : '';
     unusable.push(`shortcut ${index + 1}${name} can't be used: ${problem}`);
   });
-  return { shortcuts, unusable };
+  return { shortcuts, fromStack, unusable };
 };
 
 // The settings this version knows, each read over its default on its own: a
@@ -449,6 +482,7 @@ const known = (saved: Saved): Settings => ({
     ? saved.hiddenFolders.filter(isText)
     : DEFAULTS.hiddenFolders,
   shortcuts: readShortcuts(saved.shortcuts).shortcuts,
+  stackShortcuts: readShortcuts(saved.shortcuts).fromStack,
   // On only if the file says exactly `true`.
   threadWatch: saved.threadWatch === true,
   t3Folder: isText(saved.t3Folder) ? saved.t3Folder : DEFAULTS.t3Folder,
@@ -471,6 +505,8 @@ const knownToWrite = (saved: Saved): Partial<Settings> => {
   delete settings.projectFolders;
   delete settings.hiddenFolders;
   delete settings.shortcuts;
+  // (Read from the same list in the file as the shortcuts.)
+  delete settings.stackShortcuts;
   // Nor the quadrants' apps: their own changes write them.
   delete settings.quadrantApps;
   delete settings.webAddresses;

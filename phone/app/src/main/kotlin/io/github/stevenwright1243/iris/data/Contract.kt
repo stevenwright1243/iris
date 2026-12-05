@@ -80,8 +80,6 @@ data class Resources(
     val cpuPercent: Int? = null,
     /** The engines running, in the stack file's order. */
     val engines: List<EngineUse> = emptyList(),
-    /** The Stop AI shortcut's id, if there is one. */
-    val stopAi: String? = null,
 )
 
 /** The LG's state, as its shortcut switch says. */

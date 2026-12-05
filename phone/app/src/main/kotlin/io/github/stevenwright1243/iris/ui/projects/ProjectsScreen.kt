@@ -201,15 +201,14 @@ internal fun ProjectsScreen(
                     onOpenPicture,
                     onDismissThread,
                     onSettleThread,
-                    onTapShortcut,
                 )
             }
         }
     }
 }
 
-// The list of projects, under T3 Code's and Hermit Purple's rows; while the PC is out of reach,
-// the last one known, greyed, under a banner saying since when.
+// The list of projects, under the AI's, T3 Code's and Hermit Purple's rows; while the PC is out
+// of reach, the last one known, greyed, under a banner saying since when.
 @Composable
 private fun ProjectList(
     state: ProjectsUiState.Projects,
@@ -222,7 +221,6 @@ private fun ProjectList(
     onOpenPicture: () -> Unit,
     onDismissThread: (key: String) -> Unit,
     onSettleThread: (ThreadItem) -> Unit,
-    onTapShortcut: (shortcutId: String) -> Unit,
 ) {
     Column(modifier) {
         state.offlineSince?.let { since ->
@@ -238,8 +236,14 @@ private fun ProjectList(
         val list = Modifier.weight(1f).alpha(if (state.offlineSince == null) 1f else 0.5f)
         val connected = state.offlineSince == null
         LazyColumn(list, contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp)) {
-            // T3 Code's row first, where the first project was.
-            // (`?.let`: only when there is one.)
+            // The AI row first (the user's ask, 2026-12-05), while the PC
+            // app reads the AI stack. (`?.let`: only when there is one.)
+            state.ai?.let { card ->
+                item(key = "ai") {
+                    AiBanner(card, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                }
+            }
+            // Then T3 Code's row.
             state.threads?.let { card ->
                 item(key = "t3") {
                     ThreadsBanner(
@@ -260,17 +264,6 @@ private fun ProjectList(
                     onOpenPicture,
                     Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
                 )
-            }
-            // Then the AI row, while the PC app reads the AI stack. Its Stop
-            // AI is the grid's tile's tap (which asks first when it should).
-            state.ai?.let { card ->
-                item(key = "ai") {
-                    AiBanner(
-                        card,
-                        onStopAi = onTapShortcut,
-                        Modifier.padding(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 8.dp),
-                    )
-                }
             }
             if (state.projects.isEmpty()) {
                 item(key = "none") { Message(Modifier.fillMaxWidth(), stringResource(R.string.no_projects)) }

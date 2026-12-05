@@ -120,6 +120,11 @@ const useStack = async (answers: {
         folder: fake.folder,
         builtIn: 'stopAi',
       },
+      // The stack's engines and its app, each given a place in the grid.
+      { stack: 'basalt' },
+      { stack: 'llama-cpu' },
+      { stack: 'comfyui' },
+      { stack: 'sillytavern' },
     ],
   });
   await restart();

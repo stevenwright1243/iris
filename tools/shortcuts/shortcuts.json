@@ -67,5 +67,9 @@
     "phoneApp": "com.azefsw.audioconnect",
     "onPicturePage": true,
     "icon": "C:\\Program Files (x86)\\AudioRelay\\AudioRelay.exe"
-  }
+  },
+  { "stack": "comfyui" },
+  { "stack": "basalt" },
+  { "stack": "llama-cpu" },
+  { "stack": "t3-code" }
 ]
