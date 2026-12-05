@@ -12,7 +12,11 @@ From the architecture review of 2026-12-05 (`/mattpocock-skills:improve-codebase
 - The three phone tickets (04, 05, 06) share one APK, sent after the last of them (the user's choice, over CLAUDE.md's one APK per change).
 - Code that moves without a test today (a shortcut tile's words and badges, the theater sizing rules) gets a test of what it does now as it moves.
 - The watch loop covers only the two loops that run while a phone is connected (the AI watch, the PC status). The other six keep their own timing.
-- Ticket 07's library is Zod, reaching the settings reader, the command reader and the stack file reader. The picture's messages stay hand-checked.
+- Ticket 07's library was to be Zod, reaching the settings reader, the command reader and the stack file reader. **Dropped** before any code (the user's decision on a closer reading, 2026-12-05): [ADR 0003](../../docs/adr/0003-json-readers-stay-hand-written.md).
+
+## How it went (2026-12-05)
+
+Tickets 01 to 06 are built; 07 is dropped. Each ticket's file says what was built and what was left. Short of the plan: ticket 06 took about 25 of the picture state holder's 58 forwards, not all (the rest are in no action interface); ticket 05 kept one difference between the grid and the zoom pad's switch as a named option. Found on the way: a failed look ended the AI watch for good (01), and an engine's unread answers held their connections (the PC check failed once on GitHub).
 
 ## The shapes
 
