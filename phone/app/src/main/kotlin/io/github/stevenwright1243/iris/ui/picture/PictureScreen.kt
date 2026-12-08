@@ -174,6 +174,10 @@ fun PictureScreen(
         if (split) viewModel.setTheater(true)
     }
     val inTheater = theater && !floating
+    // How much of the window is in sight, in theater in split screen: the
+    // app below covers this one's foot while its keyboard is up (the user's
+    // video, 2026-12-08), and the picture moves and shrinks to stay in sight.
+    val shown = rememberWindowShown(enabled = inTheater && split)
     // Back in theater leaves the page but not the picture: it floats over
     // the rest of the app (the user's ask, 2026-12-03), rather than theater
     // having to be left first.
@@ -193,10 +197,11 @@ fun PictureScreen(
     val appLogos by viewModel.appLogos.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalAppLogos provides appLogos) {
         BoxWithConstraints(modifier) {
-            // Theater's size in a window too short for the picture's own place
-            // (null otherwise): the rule is `theaterSize`'s.
+            // Theater's place in a window too short for the picture's own
+            // place, or partly covered (null otherwise): the rule is
+            // `theaterPlace`'s.
             val window = DpSize(maxWidth, maxHeight)
-            val theaterSize = theaterSize(window, shape, inTheater)
+            val place = theaterPlace(window, shape, inTheater, shown = window.height * shown)
             if (inTheater) TheaterBackdrop(picture, Modifier.matchParentSize())
             PictureScaffold(
                 inTheater = inTheater,
@@ -215,10 +220,11 @@ fun PictureScreen(
                     // picture's top exactly where Hermit Purple's is, which is
                     // where their mobile novels app shows its game), with the
                     // quadrant row at its foot. None while floating; in theater
-                    // in a short window, the space that centres the picture
-                    // (less the column's spacing below it).
-                    if (theaterSize != null) {
-                        Spacer(Modifier.height(((window.height - theaterSize.height) / 2 - 8.dp).coerceAtLeast(0.dp)))
+                    // in a short window, the space above the picture's place
+                    // (less the column's spacing below it), none when that's
+                    // the window's top.
+                    if (place != null) {
+                        if (place.top > 8.dp) Spacer(Modifier.height(place.top - 8.dp))
                     } else if (!floating) {
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
                             val width = maxWidth
@@ -287,7 +293,7 @@ fun PictureScreen(
                         floats = theater,
                         shape = shape,
                         onShape = { shape = it },
-                        size = theaterSize,
+                        size = place?.size,
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     )
                     if (floating) return@Column
