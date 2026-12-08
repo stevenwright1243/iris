@@ -1,14 +1,20 @@
 # Voice mic: while AudioRelay is receiving the phone's mic, Windows' default
-# recording device is AudioRelay's Virtual Mic; when it stops, the mic used
-# before comes back (normally the Arctis). Discord, with its input on
-# "Default", follows Windows. Asked for by the user 2026-12-03; meant to move
-# into the PC app later as part of a "Voice" shortcut.
+# recording device is AudioRelay's Virtual Mic and its default playback device
+# (both "Default" and "Default Communication") is the Pebble speakers; when it
+# stops, the devices used before come back (normally the Arctis). Discord,
+# with its Microphone and Speaker on "Windows Default", follows Windows.
+# Asked for by the user 2026-12-03 (the mic) and 2026-12-08 (the Pebble).
 #
 #   voice-mic.ps1            watch: check every 2 s, switch when it changes,
 #                            logging to logs\voice-mic.log in Iris's data folder
 #   voice-mic.ps1 -Once      check once (connected and audio arriving?),
 #                            switch if needed, say what it found
-#   voice-mic.ps1 -Restore   put the home mic back if the Virtual Mic is default
+#   voice-mic.ps1 -Restore   put back the devices from before, where the
+#                            Virtual Mic or the Pebble is still the default
+#
+# The devices from before are kept in voice-devices.json in Iris's data
+# folder, so -Restore (run by voice.ps1 -Off after it stops the watcher) can
+# put them back; the file goes once they are.
 #
 # While watching, once AudioRelay has had no phone connected for 30 s, it
 # writes voice-warning.txt beside itself (the Voice switch's `warning` file:
@@ -21,8 +27,8 @@
 # the Virtual Mic's level, and AudioRelay's log) as they change.
 #
 # It switches only when AudioRelay's mic stream starts or stops, so a device
-# picked by hand in between is left alone, and on the way back it touches the
-# default only if it's still the Virtual Mic.
+# picked by hand in between is left alone, and on the way back it touches a
+# default only if it's still the Virtual Mic or the Pebble.
 param(
     [switch]$Once,
     [switch]$Restore,
@@ -32,8 +38,13 @@ $ErrorActionPreference = 'Stop'
 
 $VirtualMicName = 'Virtual Mic (Virtual Mic for AudioRelay)'
 # Used when the mic from before isn't known (the script started with the
-# Virtual Mic already default) or is gone.
-$HomeMicName = 'Microphone (Arctis Nova Pro Wireless)'
+# Virtual Mic already default) or is gone. A pattern: Windows puts a number
+# before the name ("Microphone (5- Arctis Nova Pro Wireless)", 2026-12-08).
+$HomeMicPattern = 'Microphone (*Arctis Nova Pro Wireless)'
+# The speakers while the phone's mic is in use.
+$SpeakerName = 'Speakers (Pebble V3)'
+# The playback defaults: 0 "Default Device", 2 "Default Communication Device".
+$RoleNames = @{ 0 = 'default'; 2 = 'communications' }
 # AudioRelay's port (shown in its window); its Receive stream listens for the
 # phone's audio on this UDP port.
 $RelayPort = 29150
@@ -102,56 +113,114 @@ function Test-RelayMicOn([bool]$wasOn, $receiver = (Get-ReceiverId)) {
     return Test-AudioArriving $receiver
 }
 
-function Get-CaptureEndpoint([string]$name) {
-    [IrisAudio.Audio]::Endpoints() | Where-Object { $_.Capture -and $_.Name -eq $name } | Select-Object -First 1
+function Get-Endpoint([bool]$capture, [string]$name) {
+    [IrisAudio.Audio]::Endpoints() | Where-Object { $_.Capture -eq $capture -and $_.Name -like $name } | Select-Object -First 1
 }
 
-function Get-CaptureName([string]$id) {
-    $ep = [IrisAudio.Audio]::Endpoints() | Where-Object { $_.Capture -and $_.Id -eq $id } | Select-Object -First 1
+function Get-EndpointName([string]$id) {
+    $ep = [IrisAudio.Audio]::Endpoints() | Where-Object { $_.Id -eq $id } | Select-Object -First 1
     if ($ep) { $ep.Name } else { '(none)' }
 }
 
-# The mic that was default before the switch, so it can come back.
-$script:previousId = $null
+# Iris's data folder, as the PC app finds it (pc/src/app-data.ts).
+$dataFolder = if ($env:IRIS_DATA_DIR) { $env:IRIS_DATA_DIR } else {
+    Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Apps\Iris'
+}
+
+# The devices that were default before the switch, so they can come back:
+# mic (the recording default), and speaker0 and speaker2 (the playback
+# defaults, by role). Kept in a file between runs.
+$StateFile = Join-Path $dataFolder 'voice-devices.json'
+$script:previous = @{}
+if (Test-Path $StateFile) {
+    try {
+        (Get-Content $StateFile -Raw | ConvertFrom-Json).PSObject.Properties |
+            ForEach-Object { $script:previous[$_.Name] = $_.Value }
+    } catch { $script:previous = @{} }
+}
+
+function Save-VoiceState {
+    if ($script:previous.Count -eq 0) { Remove-Item $StateFile -ErrorAction SilentlyContinue; return }
+    New-Item -ItemType Directory -Force $dataFolder | Out-Null
+    # Written beside it, then moved over it: a crash mid-write leaves the old file whole.
+    $temp = "$StateFile.tmp"
+    $script:previous | ConvertTo-Json | Set-Content -Path $temp -Encoding utf8
+    Move-Item -Path $temp -Destination $StateFile -Force
+}
 
 function Switch-ToVirtualMic {
-    $vm = Get-CaptureEndpoint $VirtualMicName
+    $vm = Get-Endpoint $true $VirtualMicName
     if (-not $vm) { Write-Line "Mic on, but '$VirtualMicName' isn't there: left the default alone."; return }
     $console = [IrisAudio.Audio]::DefaultId($true, 0)
     $comms = [IrisAudio.Audio]::DefaultId($true, 2)
     if ($console -eq $vm.Id -and $comms -eq $vm.Id) { Write-Line "Mic on; the Virtual Mic is already the default."; return }
-    if ($console -and $console -ne $vm.Id) { $script:previousId = $console }
+    if ($console -and $console -ne $vm.Id) { $script:previous['mic'] = $console; Save-VoiceState }
     [IrisAudio.Audio]::SetDefault($vm.Id)
-    Write-Line "Mic on: default recording device $(Get-CaptureName $console) -> $($vm.Name)."
+    Write-Line "Mic on: default recording device $(Get-EndpointName $console) -> $($vm.Name)."
 }
 
 function Switch-Back {
-    $vm = Get-CaptureEndpoint $VirtualMicName
+    $vm = Get-Endpoint $true $VirtualMicName
     $console = [IrisAudio.Audio]::DefaultId($true, 0)
     $comms = [IrisAudio.Audio]::DefaultId($true, 2)
     if (-not $vm -or ($console -ne $vm.Id -and $comms -ne $vm.Id)) {
-        Write-Line "Mic off; the default is $(Get-CaptureName $console), left alone."; return
+        Write-Line "Mic off; the default is $(Get-EndpointName $console), left alone."
+    } else {
+        $active = [IrisAudio.Audio]::Endpoints() | Where-Object Capture
+        $target = $active | Where-Object { $_.Id -eq $script:previous['mic'] } | Select-Object -First 1
+        if (-not $target) { $target = $active | Where-Object { $_.Name -like $HomeMicPattern } | Select-Object -First 1 }
+        if (-not $target) { Write-Line "Mic off, but neither the mic from before nor '$HomeMicPattern' is there: left the Virtual Mic as default."; return }
+        [IrisAudio.Audio]::SetDefault($target.Id)
+        Write-Line "Mic off: default recording device $($vm.Name) -> $($target.Name)."
     }
-    $active = [IrisAudio.Audio]::Endpoints() | Where-Object Capture
-    $target = $active | Where-Object { $_.Id -eq $script:previousId } | Select-Object -First 1
-    if (-not $target) { $target = $active | Where-Object { $_.Name -eq $HomeMicName } | Select-Object -First 1 }
-    if (-not $target) { Write-Line "Mic off, but neither the mic from before nor '$HomeMicName' is there: left the Virtual Mic as default."; return }
-    [IrisAudio.Audio]::SetDefault($target.Id)
-    $script:previousId = $null
-    Write-Line "Mic off: default recording device $($vm.Name) -> $($target.Name)."
+    $script:previous.Remove('mic')
+    Save-VoiceState
 }
 
-if ($Restore) { Switch-Back; return }
+# Both playback defaults to the Pebble, whichever of them Discord follows.
+function Switch-ToSpeaker {
+    $speaker = Get-Endpoint $false $SpeakerName
+    if (-not $speaker) { Write-Line "Mic on, but '$SpeakerName' isn't there: left the speakers alone."; return }
+    foreach ($role in 0, 2) {
+        $current = [IrisAudio.Audio]::DefaultId($false, $role)
+        if ($current -eq $speaker.Id) { continue }
+        if ($current) { $script:previous["speaker$role"] = $current; Save-VoiceState }
+        [IrisAudio.Audio]::SetDefault($speaker.Id, $role)
+        Write-Line "Mic on: $($RoleNames[$role]) playback device $(Get-EndpointName $current) -> $($speaker.Name)."
+    }
+}
+
+# Each playback default the switch changed goes back, if it's still the Pebble.
+function Switch-BackSpeaker {
+    $speaker = Get-Endpoint $false $SpeakerName
+    foreach ($role in 0, 2) {
+        $before = $script:previous["speaker$role"]
+        if (-not $before) { continue }
+        $current = [IrisAudio.Audio]::DefaultId($false, $role)
+        $target = [IrisAudio.Audio]::Endpoints() | Where-Object { -not $_.Capture -and $_.Id -eq $before } | Select-Object -First 1
+        if (-not $speaker -or $current -ne $speaker.Id) {
+            Write-Line "Mic off; the $($RoleNames[$role]) playback device is $(Get-EndpointName $current), left alone."
+        } elseif (-not $target) {
+            Write-Line "Mic off, but the $($RoleNames[$role]) playback device from before isn't there: left $($speaker.Name)."
+        } else {
+            [IrisAudio.Audio]::SetDefault($target.Id, $role)
+            Write-Line "Mic off: $($RoleNames[$role]) playback device $($speaker.Name) -> $($target.Name)."
+        }
+        $script:previous.Remove("speaker$role")
+        Save-VoiceState
+    }
+}
+
+function Switch-On { Switch-ToVirtualMic; Switch-ToSpeaker }
+function Switch-Off { Switch-Back; Switch-BackSpeaker }
+
+if ($Restore) { Switch-Off; return }
 if ($Once) {
-    if (Test-RelayMicOn $false) { Switch-ToVirtualMic } else { Switch-Back }
+    if (Test-RelayMicOn $false) { Switch-On } else { Switch-Off }
     return
 }
 
-# Iris's data folder, as the PC app finds it (pc/src/app-data.ts); a new log
-# each time the watcher starts.
-$dataFolder = if ($env:IRIS_DATA_DIR) { $env:IRIS_DATA_DIR } else {
-    Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Apps\Iris'
-}
+# A new log each time the watcher starts.
 New-Item -ItemType Directory -Force (Join-Path $dataFolder 'logs') | Out-Null
 $script:logFile = Join-Path $dataFolder 'logs\voice-mic.log'
 Set-Content -Path $script:logFile -Value $null -Encoding utf8
@@ -170,7 +239,7 @@ while ($true) {
         $receiver = Get-ReceiverId
         $on = Test-RelayMicOn ($wasOn -eq $true) $receiver
         if ($on -ne $wasOn) {
-            if ($on) { Switch-ToVirtualMic } else { Switch-Back }
+            if ($on) { Switch-On } else { Switch-Off }
             $wasOn = $on
         }
         if ($receiver) {

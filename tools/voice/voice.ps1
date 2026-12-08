@@ -3,8 +3,8 @@
 #
 #   voice.ps1 -On    starts AudioRelay if it isn't running, and the mic
 #                    watcher (voice-mic.ps1) hidden, if it isn't running
-#   voice.ps1 -Off   stops the watcher and puts the home mic back as default;
-#                    AudioRelay keeps running
+#   voice.ps1 -Off   stops the watcher and puts the mic and speakers from
+#                    before back as default; AudioRelay keeps running
 #
 # The switch is on while the watcher runs. On the phone, AudioRelay is still
 # opened and connected by hand. The last line printed is what the phone shows.
@@ -36,12 +36,12 @@ if ($On) {
             '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$watcher`""
         )
     }
-    Write-Output 'Voice on: the PC uses the phone''s mic while AudioRelay''s mic stream runs.'
+    Write-Output 'Voice on: the PC uses the phone''s mic and the Pebble while AudioRelay''s mic stream runs.'
 } else {
     $found = @(Get-VoiceWatcher)
     foreach ($w in $found) { Stop-Process -Id $w.ProcessId -Force -ErrorAction SilentlyContinue }
     # Ended by force, the watcher can't take back its warning itself.
     Remove-Item (Join-Path $PSScriptRoot 'voice-warning.txt') -ErrorAction SilentlyContinue
     & $watcher -Restore
-    Write-Output 'Voice off: the PC''s own mic is back.'
+    Write-Output 'Voice off: the PC''s own mic and speakers are back.'
 }

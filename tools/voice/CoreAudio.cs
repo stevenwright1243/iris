@@ -1,5 +1,6 @@
 // Windows Core Audio through COM: list the active endpoints, read the default ones, and set the default.
 // Loaded by voice-mic.ps1 with Add-Type. Tried 2026-12-03 (Windows 11 26300).
+// Endpoints() lists recording and playback devices; the ids are unique across both.
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -77,6 +78,18 @@ namespace IrisAudio {
     public static void SetDefault(string id) {
       var p = (IPolicyConfig)(new PolicyConfigCom());
       for (int role = 0; role <= 2; role++) Marshal.ThrowExceptionForHR(p.SetDefaultEndpoint(id, role));
+    }
+
+    // Sets one of the two defaults: role 0 the Sound panel's "Set Default" (console and
+    // multimedia), role 2 its "Set Default Communication Device".
+    public static void SetDefault(string id, int role) {
+      var p = (IPolicyConfig)(new PolicyConfigCom());
+      if (role == 0) {
+        Marshal.ThrowExceptionForHR(p.SetDefaultEndpoint(id, 0));
+        Marshal.ThrowExceptionForHR(p.SetDefaultEndpoint(id, 1));
+      } else {
+        Marshal.ThrowExceptionForHR(p.SetDefaultEndpoint(id, role));
+      }
     }
   }
 }
