@@ -11,13 +11,13 @@
   },
   {
     "id": "rgb",
-    "name": "Quick RGB",
+    "name": "RGB",
     "kind": "switch",
-    "folder": "C:\\AI\\Personal\\rgb-toggle",
+    "folder": "C:\\AI\\Iris\\tools\\rgb",
     "on": "C:\\Users\\steve\\AppData\\Local\\Python\\pythoncore-3.14-64\\pythonw.exe rgb.pyw fast-on",
     "off": "C:\\Users\\steve\\AppData\\Local\\Python\\pythoncore-3.14-64\\pythonw.exe rgb.pyw fast-off",
     "isOn": {
-      "processes": "C:\\AI\\Personal\\rgb-toggle",
+      "processes": "C:\\AI\\Iris\\tools\\rgb",
       "commandLine": "rgb\\.pyw\"?\\s+\"?run\"?\\s*$"
     },
     "icon": "C:\\Program Files\\OpenRGB\\OpenRGB.exe"
@@ -26,7 +26,7 @@
     "id": "lg",
     "name": "LG monitor",
     "kind": "switch",
-    "folder": "C:\\AI\\Personal\\rgb-toggle",
+    "folder": "C:\\AI\\Iris\\tools\\rgb",
     "on": "C:\\Users\\steve\\AppData\\Local\\Python\\pythoncore-3.14-64\\pythonw.exe rgb.pyw lg",
     "off": "C:\\Users\\steve\\AppData\\Local\\Python\\pythoncore-3.14-64\\pythonw.exe rgb.pyw lg",
     "lgModeBeforeOff": "5k2k",

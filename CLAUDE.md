@@ -15,6 +15,8 @@ Electron Forge + Vite + TypeScript, set up like Hermit Purple's (`C:\AI\hermit-p
 
 Data: `Documents\Apps\Iris` (`pc/src/app-data.ts`, the `app-data-safety` way). `IRIS_DATA_DIR` points a run elsewhere; every test gets a fresh temporary folder through it (`pc/src/test-data-folder.ts`). **The user's everyday PC app runs from this checkout on `Documents\Apps\Iris`** (`tools/iris-app.ps1`, which also starts it at sign-in): `iris-app.ps1 restart`, under the watchdog, brings a change to the PC app's code to it (editing the code doesn't restart it); `status` says how it stands. It holds port 4870, so a phone trial on a scratch folder needs it stopped first, with the user's go-ahead.
 
+`tools/rgb/`: the Python behind the RGB and LG monitor buttons (and the RGB and LG desktop shortcuts, and Startup's "RGB On"), moved from `C:\AI\Personal\rgb-toggle`; `rgb.pyw`'s docstring has its commands. Its data (`state.json`, and old backups) is in `Documents\Apps\RGB Toggle`. No checks of its own yet beyond `python -m py_compile`.
+
 VLC's and qBittorrent's own update prompts are off; `tools/app-updates.ps1` (a daily scheduled task, "Iris app updates") updates them with winget instead (`status` says how it stands).
 
 ## The picture helper: `picture-helper/`

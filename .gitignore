@@ -15,6 +15,9 @@ tools/voice/voice-warning.txt
 # The running phone trial's data folder (tools/phone-trial.ps1).
 tools/phone-trial.current
 
+# Python (tools/rgb/)
+__pycache__/
+
 # Node / Electron (pc/)
 node_modules/
 out/
