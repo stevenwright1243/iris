@@ -116,11 +116,37 @@ def turn_off() -> None:
 
 
 def turn_on() -> None:
+    if is_on():
+        return
+    error = 0
     for _ in range(3):
-        if is_on():
-            return
-        error = _user32.SetDisplayConfig(0, None, 0, None, _APPLY | _EXTEND)
-        if not error and _wait(True, 10):
-            return
+        if not is_on():
+            error = _user32.SetDisplayConfig(0, None, 0, None, _APPLY | _EXTEND)
+        if is_on() or (not error and _wait(True, 10)):
+            _save_arrangement()
+            # Waking, the LG can drop off its cable for a moment; Windows then puts back the
+            # saved arrangement, which is now this one. Make sure it held.
+            if _stays(True, 3):
+                return
         time.sleep(1)
     raise gui.GuiError(f"the LG didn't come back (last error {error}); try its own button")
+
+
+def _save_arrangement() -> None:
+    """Saves the monitors as they are now as Windows' arrangement for them. "Extend" alone
+    doesn't: without this the saved one stays "LG off" (turn_off saves it), and a blip as the
+    LG wakes would bring it back (probably why a wake on 2026-12-08 undid itself at once)."""
+    paths, modes = _active()
+    error = _user32.SetDisplayConfig(len(paths), (PATH * len(paths))(*paths), len(modes), modes,
+                                     _APPLY | _SUPPLIED | _ALLOW_CHANGES | _SAVE)
+    if error:
+        raise gui.GuiError(f"Windows refused to save the monitors' arrangement (error {error})")
+
+
+def _stays(on: bool, seconds: float) -> bool:
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if is_on() != on:
+            return False
+        time.sleep(0.3)
+    return True

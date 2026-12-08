@@ -1,7 +1,7 @@
 """One-click on/off for everything that glows: the motherboard ARGB lights (Corsair fans, RAM
 heatsinks, light strips), the GPU, the Lian Li fans and Strimer, the TRYX screen and the HP.
 
-Usage:  pythonw rgb.pyw on | off | fast-on | fast-off | toggle | startup | lg
+Usage:  pythonw rgb.pyw on | off | fast-on | fast-off | toggle | startup | lg | lg-on | lg-off
 
   off     stop the rainbow and turn the lights black; turn the GPU's lighting off (saving
           its mode and settings first), and the keyboard's and mouse's (inputs.py); then,
@@ -16,7 +16,8 @@ Usage:  pythonw rgb.pyw on | off | fast-on | fast-off | toggle | startup | lg
   startup what the Startup folder's shortcut runs at login: "on" without the parts that move
           the mouse (the Lian Li devices and the TRYX screen), which wait for "on"
   lg      puts the LG monitor to sleep, or wakes it (lg_screen.py). Separate from on and off,
-          except that "startup" wakes it if this put it to sleep
+          except that "startup" wakes it if this put it to sleep. lg-on and lg-off do only
+          that, and nothing if it's already so (Iris's LG monitor button)
 
   fast-off, fast-on   the same without any clicking (on trial), all at once: the Lian Li devices
           through L-Connect's own service, the TRYX screen through KANALI's connection to it,
@@ -443,17 +444,22 @@ def hp_undim() -> None:
         update_state(hp_is_dimmed=False)
 
 
-def lg_toggle() -> None:
+def lg_switch(on: bool | None) -> None:
+    """The LG on (True), off (False), or the other way from how it is (None). Waits for an "on"
+    or "off" that is clicking through windows to finish (moving the monitors would move them),
+    and fails if one is still busy after that, so a tap never quietly does nothing."""
     import lg_screen
-    with only_one_run() as alone:  # not while "on" or "off" is clicking: windows would move
+    with only_one_run(wait_seconds=30) as alone:
         if not alone:
-            return
-        if lg_screen.is_on():
-            update_state(lg_is_off=True)
-            lg_screen.turn_off()
-        else:
+            raise RuntimeError("another RGB run was still busy after 30 seconds")
+        if on is None:
+            on = not lg_screen.is_on()
+        if on:
             lg_screen.turn_on()
             update_state(lg_is_off=False)
+        else:
+            update_state(lg_is_off=True)
+            lg_screen.turn_off()
 
 
 def lg_on() -> None:
@@ -729,13 +735,22 @@ def main() -> None:
         elif command == "toggle":
             turn_off() if running_pid() else turn_on()
         elif command == "lg":
-            lg_toggle()
+            lg_switch(None)
+        elif command == "lg-on":
+            lg_switch(True)
+        elif command == "lg-off":
+            lg_switch(False)
         elif command == "run":
             rainbow_loop()
         else:
-            log(f"unknown command {command!r}")
+            raise ValueError(f"unknown command {command!r}")
     except Exception:
         log(f"'{command}' failed:\n{traceback.format_exc()}")
+        # Also to whoever started it (Iris keeps it in its shortcut's log), and a failure
+        # exit code, so Iris's button says it didn't work. (None: pythonw with nowhere to write.)
+        if sys.stderr:
+            traceback.print_exc()
+        sys.exit(1)
 
 
 if __name__ == "__main__":

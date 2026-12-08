@@ -17,6 +17,7 @@ import { t3Code } from './t3-code';
 import {
   closeWindow,
   foregroundRoot,
+  monitorPath,
   monitors,
   mouseButton,
   moveCursorTo,
@@ -617,6 +618,15 @@ const lgMonitor = () =>
     undefined,
   );
 
+// The LG ULTRAGEAR+'s model code, in its device path (as tools/rgb's
+// lg_screen.py finds it too).
+const LG_MODEL = 'GSM7862';
+
+// The LG by its model, for changing its resolution: the one with the most
+// pixels is the HP while the LG is off, which mustn't be given the LG's mode.
+const lgByModel = () =>
+  monitors().find((each) => monitorPath(each.device).includes(LG_MODEL));
+
 // What Windows' codes from setting a display's mode mean, for the user.
 const MODE_REFUSALS: Record<number, string> = {
   1: 'Windows needs a restart to change it.',
@@ -647,9 +657,9 @@ const inputPort: Pick<
     return bounds;
   },
   setLgResolution: async (width, height, refreshRate) => {
-    const lg = lgMonitor();
+    const lg = lgByModel();
     if (!lg) {
-      return "Windows doesn't list the LG.";
+      return "the LG isn't on the desktop.";
     }
     const code = setDisplayMode(lg.device, width, height, refreshRate);
     if (code !== 0) {
@@ -657,7 +667,7 @@ const inputPort: Pick<
     }
     // The monitor can go dark for a moment while it changes.
     for (let waited = 0; waited < 5000; waited += 100) {
-      const now = lgMonitor();
+      const now = lgByModel();
       if (now?.width === width && now.height === height) {
         return undefined;
       }

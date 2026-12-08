@@ -211,6 +211,50 @@ export const monitors = (): (PixelRect & {
   return found;
 };
 
+// One monitor or display output, as Windows lists them.
+const DISPLAY_DEVICEW = koffi.struct('DISPLAY_DEVICEW', {
+  cb: 'uint32_t',
+  DeviceName: koffi.array('char16_t', 32, 'String'),
+  DeviceString: koffi.array('char16_t', 128, 'String'),
+  StateFlags: 'uint32_t',
+  DeviceID: koffi.array('char16_t', 128, 'String'),
+  DeviceKey: koffi.array('char16_t', 128, 'String'),
+});
+const EnumDisplayDevices = user32.func(
+  'bool __stdcall EnumDisplayDevicesW(const char16_t *lpDevice, uint32_t iDevNum, _Inout_ DISPLAY_DEVICEW *lpDisplayDevice, uint32_t dwFlags)',
+);
+const DISPLAY_DEVICE_ACTIVE = 0x1;
+// DeviceID as the monitor's device path, which holds its model code (e.g.
+// `GSM7862` for the LG).
+const EDD_GET_DEVICE_INTERFACE_NAME = 0x1;
+
+/**
+ * The device path of the monitor showing display output `device` (a
+ * monitor's `device`, e.g. `\\.\DISPLAY2`), or '' if none. An output can
+ * list monitors that aren't showing it (a turned-off LG stays listed first on
+ * the HP's), so it's the one marked active, not simply the first.
+ */
+export const monitorPath = (device: string): string => {
+  // At most a few; the bound only keeps a strange answer from looping.
+  for (let i = 0; i < 16; i++) {
+    const found = {
+      cb: koffi.sizeof(DISPLAY_DEVICEW),
+      DeviceName: '',
+      DeviceString: '',
+      StateFlags: 0,
+      DeviceID: '',
+      DeviceKey: '',
+    };
+    if (!EnumDisplayDevices(device, i, found, EDD_GET_DEVICE_INTERFACE_NAME)) {
+      return '';
+    }
+    if (found.StateFlags & DISPLAY_DEVICE_ACTIVE) {
+      return found.DeviceID;
+    }
+  }
+  return '';
+};
+
 // --- A display's resolution ---------------------------------------------------------
 
 // DEVMODEW, as Windows has it for displays (220 bytes; Hermit Purple's). In
