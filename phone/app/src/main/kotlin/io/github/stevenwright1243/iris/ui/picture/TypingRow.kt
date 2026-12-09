@@ -38,7 +38,8 @@ import io.github.stevenwright1243.iris.data.PictureKeyName
  * the PC, with Backspace and Enter beside it. [text] is the box's text since
  * the last tap or Enter (the page starts it afresh then, so the keyboard's
  * corrections never reach back into old text); each change goes to
- * [onTyped] as what to send, and the new text to [onTextChange].
+ * [onTyped] as what to send, and the new text to [onTextChange]. [trailing]
+ * comes after Enter (the app button), the box narrowing to make room.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -48,6 +49,7 @@ fun TypingRow(
     onTyped: (TypingChange) -> Unit,
     onKey: (PictureKeyName) -> Unit,
     modifier: Modifier = Modifier,
+    trailing: @Composable () -> Unit = {},
 ) {
     val enter = {
         onKey(PictureKeyName.Enter)
@@ -104,5 +106,6 @@ fun TypingRow(
         FilledTonalIconButton(onClick = enter, modifier = Modifier.focusProperties { canFocus = false }) {
             Icon(painterResource(R.drawable.ic_keyboard_return), stringResource(R.string.picture_enter))
         }
+        trailing()
     }
 }

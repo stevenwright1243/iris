@@ -7,19 +7,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -144,13 +144,14 @@ private val GREY = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation
 
 /**
  * The app button: [app]'s icon, opening its menu ([onOpen]) if it has one;
- * greyed out, doing nothing, if not. [open] lights it while its menu shows.
+ * greyed out, doing nothing, if not. Just the icon, with no button behind
+ * it (the user's ask, 2026-12-08), right of the typing row's Enter.
  */
 @Composable
-fun RowScope.AppKey(
+fun AppKey(
     app: PictureFocusedApp,
-    open: Boolean,
     onOpen: (AppMenu) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val menu = appMenuFor(app.name)
     // The app's logo for one with a menu (the user's ask, 2026-12-04: Chrome's,
@@ -164,14 +165,18 @@ fun RowScope.AppKey(
             menu == null -> stringResource(R.string.app_button_none, app.name)
             else -> stringResource(R.string.app_button, app.name)
         }
-    val colors = if (open) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()
-    Button(
+    // A text button has no background; at least the typing row's buttons'
+    // touch size, and an app's name (when it has no icon) kept short.
+    TextButton(
         onClick = { menu?.let(onOpen) },
         enabled = menu != null,
-        colors = colors,
         shape = KEY_SHAPE,
-        contentPadding = PaddingValues(0.dp),
-        modifier = Modifier.weight(1f).height(KEY_HEIGHT).semantics { contentDescription = label },
+        contentPadding = PaddingValues(horizontal = 4.dp),
+        modifier =
+            modifier
+                .heightIn(min = 48.dp)
+                .widthIn(min = 48.dp, max = 96.dp)
+                .semantics { contentDescription = label },
     ) {
         val faded = if (menu == null) Modifier.alpha(0.5f) else Modifier
         if (icon != null) {

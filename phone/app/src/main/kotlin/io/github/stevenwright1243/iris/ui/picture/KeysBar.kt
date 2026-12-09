@@ -55,15 +55,13 @@ internal val KEY_HEIGHT = 44.dp
 private enum class Menu { FKeys, Shortcuts }
 
 /**
- * The keys bar. [modifiers] is each sticky modifier's state; [extra] are
- * more buttons for the top row, before the more keys button (the app button).
+ * The keys bar. [modifiers] is each sticky modifier's state.
  */
 @Composable
 fun KeysBar(
     modifiers: PictureModifiers,
     actions: KeysBarActions,
     modifier: Modifier = Modifier,
-    extra: List<@Composable RowScope.() -> Unit> = emptyList(),
 ) {
     // Whether the extended keys show (hidden each time the page opens), and
     // which of their menus is open, if any.
@@ -86,7 +84,6 @@ fun KeysBar(
             IconKey(MediaIcons.Mute, stringResource(R.string.media_mute)) {
                 actions.pressKey(PictureKeyName.VolumeMute)
             }
-            for (button in extra) button()
             Key(stringResource(R.string.key_more), lit = more, label = stringResource(R.string.more_keys)) {
                 more = !more
                 menu = null

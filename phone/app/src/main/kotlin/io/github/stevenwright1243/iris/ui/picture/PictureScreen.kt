@@ -415,6 +415,14 @@ fun PictureScreen(
                             onTyped = viewModel::typed,
                             onKey = viewModel::pressKey,
                             modifier = Modifier.padding(horizontal = 16.dp),
+                            // The app button (the menu of the app in focus),
+                            // after Enter (the user's ask, 2026-12-08).
+                            trailing = {
+                                AppKey(focusedApp, onOpen = { menu ->
+                                    panelOpen = false
+                                    appMenu = menu
+                                })
+                            },
                         )
                         ZoomPad(
                             view,
@@ -424,22 +432,7 @@ fun PictureScreen(
                             bounds = bounds,
                             onMiddle = viewModel::centreOrWhole,
                         )
-                        KeysBar(
-                            modifiers,
-                            viewModel,
-                            Modifier.padding(horizontal = 16.dp),
-                            extra =
-                                listOf(
-                                    {
-                                        // The app button, where VLC's button was:
-                                        // the menu of the app in focus.
-                                        AppKey(focusedApp, open = false) { menu ->
-                                            panelOpen = false
-                                            appMenu = menu
-                                        }
-                                    },
-                                ),
-                        )
+                        KeysBar(modifiers, viewModel, Modifier.padding(horizontal = 16.dp))
                     }
                 }
             }
