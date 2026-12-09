@@ -717,6 +717,17 @@ export const LG_MODES = {
 export type LgMode = keyof typeof LG_MODES;
 
 /**
+/**
+ * The zoom pad's mic button: the phone's mic on (the phone sends it on the
+ * picture's connection, and Windows' default mic becomes the virtual mic
+ * the helper plays it into) or off (Windows' devices from before come
+ * back). The helper's `senderStats` says when it's arriving (`mic`).
+ */
+export interface PictureMic {
+  type: 'mic';
+  on: boolean;
+}
+
  * The LG's size now in real pixels, to the viewer: when it joins and after
  * its resolution changes, so the zoom pad lights the button it's at.
  */
@@ -1279,8 +1290,10 @@ export type PictureInput =
  * What the PC app's encoder is doing, once a second while connected, for
  * the phone app's readout: the encoder's name, the size and rate sent, the
  * time to encode a frame, what's holding it back (WebRTC's
- * `qualityLimitationReason`: none, bandwidth, cpu or other), and whether
- * the sound goes in stereo (`none` without sound).
+ * `qualityLimitationReason`: none, bandwidth, cpu or other), whether
+ * the sound goes in stereo (`none` without sound), and whether the phone's
+ * mic is arriving and playing into the virtual mic (`mic`; only the
+ * picture helper says, so it's left out when Chromium sends).
  */
 export interface SenderStats {
   type: 'senderStats';
@@ -1301,6 +1314,7 @@ export type PictureToSender = PictureAnswer | PictureCandidate;
 export type PictureFromPhone =
   | PictureToSender
   | PictureInput
+  mic?: boolean;
   | PictureAppControl
   | PictureWatchFocusedApp;
 
@@ -1310,6 +1324,7 @@ export type PictureFromPc =
   | PictureCandidate
   | SenderStats
   | PictureLg
+  | PictureMic
   | QuadrantChoices
   | PictureFocusedWindow
   | PictureFocusedApp

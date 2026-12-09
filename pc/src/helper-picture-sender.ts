@@ -65,6 +65,7 @@ export const helperMessageIn = (line: string): FromHelper | undefined => {
       encodeMs: b.encodeMs as number,
       limitedBy: b.limitedBy,
       sound: b.sound,
+      ...(typeof b.mic === 'boolean' ? { mic: b.mic } : {}),
     };
   }
   return undefined;

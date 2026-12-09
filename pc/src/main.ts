@@ -10,6 +10,7 @@ import started from 'electron-squirrel-startup';
 import { dataFolder, prepareFolder } from './app-data';
 import type { SettingsWindowEvents } from './bridge';
 import { helperPictureSender } from './helper-picture-sender';
+import { powerShellScript, scriptPhoneMic } from './phone-mic';
 import { createIrisCore } from './iris-core';
 import { PICTURE_SWITCHES, realPictureSender } from './picture-sender';
 import { realWindowsPort } from './real-windows-port';
@@ -143,6 +144,14 @@ app.whenReady().then(() => {
         )
       : realPictureSender(windows.lgBounds),
     lgWhileViewing: { putBackMs: LG_PUT_BACK_MS },
+    // The zoom pad's mic button switches Windows to Steam's virtual mic,
+    // where the helper plays the phone's mic, by the Voice tools' script
+    // (in tools/, beside pc/).
+    phoneMic: scriptPhoneMic(
+      powerShellScript(
+        path.join(app.getAppPath(), '../tools/voice/voice-mic.ps1'),
+      ),
+    ),
   });
 
   // The settings window's calls, each on the IPC channel of its own name

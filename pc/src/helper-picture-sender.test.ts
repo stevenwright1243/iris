@@ -146,6 +146,14 @@ describe('a line from the helper', () => {
     expect(
       helperMessageIn('{"type":"senderStats","fps":"60"}'),
     ).toBeUndefined();
+    // Whether the phone's mic is arriving, only when the helper says.
+    expect(helperMessageIn(JSON.stringify({ ...STATS, mic: true }))).toEqual({
+      ...STATS,
+      mic: true,
+    });
+    expect(helperMessageIn(JSON.stringify({ ...STATS, mic: 'yes' }))).toEqual(
+      STATS,
+    );
     expect(helperMessageIn('not json')).toBeUndefined();
     expect(helperMessageIn('{"type":"candidate"}')).toBeUndefined();
   });

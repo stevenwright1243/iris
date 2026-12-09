@@ -203,6 +203,9 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
   if (type === 'lgResolution' && (mode === '4k' || mode === '5k2k')) {
     return { type, mode };
   }
+  if (type === 'mic' && typeof on === 'boolean') {
+    return { type, on };
+  }
   if (type === 'shortcut' && SHORTCUTS.includes(shortcut as ShortcutName)) {
     return { type, shortcut: shortcut as ShortcutName };
   }

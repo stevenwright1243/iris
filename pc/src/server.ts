@@ -35,6 +35,7 @@ import { pictureInputs } from './picture-input';
 import { appControls, type AppControlsOptions } from './quadrant-apps';
 import { watchFocusedApp } from './focused-app';
 import { nameOf } from './app-windows';
+import type { PhoneMic } from './phone-mic';
 import { videoLibrary } from './video-library';
 import { VLC } from './vlc';
 import type { PixelRect, TailnetDevice, WindowsPort } from './windows-port';
@@ -81,6 +82,11 @@ interface ServerOptions {
   videosFolder?: string;
   /** How often the app in focus is looked at (tests make it short). */
   focusEveryMs?: number;
+  /**
+   * Windows' devices for the phone's mic (phone-mic.ts); without it, the
+   * viewer's `mic` is ignored.
+   */
+  phoneMic?: PhoneMic;
 }
 
 /**
@@ -215,7 +221,23 @@ export const startServer = ({
   appOptions,
   videosFolder,
   focusEveryMs,
+  phoneMic,
 }: ServerOptions): RunningServer => {
+  // Whether Windows' devices are switched for the phone's mic. Switched
+  // back when the viewer goes and when the server closes; and when it
+  // starts, in case the PC app ended with them switched.
+  let micOn = false;
+  void phoneMic?.switchTo(false);
+  const switchMic = async (on: boolean, client?: WebSocket) => {
+    if (!phoneMic || on === micOn) {
+      return;
+    }
+    micOn = on;
+    const problem = await phoneMic.switchTo(on);
+    if (problem && client && viewer === client) {
+      toViewer({ type: 'notice', message: problem });
+    }
+  };
   // The caller at `address`, if it's the allowed phone. A lookup that fails
   // counts as no.
   const phoneAt = async (
@@ -490,6 +512,8 @@ export const startServer = ({
         void changeLg(message.mode);
       } else if (message.type === 'watchFocusedApp') {
         focusWatch.start();
+      } else if (message.type === 'mic') {
+        void switchMic(message.on, client);
       } else {
         input.take(message);
       }
@@ -500,6 +524,7 @@ export const startServer = ({
         picture.stop();
         input.stop();
         focusWatch.stop();
+        void switchMic(false);
         if (lgWhileViewing && !closed) {
           putBackTimer = setTimeout(
             () => void putLgBack(),
@@ -660,6 +685,7 @@ export const startServer = ({
       }
       input.stop();
       focusWatch.stop();
+      void switchMic(false);
       // The LG back as the user had it, straight away: the PC app quitting
       // doesn't wait for this, but Windows changes the mode before its
       // first wait.

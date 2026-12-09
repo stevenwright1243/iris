@@ -12,6 +12,17 @@
 #   voice-mic.ps1 -Restore   put back the devices from before, where the
 #                            Virtual Mic or the Pebble is still the default
 #
+# For Iris's own phone mic (.scratch/phone-mic: the phone's mic played into
+# Steam's virtual mic by the picture helper), the PC app runs:
+#
+#   voice-mic.ps1 -SwitchOn -VirtualMic 'Microphone (*Steam Streaming Microphone)'
+#                            switch now (no watching); Steam started, hidden,
+#                            if it isn't running; exit 2, saying why, if the
+#                            virtual mic isn't on this PC
+#   voice-mic.ps1 -Restore -VirtualMic '...'
+#                            as -Restore, but only while that mic is the
+#                            default (so it never undoes AudioRelay's Voice)
+#
 # The devices from before are kept in voice-devices.json in Iris's data
 # folder, so -Restore (run by voice.ps1 -Off after it stops the watcher) can
 # put them back; the file goes once they are.
@@ -32,11 +43,14 @@
 param(
     [switch]$Once,
     [switch]$Restore,
+    [switch]$SwitchOn,
+    # The virtual mic's name (a -like pattern); AudioRelay's unless given.
+    [string]$VirtualMic,
     [int]$IntervalSeconds = 2
 )
 $ErrorActionPreference = 'Stop'
 
-$VirtualMicName = 'Virtual Mic (Virtual Mic for AudioRelay)'
+$VirtualMicName = if ($VirtualMic) { $VirtualMic } else { 'Virtual Mic (Virtual Mic for AudioRelay)' }
 # Used when the mic from before isn't known (the script started with the
 # Virtual Mic already default) or is gone. A pattern: Windows puts a number
 # before the name ("Microphone (5- Arctis Nova Pro Wireless)", 2026-12-08).
@@ -214,7 +228,34 @@ function Switch-BackSpeaker {
 function Switch-On { Switch-ToVirtualMic; Switch-ToSpeaker }
 function Switch-Off { Switch-Back; Switch-BackSpeaker }
 
-if ($Restore) { Switch-Off; return }
+if ($Restore) {
+    if ($VirtualMic) {
+        $vm = Get-Endpoint $true $VirtualMicName
+        if (-not $vm -or [IrisAudio.Audio]::DefaultId($true, 0) -ne $vm.Id) {
+            Write-Line "The default mic isn't '$VirtualMicName': left the devices alone."
+            return
+        }
+    }
+    Switch-Off
+    return
+}
+if ($SwitchOn) {
+    if (-not (Get-Endpoint $true $VirtualMicName)) {
+        Write-Line "Steam's virtual mic isn't on this PC, so the phone's mic can't reach it. Steam installs it."
+        exit 2
+    }
+    # Steam's virtual mic passes sound only while Steam runs (Vibepollo's
+    # guide); started hidden, as at sign-in.
+    if ($VirtualMicName -like '*Steam*' -and -not (Get-Process steam -ErrorAction SilentlyContinue)) {
+        $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamExe
+        if ($steam -and (Test-Path $steam)) {
+            Start-Process -FilePath $steam -ArgumentList '-silent'
+            Write-Line 'Started Steam (its virtual mic needs it).'
+        }
+    }
+    Switch-On
+    return
+}
 if ($Once) {
     if (Test-RelayMicOn $false) { Switch-On } else { Switch-Off }
     return

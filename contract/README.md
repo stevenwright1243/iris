@@ -150,6 +150,16 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   panel), from the viewer, answered with notices (`picture-notice.json`,
   words for the user: "Starting Discord…", or why something couldn't be
   done). They go whether or not the picture shows. Each window move waits
+- **The phone's mic** (the zoom pad's mic button). The picture helper's
+  offer has a third stream, audio from the phone (`iris-mic`), which the
+  phone answers send-only from the start and sends on only while the mic
+  is on (its sender's track set or cleared, no new offer); the helper
+  plays it into Steam's virtual mic. `picture-mic.json` (from the viewer)
+  with `on` true makes that mic Windows' default (and the Pebble its
+  speakers); `false` puts the devices from before back, as do the viewer
+  leaving and the PC app starting or quitting. If Windows' mic can't be
+  switched, the viewer gets a notice saying why. `senderStats`' `mic` is
+  true while the mic is arriving and playing (only the helper says it).
   its turn among the clicks and keys; waiting for a started app's window
   doesn't.
   - `picture-quadrant-app.json`: a quadrant button (`topLeft`, `topRight`,
