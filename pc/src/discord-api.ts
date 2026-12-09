@@ -20,8 +20,10 @@
 // event; then commands (op 1) with a nonce, each answered with the same nonce
 // (`evt: "ERROR"` when it failed). Volumes go over it as the sound's
 // amplitude (0 to 200); Discord's menu shows a perceptual percent, so they're
-// converted both ways with Discord's own curve (the user's 99% is 94.4 there,
-// as Companion's issue #14 found).
+// converted both ways with the curve its menu uses. That isn't the 50 dB one
+// in Discord's perceptual library: read off the user's Discord (2026-12-09),
+// its 50% is 14.36 and its 56% 19.95 (the percent to the power 2.8), and its
+// 150% is 141.25 (100% to 200% adds up to 6 dB, as the library has it).
 import { randomUUID } from 'node:crypto';
 import net from 'node:net';
 import { readSaved, writeSaved } from './app-data';
@@ -88,14 +90,20 @@ export const framesIn = (bytes: Buffer) => {
   return { frames, rest: bytes.subarray(at) };
 };
 
-/** Discord's menu's percent (0 to 200) as the API's amplitude, by Discord's own curve. */
+// Up to 100%, the amplitude is the percent to this power; above, the boost.
+const CURVE_POWER = 2.8;
+const BOOST_DB = 6;
+
+/** Discord's menu's percent (0 to 200) as the API's amplitude, by its menu's curve. */
 export const amplitudeOf = (percent: number) => {
   if (percent <= 0) {
     return 0;
   }
-  const db =
-    percent > 100 ? (percent / 100 - 1) * 6 : (percent / 100) * 50 - 50;
-  return Math.min(200, 100 * 10 ** (db / 20));
+  const amplitude =
+    percent > 100
+      ? 100 * 10 ** (((percent / 100 - 1) * BOOST_DB) / 20)
+      : 100 * (percent / 100) ** CURVE_POWER;
+  return Math.min(200, amplitude);
 };
 
 /** The API's amplitude as the whole percent Discord's menu shows (0 to 200). */
@@ -103,8 +111,10 @@ export const percentOf = (amplitude: number) => {
   if (amplitude <= 0) {
     return 0;
   }
-  const db = 20 * Math.log10(amplitude / 100);
-  const percent = db > 0 ? (db / 6 + 1) * 100 : ((50 + db) / 50) * 100;
+  const percent =
+    amplitude > 100
+      ? ((20 * Math.log10(amplitude / 100)) / BOOST_DB + 1) * 100
+      : 100 * (amplitude / 100) ** (1 / CURVE_POWER);
   return Math.round(Math.min(200, Math.max(0, percent)));
 };
 

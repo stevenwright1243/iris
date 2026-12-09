@@ -34,9 +34,13 @@ describe('messages', () => {
 });
 
 describe("Discord's volume curve", () => {
-  it("matches Discord's menu: 100% is 100, 99% is 94.4, 200% the most", () => {
+  it("matches Discord's menu, as read off the user's Discord", () => {
     expect(amplitudeOf(100)).toBeCloseTo(100);
-    expect(amplitudeOf(99)).toBeCloseTo(94.4, 1);
+    expect(amplitudeOf(50)).toBeCloseTo(14.36, 2);
+    expect(amplitudeOf(150)).toBeCloseTo(141.25, 2);
+    expect(percentOf(19.95262336730957)).toBe(56);
+    expect(percentOf(14.358729362487793)).toBe(50);
+    expect(percentOf(141.25375366210938)).toBe(150);
     expect(amplitudeOf(0)).toBe(0);
     expect(amplitudeOf(200)).toBeLessThanOrEqual(200);
     expect(percentOf(100)).toBe(100);
