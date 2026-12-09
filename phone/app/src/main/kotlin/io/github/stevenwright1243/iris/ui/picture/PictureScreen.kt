@@ -10,6 +10,10 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -232,6 +237,18 @@ fun PictureScreen(
             // `theaterPlace`'s.
             val window = DpSize(maxWidth, maxHeight)
             val place = theaterPlace(window, shape, inTheater, shown = window.height * shown)
+            // In theater the picture glides to its place rather than jumping
+            // (the user's ask, 2026-12-09): when the app below slides over
+            // Iris, when the window's size changes, and between its own place
+            // (here as a place too: a third of the width and the gap down,
+            // the width wide) and the theater's. `animateDpAsState` follows
+            // its target a little behind, picking up from wherever it is when
+            // the target moves again. A spring with no bounce, about 0.4 s.
+            val target = place ?: TheaterPlace(DpSize(window.width, window.width / shape), window.width / 3 + PAGE_GAP)
+            val glide = spring<Dp>(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = Dp.VisibilityThreshold)
+            val top by animateDpAsState(target.top, glide, label = "theater top")
+            val width by animateDpAsState(target.size.width, glide, label = "theater width")
+            val height by animateDpAsState(target.size.height, glide, label = "theater height")
             if (inTheater) TheaterBackdrop(picture, Modifier.matchParentSize())
             PictureScaffold(
                 inTheater = inTheater,
@@ -249,12 +266,12 @@ fun PictureScreen(
                     // the screen's width tall (the user's ask, 2026-12-03: the
                     // picture's top exactly where Hermit Purple's is, which is
                     // where their mobile novels app shows its game), with the
-                    // quadrant row at its foot. None while floating; in theater
-                    // in a short window, the space above the picture's place
-                    // (less the column's spacing below it), none when that's
-                    // the window's top.
-                    if (place != null) {
-                        if (place.top > PAGE_GAP) Spacer(Modifier.height(place.top - PAGE_GAP))
+                    // quadrant row at its foot. None while floating; in theater,
+                    // the space above the picture's gliding place (less the
+                    // column's spacing below it), none when that's the window's
+                    // top.
+                    if (inTheater) {
+                        if (top > PAGE_GAP) Spacer(Modifier.height(top - PAGE_GAP))
                     } else if (!floating) {
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
                             val width = maxWidth
@@ -327,7 +344,7 @@ fun PictureScreen(
                         floats = theater,
                         shape = shape,
                         onShape = { shape = it },
-                        size = place?.size,
+                        size = if (inTheater) DpSize(width, height) else null,
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     )
                     if (floating) return@Column
