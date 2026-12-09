@@ -172,6 +172,9 @@ fun RowScope.PadSwitch(
     label: String,
     on: Boolean,
     enabled: Boolean = true,
+    // The dot under the icon: while on, unless told otherwise (the mic's
+    // shows only once the PC says it's coming through).
+    dot: Boolean = on,
     onChange: (Boolean) -> Unit,
 ) {
     FilledTonalIconToggleButton(
@@ -183,7 +186,7 @@ fun RowScope.PadSwitch(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(icon, label, Modifier.size(28.dp))
-            if (on) {
+            if (dot) {
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)

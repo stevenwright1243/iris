@@ -18,6 +18,14 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- The zoom pad's mic button (picture/PhoneMicService.kt): the phone's
+         mic sent to the PC, in call mode (setting the call's device takes
+         MODIFY_AUDIO_SETTINGS), by a foreground service of type microphone
+         so it goes on in picture-in-picture or with the screen off. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+
     <!-- To open the app that goes with a shortcut (AudioRelay for Voice) from
          its warning: Android shows an app only the apps it says it looks for.
          Any app with a start screen, since which one comes from the PC app. -->
@@ -56,6 +64,10 @@
             android:name=".watch.WarningWatchService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+        <service
+            android:name=".picture.PhoneMicService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
     </application>
 
 </manifest>

@@ -187,6 +187,7 @@ class PictureContractTest {
                 "picture-scroll.json" to PictureScroll(0.5, 0.5, -3),
                 "picture-drag.json" to PictureDrag(DragStage.Start, 0.25, 0.25),
                 "picture-lg-resolution.json" to PictureLgResolution(LgMode.FourK),
+                "picture-mic.json" to PictureMic(on = true),
                 "picture-shortcut.json" to PictureShortcut(ShortcutName.Copy),
                 "picture-focus-lg-front.json" to PictureFocusLgFront,
                 "picture-hover.json" to PictureHover(0.25, 0.75),

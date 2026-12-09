@@ -38,4 +38,31 @@ class PictureSdpTest {
         val once = withStereoSound(opusAnswer)
         assertEquals(once, withStereoSound(once))
     }
+
+    // The phone's mic: the same payload number, but sent by the phone.
+    private val micSection =
+        "\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n" +
+            "a=mid:2\r\n" +
+            "a=sendonly\r\n" +
+            "a=rtpmap:111 opus/48000/2\r\n" +
+            "a=fmtp:111 minptime=10;useinbandfec=1\r\n"
+
+    @Test
+    fun `leaves the mic the phone sends in mono`() {
+        val answer = opusAnswer.removeSuffix("\r\n") + micSection
+        val amended = withStereoSound(answer)
+        assertEquals(1, Regex("maxaveragebitrate").findAll(amended).count())
+        assert(amended.endsWith(micSection))
+    }
+
+    @Test
+    fun `finds the offer's stream for the mic`() {
+        val offer =
+            "v=0\r\n" +
+                "m=video 9 UDP/TLS/RTP/SAVPF 45\r\na=mid:0\r\na=sendonly\r\n" +
+                "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:1\r\na=sendonly\r\n" +
+                "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:Xk2\r\na=recvonly\r\n"
+        assertEquals("Xk2", micMid(offer))
+        assertEquals(null, micMid(offer.replace("a=recvonly", "a=sendonly")))
+    }
 }

@@ -1,11 +1,15 @@
 package io.github.stevenwright1243.iris.ui.picture
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -55,6 +60,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
@@ -67,6 +73,7 @@ import io.github.stevenwright1243.iris.data.QbittorrentAction
 import io.github.stevenwright1243.iris.data.View
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
 import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowserDialog
+import kotlinx.coroutines.launch
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
 import kotlin.math.abs
@@ -148,6 +155,28 @@ fun PictureScreen(
             snackbar.showSnackbar(it)
         }
     }
+    // The mic button: Android's mic permission asked the first time it's
+    // turned on; refused, it says why and stays off.
+    val micOn by viewModel.micOn.collectAsStateWithLifecycle()
+    val micArriving by viewModel.micArriving.collectAsStateWithLifecycle()
+    val micContext = LocalContext.current
+    val micRefused = stringResource(R.string.mic_refused)
+    val micScope = rememberCoroutineScope()
+    val askMic =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) viewModel.setMic(true) else micScope.launch { snackbar.showSnackbar(micRefused) }
+        }
+    val onMic = { on: Boolean ->
+        val allowed =
+            ContextCompat.checkSelfPermission(micContext, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        when {
+            !on -> viewModel.setMic(false)
+            allowed -> viewModel.setMic(true)
+            else -> askMic.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    val mic = MicButton(micOn, micArriving, onMic)
     WhileShowing()
     // Out of sight (screen off, the floating window closed), the call ends;
     // back in sight, it starts afresh. Floating counts as in sight.
@@ -428,7 +457,7 @@ fun PictureScreen(
                             view,
                             viewModel::chooseView,
                             Modifier.padding(horizontal = 16.dp),
-                            left = leftGrid(viewModel, dragMode, hoverMode, clickMode, scrollTaps, pageSwitch),
+                            left = leftGrid(viewModel, dragMode, hoverMode, clickMode, scrollTaps, pageSwitch, mic),
                             bounds = bounds,
                             onMiddle = viewModel::centreOrWhole,
                         )
@@ -592,9 +621,10 @@ private fun PictureView(
 
 // The zoom pad's left grid, by row, beside its zoom buttons (the middle
 // column): the LG's resolution and scroll up; hover mode, drag mode and
-// full screen; the shortcut switch the PC app puts on this page (Voice,
-// moved here from the shortcut grid by the user's choice, 2026-12-03, and
-// down a row for hover mode) and scroll down.
+// full screen; the mic button (the phone's mic to the PC, 2026-12-09, in
+// the place of the shortcut switch the PC app puts on this page: Voice,
+// AudioRelay's, moved beside it until the mic button has been tried) and
+// scroll down.
 // (Hermit Purple's mouse hold, middle left, is left out: it kept the cursor
 // off Apollo's virtual display, which Iris doesn't have. Its 4K and 5K2K
 // buttons are one, by the user's choice, 2026-12-03, to leave room.)
@@ -606,6 +636,7 @@ private fun leftGrid(
     clickMode: ClickMode,
     scrollTaps: ScrollTaps,
     pageSwitch: PageSwitch?,
+    mic: MicButton,
 ): List<PadRow> {
     val hoverLabel = stringResource(R.string.hover_mode)
     // Hover mode (the user's ask, 2026-12-03): taps move the PC's cursor
@@ -664,12 +695,31 @@ private fun leftGrid(
         pageSwitch?.let { switch ->
             { PadSwitch(ZoomPadIcons.Mic, switch.name, switch.on, switch.canTap) { viewModel.pageShortcut.tap() } }
         }
+    // Lit while on; its dot once the PC says the mic is coming through.
+    val micLabel =
+        stringResource(
+            when {
+                !mic.on -> R.string.mic_off
+                mic.arriving -> R.string.mic_on
+                else -> R.string.mic_starting
+            },
+        )
+    val micButton: @Composable RowScope.() -> Unit = {
+        PadSwitch(ZoomPadIcons.Mic, micLabel, mic.on, dot = mic.arriving, onChange = mic.onChange)
+    }
     return listOf(
         listOf(rightClick, null, scrollUp),
         listOf(hover, drag, fill),
-        listOf(shortcutSwitch, null, scrollDown),
+        listOf(micButton, shortcutSwitch, scrollDown),
     )
 }
+
+/** The zoom pad's mic button: [on] (asked for), [arriving] (the PC says it's coming through). */
+class MicButton(
+    val on: Boolean,
+    val arriving: Boolean,
+    val onChange: (Boolean) -> Unit,
+)
 
 // What's happening, over the picture, while it isn't showing.
 @Composable

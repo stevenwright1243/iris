@@ -405,6 +405,17 @@ data class PictureLgResolution(
 ) : PictureFromPhone
 
 /**
+ * The zoom pad's mic button: the phone's mic [on] (sent on the picture's
+ * connection; the PC app makes the virtual mic the helper plays it into
+ * Windows' default) or off (Windows' devices from before come back).
+ */
+@Serializable
+@SerialName("mic")
+data class PictureMic(
+    val on: Boolean,
+) : PictureFromPhone
+
+/**
  * The LG's size now, from the PC app: when the picture opens and after its
  * resolution changes.
  */
@@ -435,8 +446,10 @@ data class PictureKey(
 /**
  * What the PC app's encoder is doing, once a second while connected, for the
  * readout: its name, the size and rate sent, the time to encode a frame,
- * what's holding it back (`none`, `bandwidth`, `cpu` or `other`), and
- * whether the sound goes in stereo (`stereo`, `mono` or `none`).
+ * what's holding it back (`none`, `bandwidth`, `cpu` or `other`), whether
+ * the sound goes in stereo (`stereo`, `mono` or `none`), and whether the
+ * phone's mic is arriving and playing into the virtual mic ([mic]; only the
+ * picture helper says).
  */
 @Serializable
 @SerialName("senderStats")
@@ -449,6 +462,7 @@ data class SenderStats(
     val encodeMs: Double = 0.0,
     val limitedBy: String = "",
     val sound: String = "",
+    val mic: Boolean = false,
 ) : PictureFromPc
 
 /** The LG's four quarters, each of which can have an app; [right] and [bottom] say which. */

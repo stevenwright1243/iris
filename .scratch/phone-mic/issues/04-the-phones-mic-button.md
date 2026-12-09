@@ -2,14 +2,16 @@
 
 **What to build:** the zoom pad's mic button turns the phone's mic on and off over the picture's connection, in call mode. Parent spec: [spec.md](../spec.md).
 
-**Status:** ready-for-agent
+**Status:** built (phone app 0.68.0, 2026-12-09), not tried on the phone
 
 **Blocked by:** 03
 
-- [ ] The answer takes the PC's `iris-mic` stream as send-only with no track; on, the sender gets the mic's track; off, none (no new offer either way).
-- [ ] `RECORD_AUDIO` asked on the first tap, with a line saying why; refused, the button says so.
-- [ ] A foreground service of type `microphone` (with `FOREGROUND_SERVICE_MICROPHONE`), started from the tap while the page shows, stopped on off and when the picture ends; theater and picture-in-picture keep it.
-- [ ] Call mode while on: `MODE_IN_COMMUNICATION`, the loudspeaker as the communication device (not the earpiece), back to normal on off. The audio source `VOICE_COMMUNICATION` with echo cancelling.
-- [ ] The button lit only when the PC says the mic is arriving; a word under it otherwise (starting, no Steam, refused).
+- [x] The answer takes the PC's `iris-mic` stream (`micMid`: the offer's one receive-only audio section) as send-only with no track; on, the sender gets a mic track (`createAudioSource`: the audio device module's `VOICE_COMMUNICATION` with Android's echo cancelling where there is one); off, none; no new offer either way. The stereo edit of the answer leaves the mic's section alone (mono at WebRTC's usual rate).
+- [x] `RECORD_AUDIO` asked on the first tap; refused, a snackbar says why and the button stays off.
+- [x] `PhoneMicService`, a foreground service of type `microphone` (`FOREGROUND_SERVICE_MICROPHONE`), started from the tap (the view model follows the session's `micOn`), stopped on off and when the picture's run ends; Android refusing it turns the button back off.
+- [x] Call mode while the service runs: `MODE_IN_COMMUNICATION`, the loudspeaker as the call's device when it would be the earpiece (a headset stays), back to normal after.
+- [x] Lit while on; its dot (and its label, "starting" / "on") only once `senderStats.mic` says it's arriving.
+- [x] While the mic is on, going out of sight (screen off, another app) keeps the call; turning the mic off then ends it. A new opening asks for the mic again first.
+- [x] AudioRelay's Voice switch moved beside it (the pad's empty middle cell) until 05.
 - [ ] Echo tried by the user: Discord's voices played on the phone mustn't come back through the mic. If they do, the PC's sound played as a call too while on (a second audio device module), noted here.
-- [ ] `./gradlew lintDebug`, `ktlintCheck`, `testDebugUnitTest`; the APK sent to the phone.
+- [x] `./gradlew lintDebug`, `ktlintCheck`, `testDebugUnitTest`; the APK sent to the phone.

@@ -346,4 +346,11 @@
     </plurals>
     <string name="keys_lg_only">LG only</string>
     <string name="keys_all_windows">All its windows</string>
+    <!-- The zoom pad's mic button: the phone's mic sent to the PC (PhoneMicService). -->
+    <string name="mic_off">Mic to the PC: off</string>
+    <string name="mic_starting">Mic to the PC: starting</string>
+    <string name="mic_on">Mic to the PC: on</string>
+    <string name="mic_refused">Iris needs the mic permission to send your mic to the PC.</string>
+    <string name="mic_channel">Mic to the PC</string>
+    <string name="mic_notification">Your mic is going to the PC</string>
 </resources>

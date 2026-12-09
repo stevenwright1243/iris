@@ -7,7 +7,9 @@ import io.github.stevenwright1243.iris.data.PictureCalls
 import io.github.stevenwright1243.iris.data.PictureCandidate
 import io.github.stevenwright1243.iris.data.StatsEntry
 import io.github.stevenwright1243.iris.data.View
+import io.github.stevenwright1243.iris.data.micMid
 import kotlinx.coroutines.suspendCancellableCoroutine
+import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
 import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoEncoderFactory
@@ -90,6 +92,19 @@ class WebRtcPicture(
 
     override fun newCall(onCandidate: (PictureCandidate) -> Unit): PictureCall =
         WebRtcCall(factory, sink, onCandidate) { decoderMode }
+
+    private val appContext = context.applicationContext
+
+    /**
+     * While the mic button is on: the mic's foreground service and call mode
+     * (PhoneMicService). Turned on only from the button's tap, while Iris
+     * is on screen. False if Android refused to start it (no mic
+     * permission, or Iris not on screen).
+     */
+    fun micService(on: Boolean): Boolean =
+        runCatching {
+            if (on) PhoneMicService.start(appContext) else PhoneMicService.stop(appContext)
+        }.isSuccess
 }
 
 /**
@@ -144,9 +159,9 @@ class PictureSink : VideoSink {
     }
 }
 
-/** One call: the PC's picture and sound coming in, nothing going out. */
+/** One call: the PC's picture and sound coming in, and the phone's mic going out while it's on. */
 private class WebRtcCall(
-    factory: PeerConnectionFactory,
+    private val factory: PeerConnectionFactory,
     private val sink: PictureSink,
     private val onCandidate: (PictureCandidate) -> Unit,
     private val mode: () -> String,
@@ -163,6 +178,13 @@ private class WebRtcCall(
 
     @Volatile
     private var closed = false
+
+    // The PC's stream for the phone's mic (none in an offer without one),
+    // and the mic's track and its source while the mic is on.
+    @Volatile
+    private var micStream: RtpTransceiver? = null
+    private var micTrack: AudioTrack? = null
+    private var micSource: AudioSource? = null
 
     private val connection: PeerConnection
 
@@ -184,6 +206,15 @@ private class WebRtcCall(
         setDescription { observer ->
             connection.setRemoteDescription(observer, SessionDescription(SessionDescription.Type.OFFER, offerSdp))
         }
+        // The mic's stream answered send-only from the start, with no track:
+        // nothing goes until `setMic`, and turning it on or off needs no new
+        // offer.
+        micStream =
+            micMid(offerSdp)?.let { mid ->
+                connection.transceivers.firstOrNull { it.mid == mid }?.apply {
+                    direction = RtpTransceiver.RtpTransceiverDirection.SEND_ONLY
+                }
+            }
         return suspendCancellableCoroutine { continuation ->
             connection.createAnswer(
                 object : SdpCallbacks() {
@@ -229,6 +260,30 @@ private class WebRtcCall(
         sound?.setEnabled(on)
     }
 
+    // WebRTC records the mic only while a track is on the sender: Android's
+    // mic indicator shows only while it's on.
+    @Synchronized
+    override fun setMic(on: Boolean) {
+        val stream = micStream ?: return
+        if (closed || on == (micTrack != null)) return
+        if (on) {
+            // The audio device module's mic: VOICE_COMMUNICATION, with
+            // Android's echo cancelling and noise suppression where the
+            // phone has them, WebRTC's own otherwise.
+            val source = factory.createAudioSource(MediaConstraints())
+            val track = factory.createAudioTrack("iris-mic", source)
+            stream.sender.setTrack(track, false)
+            micSource = source
+            micTrack = track
+        } else {
+            stream.sender.setTrack(null, false)
+            micTrack?.dispose()
+            micSource?.dispose()
+            micTrack = null
+            micSource = null
+        }
+    }
+
     override suspend fun stats(): List<StatsEntry> =
         if (closed) {
             emptyList()
@@ -242,11 +297,17 @@ private class WebRtcCall(
             }
         }
 
+    @Synchronized
     override fun close() {
         if (closed) return
         closed = true
         picture?.removeSink(sink)
         connection.dispose()
+        // After the call, which held the track on its sender.
+        micTrack?.dispose()
+        micSource?.dispose()
+        micTrack = null
+        micSource = null
     }
 
     // What WebRTC says about the call. Only new addresses and incoming

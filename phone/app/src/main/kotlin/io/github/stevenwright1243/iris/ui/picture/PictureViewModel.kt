@@ -87,6 +87,23 @@ class PictureViewModel private constructor(
 
     fun setSoundOn(on: Boolean) = session.setSoundOn(on)
 
+    // The zoom pad's mic button (.scratch/phone-mic): on, the phone's mic
+    // goes to the PC, which makes it Windows' mic; lit by `micArriving`
+    // once the PC says it's coming through.
+    val micOn = session.micOn
+    val micArriving = session.micArriving
+
+    fun setMic(on: Boolean) = session.setMic(on)
+
+    init {
+        // The mic's service and call mode follow the button (started from
+        // its tap, while the page shows, as Android requires).
+        // Refused by Android, the button goes back off.
+        viewModelScope.launch {
+            session.micOn.collect { on -> if (!picture.micService(on) && on) session.setMic(false) }
+        }
+    }
+
     fun showHere() = session.showHere()
 
     // What a tap or long press does (the rest of PictureTouchActions is the

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -81,6 +82,13 @@ interface PictureCall {
     fun addCandidate(candidate: PictureCandidate)
 
     fun setSoundOn(on: Boolean)
+
+    /**
+     * Sends the phone's mic to the PC ([on]), or stops ([on] false), on the
+     * stream the PC's offer has for it, with no new offer. Nothing in a
+     * call whose offer has none.
+     */
+    fun setMic(on: Boolean) {}
 
     /** The call's stats now (WebRTC's report). */
     suspend fun stats(): List<StatsEntry>
@@ -154,6 +162,28 @@ class PictureSession(
 
     /** The zoom pad's resolution buttons: the LG to [mode]; the picture then starts afresh. */
     fun setLgResolution(mode: LgMode) = sendInput(PictureLgResolution(mode))
+
+    // The zoom pad's mic button: whether it's on, and whether the PC says
+    // the mic is arriving (its `senderStats`).
+    private val mutableMicOn = MutableStateFlow(false)
+    val micOn: StateFlow<Boolean> = mutableMicOn.asStateFlow()
+    private val mutableMicArriving = MutableStateFlow(false)
+    val micArriving: StateFlow<Boolean> = mutableMicArriving.asStateFlow()
+
+    /**
+     * The mic button: the phone's mic sent to the PC on the picture's call,
+     * and the PC told to make it Windows' mic ([on]), or both stopped.
+     * Turned off by itself when the picture's run ends.
+     */
+    fun setMic(on: Boolean) {
+        if (on == mutableMicOn.value) return
+        mutableMicOn.value = on
+        if (!on) mutableMicArriving.value = false
+        call?.setMic(on)
+        sendControl(PictureMic(on))
+        // Kept going only for the mic while out of sight (`pause`).
+        if (!on && !seen.value) connection?.cancel()
+    }
 
     // The quadrants' apps and the programs open on the PC, as the PC app
     // last said (null until asked).
@@ -354,8 +384,9 @@ class PictureSession(
             try {
                 while (isActive) {
                     mutableState.value = PictureState.Connecting
-                    // Paused (out of sight): nothing until it's seen again.
-                    seen.first { it }
+                    // Paused (out of sight): nothing until it's seen again,
+                    // or while the mic is on.
+                    combine(seen, mutableMicOn) { inSight, mic -> inSight || mic }.first { it }
                     val ending = follow(host)
                     endCall()
                     when (ending) {
@@ -375,6 +406,8 @@ class PictureSession(
                 }
             } finally {
                 endCall()
+                // The PC app puts Windows' devices back as the viewer goes.
+                mutableMicOn.value = false
             }
         }
 
@@ -392,6 +425,9 @@ class PictureSession(
         // And the quadrants' apps, so File Explorer's quadrant button goes
         // to its own view from the first tap.
         out.trySend(encodePictureFromPhone(PictureAskQuadrantChoices))
+        // The PC app switched Windows' mic back when the last opening
+        // ended: on again, if the button is.
+        if (mutableMicOn.value) out.trySend(encodePictureFromPhone(PictureMic(true)))
         return try {
             val code =
                 supervisorScope {
@@ -428,6 +464,7 @@ class PictureSession(
 
             is SenderStats -> {
                 senderStats = message
+                mutableMicArriving.value = mutableMicOn.value && message.mic
             }
 
             is PictureLg -> {
@@ -529,6 +566,7 @@ class PictureSession(
         fresh.setSoundOn(mutableSoundOn.value)
         val sdp = withStereoSound(fresh.answer(offer.sdp))
         fresh.useAnswer(sdp)
+        fresh.setMic(mutableMicOn.value)
         out.send(encodePictureFromPhone(PictureAnswer(sdp)))
         mutableState.value = PictureState.Showing()
     }
@@ -537,6 +575,7 @@ class PictureSession(
         call?.close()
         call = null
         senderStats = null
+        mutableMicArriving.value = false
     }
 
     // Once a second while a call is showing: its readout, from this
@@ -748,11 +787,12 @@ class PictureSession(
     /**
      * Out of sight (the screen off, the floating picture closed, another
      * app over it): the call ends, so the PC app stops capturing and the
-     * sound stops, until [resume].
+     * sound stops, until [resume]. Not while the mic is on: the call goes
+     * on (the phone locked mid-talk), and ends when the mic goes off.
      */
     fun pause() {
         seen.value = false
-        connection?.cancel()
+        if (!mutableMicOn.value) connection?.cancel()
     }
 
     /** In sight again: the picture starts afresh. */

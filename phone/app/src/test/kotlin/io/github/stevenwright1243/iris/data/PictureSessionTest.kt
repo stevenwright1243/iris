@@ -91,6 +91,12 @@ class PictureSessionTest {
             soundOn = on
         }
 
+        var mic: Boolean? = null
+
+        override fun setMic(on: Boolean) {
+            mic = on
+        }
+
         override suspend fun stats() = samples.removeFirstOrNull() ?: emptyList()
 
         override fun close() {
@@ -486,6 +492,60 @@ class PictureSessionTest {
             session.resume()
             runCurrent()
             assertEquals(2, transport.connections.size)
+        }
+
+    @Test
+    fun `the mic button sends the mic and has the PC switch to it, lit once it arrives`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            connection.toPhone.send(offerText)
+            runCurrent()
+            assertEquals(false, calls.single().mic)
+            session.setMic(true)
+            runCurrent()
+            assertEquals(true, calls.single().mic)
+            assertEquals(example("picture-mic.json"), connection.sentMessages.last())
+            assertEquals(false, session.micArriving.value)
+            connection.toPhone.send("""{"type":"senderStats","mic":true}""")
+            runCurrent()
+            assertEquals(true, session.micArriving.value)
+            session.setMic(false)
+            runCurrent()
+            assertEquals(false, calls.single().mic)
+            assertEquals(false, session.micArriving.value)
+            assertEquals("""{"type":"mic","on":false}""".asJson(), connection.sentMessages.last())
+        }
+
+    @Test
+    fun `keeps the call for the mic while out of sight, and asks for it again on a new opening`() =
+        runTest {
+            val session = session()
+            transport.connections
+                .single()
+                .toPhone
+                .send(offerText)
+            runCurrent()
+            session.setMic(true)
+            session.pause()
+            runCurrent()
+            assertEquals(false, calls.single().closed)
+            // The PC lost meanwhile: tried again, out of sight, mic asked for first.
+            transport.connections
+                .single()
+                .end
+                .complete(null)
+            advanceTimeBy(1_500)
+            runCurrent()
+            val again = transport.connections[1]
+            assertEquals(example("picture-mic.json"), again.sentMessages.first())
+            again.toPhone.send(offerText)
+            runCurrent()
+            assertEquals(true, calls.last().mic)
+            // Mic off while out of sight: the call ends.
+            session.setMic(false)
+            runCurrent()
+            assertEquals(true, calls.last().closed)
         }
 
     @Test
