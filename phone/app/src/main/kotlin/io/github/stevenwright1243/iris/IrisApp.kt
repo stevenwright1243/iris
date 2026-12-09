@@ -4,12 +4,14 @@ import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import io.github.stevenwright1243.iris.data.AndroidWebPageOpener
+import io.github.stevenwright1243.iris.data.DataStoreDiagnosticsSettingStore
 import io.github.stevenwright1243.iris.data.DataStoreFoldStore
 import io.github.stevenwright1243.iris.data.DataStorePcAddressStore
 import io.github.stevenwright1243.iris.data.DataStoreShortcutOrderStore
 import io.github.stevenwright1243.iris.data.DataStoreThreadDismissStore
 import io.github.stevenwright1243.iris.data.DataStoreThreadNoticeStore
 import io.github.stevenwright1243.iris.data.DataStoreWarningSettingStore
+import io.github.stevenwright1243.iris.data.DiagnosticsSettingStore
 import io.github.stevenwright1243.iris.data.FoldStore
 import io.github.stevenwright1243.iris.data.KtorPcTransport
 import io.github.stevenwright1243.iris.data.PcAddressStore
@@ -21,6 +23,7 @@ import io.github.stevenwright1243.iris.data.ThreadDismissStore
 import io.github.stevenwright1243.iris.data.ThreadNoticeStore
 import io.github.stevenwright1243.iris.data.WarningSettingStore
 import io.github.stevenwright1243.iris.data.WebPageOpener
+import io.github.stevenwright1243.iris.data.sendPhoneLog
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
 import io.github.stevenwright1243.iris.watch.AndroidWarningWatch
 import io.github.stevenwright1243.iris.watch.WarningWatch
@@ -51,6 +54,15 @@ class IrisApp : Application() {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val warningWatch: WarningWatch by lazy { AndroidWarningWatch(this, warningSetting, appScope) }
     val threadNotices: ThreadNoticeStore by lazy { DataStoreThreadNoticeStore(this) }
+
+    // The phone's diagnostics (data/PhoneLog.kt), sent to the PC while the
+    // user's switch in Settings is on.
+    val diagnosticsSetting: DiagnosticsSettingStore by lazy { DataStoreDiagnosticsSettingStore(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        appScope.launch { sendPhoneLog(diagnosticsSetting.enabled, pcAddressStore.address, KtorPcTransport()) }
+    }
 
     /**
      * Keeps which thread news has been told, for the background watch's

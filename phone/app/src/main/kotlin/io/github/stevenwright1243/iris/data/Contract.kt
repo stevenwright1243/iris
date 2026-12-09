@@ -551,3 +551,26 @@ data class RemoveProjectCommand(
 
 /** Writes a command as the PC app reads it. */
 fun encodePcCommand(command: PcCommand): String = json.encodeToString(PcCommand.serializer(), command)
+
+/**
+ * What the phone app saw, for the agent working on it (`POST /phone-log`,
+ * PhoneLog.kt): the PC app adds each line to phone-log.txt. [at] is when
+ * (ISO 8601, UTC), [tag] which part of the app.
+ */
+@Serializable
+data class PhoneLogMessage(
+    // Always "phoneLog": a plain field, as this message has no sealed parent
+    // to write it.
+    val type: String,
+    val lines: List<PhoneLogLine>,
+)
+
+@Serializable
+data class PhoneLogLine(
+    val at: String,
+    val tag: String,
+    val text: String,
+)
+
+fun encodePhoneLog(lines: List<PhoneLogLine>): String =
+    json.encodeToString(PhoneLogMessage.serializer(), PhoneLogMessage("phoneLog", lines))

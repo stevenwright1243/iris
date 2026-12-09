@@ -2,12 +2,15 @@ package io.github.stevenwright1243.iris.ui.picture
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalView
+import io.github.stevenwright1243.iris.data.PhoneLog
 import io.github.stevenwright1243.iris.picture.ScreenBox
 import io.github.stevenwright1243.iris.picture.ScreenWindows
 import io.github.stevenwright1243.iris.picture.shownHeight
+import kotlin.math.roundToInt
 
 // Never less than this: a picture shrunk to nothing helps nobody.
 private const val LEAST_SHOWN = 0.25f
@@ -37,5 +40,16 @@ fun rememberWindowShown(enabled: Boolean): Float {
     val at = IntArray(2)
     view.getLocationOnScreen(at)
     val box = ScreenBox(at[0], at[1], at[0] + view.width, at[1] + view.height)
-    return (shownHeight(box, windows).toFloat() / view.height).coerceIn(LEAST_SHOWN, 1f)
+    val shown = (shownHeight(box, windows).toFloat() / view.height).coerceIn(LEAST_SHOWN, 1f)
+    // To the phone log (while diagnostics are on): the page's place, each
+    // window seen (I for Iris's, w for another's; layer, top to bottom, in
+    // screen pixels) and the share in sight, each time any of it changes.
+    val seenText =
+        windows.joinToString(" ") {
+            (if (it.mine) "I" else "w") +
+                "${it.layer}:${it.box.top}-${it.box.bottom}"
+        }
+    val summary = "page ${box.top}-${box.bottom} · seen $seenText · in sight ${(shown * 100).roundToInt()}%"
+    LaunchedEffect(summary) { PhoneLog.say("cover", summary) }
+    return shown
 }

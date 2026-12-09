@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,10 +52,12 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.irisApp
 import io.github.stevenwright1243.iris.picture.CoverWatchService
 import io.github.stevenwright1243.iris.picture.ScreenWindows
 import io.github.stevenwright1243.iris.ui.folderbrowser.BrowseButton
 import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowserDialog
+import kotlinx.coroutines.launch
 
 // The Settings screen: the PC's Tailscale name and how this phone notifies,
 // kept on the phone; and the PC app's thread watch and project folders,
@@ -115,6 +118,11 @@ fun SettingsScreen(
     // Whether Iris's accessibility service is on (switched in Android's
     // settings, so it's looked at again on coming back here).
     val coverWatchOn by ScreenWindows.on.collectAsStateWithLifecycle()
+    // Whether the phone's diagnostics go to the PC (data/PhoneLog.kt): kept
+    // on the phone, saved straight from here.
+    val diagnostics = irisApp().diagnosticsSetting
+    val diagnosticsOn by diagnostics.enabled.collectAsStateWithLifecycle(initialValue = false)
+    val scope = rememberCoroutineScope()
     val threadsRefusedText = stringResource(R.string.thread_notifications_refused)
     val turnThreadsOnIfAllowed = {
         if (NotificationManagerCompat.from(context).areNotificationsEnabled()) {
@@ -160,6 +168,8 @@ fun SettingsScreen(
         onThreadsSilentChange = viewModel::setThreadsSilent,
         coverWatchOn = coverWatchOn,
         onOpenCoverWatch = { openCoverWatchSettings(context) },
+        diagnosticsOn = diagnosticsOn,
+        onDiagnosticsChange = { on -> scope.launch { diagnostics.save(on) } },
     )
 }
 
@@ -212,6 +222,8 @@ internal fun SettingsScreen(
     onThreadsSilentChange: (Boolean) -> Unit = {},
     coverWatchOn: Boolean = false,
     onOpenCoverWatch: () -> Unit = {},
+    diagnosticsOn: Boolean = false,
+    onDiagnosticsChange: (Boolean) -> Unit = {},
 ) {
     // What's typed; it starts as the saved address once that's been read.
     // `rememberSaveable` keeps it through a rotation.
@@ -253,6 +265,11 @@ internal fun SettingsScreen(
             Warnings(warnInNotification, onWarnChange)
             Threads(threadWatch, onThreadWatchChange, threadsSilent, onThreadsSilentChange)
             SplitScreen(coverWatchOn, onOpenCoverWatch)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingHeading(stringResource(R.string.diagnostics_heading))
+                SwitchRow(stringResource(R.string.send_diagnostics), diagnosticsOn, onDiagnosticsChange)
+                Text(stringResource(R.string.send_diagnostics_help), style = MaterialTheme.typography.bodySmall)
+            }
             ProjectFolders(projectFolders, onAddProjectFolder, onRemoveProjectFolder, onBrowse)
             if (version != null) {
                 Text(

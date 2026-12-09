@@ -113,6 +113,10 @@ written by its PC app.
   Safe to delete.
 - \`logs\\shortcut-<shortcut id>.log\`: what a shortcut's command printed the
   last time it was tapped. Safe to delete.
+- \`phone-log.txt\`: what the phone app saw, one line each (when, a tag, the
+  text), sent while the phone's "Send diagnostics to the PC" is on, for
+  finding out why something on the phone didn't work. At 1 MB it's moved to
+  \`phone-log.old.txt\` (replacing the last). Safe to delete.
 
 To move Iris to another PC, copy this folder with the PC app closed.
 `;

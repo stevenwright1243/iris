@@ -477,6 +477,17 @@ export type Command =
   | ReorderProjectsCommand
   | RemoveProjectCommand;
 
+/**
+ * What the phone app sees, for the agent working on it (`POST /phone-log`,
+ * while the phone's "Send diagnostics to the PC" is on): lines the PC app
+ * adds to phone-log.txt in its data folder. [at] is when the phone saw it
+ * (ISO 8601), [tag] what part of the app it's from.
+ */
+export interface PhoneLog {
+  type: 'phoneLog';
+  lines: { at: string; tag: string; text: string }[];
+}
+
 /** An error, with a code for the phone app and words for the user. */
 export interface ErrorMessage {
   type: 'error';

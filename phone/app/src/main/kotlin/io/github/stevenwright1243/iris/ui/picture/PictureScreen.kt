@@ -71,6 +71,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.LgMode
 import io.github.stevenwright1243.iris.data.MouseButton
+import io.github.stevenwright1243.iris.data.PhoneLog
 import io.github.stevenwright1243.iris.data.PictureKeyName
 import io.github.stevenwright1243.iris.data.PictureState
 import io.github.stevenwright1243.iris.data.PictureTouchActions
@@ -82,6 +83,7 @@ import kotlinx.coroutines.launch
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * The picture page: the PC's picture (the part of the LG in view) and
@@ -249,6 +251,17 @@ fun PictureScreen(
             val top by animateDpAsState(target.top, glide, label = "theater top")
             val width by animateDpAsState(target.size.width, glide, label = "theater width")
             val height by animateDpAsState(target.size.height, glide, label = "theater height")
+            // To the phone log (while diagnostics are on): theater's window
+            // and where the picture is going, each time either changes.
+            if (inTheater) {
+                val placeText =
+                    "window ${window.width.value.roundToInt()}x${window.height.value.roundToInt()} dp · " +
+                        "in sight ${(shown * 100).roundToInt()}% · " +
+                        (if (place == null) "own place" else "theater place") +
+                        " top ${target.top.value.roundToInt()} dp, " +
+                        "${target.size.width.value.roundToInt()}x${target.size.height.value.roundToInt()} dp"
+                LaunchedEffect(placeText) { PhoneLog.say("theater", placeText) }
+            }
             if (inTheater) TheaterBackdrop(picture, Modifier.matchParentSize())
             PictureScaffold(
                 inTheater = inTheater,

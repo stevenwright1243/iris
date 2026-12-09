@@ -1,0 +1,15 @@
+{
+  "type": "phoneLog",
+  "lines": [
+    {
+      "at": "2026-12-09T12:06:41.250Z",
+      "tag": "cover",
+      "text": "page 0-1203 · seen I0:0-1203 w1:720-2340 · in sight 60%"
+    },
+    {
+      "at": "2026-12-09T12:06:41.420Z",
+      "tag": "theater",
+      "text": "window 384x428 dp · place top 20 dp, 384x216 dp"
+    }
+  ]
+}

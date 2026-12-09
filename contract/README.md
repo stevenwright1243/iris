@@ -57,6 +57,11 @@ never send an `Origin`.
   (T3 Code wouldn't settle the thread, or couldn't be asked; its own words
   when it said why). Stop answers at once
   with the project stopping; it shows stopped once it's gone.
+- `POST /phone-log`: the phone app's diagnostics (`phone-log.json`), sent
+  only while its Settings' "Send diagnostics to the PC" is on, a second's
+  lines at a time; JSON only, as commands are. The PC app adds each line to
+  `phone-log.txt` in its data folder and answers 204, or 400 `badRequest`
+  for anything else.
 
 ## The picture: `/picture`
 

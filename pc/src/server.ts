@@ -36,6 +36,7 @@ import { appControls, type AppControlsOptions } from './quadrant-apps';
 import { watchFocusedApp } from './focused-app';
 import { nameOf } from './app-windows';
 import type { PhoneMic } from './phone-mic';
+import { appendPhoneLog, phoneLogIn } from './phone-log';
 import { videoLibrary } from './video-library';
 import { VLC } from './vlc';
 import type { PixelRect, TailnetDevice, WindowsPort } from './windows-port';
@@ -87,6 +88,11 @@ interface ServerOptions {
    * viewer's `mic` is ignored.
    */
   phoneMic?: PhoneMic;
+  /**
+   * Where the phone's diagnostics go (`POST /phone-log`, phone-log.ts);
+   * without it, they're read and dropped.
+   */
+  phoneLogFile?: string;
 }
 
 /**
@@ -222,6 +228,7 @@ export const startServer = ({
   videosFolder,
   focusEveryMs,
   phoneMic,
+  phoneLogFile,
 }: ServerOptions): RunningServer => {
   // Whether Windows' devices are switched for the phone's mic. Switched
   // back when the viewer goes and when the server closes; and when it
@@ -294,6 +301,20 @@ export const startServer = ({
       } else {
         sendJson(response, STATUS[reply.error.code], reply.error);
       }
+    } else if (request.method === 'POST' && request.url === '/phone-log') {
+      // The phone's diagnostics: written down, answered with nothing (204).
+      // JSON only, as with commands.
+      const body = await readJson(request);
+      const lines = saysJson(request) ? phoneLogIn(body) : undefined;
+      if (!lines) {
+        sendJson(response, STATUS.badRequest, BAD_REQUEST);
+        return;
+      }
+      if (phoneLogFile) {
+        appendPhoneLog(phoneLogFile, lines);
+      }
+      response.writeHead(204);
+      response.end();
     } else {
       sendJson(response, 404, NOT_FOUND);
     }

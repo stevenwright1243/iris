@@ -63,7 +63,18 @@ class KtorPcTransport(
             install(WebSockets)
         },
 ) : PcTransport,
-    PictureTransport {
+    PictureTransport,
+    PhoneLogTransport {
+    override suspend fun postPhoneLog(
+        host: String,
+        body: String,
+    ) {
+        client.post("http://$host/phone-log") {
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }
+    }
+
     override suspend fun getState(host: String) = client.get("http://$host/state").bodyAsText()
 
     override suspend fun followPicture(

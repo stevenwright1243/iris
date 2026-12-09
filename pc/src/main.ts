@@ -154,6 +154,8 @@ app.whenReady().then(() => {
         path.join(app.getAppPath(), '../tools/voice/voice-mic.ps1'),
       ),
     ),
+    // The phone's diagnostics, for an agent working on the phone app.
+    phoneLogFile: path.join(folder, 'phone-log.txt'),
   });
 
   // The settings window's calls, each on the IPC channel of its own name

@@ -903,6 +903,7 @@ const serverOnly = () =>
     },
     // The test's own: none unless a test makes it.
     videosFolder: path.join(fake.folder, 'videos'),
+    phoneLogFile: path.join(fake.folder, 'phone-log.txt'),
   });
 
 // Starts the server and resolves once it listens.

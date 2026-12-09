@@ -150,6 +150,10 @@
     <string name="cover_watch_off">Keeping the picture in sight: off</string>
     <string name="cover_watch_help">In split screen, when the app below opens its keyboard over Iris, the picture moves up and shrinks to stay in sight. It needs Iris\'s accessibility service, switched on in Android\'s settings.</string>
     <string name="cover_watch_open">Open accessibility settings</string>
+    <!-- Diagnostics: the phone log (data/PhoneLog.kt). -->
+    <string name="diagnostics_heading">Diagnostics</string>
+    <string name="send_diagnostics">Send diagnostics to the PC</string>
+    <string name="send_diagnostics_help">While it\'s on, Iris sends what it sees (window sizes, where the picture goes) to the PC app, which keeps it in phone-log.txt in its data folder, so a problem on the phone can be found without a screen recording. Nothing you type or see in other apps is sent.</string>
     <!-- The picture page: the PC's screen and sound. -->
     <string name="picture_sound">PC sound</string>
     <string name="picture_low_latency">Low-latency decoding</string>

@@ -476,9 +476,31 @@ class ContractTest {
                 runCatching { decodePcMessage(text) }.isFailure &&
                     runCatching { Json.decodeFromString(PcCommand.serializer(), text) }.isFailure &&
                     runCatching { decodePictureFromPc(text) }.isFailure &&
-                    runCatching { Json.decodeFromString(PictureFromPhone.serializer(), text) }.isFailure
+                    runCatching { Json.decodeFromString(PictureFromPhone.serializer(), text) }.isFailure &&
+                    runCatching { Json.decodeFromString(PhoneLogMessage.serializer(), text) }.isFailure
             }
         assertEquals(emptyList<String>(), unreadable)
+    }
+
+    @Test
+    fun `writes the phone log as the example shows it`() {
+        val lines =
+            listOf(
+                PhoneLogLine(
+                    "2026-12-09T12:06:41.250Z",
+                    "cover",
+                    "page 0-1203 · seen I0:0-1203 w1:720-2340 · in sight 60%",
+                ),
+                PhoneLogLine(
+                    "2026-12-09T12:06:41.420Z",
+                    "theater",
+                    "window 384x428 dp · place top 20 dp, 384x216 dp",
+                ),
+            )
+        assertEquals(
+            Json.parseToJsonElement(ContractExamples.text("phone-log.json")),
+            Json.parseToJsonElement(encodePhoneLog(lines)),
+        )
     }
 
     @Test
