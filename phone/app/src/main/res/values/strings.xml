@@ -142,6 +142,14 @@
     <string name="threads_heading">T3 threads</string>
     <string name="threads_silent">Silent notifications</string>
     <string name="threads_silent_help">Thread news shows in the notification list with no sound, vibration or pop-up.</string>
+    <!-- Split screen: Iris's accessibility service (picture/CoverWatchService.kt). -->
+    <string name="split_heading">Split screen</string>
+    <string name="cover_watch_label">Iris: keep the picture in sight</string>
+    <string name="cover_watch_description">In split screen, when the app below slides up over Iris for its keyboard, the PC\'s picture moves up and shrinks into the part of Iris still in sight. Iris looks only at where windows are on the screen, never at what\'s in them.</string>
+    <string name="cover_watch_on">Keeping the picture in sight: on</string>
+    <string name="cover_watch_off">Keeping the picture in sight: off</string>
+    <string name="cover_watch_help">In split screen, when the app below opens its keyboard over Iris, the picture moves up and shrinks to stay in sight. It needs Iris\'s accessibility service, switched on in Android\'s settings.</string>
+    <string name="cover_watch_open">Open accessibility settings</string>
     <!-- The picture page: the PC's screen and sound. -->
     <string name="picture_sound">PC sound</string>
     <string name="picture_low_latency">Low-latency decoding</string>

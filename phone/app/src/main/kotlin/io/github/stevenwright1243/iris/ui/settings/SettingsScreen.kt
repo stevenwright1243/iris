@@ -1,8 +1,13 @@
 package io.github.stevenwright1243.iris.ui.settings
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +51,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.picture.CoverWatchService
+import io.github.stevenwright1243.iris.picture.ScreenWindows
 import io.github.stevenwright1243.iris.ui.folderbrowser.BrowseButton
 import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowserDialog
 
@@ -105,6 +112,9 @@ fun SettingsScreen(
     // turned Iris's notifications off, which is said instead of turning the
     // watch on for nothing.
     val threadWatch by viewModel.threadWatch.collectAsStateWithLifecycle()
+    // Whether Iris's accessibility service is on (switched in Android's
+    // settings, so it's looked at again on coming back here).
+    val coverWatchOn by ScreenWindows.on.collectAsStateWithLifecycle()
     val threadsRefusedText = stringResource(R.string.thread_notifications_refused)
     val turnThreadsOnIfAllowed = {
         if (NotificationManagerCompat.from(context).areNotificationsEnabled()) {
@@ -148,7 +158,37 @@ fun SettingsScreen(
         onThreadWatchChange = onThreadWatchChange,
         threadsSilent = threadsSilent,
         onThreadsSilentChange = viewModel::setThreadsSilent,
+        coverWatchOn = coverWatchOn,
+        onOpenCoverWatch = { openCoverWatchSettings(context) },
     )
+}
+
+// Android's page for Iris's accessibility service, else the list of them
+// all. The page's own action isn't in the public SDK (Settings has it from
+// Android 12, and may refuse it), so it's named here and only tried.
+private const val ACCESSIBILITY_DETAILS = "android.settings.ACCESSIBILITY_DETAILS_SETTINGS"
+
+private fun openCoverWatchSettings(context: Context) {
+    val own =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Intent(ACCESSIBILITY_DETAILS)
+                .putExtra(
+                    Intent.EXTRA_COMPONENT_NAME,
+                    ComponentName(context, CoverWatchService::class.java).flattenToString(),
+                )
+        } else {
+            null
+        }
+    for (intent in listOfNotNull(own, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))) {
+        try {
+            context.startActivity(intent)
+            return
+        } catch (_: ActivityNotFoundException) {
+            // Try the next.
+        } catch (_: SecurityException) {
+            // Refused: try the next.
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -170,6 +210,8 @@ internal fun SettingsScreen(
     onThreadWatchChange: (Boolean) -> Unit = {},
     threadsSilent: Boolean = false,
     onThreadsSilentChange: (Boolean) -> Unit = {},
+    coverWatchOn: Boolean = false,
+    onOpenCoverWatch: () -> Unit = {},
 ) {
     // What's typed; it starts as the saved address once that's been read.
     // `rememberSaveable` keeps it through a rotation.
@@ -210,6 +252,7 @@ internal fun SettingsScreen(
             }
             Warnings(warnInNotification, onWarnChange)
             Threads(threadWatch, onThreadWatchChange, threadsSilent, onThreadsSilentChange)
+            SplitScreen(coverWatchOn, onOpenCoverWatch)
             ProjectFolders(projectFolders, onAddProjectFolder, onRemoveProjectFolder, onBrowse)
             if (version != null) {
                 Text(
@@ -273,6 +316,25 @@ private fun Threads(
         }
         SwitchRow(stringResource(R.string.threads_silent), silent, onSilentChange)
         Text(stringResource(R.string.threads_silent_help), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+// Split screen: whether Iris's accessibility service is on (it keeps the
+// picture in sight when the app below covers Iris's foot), what it does, and
+// the way to Android's page that switches it.
+@Composable
+private fun SplitScreen(
+    on: Boolean,
+    onOpen: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingHeading(stringResource(R.string.split_heading))
+        Text(
+            stringResource(if (on) R.string.cover_watch_on else R.string.cover_watch_off),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(stringResource(R.string.cover_watch_help), style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = onOpen) { Text(stringResource(R.string.cover_watch_open)) }
     }
 }
 
