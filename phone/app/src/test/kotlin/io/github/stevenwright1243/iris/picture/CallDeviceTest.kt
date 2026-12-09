@@ -36,6 +36,24 @@ class CallDeviceTest {
         assertEquals(speaker, pick(speaker, CallDevice(TYPE_BLE_HEADSET, "dea speaker")))
     }
 
+    // The user's: DEA700, maybe several of them, and DEA600 or DEA800.
+    @Test
+    fun `never any DEA, however many, alone or with headphones`() {
+        val dea700 = CallDevice(TYPE_BLUETOOTH_SCO, "DEA700")
+        val anotherDea700 = CallDevice(TYPE_BLUETOOTH_SCO, "DEA700")
+        val dea600 = CallDevice(TYPE_BLE_HEADSET, "DEA600")
+        val dea800 = CallDevice(TYPE_BLUETOOTH_SCO, " DEA800 (2)")
+        for (one in listOf(dea700, dea600, dea800)) {
+            assertEquals(speaker, pick(earpiece, one, speaker))
+            assertEquals(buds, pick(one, earpiece, speaker, buds))
+        }
+        assertEquals(speaker, pick(dea700, anotherDea700, dea600, dea800, speaker, earpiece))
+        assertEquals(buds, pick(dea700, anotherDea700, dea600, dea800, speaker, buds))
+        // Only names starting with DEA: one with it later on is fine.
+        val notDea = CallDevice(TYPE_BLUETOOTH_SCO, "My DEA700 dock")
+        assertEquals(notDea, pick(speaker, notDea))
+    }
+
     @Test
     fun `none when nothing will do`() {
         assertEquals(null, pick(earpiece, dea))

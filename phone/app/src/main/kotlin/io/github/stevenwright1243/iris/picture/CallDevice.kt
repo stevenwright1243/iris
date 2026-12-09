@@ -33,7 +33,7 @@ private val BLUETOOTH =
 fun pickCallDevice(devices: List<CallDevice>): Int? {
     val allowed =
         devices.withIndex().filterNot { (_, device) ->
-            device.type in BLUETOOTH && NEVER_PICKED.any { device.name.startsWith(it, ignoreCase = true) }
+            device.type in BLUETOOTH && NEVER_PICKED.any { device.name.trimStart().startsWith(it, ignoreCase = true) }
         }
     return CALL_KINDS.firstNotNullOfOrNull { kind -> allowed.firstOrNull { it.value.type == kind }?.index }
 }
