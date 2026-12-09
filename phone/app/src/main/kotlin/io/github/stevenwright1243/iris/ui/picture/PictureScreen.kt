@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -234,9 +233,6 @@ fun PictureScreen(
             val window = DpSize(maxWidth, maxHeight)
             val place = theaterPlace(window, shape, inTheater, shown = window.height * shown)
             if (inTheater) TheaterBackdrop(picture, Modifier.matchParentSize())
-            // For now: what the accessibility service sees, while finding the
-            // keyboard's cover on the phone (`WindowsSeenLine`).
-            if (inTheater && split) WindowsSeenLine(shown, Modifier.statusBarsPadding().padding(horizontal = 8.dp))
             PictureScaffold(
                 inTheater = inTheater,
                 snackbar = snackbar,
