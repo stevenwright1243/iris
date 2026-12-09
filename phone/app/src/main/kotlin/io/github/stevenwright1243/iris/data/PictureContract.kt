@@ -316,6 +316,16 @@ enum class ShortcutName {
     /** Windows' media play/pause, to the app in focus. */
     @SerialName("playPause")
     PlayPause,
+
+    /** The skip buttons, for the app in focus: 5 seconds back or forward, or back to the start. */
+    @SerialName("back5")
+    Back5,
+
+    @SerialName("forward5")
+    Forward5,
+
+    @SerialName("restart")
+    Restart,
 }
 
 /** The zoom pad's middle button: where is the window in focus? */

@@ -5,6 +5,7 @@ import {
   fullScreenKeyOf,
   pressesFor,
   pressesForShortcut,
+  pressesForSkip,
 } from './keys';
 
 // Virtual-key codes from Microsoft's list ("Virtual-Key Codes", winuser.h).
@@ -72,6 +73,17 @@ describe('pressesFor', () => {
       { code: 0x13, up: false, extended: false, scan: 0x45 },
       { code: 0x13, up: true, extended: false, scan: 0x45 },
     ]);
+  });
+});
+
+describe('pressesForSkip', () => {
+  // YouTube's keys: Left and Right jump 5 seconds, Home goes to the start.
+  it.each([
+    ['back5', 'left'],
+    ['forward5', 'right'],
+    ['restart', 'home'],
+  ] as const)('sends %s as %s', (skip, key) => {
+    expect(pressesForSkip(skip)).toEqual(pressesFor(key));
   });
 });
 

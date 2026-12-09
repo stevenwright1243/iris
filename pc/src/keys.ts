@@ -1,7 +1,12 @@
 // The keys bar's keys (pure logic, from Hermit Purple's keys.ts): which keys
 // and shortcuts there are, the key presses that send each, and the sticky
 // modifiers' state. The Windows port sends the presses (`sendKeys`).
-import type { ExtendedKeyName, ModifierName, ShortcutName } from './contract';
+import type {
+  ExtendedKeyName,
+  ModifierName,
+  ShortcutName,
+  SkipName,
+} from './contract';
 
 // Each key's Windows "virtual-key code" (Microsoft's list, "Virtual-Key
 // Codes"), and whether Windows counts it as an "extended" key: the arrows
@@ -82,6 +87,17 @@ export const fullScreenKeyOf = (program: string | undefined) =>
   program !== undefined && F_FOR_FULL_SCREEN.includes(program.toLowerCase())
     ? 0x46
     : 0x7a;
+
+// The skip buttons' keys for any app but VLC: YouTube's (and most web video
+// players'): Left and Right jump 5 seconds, Home goes to the start.
+const SKIP_KEYS: Record<SkipName, ExtendedKeyName> = {
+  back5: 'left',
+  forward5: 'right',
+  restart: 'home',
+};
+
+/** The presses for a skip button in an app other than VLC. */
+export const pressesForSkip = (skip: SkipName) => pressesFor(SKIP_KEYS[skip]);
 
 /** A key by its virtual-key code alone, down then up (Enter, Backspace, F). */
 export const pressesOfCode = (code: number): KeyPress[] => [
@@ -260,7 +276,15 @@ export type Modifiers = ReturnType<typeof createModifiers>;
 // character code, 'C' = 0x43; F4 is 0x73, F5 0x74, F11 0x7a). Show desktop
 // and Close Explorer aren't keys: the PC app does them itself.
 const SHORTCUTS: Record<
-  Exclude<ShortcutName, 'showLgDesktop' | 'closeExplorer' | 'playPause'>,
+  Exclude<
+    ShortcutName,
+    | 'showLgDesktop'
+    | 'closeExplorer'
+    | 'playPause'
+    | 'back5'
+    | 'forward5'
+    | 'restart'
+  >,
   { modifiers: ModifierName[]; code: number }
 > = {
   copy: { modifiers: ['ctrl'], code: 0x43 },

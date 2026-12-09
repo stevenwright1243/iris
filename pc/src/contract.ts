@@ -660,8 +660,17 @@ export const SHORTCUTS = [
   'screenshot',
   // The keys bar's play/pause: Windows' media command, to the app in focus.
   'playPause',
+  // The keys bar's skip buttons, for the app in focus: 5 seconds back or
+  // forward, or back to the start (VLC by its remote control, any other
+  // app by YouTube's keys).
+  'back5',
+  'forward5',
+  'restart',
 ] as const;
 export type ShortcutName = (typeof SHORTCUTS)[number];
+
+/** The skip buttons among the shortcuts. */
+export type SkipName = Extract<ShortcutName, 'back5' | 'forward5' | 'restart'>;
 
 /** A shortcut, with the sticky modifiers that are on. */
 export interface PictureShortcut {

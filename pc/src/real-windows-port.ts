@@ -40,7 +40,7 @@ import {
   openInExplorerCommand,
   waitForTextBoxCommand,
 } from './explorer-folder';
-import { pressesWith } from './keys';
+import { pressesForSkip, pressesWith } from './keys';
 import { appVolumeCommand, volumeNotice } from './app-volume';
 import { localStateFile, readGpuSetting, writeGpuSetting } from './chrome-gpu';
 import {
@@ -64,6 +64,7 @@ import {
   playVideosInVlc,
   pressVlcButton,
   setVlcTrack,
+  skipInVlc,
   vlcOpenFile,
   vlcState,
   startDetached,
@@ -926,6 +927,22 @@ export const realWindowsPort = (): RealWindowsPort => {
         return undefined;
       }
       return `${program} has nothing to play or pause`;
+    },
+    skip: async (skip) => {
+      const program = programInFront()
+        ?.split('\\')
+        .pop()
+        ?.replace(/\.exe$/i, '');
+      if (!program) {
+        return 'Nothing is in focus to skip in';
+      }
+      if (playPauseWay(program) === 'vlcRemote') {
+        return (await skipInVlc(skip))
+          ? undefined
+          : "VLC isn't answering (its remote control may be off)";
+      }
+      warnIfBlocked(skip, sendKeyPresses(pressesForSkip(skip)));
+      return undefined;
     },
     listProcesses: async (): Promise<ProcessInfo[]> => {
       const listed = JSON.parse(

@@ -6,6 +6,7 @@ import type {
   DiscordInfo,
   OpenProgramInfo,
   Quadrant,
+  SkipName,
   VlcButtonName,
 } from './contract';
 import type { DiscordVoice, VoiceChannelSeen } from './discord';
@@ -303,6 +304,14 @@ export interface WindowsPort {
    * pause there, or undefined once done.
    */
   playPause(): Promise<string | undefined>;
+  /**
+   * A skip button for the app in focus: 5 seconds back or forward, or back
+   * to the start. VLC through its remote control (its 5 s jump hotkeys,
+   * `seek 0`); any other app by YouTube's keys (Left, Right, Home).
+   * Resolves with what to tell the user when VLC isn't answering, or
+   * undefined once done.
+   */
+  skip(skip: SkipName): Promise<string | undefined>;
   /**
    * The app in focus's own volume, in Windows' volume mixer (never the
    * PC's master volume): a step up or down, or its mute toggled. Resolves

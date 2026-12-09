@@ -25,6 +25,7 @@ import type {
   PictureFromPc,
   PictureFromPhone,
   Quadrant,
+  SkipName,
   VlcButtonName,
 } from './contract';
 import type { DiscordVoice } from './discord';
@@ -305,6 +306,8 @@ interface Fake {
   vlc: VlcState;
   // What play/pause says when the app in focus has nothing to play.
   playPauseNotice: string | undefined;
+  // What a skip button says (VLC not answering).
+  skipNotice: string | undefined;
   // The middle of the window in focus, in real pixels.
   focusedMiddle: { x: number; y: number } | undefined;
   // The program in focus, for the app button.
@@ -361,6 +364,7 @@ export type FakeInput =
   | { resolution: [number, number, number] }
   | { keys: KeyPress[] }
   | { playPause: true }
+  | { skip: SkipName }
   | { park: true }
   | { appVolume: 'up' | 'down' | 'mute' }
   | { focusLgFront: true }
@@ -437,6 +441,7 @@ const freshFake = (): Fake => ({
   missingFiles: [],
   vlc: { state: 'noVlc' },
   playPauseNotice: undefined,
+  skipNotice: undefined,
   focusedMiddle: undefined,
   focusedProgram: { name: DISCORD.name, exe: DISCORD.exe },
   explorerFolder: undefined,
@@ -600,6 +605,10 @@ const windows: WindowsPort = {
   playPause: async () => {
     fake.input.push({ playPause: true });
     return fake.playPauseNotice;
+  },
+  skip: async (skip) => {
+    fake.input.push({ skip });
+    return fake.skipNotice;
   },
   focusLgFront: async () => {
     fake.input.push({ focusLgFront: true });

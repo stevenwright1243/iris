@@ -376,6 +376,18 @@ export const pictureInputs = (
                 onNotice(notice);
               }
             });
+          } else if (
+            shortcut === 'back5' ||
+            shortcut === 'forward5' ||
+            shortcut === 'restart'
+          ) {
+            // In its turn too, for the same reason.
+            enqueue(`Skipping (${shortcut})`, async () => {
+              const notice = await windows.skip(shortcut);
+              if (notice) {
+                onNotice(notice);
+              }
+            });
           } else if (shortcut === 'showLgDesktop') {
             enqueue('Showing the LG desktop', () => windows.showLgDesktop());
           } else if (shortcut === 'closeExplorer') {

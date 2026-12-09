@@ -33,6 +33,13 @@ object MediaIcons {
     private const val SPEAKER = "M4 9h4l5-4v14l-5-4H4z"
 
     val PlayPause = lineIcon("playPause", "M4 6v12l8-6zM16 6v12M20 6v12")
+
+    // Back to the start: a bar and a triangle pointing at it.
+    val Restart = lineIcon("restart", "M5 6v12M19 6v12l-10-6z")
+
+    // 5 seconds back or forward: two triangles, as a player's rewind and fast forward.
+    val Back5 = lineIcon("back5", "M11 6v12l-8-6zM21 6v12l-8-6z")
+    val Forward5 = lineIcon("forward5", "M3 6v12l8-6zM13 6v12l8-6z")
     val VolumeUp = lineIcon("volumeUp", "${SPEAKER}M16 12h6M19 9v6")
     val VolumeDown = lineIcon("volumeDown", "${SPEAKER}M16 12h6")
     val Mute = lineIcon("mute", "${SPEAKER}M16 9l5 6M21 9l-5 6")

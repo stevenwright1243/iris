@@ -117,6 +117,28 @@ describe('the media buttons', () => {
     });
   });
 
+  it('skip back, forward and to the start in the app in focus, in turn', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'shortcut', shortcut: 'back5' });
+    viewer.send({ type: 'shortcut', shortcut: 'forward5' });
+    viewer.send({ type: 'shortcut', shortcut: 'restart' });
+    expect(await inputRecords(3)).toEqual([
+      { skip: 'back5' },
+      { skip: 'forward5' },
+      { skip: 'restart' },
+    ]);
+  });
+
+  it("say when VLC isn't answering a skip button", async () => {
+    fake.skipNotice = "VLC isn't answering (its remote control may be off)";
+    const viewer = await openViewer();
+    viewer.send({ type: 'shortcut', shortcut: 'restart' });
+    expect(await viewer.next()).toEqual({
+      type: 'notice',
+      message: "VLC isn't answering (its remote control may be off)",
+    });
+  });
+
   it('focus the front app on the LG for the whole-LG button', async () => {
     const viewer = await openViewer();
     viewer.send(example('picture-focus-lg-front.json'));

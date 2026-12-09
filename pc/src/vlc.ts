@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { PictureVlc, VlcButtonName } from './contract';
+import type { PictureVlc, SkipName, VlcButtonName } from './contract';
 import {
   openFileAddress,
   openFileName,
@@ -280,6 +280,28 @@ export const pressVlcButton = async (
     // A moment for the next video to open, so its tracks are listed.
     await new Promise((resolve) => setTimeout(resolve, 700));
   });
+};
+
+/**
+ * The keys bar's skip buttons in VLC: its own 5 s jumps (the VLC panel's
+ * hotkeys, which work while paused), or back to the start (`seek 0`, which
+ * VLC refuses while paused, so it's unpaused for it and paused again).
+ * Answers whether VLC answered.
+ */
+export const skipInVlc = async (skip: SkipName) => {
+  const answer = await withVlc(async (ask) => {
+    if (skip !== 'restart') {
+      // `key` answers nothing; `status` after it says it's done.
+      await ask([`key ${HOTKEYS[skip]}`, 'status']);
+      return;
+    }
+    const resume = { paused: false };
+    await askPlaying(ask, ['seek 0'], resume);
+    if (resume.paused) {
+      await ask(['pause']);
+    }
+  });
+  return answer !== 'noVlc';
 };
 
 /**

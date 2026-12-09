@@ -200,6 +200,9 @@
     <string name="key_more">•••</string>
     <string name="key_theater">Theater</string>
     <string name="media_play_pause">Play or pause the app in focus</string>
+    <string name="media_restart">Back to the start, in the app in focus</string>
+    <string name="media_back_5">5 seconds back, in the app in focus</string>
+    <string name="media_forward_5">5 seconds forward, in the app in focus</string>
     <string name="media_volume_up">The PC\'s volume up</string>
     <string name="media_volume_down">The PC\'s volume down</string>
     <string name="media_mute">Mute or unmute the PC</string>
