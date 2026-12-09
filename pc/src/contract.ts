@@ -559,11 +559,7 @@ export interface PictureText {
   text: string;
 }
 
-/**
- * The keys the phone app can press on the PC, beside typed text.
- * `fullScreen` is the zoom pad's: F11, or F in programs whose full-screen
- * key is F (Chrome's video players, VLC).
- */
+/** The keys the phone app can press on the PC, beside typed text. */
 export const EXTENDED_KEYS = [
   'esc',
   'tab',
@@ -598,12 +594,7 @@ export const EXTENDED_KEYS = [
 ] as const;
 /** The keys bar's extended keys, the F keys and the PC's volume keys. */
 export type ExtendedKeyName = (typeof EXTENDED_KEYS)[number];
-export const PICTURE_KEYS = [
-  'enter',
-  'backspace',
-  'fullScreen',
-  ...EXTENDED_KEYS,
-] as const;
+export const PICTURE_KEYS = ['enter', 'backspace', ...EXTENDED_KEYS] as const;
 export type PictureKeyName = (typeof PICTURE_KEYS)[number];
 
 /** The keys bar's sticky modifiers, in the order they're pressed. */
@@ -778,9 +769,13 @@ export interface PictureFocusedWindow {
   middle: { x: number; y: number } | null;
 }
 
-/** The maximize button: the program window in focus maximized on the LG. */
-export interface PictureMaximize {
-  type: 'maximize';
+/**
+ * The Fill button, for the program window in focus, a step a tap: maximized
+ * on the LG; then, once it is, full screen by its full-screen key (F11, or
+ * F in Chrome and VLC); then, once it's full screen, out of it again.
+ */
+export interface PictureFill {
+  type: 'fill';
 }
 
 /** Place all: every quadrant's app brought forward in turn, as its button does. */
@@ -1240,7 +1235,7 @@ export type PictureAppControl =
   | PictureQuadrantApp
   | PictureFocusLgFront
   | PictureAskFocusedWindow
-  | PictureMaximize
+  | PictureFill
   | PicturePlaceAll
   | PictureAskQuadrantChoices
   | PictureSetQuadrantApp

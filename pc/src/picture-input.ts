@@ -1,7 +1,6 @@
 // What the viewer does on the PC through the picture: taps and long presses
 // on it click the LG, drags drag on it (drag mode), the zoom pad's scroll
-// buttons turn the wheel, its full-screen button presses F11, and the
-// phone's keyboard types into the program with keyboard focus. Changes of
+// buttons turn the wheel, and the phone's keyboard types into the program with keyboard focus. Changes of
 // the LG's resolution (the zoom pad's buttons, and the server's own while
 // there's a viewer) wait their turn among them. Points come as fractions
 // of the LG; the Windows port gives the LG's real pixels and does the
@@ -52,12 +51,6 @@ const pixelOn = (lg: PixelRect, fx: number, fy: number) => ({
   y: Math.min(Math.floor(lg.y + fy * lg.height), lg.y + lg.height - 1),
 });
 
-// The programs, by file name, whose full-screen key is F rather than F11
-// (the user's asks in Hermit Purple, 2026-11-18): Chrome, for YouTube's and
-// most web video players' F (F11 would make Chrome itself full screen), and
-// VLC.
-const F_FOR_FULL_SCREEN = ['chrome', 'vlc'];
-
 /**
  * A drag that hears nothing for this long (the phone lost mid-drag) is
  * ended where it was, so the LG's button is never left held. Long enough
@@ -71,13 +64,11 @@ export const PARK_DELAY_MS = 5000;
 /** Two minutes with a modifier on and nothing pressed lets them all go. */
 export const MODIFIERS_IDLE_MS = 120_000;
 
-// Enter, Backspace and the full-screen keys' virtual-key codes, for when
-// they go with modifiers.
+// Enter's and Backspace's virtual-key codes, for when they go with
+// modifiers.
 const NAMED_KEY_CODES: Record<KeyName, number> = {
   enter: 0x0d,
   backspace: 0x08,
-  f11: 0x7a,
-  f: 0x46,
 };
 
 // The once modifiers' presses to send before an action and after it.
@@ -261,7 +252,7 @@ export const pictureInputs = (
     });
   };
 
-  // A key the port presses by name (Enter, Backspace, the full-screen key),
+  // A key the port presses by name (Enter, Backspace),
   // `times` times; with modifiers on, as presses with them around it.
   const pressNamed = (key: KeyName, times: number, wrap: MouseWrap) => {
     if (wrap.before.length === 0) {
@@ -362,7 +353,7 @@ export const pictureInputs = (
             });
             break;
           }
-          if (key !== 'enter' && key !== 'backspace' && key !== 'fullScreen') {
+          if (key !== 'enter' && key !== 'backspace') {
             const presses = Array.from({ length: times }, () =>
               pressesFor(key),
             ).flat();
@@ -372,18 +363,7 @@ export const pictureInputs = (
             break;
           }
           const wrap = forMouse();
-          enqueue(`Pressing ${key}`, () => {
-            if (key !== 'fullScreen') {
-              pressNamed(key, times, wrap);
-              return;
-            }
-            // Which program has focus is asked at its turn, so a tap on
-            // it just before has landed.
-            const program = windows.programInFront()?.toLowerCase();
-            const useF =
-              program !== undefined && F_FOR_FULL_SCREEN.includes(program);
-            pressNamed(useF ? 'f' : 'f11', times, wrap);
-          });
+          enqueue(`Pressing ${key}`, () => pressNamed(key, times, wrap));
           break;
         }
         case 'shortcut': {

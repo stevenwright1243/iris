@@ -191,31 +191,6 @@ describe("the picture's WebSocket", () => {
     expect(await inputRecords(1)).toEqual([{ scroll: -3, x: 5120, y: 1080 }]);
   });
 
-  it('presses F11 for full screen, or F in Chrome and VLC', async () => {
-    const viewer = await openViewer();
-    const fullScreen = JSON.stringify({
-      type: 'key',
-      key: 'fullScreen',
-      times: 1,
-    });
-    viewer.socket.send(fullScreen);
-    await inputRecords(1);
-    fake.programInFront = 'chrome';
-    viewer.socket.send(fullScreen);
-    await inputRecords(2);
-    fake.programInFront = 'VLC';
-    viewer.socket.send(fullScreen);
-    await inputRecords(3);
-    fake.programInFront = undefined;
-    viewer.socket.send(fullScreen);
-    expect(await inputRecords(4)).toEqual([
-      { key: 'f11', times: 1 },
-      { key: 'f', times: 1 },
-      { key: 'f', times: 1 },
-      { key: 'f11', times: 1 },
-    ]);
-  });
-
   it('drags on the LG: presses at the start, follows, lets go at the end', async () => {
     const viewer = await openViewer();
     const drag = (stage: string, x: number, y: number) =>

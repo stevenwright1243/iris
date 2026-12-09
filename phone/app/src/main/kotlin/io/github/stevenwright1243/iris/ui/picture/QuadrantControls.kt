@@ -40,8 +40,8 @@ import io.github.stevenwright1243.iris.data.quadrantView
 
 // Hermit Purple's quadrant buttons and its settings panel's Quadrants' apps.
 // A quadrant button shows that quarter of the LG and brings its app forward
-// there; the whole-LG button only shows the whole LG; the maximize button
-// maximizes the program in focus on the LG; the last opens the panel, where
+// there; the whole-LG button only shows the whole LG (the zoom pad's Fill
+// button maximizes the program in focus on it); the last opens the panel, where
 // each quadrant's app is picked from the programs open on the PC.
 
 private val ROW_SHAPE = RoundedCornerShape(12.dp)
@@ -56,8 +56,8 @@ private val quadrantNames =
 
 /**
  * The quadrant row: a button for each quadrant and the whole LG (the one
- * shown lit; none once zoomed or moved elsewhere), the maximize button,
- * and the panel's button (lit while it's open).
+ * shown lit; none once zoomed or moved elsewhere), Theater, and the
+ * panel's button (lit while it's open).
  */
 @Composable
 fun QuadrantRow(
@@ -66,7 +66,7 @@ fun QuadrantRow(
     panelOpen: Boolean,
     onQuadrant: (Quadrant) -> Unit,
     onWhole: () -> Unit,
-    onMaximize: () -> Unit,
+    onTheater: () -> Unit,
     onPanel: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -81,8 +81,10 @@ fun QuadrantRow(
         RowButton(QuadrantIcons.Whole, stringResource(R.string.show_whole_lg), lit = view.same(View.WHOLE)) {
             onWhole()
         }
-        RowButton(QuadrantIcons.Maximize, stringResource(R.string.maximize_focused), lit = false) {
-            onMaximize()
+        // Theater, in Maximize's old place (the user's ask, 2026-12-08), at
+        // the row's size; never lit, since theater hides the row.
+        RowButton(ZoomPadIcons.Theater, stringResource(R.string.key_theater), lit = false) {
+            onTheater()
         }
         RowButton(QuadrantIcons.Settings, stringResource(R.string.quadrant_apps), lit = panelOpen) {
             onPanel(!panelOpen)

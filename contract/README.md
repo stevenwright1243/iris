@@ -97,16 +97,14 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     (the biggest that isn't the LG: the HP).
   - `picture-text.json`: text for the program with keyboard focus (any
     language, emoji too).
-  - `picture-key.json`: `enter`, `backspace` or `fullScreen`, or one of
+  - `picture-key.json`: `enter` or `backspace`, or one of
     the keys bar's (`esc`, `tab`, `delete`, the arrows `left`, `up`,
     `right`, `down`, `home`, `end`, `pageUp`, `pageDown`, `insert`,
     `printScreen`, `pause`, `f1` to `f12`, and `volumeUp`, `volumeDown`
     and `volumeMute`: not keys but the app in focus's own level and mute
     in Windows' volume mixer, 5% a press, never the PC's master volume,
     each answered with a notice of its level), pressed `times` times (1 to
-    200). `fullScreen` is the zoom pad's button: F11, or F when the program
-    with keyboard focus is Chrome or VLC (their video players' full-screen
-    key).
+    200).
   - `picture-shortcut.json`: a shortcut of the keys bar: `copy`, `cut`,
     `paste`, `undo`, `redo`, `selectAll`, `save`, `find`, `refresh` (F5),
     `fullScreen` (F11), `newTab`, `closeTab`, `reopenTab`, `switchWindow`
@@ -159,8 +157,12 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     fill its quarter of the LG's work area, in front with keyboard focus;
     started first if it has no window open (up to 20 s for one), and taken
     out of full screen by F11. A quadrant with no app does nothing.
-  - `picture-maximize.json`: the program window in focus maximized on the
-    LG.
+  - `picture-fill.json`: the zoom pad's Fill button, for the program window
+    in focus, which keeps focus, a step a tap: maximized on the LG (moved
+    onto it first, out of full screen elsewhere); once it is, its
+    full-screen key (F11, or F in Chrome and VLC: their video players'
+    key), with a notice if it didn't go full screen; and once it's full
+    screen on the LG, out of it (F11, then F in Chrome and VLC).
   - `{"type":"askFocusedWindow"}`: the zoom pad's middle button, in its
     turn: answered with `picture-focused-window.json`, the middle of the
     window in focus as fractions of the LG (null when none, or it isn't on

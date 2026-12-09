@@ -1,8 +1,8 @@
 // The Picture page's controls for the LG's apps (Hermit Purple's
 // quadrant-apps.ts and its quadrant buttons' notices): a quadrant button
 // brings its quadrant's app forward, starting it first if it has no window
-// open; Place all does every quadrant in turn; the maximize button
-// maximizes the program in focus; and the panel picks each quadrant's app
+// open; Place all does every quadrant in turn; the Fill button maximizes
+// the program in focus, then makes it full screen; and the panel picks each quadrant's app
 // from the programs open now. Each move waits its turn among the clicks
 // and keys (picture-input.ts); waiting for a started app's window doesn't,
 // so taps go on meanwhile. What the user should know comes back to the
@@ -29,7 +29,7 @@ import type { IrisCore } from './iris-core';
 import type { PictureInputs } from './picture-input';
 import { qbittorrentMenu } from './qbittorrent-menu';
 import type { QuadrantApp } from './settings';
-import type { WindowMove, WindowsPort } from './windows-port';
+import type { Fill, WindowMove, WindowsPort } from './windows-port';
 
 /** How bringing a quadrant's app forward went, with the app's name. */
 type Brought =
@@ -237,20 +237,24 @@ export const appControls = (
     }
   };
 
-  // The maximize button, in its turn, so a tap just before has landed.
-  const maximize = async () => {
+  // The Fill button, in its turn, so a tap just before has landed.
+  const fill = async () => {
     const { outcome, name = 'The app' } = await inTurn<{
-      outcome: WindowMove | 'failed';
+      outcome: Fill | 'failed';
       name?: string;
-    }>('Maximizing the app in focus', () => windows.maximizeFocused(), {
+    }>('Filling the LG with the app in focus', () => windows.fillFocused(), {
       outcome: 'failed',
     });
     switch (outcome) {
-      case 'moved':
+      case 'maximized':
+      case 'enteredFullScreen':
+      case 'leftFullScreen':
       case 'noFocus':
         return;
+      case 'noFullScreen':
+        return notify(`${name} didn't go full screen`);
       case 'noWindow':
-        return notify('No app is in focus to maximize');
+        return notify('No app is in focus to fill the LG');
       case 'noLg':
         return notify("The LG isn't connected");
       case 'admin':
@@ -258,9 +262,9 @@ export const appControls = (
           `${name} runs as admin, so Windows won't let it be moved`,
         );
       case 'fullScreen':
-        return notify(fullScreenNotice(name));
+        return notify(`${name} stayed full screen: leave it with its own key`);
       case 'failed':
-        return notify(`Maximizing ${name} went wrong`);
+        return notify(`Filling the LG with ${name} went wrong`);
     }
   };
 
@@ -684,8 +688,8 @@ export const appControls = (
           });
         case 'placeAll':
           return run("Placing the quadrants' apps", placeAll);
-        case 'maximize':
-          return run('Maximizing the app in focus', maximize);
+        case 'fill':
+          return run('Filling the LG with the app in focus', fill);
         case 'askQuadrantChoices':
           // The panel's contents; Proton VPN's once looked up (it runs two
           // commands).

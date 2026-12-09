@@ -249,7 +249,11 @@ fun PictureScreen(
                                         appMenu = null
                                         viewModel.showWholeLg()
                                     },
-                                    onMaximize = viewModel::maximize,
+                                    onTheater = {
+                                        panelOpen = false
+                                        appMenu = null
+                                        viewModel.setTheater(true)
+                                    },
                                     onPanel = { open ->
                                         if (open) viewModel.askQuadrantChoices()
                                         panelOpen = open
@@ -420,20 +424,10 @@ fun PictureScreen(
                             bounds = bounds,
                             onMiddle = viewModel::centreOrWhole,
                         )
-                        val theaterLabel = stringResource(R.string.key_theater)
                         KeysBar(
                             modifiers,
                             viewModel,
                             Modifier.padding(horizontal = 16.dp),
-                            // Theater, left of play/pause (moved from the zoom
-                            // pad by the user's ask, 2026-12-03).
-                            leading = {
-                                IconKey(ZoomPadIcons.Theater, theaterLabel) {
-                                    panelOpen = false
-                                    appMenu = null
-                                    viewModel.setTheater(true)
-                                }
-                            },
                             extra =
                                 listOf(
                                     {
@@ -627,15 +621,18 @@ private fun leftGrid(
         PadSwitch(ZoomPadIcons.Hover, hoverLabel, hoverMode, onChange = viewModel::setHoverMode)
     }
     val dragLabel = stringResource(R.string.drag_mode)
-    val fullScreenLabel = stringResource(R.string.full_screen)
+    val fillLabel = stringResource(R.string.fill_lg)
     // Each cell's type written out, so Kotlin knows these lambdas run in a row.
     val scrollUp: @Composable RowScope.() -> Unit = { ScrollButton(up = true, scrollTaps, viewModel::scroll) }
     val scrollDown: @Composable RowScope.() -> Unit = { ScrollButton(up = false, scrollTaps, viewModel::scroll) }
     val drag: @Composable RowScope.() -> Unit = {
         PadSwitch(ZoomPadIcons.DragMode, dragLabel, dragMode, onChange = viewModel::setDragMode)
     }
-    val fullScreen: @Composable RowScope.() -> Unit = {
-        PadButton(ZoomPadIcons.FullScreen, fullScreenLabel) { viewModel.fullScreen() }
+    // Fill (the user's pick, 2026-12-08: the maximize and full-screen
+    // buttons in one): each tap a step, maximized on the LG, full screen,
+    // out of full screen.
+    val fill: @Composable RowScope.() -> Unit = {
+        PadButton(ZoomPadIcons.Fill, fillLabel) { viewModel.fill() }
     }
     // Right-click mode, top left (in the LG's resolution button's place, which
     // moved to the panel's settings; the user's ask, 2026-12-03).
@@ -676,7 +673,7 @@ private fun leftGrid(
         }
     return listOf(
         listOf(rightClick, null, scrollUp),
-        listOf(hover, drag, fullScreen),
+        listOf(hover, drag, fill),
         listOf(shortcutSwitch, null, scrollDown),
     )
 }

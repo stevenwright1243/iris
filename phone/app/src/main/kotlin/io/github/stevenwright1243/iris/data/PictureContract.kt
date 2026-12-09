@@ -86,11 +86,7 @@ data class PictureText(
     val text: String,
 ) : PictureFromPhone
 
-/**
- * The keys the phone app can press on the PC, beside typed text.
- * [FullScreen] is the zoom pad's: the PC app presses F11, or F in programs
- * whose full-screen key is F (Chrome's video players, VLC).
- */
+/** The keys the phone app can press on the PC, beside typed text. */
 @Serializable
 enum class PictureKeyName {
     @SerialName("enter")
@@ -98,9 +94,6 @@ enum class PictureKeyName {
 
     @SerialName("backspace")
     Backspace,
-
-    @SerialName("fullScreen")
-    FullScreen,
 
     // The keys bar's extended keys and the F keys.
     @SerialName("esc")
@@ -477,10 +470,14 @@ data class PictureQuadrantApp(
     val quadrant: Quadrant,
 ) : PictureFromPhone
 
-/** The maximize button: the program window in focus maximized on the LG. */
+/**
+ * The zoom pad's Fill button, for the program window in focus, a step a
+ * tap: maximized on the LG; then full screen (F11, or F in Chrome and VLC);
+ * then out of full screen again. The PC app picks the step.
+ */
 @Serializable
-@SerialName("maximize")
-data object PictureMaximize : PictureFromPhone
+@SerialName("fill")
+data object PictureFill : PictureFromPhone
 
 /** Place all: every quadrant's app brought forward in turn. */
 @Serializable

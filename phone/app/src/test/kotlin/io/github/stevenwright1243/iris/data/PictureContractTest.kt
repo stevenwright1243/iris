@@ -202,7 +202,7 @@ class PictureContractTest {
                 "picture-play-watched.json" to PicturePlayWatched("D:\\Torrents\\Show S01\\Show.S01E01.1080p.mkv"),
                 "picture-modifier.json" to PictureModifier(ModifierName.Shift),
                 "picture-quadrant-app.json" to PictureQuadrantApp(Quadrant.TopRight),
-                "picture-maximize.json" to PictureMaximize,
+                "picture-fill.json" to PictureFill,
                 "picture-place-all.json" to PicturePlaceAll,
                 "picture-ask-quadrant-choices.json" to PictureAskQuadrantChoices,
                 "picture-set-quadrant-app.json" to PictureSetQuadrantApp(Quadrant.BottomLeft, CHROME),

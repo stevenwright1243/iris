@@ -43,8 +43,10 @@ object ZoomPadIcons {
     val ZoomOut = lineIcon("zoomOut", "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13M15.5 15.5 20 20M8 10.5h5")
     val ScrollUp = lineIcon("scrollUp", "M12 20V5M6 11l6-6 6 6M5 3h14")
     val ScrollDown = lineIcon("scrollDown", "M12 4v15M6 13l6 6 6-6M5 21h14")
-    val FullScreen =
-        lineIcon("fullScreen", "M10 10 4 4M4 9V4h5M14 10l6-6M15 4h5v5M10 14l-6 6M4 15v5h5M14 14l6 6M20 15v5h-5")
+
+    /** Four arrows reaching for the corners, for Fill. */
+    val Fill =
+        lineIcon("fill", "M10 10 4 4M4 9V4h5M14 10l6-6M15 4h5v5M10 14l-6 6M4 15v5h5M14 14l6 6M20 15v5h-5")
     val DragMode = lineIcon("dragMode", "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3")
     val MouseHold = lineIcon("mouseHold", "M12 6a4 4 0 0 1 4 4v5a4 4 0 0 1-8 0v-5a4 4 0 0 1 4-4zM12 9v2M3 3h18v18H3z")
 

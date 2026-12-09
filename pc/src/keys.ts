@@ -68,6 +68,21 @@ export const pressesFor = (key: ExtendedKeyName): KeyPress[] => {
   ];
 };
 
+// The programs, by file name, whose full-screen key is F rather than F11
+// (the user's asks in Hermit Purple, 2026-11-18): Chrome, for YouTube's and
+// most web video players' F (F11 would make Chrome itself full screen), and
+// VLC.
+const F_FOR_FULL_SCREEN = ['chrome', 'vlc'];
+
+/**
+ * A program's full-screen key's virtual-key code, by the program's name
+ * (its file's, without `.exe`, any case): F for Chrome and VLC, else F11.
+ */
+export const fullScreenKeyOf = (program: string | undefined) =>
+  program !== undefined && F_FOR_FULL_SCREEN.includes(program.toLowerCase())
+    ? 0x46
+    : 0x7a;
+
 /** A key by its virtual-key code alone, down then up (Enter, Backspace, F). */
 export const pressesOfCode = (code: number): KeyPress[] => [
   { code, up: false, extended: false },

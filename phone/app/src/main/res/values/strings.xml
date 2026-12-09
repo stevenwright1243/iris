@@ -159,7 +159,7 @@
     <string name="show_whole_lg">Show the whole LG</string>
     <string name="scroll_up">Scroll up</string>
     <string name="scroll_down">Scroll down</string>
-    <string name="full_screen">Full screen (F11)</string>
+    <string name="fill_lg">Fill the LG with the app in focus: maximize, then full screen, then out of full screen</string>
     <string name="drag_mode">Drag mode</string>
     <string name="hover_mode">Hover mode: taps move the cursor without clicking</string>
     <string name="click_mode_off">Click mode: off. Tap for right-click</string>
@@ -184,7 +184,6 @@
     <string name="quadrant_top_right">Top right</string>
     <string name="quadrant_bottom_left">Bottom left</string>
     <string name="quadrant_bottom_right">Bottom right</string>
-    <string name="maximize_focused">Maximize the app in focus</string>
     <string name="quadrant_apps">Quadrants\' apps</string>
     <string name="place_all">Place all</string>
     <string name="asking_the_pc">Asking the PC…</string>

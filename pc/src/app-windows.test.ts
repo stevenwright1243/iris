@@ -5,6 +5,7 @@ import {
   focusedProgram,
   frontOnLg,
   openPrograms,
+  programWindowInFront,
   sameProgram,
   windowsToMinimize,
   type WindowFacts,
@@ -182,6 +183,24 @@ describe('focusedProgram', () => {
   it("gives nothing for the PC app's own windows, or with none in front", () => {
     expect(focusedProgram([{ ...ordinary, ours: true }], 1)).toBeUndefined();
     expect(focusedProgram([ordinary], 0)).toBeUndefined();
+  });
+});
+
+describe('programWindowInFront', () => {
+  it('gives a window with no maximize button too (VLC full screen), saying so', () => {
+    const vlc = { ...ordinary, maximizable: false, exe: 'C:\\VLC\\vlc.exe' };
+    expect(programWindowInFront([vlc], 1)).toEqual({
+      hwnd: 1,
+      name: 'vlc',
+      maximizable: false,
+    });
+  });
+
+  it("gives nothing for the PC app's own windows, or with none in front", () => {
+    expect(
+      programWindowInFront([{ ...ordinary, ours: true }], 1),
+    ).toBeUndefined();
+    expect(programWindowInFront([ordinary], 0)).toBeUndefined();
   });
 });
 

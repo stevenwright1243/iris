@@ -321,10 +321,12 @@ class PictureSessionTest {
             runCurrent()
             assertTrue(session.view.value.same(View.quarter(right = true, bottom = false)))
             assertEquals(listOf(example("picture-quadrant-app.json")), connection.sentMessages)
-            session.maximize()
+            // Fill shows the whole LG, where the app goes.
+            session.fill()
             runCurrent()
             assertTrue(session.view.value.same(View.WHOLE))
-            assertEquals(example("picture-maximize.json"), connection.sentMessages.last())
+            assertTrue(session.bounds.value.same(View.WHOLE))
+            assertEquals(example("picture-fill.json"), connection.sentMessages.last())
         }
 
     @Test

@@ -584,8 +584,6 @@ const iconPng: WindowsPort['iconPng'] = (file, index, size) =>
 const VIRTUAL_KEYS: Record<KeyName, number> = {
   enter: 0x0d,
   backspace: 0x08,
-  f11: 0x7a,
-  f: 0x46,
 };
 
 // One notch of the mouse wheel, in Windows' wheel units.

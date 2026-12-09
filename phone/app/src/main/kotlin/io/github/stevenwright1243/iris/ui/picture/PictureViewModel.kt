@@ -153,21 +153,19 @@ class PictureViewModel private constructor(
 
     fun noticeShown() = session.noticeShown()
 
-    // The quadrant buttons, the maximize button, and the Quadrants' apps
-    // panel (Hermit Purple's settings panel).
+    // The quadrant buttons and the Quadrants' apps panel (Hermit Purple's
+    // settings panel).
     val quadrantChoices = session.quadrantChoices
 
     fun bringQuadrantApp(quadrant: Quadrant) = session.bringQuadrantApp(quadrant)
-
-    fun maximize() = session.maximize()
 
     fun showWholeLg() = session.showWholeLg()
 
     /** Where the zoom pad keeps the view: the quadrant picked, or the whole LG. */
     val bounds = session.bounds
 
-    /** The zoom pad's full-screen button (the pad's bounds become the whole LG). */
-    fun fullScreen() = session.fullScreen()
+    /** The zoom pad's Fill button: maximized on the LG, then full screen, then out of it. */
+    fun fill() = session.fill()
 
     /** The zoom pad's middle button: centre on the window in focus, then the whole LG. */
     fun centreOrWhole() = session.centreOrWhole()

@@ -1,5 +1,5 @@
 // Moving a program's window on the LG (main process, real Windows): the
-// Windows port's `placeApp`, `maximizeFocused` and `startProgram`, from
+// Windows port's `placeApp`, `fillFocused` and `startProgram`, from
 // Hermit Purple's move-window.ts, quadrant-apps.ts and start-program.ts.
 // A window is restored from minimized or maximized, placed so the part
 // that shows fills its area (placement.ts), and brought to the front with
@@ -14,14 +14,14 @@ import path from 'node:path';
 import {
   appWindow,
   currentCopy,
-  focusedProgram,
   frontOnLg,
   openPrograms,
+  programWindowInFront,
   windowOfProgramNamed,
   windowsToMinimize,
 } from './app-windows';
 import type { Quadrant } from './contract';
-import { pressesOfCode, pressesWith } from './keys';
+import { fullScreenKeyOf, pressesOfCode, pressesWith } from './keys';
 import {
   isFullScreen,
   middleOfMonitor,
@@ -56,7 +56,7 @@ import {
   windowExists,
   windowRect,
 } from './win32';
-import type { PixelRect, WindowMove, WindowsPort } from './windows-port';
+import type { Fill, PixelRect, WindowMove, WindowsPort } from './windows-port';
 
 type Monitor = ReturnType<typeof monitors>[number];
 
@@ -130,10 +130,19 @@ const focusWindow = async (hwnd: number) => {
 // Takes a full-screen window out of full screen the way the user did in
 // Hermit Purple (2026-11-18, Discord): F11, which leaves full screen in
 // most programs; it must be in front for the key to reach it. Up to 1.5 s
-// for it to leave; if it doesn't, no more keys are sent, since F11 may mean
-// something else to it.
-const leaveFullScreen = async (hwnd: number) => {
+// for it to leave. If it doesn't, and its `program` (by name) has F as its
+// full-screen key (VLC), F, for 1.5 s more; otherwise no more keys are
+// sent, since F11 may mean something else to it.
+const leaveFullScreen = async (hwnd: number, program?: string) => {
   pressVirtualKey(0x7a, 1);
+  if (await waitFor(() => !windowIsFullScreen(hwnd), 1500)) {
+    return true;
+  }
+  const key = fullScreenKeyOf(program);
+  if (key === 0x7a) {
+    return false;
+  }
+  pressVirtualKey(key, 1);
   return waitFor(() => !windowIsFullScreen(hwnd), 1500);
 };
 
@@ -166,13 +175,27 @@ const place = async (hwnd: number, area: PixelRect) => {
   }
 };
 
-// Whether a window is maximized on the LG already (by its middle: a
-// maximized window's edges hang a few pixels past its monitor's).
-const maximizedOn = (hwnd: number, lg: Monitor) => {
+// Whether a window is on the LG, by its middle (a maximized window's edges
+// hang a few pixels past its monitor's).
+const onLg = (hwnd: number, lg: Monitor) => {
   const { x, y } = middleOf(visibleBounds(hwnd));
   const on = monitorAt(x, y);
-  return isMaximized(hwnd) && on !== undefined && sameRect(on, lg);
+  return on !== undefined && sameRect(on, lg);
 };
+
+// Whether a window is maximized on the LG already.
+const maximizedOn = (hwnd: number, lg: Monitor) =>
+  isMaximized(hwnd) && onLg(hwnd, lg);
+
+// The desktop's windows' classes: they cover the monitors as a full-screen
+// window does, but are no program's.
+const DESKTOP_CLASSES = new Set(['Progman', 'WorkerW']);
+
+// Whether a window is full screen on the LG (not the desktop).
+const fullScreenOn = (hwnd: number, lg: Monitor) =>
+  !DESKTOP_CLASSES.has(windowClassName(hwnd)) &&
+  windowIsFullScreen(hwnd) &&
+  onLg(hwnd, lg);
 
 /**
  * Moves a window to a quadrant of the LG, or maximizes it there (`whole`),
@@ -215,6 +238,46 @@ const moveWindow = async (
     return windowExists(hwnd) ? 'noFocus' : 'noWindow';
   }
   return 'moved';
+};
+
+// The Fill button's step for the program window in front (see the Windows
+// port's `fillFocused`); it keeps focus, so its keys reach it.
+const fill = async (
+  program: { hwnd: number; name: string; maximizable: boolean },
+  lg: Monitor | undefined,
+): Promise<Fill> => {
+  const { hwnd, name } = program;
+  if (lg && fullScreenOn(hwnd, lg)) {
+    if (outOfReach(hwnd)) {
+      return 'admin';
+    }
+    return (await leaveFullScreen(hwnd, name))
+      ? 'leftFullScreen'
+      : 'fullScreen';
+  }
+  if (!program.maximizable) {
+    return 'noWindow';
+  }
+  if (lg && maximizedOn(hwnd, lg)) {
+    if (outOfReach(hwnd)) {
+      return 'admin';
+    }
+    pressVirtualKey(fullScreenKeyOf(name), 1);
+    // A program may show full screen in another window of its own (a
+    // video player's), which then has focus.
+    const fullScreenNow = () => {
+      const front = foregroundRoot();
+      return (
+        fullScreenOn(hwnd, lg) ||
+        (front !== 0 && front !== hwnd && fullScreenOn(front, lg))
+      );
+    };
+    return (await waitFor(fullScreenNow, 1500))
+      ? 'enteredFullScreen'
+      : 'noFullScreen';
+  }
+  const moved = await moveWindow(hwnd, lg, 'whole', false);
+  return moved === 'moved' ? 'maximized' : moved;
 };
 
 // A folder's folders, or none if it can't be read.
@@ -327,7 +390,7 @@ export const windowMover = (
   | 'hasWindow'
   | 'startProgram'
   | 'placeApp'
-  | 'maximizeFocused'
+  | 'fillFocused'
   | 'showLgDesktop'
   | 'closeExplorerWindows'
   | 'installedChrome'
@@ -445,12 +508,11 @@ export const windowMover = (
       : moveWindow(hwnd, lg(), quadrant, true);
   },
   // Focus stays with it (the phone never takes it).
-  maximizeFocused: async () => {
-    const program = focusedProgram(topLevelWindows(), foregroundRoot());
+  fillFocused: async () => {
+    const program = programWindowInFront(topLevelWindows(), foregroundRoot());
     if (!program) {
       return { outcome: 'noWindow' };
     }
-    const outcome = await moveWindow(program.hwnd, lg(), 'whole', false);
-    return { outcome, name: program.name };
+    return { outcome: await fill(program, lg()), name: program.name };
   },
 });

@@ -1,6 +1,11 @@
 // Hermit Purple's keys tests, with Iris's names for the keys.
 import { describe, expect, it } from 'vitest';
-import { createModifiers, pressesFor, pressesForShortcut } from './keys';
+import {
+  createModifiers,
+  fullScreenKeyOf,
+  pressesFor,
+  pressesForShortcut,
+} from './keys';
 
 // Virtual-key codes from Microsoft's list ("Virtual-Key Codes", winuser.h).
 const VK_ESCAPE = 0x1b;
@@ -8,6 +13,19 @@ const VK_LEFT = 0x25;
 const VK_SHIFT = 0x10;
 const VK_CONTROL = 0x11;
 const VK_LWIN = 0x5b;
+const VK_F = 0x46;
+const VK_F11 = 0x7a;
+
+describe('fullScreenKeyOf', () => {
+  it.each([
+    ['chrome', VK_F],
+    ['VLC', VK_F],
+    ['Discord', VK_F11],
+    [undefined, VK_F11],
+  ])('gives %s its full-screen key', (program, code) => {
+    expect(fullScreenKeyOf(program)).toBe(code);
+  });
+});
 
 describe('pressesFor', () => {
   it('presses and lets go of a plain key', () => {

@@ -1,6 +1,6 @@
 // Seam 1: the PC app's server, driven the way the phone app drives it. These
 // tests are the Picture page's controls for the LG's apps, on `/picture`:
-// the quadrant buttons, Place all, the maximize button and picking each
+// the quadrant buttons, Place all, the Fill button and picking each
 // quadrant's app. The fake Windows port only records what it's asked to do
 // with windows (test-server.ts).
 import fs from 'node:fs';
@@ -170,20 +170,24 @@ describe('Place all', () => {
   });
 });
 
-describe('the maximize button', () => {
-  it('maximizes the program in focus', async () => {
+describe('the Fill button', () => {
+  it('fills the LG with the program in focus, saying nothing when it went', async () => {
     const viewer = await openViewer();
-    viewer.send(example('picture-maximize.json'));
-    expect(await inputRecords(1)).toEqual([{ maximize: true }]);
+    viewer.send(example('picture-fill.json'));
+    expect(await inputRecords(1)).toEqual([{ fill: true }]);
   });
 
-  it('says when nothing is in focus to maximize', async () => {
-    fake.moveOutcome = 'noWindow';
+  it.each([
+    ['noWindow', 'No app is in focus to fill the LG'],
+    ['noFullScreen', "Discord didn't go full screen"],
+    ['fullScreen', 'Discord stayed full screen: leave it with its own key'],
+    ['admin', "Discord runs as admin, so Windows won't let it be moved"],
+    ['noLg', "The LG isn't connected"],
+  ] as const)('when it says %s, tells the user', async (outcome, words) => {
+    fake.fillOutcome = outcome;
     const viewer = await openViewer();
-    viewer.send({ type: 'maximize' });
-    expect(await viewer.next()).toEqual(
-      notice('No app is in focus to maximize'),
-    );
+    viewer.send({ type: 'fill' });
+    expect(await viewer.next()).toEqual(notice(words));
   });
 });
 

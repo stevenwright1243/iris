@@ -51,9 +51,6 @@ object QuadrantIcons {
     /** The whole LG, filled. */
     val Whole = lgIcon("whole", "M0 0h64v27H0z")
 
-    /** The maximize button: a small window in the middle, with corners reaching out. */
-    val Maximize = lgIcon("maximize", "M24 9.5h16v8H24z", "M6 11V5h8M50 5h8v6M58 16v6h-8M14 22H6v-6")
-
     /** The Quadrants' apps panel: three sliders (24 units square, like the zoom pad's). */
     val Settings: ImageVector =
         ImageVector

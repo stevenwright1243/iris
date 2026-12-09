@@ -41,6 +41,7 @@ import type {
   PixelRect,
   MemoryUse,
   ProcessInfo,
+  Fill,
   TailnetDevice,
   TailnetPeer,
   MediaSession,
@@ -284,8 +285,10 @@ interface Fake {
   programs: OpenProgramInfo[];
   // What starting a program does: opens a window, opens none, or is refused.
   startOpens: 'window' | 'nothing' | 'refused';
-  // How moving a window (placing an app, maximizing) goes.
+  // How moving a window (placing an app) goes.
   moveOutcome: WindowMove;
+  // What the Fill button does.
+  fillOutcome: Fill;
   // How many File Explorer windows are open.
   explorerWindows: number;
   // The Chrome installed, if any.
@@ -373,7 +376,7 @@ export type FakeInput =
   | { chromeGpu: boolean }
   | { torrents: 'stop' | 'start'; hashes: string[] }
   | { quitQbittorrent: true }
-  | { maximize: true };
+  | { fill: true };
 
 // The fake PC as every test finds it. `Object.assign` below copies these
 // fields onto `fake` before each test.
@@ -421,6 +424,7 @@ const freshFake = (): Fake => ({
   programs: [CHROME, DISCORD],
   startOpens: 'window',
   moveOutcome: 'moved',
+  fillOutcome: 'maximized',
   explorerWindows: 2,
   installedChrome: CHROME.exe,
   protonRunning: false,
@@ -754,11 +758,11 @@ const windows: WindowsPort = {
     fake.input.push({ place: quadrant, exe });
     return fake.moveOutcome;
   },
-  maximizeFocused: async () => {
-    fake.input.push({ maximize: true });
-    return fake.moveOutcome === 'noWindow'
+  fillFocused: async () => {
+    fake.input.push({ fill: true });
+    return fake.fillOutcome === 'noWindow'
       ? { outcome: 'noWindow' }
-      : { outcome: fake.moveOutcome, name: fake.programInFront };
+      : { outcome: fake.fillOutcome, name: fake.programInFront };
   },
   // Takes the new size at once, unless the test says Windows refuses.
   setLgResolution: async (width, height, refreshRate) => {

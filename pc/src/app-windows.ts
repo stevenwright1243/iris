@@ -188,9 +188,31 @@ export const focusedProgram = (
   windows: WindowFacts[],
   foreground: number,
 ): { hwnd: number; name: string } | undefined => {
+  const program = programWindowInFront(windows, foreground);
+  return program?.maximizable
+    ? { hwnd: program.hwnd, name: program.name }
+    : undefined;
+};
+
+/**
+ * The program window in front, as `focusedProgram` finds it, but whether or
+ * not it can be maximized (`maximizable` says): a full-screen window may
+ * have lost its maximize button (Qt's, so VLC's, do). Still undefined for
+ * the PC app's own windows and with none in front; the desktop counts, so
+ * the caller tells it apart (it's never full screen on the LG beside the
+ * PC's other monitor, which it spans too).
+ */
+export const programWindowInFront = (
+  windows: WindowFacts[],
+  foreground: number,
+): { hwnd: number; name: string; maximizable: boolean } | undefined => {
   const window = windows.find((each) => each.hwnd === foreground);
-  return window && isProgramWindow(window) && window.maximizable
-    ? { hwnd: window.hwnd, name: nameOf(window.exe) }
+  return window && isProgramWindow(window)
+    ? {
+        hwnd: window.hwnd,
+        name: nameOf(window.exe),
+        maximizable: window.maximizable,
+      }
     : undefined;
 };
 

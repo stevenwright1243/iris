@@ -173,16 +173,10 @@ class PictureSession(
 
     // Where the zoom pad keeps the view (the user's ask, 2026-12-03): the
     // quadrant a quadrant button picked, so an arrow or a zoom never
-    // overshoots into another app; the whole LG after the whole-LG,
-    // maximize and full-screen buttons (the app then fills the LG).
+    // overshoots into another app; the whole LG after the whole-LG and
+    // Fill buttons (the app then fills the LG).
     private val mutableBounds = MutableStateFlow(View.WHOLE)
     val bounds: StateFlow<View> = mutableBounds.asStateFlow()
-
-    /** The zoom pad's full-screen button: the app fills the LG, so the pad's bounds are all of it. */
-    fun fullScreen() {
-        mutableBounds.value = View.WHOLE
-        pressKey(PictureKeyName.FullScreen)
-    }
 
     /**
      * The whole-LG button: shows the whole LG, and the PC app gives the
@@ -194,11 +188,14 @@ class PictureSession(
         sendControl(PictureFocusLgFront)
     }
 
-    /** The maximize button: the whole LG, with the program in focus maximized on it. */
-    fun maximize() {
+    /**
+     * The zoom pad's Fill button: the whole LG, with the program in focus
+     * maximized on it, or (a tap later) full screen, or out of full screen.
+     */
+    fun fill() {
         mutableBounds.value = View.WHOLE
         chooseView(View.WHOLE)
-        sendControl(PictureMaximize)
+        sendControl(PictureFill)
     }
 
     /** Place all: the whole LG, so the apps are seen landing in their quadrants. */
