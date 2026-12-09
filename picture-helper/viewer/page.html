@@ -68,6 +68,24 @@ ipcRenderer.on('fromHelper', async (_e, line) => {
   const m = JSON.parse(line);
   if (m.type === 'offer') {
     await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+    // MIC_TONE=1: as the phone does with its mic, the helper's third stream
+    // (the mic) is answered send-only with no track, and 3 s later a tone
+    // (440 Hz, -12 dB) takes its place, with no new offer.
+    const mic = pc.getTransceivers()[2];
+    if (process.env.MIC_TONE && mic) {
+      mic.direction = 'sendonly';
+      setTimeout(() => {
+        const ctx = new AudioContext();
+        const tone = ctx.createOscillator();
+        const gain = ctx.createGain();
+        gain.gain.value = 0.25;
+        const out = ctx.createMediaStreamDestination();
+        tone.connect(gain).connect(out);
+        tone.start();
+        mic.sender.replaceTrack(out.stream.getAudioTracks()[0]);
+        log('viewer: the mic tone starts');
+      }, 3000);
+    }
     const a = await pc.createAnswer();
     // As the phone app does (PictureSdp.kt): ask for the sound in stereo.
     const opus = /a=rtpmap:(\d+) opus\/48000\/2/i.exec(a.sdp)?.[1];
@@ -75,6 +93,7 @@ ipcRenderer.on('fromHelper', async (_e, line) => {
     await pc.setLocalDescription(a);
     ipcRenderer.send('toHelper', JSON.stringify({ type: 'answer', sdp: a.sdp }));
   } else if (m.type === 'senderStats') {
+    if (m.mic !== JSON.parse(senderStats || '{}').mic) log(`viewer: the helper says mic ${m.mic}`);
     senderStats = line;
   }
 });

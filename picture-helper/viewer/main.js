@@ -6,7 +6,10 @@
 //   pc\node_modules\electron\dist\electron.exe picture-helper\viewer\main.js > <log>
 //
 // VIEW_SECONDS (default 25) is how long it watches; HELPER_EXE names another
-// helper than picture-helper\target\release\iris-picture.exe. Play something
+// helper than picture-helper\target\release\iris-picture.exe. MIC_TONE=1
+// sends a tone as the phone's mic would, from 3 s in (page.html), into the
+// helper's virtual mic: record "Microphone (Steam Streaming Microphone)"
+// meanwhile to hear it. Play something
 // on the PC for the sound's readings. It sends nothing back to the PC but
 // what WebRTC needs, so it can run beside the phone's own viewing.
 const { app, BrowserWindow, ipcMain } = require('electron');

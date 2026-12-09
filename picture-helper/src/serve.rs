@@ -4,8 +4,9 @@
 //!
 //! It talks with the PC app in JSON lines, the picture's own messages
 //! (contract/README.md). On stdout: `offer` first, then `senderStats` once a
-//! second while connected, or `failed` (with a `reason` in words for the
-//! user) before it stops. On stdin: the phone's `answer` and `candidate`s.
+//! second while connected (with `mic` true while the phone's mic is
+//! arriving and playing into the virtual mic), or `failed` (with a `reason`
+//! in words for the user) before it stops. On stdin: the phone's `answer` and `candidate`s.
 //! Everything else it says goes to stderr, for the PC app's log.
 //!
 //! Three threads: the picture (capture and encode, `capture::run`'s pace),
@@ -32,6 +33,7 @@ use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc};
 
 use crate::capture::Tick;
 use crate::encode::Codec;
+use crate::mic::{self, Mic};
 use crate::picture::{self, Picture};
 use crate::sound;
 
@@ -172,7 +174,7 @@ pub fn serve() -> Result<()> {
             Msg::Sound(packet) => net.write_sound(packet, &mut sent)?,
             Msg::Second(second) => {
                 if let (true, Some(sending)) = (net.connected, sending) {
-                    sent.report(second, sending, net.egress.as_ref());
+                    sent.report(second, sending, net.egress.as_ref(), net.mic.take_counts());
                 }
             }
             Msg::FromPc(FromPc::Answer { sdp }) => {
@@ -297,6 +299,9 @@ struct Net {
     /// The sound's media, and its payload type once the phone took it.
     sound_mid: Mid,
     sound_pt: Option<Pt>,
+    /// The phone's mic, and its player.
+    mic_mid: Mid,
+    mic: Mic,
     pending: Option<SdpPendingOffer>,
     /// The phone's candidates that came before its answer.
     early: Vec<String>,
@@ -401,6 +406,17 @@ impl Net {
             None,
             None,
         );
+        // The phone's mic, the other way: in the offer from the start, so
+        // the phone starts and stops sending with no new offer (it sets or
+        // clears its sender's track). Its Opus is played into the virtual
+        // mic (mic.rs).
+        let mic_mid = change.add_media(
+            MediaKind::Audio,
+            Direction::RecvOnly,
+            Some("iris-mic".into()),
+            None,
+            None,
+        );
         let (offer, pending) = change.apply().context("no offer")?;
         say(json!({ "type": "offer", "sdp": offer.to_sdp_string() }));
         Ok(Self {
@@ -409,6 +425,8 @@ impl Net {
             mid,
             sound_mid,
             sound_pt: None,
+            mic_mid,
+            mic: Mic::start(mic::DEVICE.to_owned()),
             pending: Some(pending),
             early: Vec::new(),
             pt: None,
@@ -552,6 +570,12 @@ impl Net {
                     Event::MediaEgressStats(stats) if stats.mid == self.mid => {
                         self.egress = Some(stats)
                     }
+                    Event::MediaData(data) if data.mid == self.mic_mid => {
+                        self.mic.take(mic::Arrival {
+                            data: data.data.to_vec(),
+                            contiguous: data.contiguous,
+                        })
+                    }
                     _ => {}
                 },
             }
@@ -591,6 +615,8 @@ struct Sent {
     /// the last log line.
     sound_packets: u32,
     sound_peak: f32,
+    /// The phone's mic since the last log line.
+    mic: mic::Counts,
     key_frames: u32,
     seconds: u32,
     /// Sums over the seconds since the last log line.
@@ -607,8 +633,15 @@ impl Sent {
         s: Second,
         (width, height, codec): (u32, u32, Codec),
         egress: Option<&MediaEgressStats>,
+        mic: mic::Counts,
     ) {
         let frames = s.new + s.repeated;
+        let m = &mut self.mic;
+        m.packets += mic.packets;
+        m.lost += mic.lost;
+        m.dry += mic.dry;
+        m.cut += mic.cut;
+        m.peak = m.peak.max(mic.peak);
         let round = |n: f64| (n * 10.0).round() / 10.0;
         say(json!({
             "type": "senderStats",
@@ -620,6 +653,9 @@ impl Sent {
             "encodeMs": if frames > 0 { round(s.encode_ms / frames as f64) } else { 0.0 },
             "limitedBy": "none",
             "sound": if self.sound { "stereo" } else { "none" },
+            // The phone's mic arriving this second and playing into the
+            // virtual mic.
+            "mic": mic.packets > 0 && mic.playing,
         }));
         let span = &mut self.span;
         span.came += s.came;
@@ -671,6 +707,21 @@ impl Sent {
                 "silent".into()
             },
         );
+        let m = std::mem::take(&mut self.mic);
+        if m.packets > 0 {
+            eprintln!(
+                "5 s: mic {} packets, {} lost, {} ran dry, {} cut, {}",
+                m.packets,
+                m.lost,
+                m.dry,
+                m.cut,
+                if m.peak >= 1e-5 {
+                    format!("peak {:.0} dB", 20.0 * m.peak.log10())
+                } else {
+                    "silent".into()
+                },
+            );
+        }
         self.sound_packets = 0;
         self.sound_peak = 0.0;
         self.span = Second::default();
