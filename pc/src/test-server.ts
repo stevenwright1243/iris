@@ -281,11 +281,11 @@ interface Fake {
   // Whether the server switches a 5K2K LG to 4K while there's a viewer
   // (read when it starts: `restart()` after setting it).
   lgWhileViewing: boolean;
-  // The programs with a window open, front first.
   // Each switch of Windows' devices for the phone's mic (on or off), and
   // the problem it answers with, if any.
   micSwitches: boolean[];
   micProblem: string | undefined;
+  // The programs with a window open, front first.
   programs: OpenProgramInfo[];
   // What starting a program does: opens a window, opens none, or is refused.
   startOpens: 'window' | 'nothing' | 'refused';
@@ -425,12 +425,12 @@ const freshFake = (): Fake => ({
   programInFront: 'Discord',
   resolutionRefused: undefined,
   lgWhileViewing: false,
+  micSwitches: [],
+  micProblem: undefined,
   programs: [CHROME, DISCORD],
   startOpens: 'window',
   moveOutcome: 'moved',
   fillOutcome: 'maximized',
-  micSwitches: [],
-  micProblem: undefined,
   explorerWindows: 2,
   installedChrome: CHROME.exe,
   protonRunning: false,
@@ -850,6 +850,12 @@ const serverOnly = () =>
     focusEveryMs: 20,
     // Iris's own switch of a 5K2K LG to 4K, only in the tests that ask.
     lgWhileViewing: fake.lgWhileViewing ? { putBackMs: 200 } : undefined,
+    phoneMic: {
+      switchTo: async (on) => {
+        fake.micSwitches.push(on);
+        return fake.micProblem;
+      },
+    },
     // A started app has this long to open its window (20 s in the real app).
     appOptions: {
       startMs: 100,
@@ -859,12 +865,6 @@ const serverOnly = () =>
       qbittorrentQuitMs: 100,
     },
     // The test's own: none unless a test makes it.
-    phoneMic: {
-      switchTo: async (on) => {
-        fake.micSwitches.push(on);
-        return fake.micProblem;
-      },
-    },
     videosFolder: path.join(fake.folder, 'videos'),
   });
 

@@ -708,15 +708,6 @@ export interface PictureLgResolution {
   mode: LgMode;
 }
 
-/** The LG's two resolutions, by name, with their sizes. */
-export const LG_MODES = {
-  '4k': { width: 3840, height: 2160, refreshRate: 165 },
-  '5k2k': { width: 5120, height: 2160, refreshRate: 165 },
-} as const;
-/** One of `LG_MODES`' names. (`keyof typeof`: its keys, as a type.) */
-export type LgMode = keyof typeof LG_MODES;
-
-/**
 /**
  * The zoom pad's mic button: the phone's mic on (the phone sends it on the
  * picture's connection, and Windows' default mic becomes the virtual mic
@@ -728,6 +719,15 @@ export interface PictureMic {
   on: boolean;
 }
 
+/** The LG's two resolutions, by name, with their sizes. */
+export const LG_MODES = {
+  '4k': { width: 3840, height: 2160, refreshRate: 165 },
+  '5k2k': { width: 5120, height: 2160, refreshRate: 165 },
+} as const;
+/** One of `LG_MODES`' names. (`keyof typeof`: its keys, as a type.) */
+export type LgMode = keyof typeof LG_MODES;
+
+/**
  * The LG's size now in real pixels, to the viewer: when it joins and after
  * its resolution changes, so the zoom pad lights the button it's at.
  */
@@ -1305,6 +1305,7 @@ export interface SenderStats {
   encodeMs: number;
   limitedBy: string;
   sound: 'stereo' | 'mono' | 'none';
+  mic?: boolean;
 }
 
 /** What the phone app sends on `/picture` for the picture sender. */
@@ -1314,7 +1315,7 @@ export type PictureToSender = PictureAnswer | PictureCandidate;
 export type PictureFromPhone =
   | PictureToSender
   | PictureInput
-  mic?: boolean;
+  | PictureMic
   | PictureAppControl
   | PictureWatchFocusedApp;
 
@@ -1324,7 +1325,6 @@ export type PictureFromPc =
   | PictureCandidate
   | SenderStats
   | PictureLg
-  | PictureMic
   | QuadrantChoices
   | PictureFocusedWindow
   | PictureFocusedApp

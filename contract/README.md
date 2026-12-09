@@ -146,10 +146,6 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   at that size (a new offer). If Windows won't, the viewer gets
   `picture-lg-failed.json` (code `lgResolutionFailed`) and the picture goes
   on as it was.
-- **The LG's apps** (Hermit Purple's quadrant buttons and Quadrants' apps
-  panel), from the viewer, answered with notices (`picture-notice.json`,
-  words for the user: "Starting Discord…", or why something couldn't be
-  done). They go whether or not the picture shows. Each window move waits
 - **The phone's mic** (the zoom pad's mic button). The picture helper's
   offer has a third stream, audio from the phone (`iris-mic`), which the
   phone answers send-only from the start and sends on only while the mic
@@ -160,6 +156,10 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   leaving and the PC app starting or quitting. If Windows' mic can't be
   switched, the viewer gets a notice saying why. `senderStats`' `mic` is
   true while the mic is arriving and playing (only the helper says it).
+- **The LG's apps** (Hermit Purple's quadrant buttons and Quadrants' apps
+  panel), from the viewer, answered with notices (`picture-notice.json`,
+  words for the user: "Starting Discord…", or why something couldn't be
+  done). They go whether or not the picture shows. Each window move waits
   its turn among the clicks and keys; waiting for a started app's window
   doesn't.
   - `picture-quadrant-app.json`: a quadrant button (`topLeft`, `topRight`,
