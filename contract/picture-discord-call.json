@@ -1,0 +1,19 @@
+{
+  "type": "discordCall",
+  "state": "inCall",
+  "channel": "General",
+  "people": [
+    {
+      "id": "1085405870457897030",
+      "name": "teq",
+      "volume": 100,
+      "muted": false
+    },
+    {
+      "id": "247862359812964352",
+      "name": "Wildflower",
+      "volume": 62,
+      "muted": true
+    }
+  ]
+}

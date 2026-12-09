@@ -1168,6 +1168,60 @@ export interface PictureDiscordVoice {
   deafened: boolean | null;
 }
 
+/**
+ * Asks for the people in Discord's call (`discordCall`), through Discord's
+ * local API; with `approve`, Discord first asks the user (in its window)
+ * to let Iris's Discord app in, if it hasn't yet.
+ */
+export interface PictureAskDiscordCall {
+  type: 'askDiscordCall';
+  approve?: boolean;
+}
+
+/**
+ * Sets one person's `volume` (Discord's percent, 0 to 200) or mute
+ * (`muted`), as this PC hears them; answered with `discordCall`.
+ */
+export interface PictureSetDiscordPerson {
+  type: 'setDiscordPerson';
+  id: string;
+  volume?: number;
+  muted?: boolean;
+}
+
+/** One person in Discord's call: Discord's id, their name, and how this PC hears them. */
+export interface DiscordCallPerson {
+  id: string;
+  name: string;
+  /** Discord's percent, 0 to 200 (100 as they are). */
+  volume: number;
+  muted: boolean;
+}
+
+/**
+ * Discord's call: `inCall` (with its channel's name and the people in it,
+ * the user left out), `notInVoice`, `noDiscord` (Discord isn't running),
+ * `notSetUp` (no Discord app's id and secret in `discord-api.json`),
+ * `needsApproval` (Discord hasn't let the app in yet), `approving` (Discord
+ * is asking the user now), or `failed`.
+ */
+export interface DiscordCall {
+  state:
+    | 'inCall'
+    | 'notInVoice'
+    | 'noDiscord'
+    | 'notSetUp'
+    | 'needsApproval'
+    | 'approving'
+    | 'failed';
+  channel: string | null;
+  people: DiscordCallPerson[];
+}
+
+export interface PictureDiscordCall extends DiscordCall {
+  type: 'discordCall';
+}
+
 /** Asks whether Chrome's graphics acceleration is on (`chromeGpu`). */
 export interface PictureAskChromeGpu {
   type: 'askChromeGpu';
@@ -1276,6 +1330,8 @@ export type PictureAppControl =
   | PicturePlayExplorerSelection
   | PictureAskDiscord
   | PictureDiscord
+  | PictureAskDiscordCall
+  | PictureSetDiscordPerson
   | PictureAskChromeGpu
   | PictureSetChromeGpu
   | PictureAskQbittorrent
@@ -1340,6 +1396,7 @@ export type PictureFromPc =
   | PictureAppIcons
   | PictureExplorerFolders
   | PictureDiscordVoice
+  | PictureDiscordCall
   | PictureChromeGpu
   | PictureQbittorrent
   | PictureWebAddresses

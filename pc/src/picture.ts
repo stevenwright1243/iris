@@ -88,6 +88,8 @@ export const isAppControl = (
   message.type === 'playExplorerSelection' ||
   message.type === 'askDiscord' ||
   message.type === 'discord' ||
+  message.type === 'askDiscordCall' ||
+  message.type === 'setDiscordPerson' ||
   message.type === 'askChromeGpu' ||
   message.type === 'setChromeGpu' ||
   message.type === 'askQbittorrent' ||
@@ -138,6 +140,9 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     folder,
     on,
     torrentsOnly,
+    approve,
+    volume,
+    muted,
   } = body as Record<string, unknown>;
   if (type === 'answer' && typeof sdp === 'string') {
     return { type, sdp };
@@ -310,6 +315,26 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     (exe === null || (typeof exe === 'string' && exe !== ''))
   ) {
     return { type, quadrant, exe };
+  }
+  if (type === 'askDiscordCall') {
+    return approve === true ? { type, approve: true } : { type };
+  }
+  // Discord's ids are numbers too big for JSON's, so they come as text.
+  if (
+    type === 'setDiscordPerson' &&
+    typeof id === 'string' &&
+    /^\d{1,25}$/.test(id) &&
+    (volume === undefined ||
+      (typeof volume === 'number' && volume >= 0 && volume <= 200)) &&
+    (muted === undefined || typeof muted === 'boolean') &&
+    (volume !== undefined || muted !== undefined)
+  ) {
+    return {
+      type,
+      id,
+      ...(volume !== undefined && { volume: volume as number }),
+      ...(muted !== undefined && { muted: muted as boolean }),
+    };
   }
   return undefined;
 };

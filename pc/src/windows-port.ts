@@ -3,6 +3,7 @@
 // one is in real-windows-port.ts (its T3 Code part in t3-code.ts).
 import type {
   DiscordAction,
+  DiscordCall,
   DiscordInfo,
   OpenProgramInfo,
   Quadrant,
@@ -410,6 +411,17 @@ export interface WindowsPort {
     action: DiscordAction,
     channel?: VoiceChannelSeen,
   ): Promise<{ notice?: string; voice?: DiscordVoice }>;
+  /**
+   * The people in Discord's call, through Discord's local API
+   * (discord-api.ts); with `approve`, Discord asks the user to let Iris's
+   * Discord app in first, if it hasn't. Never rejects.
+   */
+  discordCall(approve?: boolean): Promise<DiscordCall>;
+  /** Sets one person's volume (Discord's percent) or mute, for this PC; answers the call after. Never rejects. */
+  setDiscordPerson(
+    id: string,
+    change: { volume?: number; muted?: boolean },
+  ): Promise<DiscordCall>;
   /**
    * Whether Chrome's graphics acceleration is on (chrome-gpu.ts), or
    * undefined when Chrome's settings file isn't there.

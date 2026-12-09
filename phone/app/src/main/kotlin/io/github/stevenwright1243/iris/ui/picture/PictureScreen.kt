@@ -120,6 +120,7 @@ fun PictureScreen(
     val focusedApp by viewModel.focusedApp.collectAsStateWithLifecycle()
     val explorerFolders by viewModel.explorerFolders.collectAsStateWithLifecycle()
     val discordVoice by viewModel.discordVoice.collectAsStateWithLifecycle()
+    val discordCall by viewModel.discordCall.collectAsStateWithLifecycle()
     val chromeGpu by viewModel.chromeGpu.collectAsStateWithLifecycle()
     val qbittorrent by viewModel.qbittorrent.collectAsStateWithLifecycle()
     val browsing by viewModel.folderBrowser.state.collectAsStateWithLifecycle()
@@ -415,6 +416,7 @@ fun PictureScreen(
                             AppMenu.Discord -> {
                                 DiscordMenu(
                                     voice = discordVoice,
+                                    call = discordCall,
                                     actions = viewModel,
                                     onClose = closeMenu,
                                     onDone = closeMenu,

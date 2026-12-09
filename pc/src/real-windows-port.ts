@@ -51,6 +51,7 @@ import {
   panelIn,
   voiceIn,
 } from './discord';
+import { discordApi } from './discord-api';
 import {
   listSessionsCommand,
   playPauseWay,
@@ -743,7 +744,18 @@ const isFolder = (folder: string) => {
   }
 };
 
-export const realWindowsPort = (): RealWindowsPort => {
+/**
+ * The real port; `discordApiFile` is where Discord's local API's app and
+ * token are kept (`discord-api.json` in the data folder), without which
+ * Discord's call says it isn't set up.
+ */
+export const realWindowsPort = ({
+  discordApiFile,
+}: { discordApiFile?: string } = {}): RealWindowsPort => {
+  const discordCalls =
+    discordApiFile === undefined
+      ? undefined
+      : discordApi({ file: discordApiFile });
   const powerShell = powerShellSession();
   // A second one for media sessions and File Explorer's windows, so a slow
   // one never holds up the process list (asked every 2 s).
@@ -1002,7 +1014,16 @@ export const realWindowsPort = (): RealWindowsPort => {
       powerShell.close();
       mediaShell.close();
       uiShell.close();
+      discordCalls?.close();
     },
+    discordCall: async (approve) =>
+      discordCalls
+        ? discordCalls.call(approve)
+        : { state: 'notSetUp', channel: null, people: [] },
+    setDiscordPerson: async (id, change) =>
+      discordCalls
+        ? discordCalls.setPerson(id, change)
+        : { state: 'notSetUp', channel: null, people: [] },
     // `...`: the Tailscale half's two functions, copied in; T3 Code's; and
     // the picture's mouse and keyboard.
     ...tailscalePort,

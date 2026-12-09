@@ -275,7 +275,18 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     channel in its `discordLastVoice` setting, from the full state's
     `discord.voice.link` and from each Disconnect) or `disconnect` (leaves
     the voice channel), answered with a notice; each in its turn among the
-    clicks.
+    clicks. The voice call's people come instead through Discord's local
+    API (`pc/src/discord-api.ts`, with the user's own Discord app in the
+    data folder's `discord-api.json`): `{"type":"askDiscordCall"}` is
+    answered with `picture-discord-call.json`, its `state` one of `inCall`
+    (the `channel`'s name and its `people` but the user, by name, each
+    Discord's `id`, their `name` as Discord shows it, their `volume` in
+    Discord's percent, 0 to 200, and whether `muted`, both as this PC hears
+    them), `notInVoice`, `noDiscord`, `notSetUp` (no app in the file),
+    `needsApproval` (Discord hasn't let the app in), `approving` (Discord is
+    asking the user now) or `failed`. With `"approve": true`, Discord asks
+    the user first, if it needs to. `picture-set-discord-person.json` sets
+    one person's `volume` or `muted` (or both), answered with the call.
   - File Explorer's: folder shortcuts (the PC app's `explorerFolders`
     setting; the Desktop, the videos folder and `C:\AI` until changed).
     `{"type":"askExplorerFolders"}` is answered with

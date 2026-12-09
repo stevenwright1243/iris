@@ -217,6 +217,7 @@ class PictureViewModel private constructor(
 
     // Discord's menu, and Chrome's graphics acceleration switch.
     val discordVoice = session.discordVoice
+    val discordCall = session.discordCall
     val chromeGpu = session.chromeGpu
 
     // qBittorrent's menu.

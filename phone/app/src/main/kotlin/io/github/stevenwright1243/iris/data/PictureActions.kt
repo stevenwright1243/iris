@@ -118,4 +118,14 @@ interface DiscordMenuActions {
     fun askDiscord()
 
     fun discord(action: DiscordAction)
+
+    /** Asks for the people in Discord's call; with [approve], Discord asks the user to let Iris in first. */
+    fun askDiscordCall(approve: Boolean = false)
+
+    /** Sets one person's volume (Discord's percent) or mute, as the PC hears them. */
+    fun setDiscordPerson(
+        id: String,
+        volume: Int? = null,
+        muted: Boolean? = null,
+    )
 }

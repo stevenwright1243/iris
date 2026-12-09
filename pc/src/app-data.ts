@@ -99,6 +99,13 @@ written by its PC app.
     each its \`hash\` and when (\`pausedAt\`), so Resume starts again only
     those, and only within 24 hours. Recorded by the PC app; Resume clears
     it.
+- \`discord-api.json\`: the Discord app (made by the user on Discord's
+  developer site) through which the Picture page's Discord menu lists the
+  voice call's people and sets their volume: its \`clientId\` and
+  \`clientSecret\` (written by hand), and the \`accessToken\`,
+  \`refreshToken\` and \`expiresAt\` Discord gives once the user approves
+  it in Discord (written by the PC app). Secret: don't share it. Without it,
+  the menu says the call isn't set up.
 - \`settings.json.broken-<date>\`: a settings file the app couldn't read, set
   aside instead of written over (if there is one).
 - \`logs\\<project id>.log\`: what a project printed the last time the PC app

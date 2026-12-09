@@ -335,6 +335,36 @@ describe("Discord's menu", () => {
     ]);
   });
 
+  it("reads the call's people, and sets one's volume and mute", async () => {
+    // The example less its `type`, as the port gives it.
+    const { type: _, ...call } = example('picture-discord-call.json') as {
+      type: string;
+    } & typeof fake.discordCall;
+    fake.discordCall = call;
+    const viewer = await openViewer();
+    viewer.send({ type: 'askDiscordCall' });
+    expect(await viewer.next()).toEqual(example('picture-discord-call.json'));
+    viewer.send(example('picture-set-discord-person.json'));
+    const changed = (await viewer.next()) as typeof call;
+    expect(changed.people[0]).toMatchObject({ name: 'teq', volume: 80 });
+    viewer.send({
+      type: 'setDiscordPerson',
+      id: '1085405870457897030',
+      muted: true,
+    });
+    expect(((await viewer.next()) as typeof call).people[0]).toMatchObject({
+      volume: 80,
+      muted: true,
+    });
+    // Not a number id, a volume past 200, or nothing to change: ignored.
+    viewer.send({ type: 'setDiscordPerson', id: 'teq', volume: 50 });
+    viewer.send({ type: 'setDiscordPerson', id: '1', volume: 250 });
+    viewer.send({ type: 'setDiscordPerson', id: '1' });
+    viewer.send({ type: 'askDiscordCall', approve: true });
+    expect(await viewer.next()).toMatchObject({ type: 'discordCall' });
+    expect(fake.input).toEqual([{ discordApprove: true }]);
+  });
+
   it('keeps the voice channel the PC status sees', async () => {
     fake.discordPanel = { muted: false, deafened: false, voice: GENERAL };
     const live = await openLive();

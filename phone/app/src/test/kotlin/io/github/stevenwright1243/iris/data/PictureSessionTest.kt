@@ -436,6 +436,35 @@ class PictureSessionTest {
         }
 
     @Test
+    fun `keeps Discord's call, and sets a person's volume and mute`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            connection.toPhone.send(ContractExamples.text("picture-discord-call.json"))
+            runCurrent()
+            val call = session.discordCall.value
+            assertEquals(DiscordCallState.InCall, call?.state)
+            assertEquals("General", call?.channel)
+            assertEquals(
+                listOf(
+                    DiscordCallPerson("1085405870457897030", "teq", 100, false),
+                    DiscordCallPerson("247862359812964352", "Wildflower", 62, true),
+                ),
+                call?.people,
+            )
+            session.setDiscordPerson("1085405870457897030", volume = 80)
+            session.askDiscordCall(approve = true)
+            runCurrent()
+            assertEquals(
+                listOf(
+                    example("picture-set-discord-person.json"),
+                    """{"type":"askDiscordCall","approve":true}""".asJson(),
+                ),
+                connection.sentMessages,
+            )
+        }
+
+    @Test
     fun `keeps Discord's voice state and Chrome's graphics switch, and asks for their changes`() =
         runTest {
             val session = session()

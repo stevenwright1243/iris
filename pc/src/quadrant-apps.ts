@@ -773,6 +773,25 @@ export const appControls = (
           );
         case 'discord':
           return run(`Discord's ${message.do}`, () => discord(message.do));
+        // Discord's call, through its local API (discord-api.ts): not a
+        // click, so it doesn't wait its turn.
+        case 'askDiscordCall':
+          return run("Reading Discord's call", async () =>
+            toViewer({
+              type: 'discordCall',
+              ...(await windows.discordCall(message.approve === true)),
+            }),
+          );
+        case 'setDiscordPerson':
+          return run("Setting a volume in Discord's call", async () =>
+            toViewer({
+              type: 'discordCall',
+              ...(await windows.setDiscordPerson(message.id, {
+                volume: message.volume,
+                muted: message.muted,
+              })),
+            }),
+          );
         case 'askChromeGpu':
           return sendChromeGpu();
         case 'setChromeGpu':

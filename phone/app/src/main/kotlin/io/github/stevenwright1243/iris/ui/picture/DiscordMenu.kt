@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.DiscordAction
 import io.github.stevenwright1243.iris.data.DiscordMenuActions
+import io.github.stevenwright1243.iris.data.PictureDiscordCall
 import io.github.stevenwright1243.iris.data.PictureDiscordVoice
 
 // Discord's menu on the app button (the user's ask, 2026-12-04): Mute and
@@ -33,10 +34,14 @@ import io.github.stevenwright1243.iris.data.PictureDiscordVoice
 
 private val SHAPE = RoundedCornerShape(10.dp)
 
-/** Discord's menu; [voice] is null until the PC app has said. [onDone] closes it after a status or Go Live. */
+/**
+ * Discord's menu; [voice] and [call] are null until the PC app has said.
+ * [onDone] closes it after a status or Go Live.
+ */
 @Composable
 fun DiscordMenu(
     voice: PictureDiscordVoice?,
+    call: PictureDiscordCall?,
     actions: DiscordMenuActions,
     onClose: () -> Unit,
     onDone: () -> Unit,
@@ -81,6 +86,8 @@ fun DiscordMenu(
         Pad(stringResource(R.string.chrome), logo = AppMenu.Chrome) { then(DiscordAction.GoLiveChrome) }
         Pad(stringResource(R.string.vlc), logo = AppMenu.Vlc) { then(DiscordAction.GoLiveVlc) }
     }
+    // The people in the call, folded away at the foot (DiscordCall.kt).
+    DiscordCallSection(call, actions)
 }
 
 // One of the menu's buttons, half the row, filled while [lit], with an

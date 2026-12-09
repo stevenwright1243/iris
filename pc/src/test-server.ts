@@ -20,6 +20,7 @@ import { dataFolder, prepareFolder } from './app-data';
 import { nameOf, sameProgram } from './app-windows';
 import type {
   DiscordAction,
+  DiscordCall,
   DiscordInfo,
   OpenProgramInfo,
   PictureFromPc,
@@ -323,6 +324,8 @@ interface Fake {
   // Discord's voice state, and what its other actions say (a notice).
   discord: DiscordVoice;
   discordNotice: string | undefined;
+  // Discord's call, as its local API gives it.
+  discordCall: DiscordCall;
   // Chrome's graphics acceleration (undefined: no settings file), and
   // whether Chrome quits when asked (its processes then end).
   chromeGpu: boolean | undefined;
@@ -380,6 +383,7 @@ export type FakeInput =
   | { place: Quadrant; exe: string }
   | { explorer: string }
   | { discord: DiscordAction; channel?: string }
+  | { discordApprove: true }
   | { quitChrome: string }
   | { chromeGpu: boolean }
   | { torrents: 'stop' | 'start'; hashes: string[] }
@@ -449,6 +453,7 @@ const freshFake = (): Fake => ({
   explorerSearch: false,
   discord: { found: true, muted: false, deafened: false },
   discordNotice: undefined,
+  discordCall: { state: 'notInVoice', channel: null, people: [] },
   chromeGpu: true,
   chromeQuits: true,
   torrents: undefined,
@@ -652,6 +657,29 @@ const windows: WindowsPort = {
       return { voice: fake.discord };
     }
     return { notice: fake.discordNotice };
+  },
+  // Discord's call: asking with `approve` is noted; a change is made to the
+  // fake's call.
+  discordCall: async (approve) => {
+    if (approve) {
+      fake.input.push({ discordApprove: true });
+    }
+    return fake.discordCall;
+  },
+  setDiscordPerson: async (id, change) => {
+    fake.discordCall = {
+      ...fake.discordCall,
+      people: fake.discordCall.people.map((person) =>
+        person.id === id
+          ? {
+              ...person,
+              ...(change.volume !== undefined && { volume: change.volume }),
+              ...(change.muted !== undefined && { muted: change.muted }),
+            }
+          : person,
+      ),
+    };
+    return fake.discordCall;
   },
   chromeGpu: () => fake.chromeGpu,
   setChromeGpu: (on) => {

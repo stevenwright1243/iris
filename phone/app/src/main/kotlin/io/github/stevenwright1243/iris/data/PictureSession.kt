@@ -342,6 +342,18 @@ class PictureSession(
 
     override fun discord(action: DiscordAction) = sendControl(PictureDiscord(action))
 
+    // Discord's call, as the PC app last said (null until it has).
+    private val mutableDiscordCall = MutableStateFlow<PictureDiscordCall?>(null)
+    val discordCall: StateFlow<PictureDiscordCall?> = mutableDiscordCall.asStateFlow()
+
+    override fun askDiscordCall(approve: Boolean) = sendControl(PictureAskDiscordCall(approve))
+
+    override fun setDiscordPerson(
+        id: String,
+        volume: Int?,
+        muted: Boolean?,
+    ) = sendControl(PictureSetDiscordPerson(id, volume, muted))
+
     override fun askChromeGpu() = sendControl(PictureAskChromeGpu)
 
     override fun setChromeGpu(on: Boolean) = sendControl(PictureSetChromeGpu(on))
@@ -502,6 +514,10 @@ class PictureSession(
 
             is PictureDiscordVoice -> {
                 mutableDiscordVoice.value = message
+            }
+
+            is PictureDiscordCall -> {
+                mutableDiscordCall.value = message
             }
 
             is PictureChromeGpu -> {

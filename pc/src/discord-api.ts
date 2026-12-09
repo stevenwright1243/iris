@@ -1,0 +1,512 @@
+// Discord's call on the Picture page (the user's ask, 2026-12-09): the people
+// in the voice channel, each one's volume and mute as this PC hears them, and
+// changing those, through Discord's local API (its "RPC", over a named pipe).
+// Discord's window doesn't show volumes (they're in each person's right-click
+// menu, which a background click doesn't open: tried 2026-12-09), so this is
+// the user's choice over pressing buttons.
+//
+// The API takes a Discord app of the user's own (made once on Discord's
+// developer site, with `http://localhost` as its redirect), whose id and
+// secret are in `discord-api.json` in the data folder. Discord calls these
+// scopes partners-only, but lets an app's owner and testers use them
+// (research, 2026-12-09: discord-api-docs #5750 and #7511; Bitfocus
+// Companion's and Touch Portal's Discord modules work this way), and says
+// it's unsupported, so a Discord update could break it. Discord asks the
+// user once, in its window, before the app may (AUTHORIZE); the token it
+// gives is kept in the same file and refreshed when it runs out.
+//
+// The protocol: each message an 8-byte header (its op and length, little
+// endian) and JSON. HANDSHAKE (op 0) with the app's id, answered with a READY
+// event; then commands (op 1) with a nonce, each answered with the same nonce
+// (`evt: "ERROR"` when it failed). Volumes go over it as the sound's
+// amplitude (0 to 200); Discord's menu shows a perceptual percent, so they're
+// converted both ways with Discord's own curve (the user's 99% is 94.4 there,
+// as Companion's issue #14 found).
+import { randomUUID } from 'node:crypto';
+import net from 'node:net';
+import { readSaved, writeSaved } from './app-data';
+import type { DiscordCall, DiscordCallPerson } from './contract';
+
+const OP_HANDSHAKE = 0;
+const OP_FRAME = 1;
+const OP_CLOSE = 2;
+const OP_PING = 3;
+const OP_PONG = 4;
+
+/** Discord's pipes: it takes the first free one, so each is tried in turn. */
+export const DISCORD_PIPES = Array.from(
+  { length: 10 },
+  (_, n) => `\\\\?\\pipe\\discord-ipc-${n}`,
+);
+
+const SCOPES = ['rpc', 'rpc.voice.read', 'rpc.voice.write'];
+const REDIRECT = 'http://localhost';
+const TOKEN_URL = 'https://discord.com/api/oauth2/token';
+
+// How long Discord has to answer a command: it's on this PC, so longer
+// means stuck. The user has two minutes to answer Discord's "Authorize?".
+const ANSWER_MS = 5000;
+const APPROVE_MS = 120_000;
+// A token this close to running out is refreshed first.
+const REFRESH_BEFORE_MS = 60 * 60 * 1000;
+
+/** One message: its op and its JSON. */
+export interface Frame {
+  op: number;
+  body: unknown;
+}
+
+/** A message as bytes: the header, then the JSON. */
+export const frameBytes = (op: number, body: unknown) => {
+  const json = Buffer.from(JSON.stringify(body), 'utf8');
+  const header = Buffer.alloc(8);
+  header.writeUInt32LE(op, 0);
+  header.writeUInt32LE(json.length, 4);
+  return Buffer.concat([header, json]);
+};
+
+/** The whole messages at the start of `bytes`, and what's left (part of the next). */
+export const framesIn = (bytes: Buffer) => {
+  const frames: Frame[] = [];
+  let at = 0;
+  while (bytes.length - at >= 8) {
+    const op = bytes.readUInt32LE(at);
+    const length = bytes.readUInt32LE(at + 4);
+    if (bytes.length - at - 8 < length) {
+      break;
+    }
+    const text = bytes.subarray(at + 8, at + 8 + length).toString('utf8');
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = undefined;
+    }
+    frames.push({ op, body });
+    at += 8 + length;
+  }
+  return { frames, rest: bytes.subarray(at) };
+};
+
+/** Discord's menu's percent (0 to 200) as the API's amplitude, by Discord's own curve. */
+export const amplitudeOf = (percent: number) => {
+  if (percent <= 0) {
+    return 0;
+  }
+  const db =
+    percent > 100 ? (percent / 100 - 1) * 6 : (percent / 100) * 50 - 50;
+  return Math.min(200, 100 * 10 ** (db / 20));
+};
+
+/** The API's amplitude as the whole percent Discord's menu shows (0 to 200). */
+export const percentOf = (amplitude: number) => {
+  if (amplitude <= 0) {
+    return 0;
+  }
+  const db = 20 * Math.log10(amplitude / 100);
+  const percent = db > 0 ? (db / 6 + 1) * 100 : ((50 + db) / 50) * 100;
+  return Math.round(Math.min(200, Math.max(0, percent)));
+};
+
+const record = (value: unknown) =>
+  typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)
+    : undefined;
+
+const text = (value: unknown) =>
+  typeof value === 'string' && value !== '' ? value : undefined;
+
+/** One person in the API's `voice_states`, or undefined if it lacks what's shown. */
+export const personIn = (state: unknown): DiscordCallPerson | undefined => {
+  const { user, nick, volume, mute } = record(state) ?? {};
+  const { id, global_name, username } = record(user) ?? {};
+  const name = text(nick) ?? text(global_name) ?? text(username);
+  if (typeof id !== 'string' || name === undefined) {
+    return undefined;
+  }
+  return {
+    id,
+    name,
+    volume: typeof volume === 'number' ? percentOf(volume) : 100,
+    muted: mute === true,
+  };
+};
+
+/**
+ * The call in GET_SELECTED_VOICE_CHANNEL's answer (null: not in one): its
+ * channel's name and the people in it but `selfId` (whose volume isn't
+ * theirs to set), by name.
+ */
+export const callIn = (channel: unknown, selfId?: string): DiscordCall => {
+  const found = record(channel);
+  if (!found) {
+    return { state: 'notInVoice', channel: null, people: [] };
+  }
+  const states = Array.isArray(found.voice_states) ? found.voice_states : [];
+  const people = states
+    .map(personIn)
+    .filter((each) => each !== undefined && each.id !== selfId)
+    .sort((a, b) => a!.name.localeCompare(b!.name)) as DiscordCallPerson[];
+  return { state: 'inCall', channel: text(found.name) ?? null, people };
+};
+
+/** The app's id and secret, and the token once Discord has given one. */
+export interface DiscordApiSaved {
+  clientId: string;
+  clientSecret: string;
+  accessToken?: string;
+  refreshToken?: string;
+  /** When the access token runs out, in ms since 1970. */
+  expiresAt?: number;
+}
+
+/** What `discord-api.json` holds, or undefined without the app's id and secret. */
+export const savedIn = (saved: Record<string, unknown>) => {
+  const clientId = text(saved.clientId);
+  const clientSecret = text(saved.clientSecret);
+  if (!clientId || !/^\d+$/.test(clientId) || !clientSecret) {
+    return undefined;
+  }
+  return {
+    clientId,
+    clientSecret,
+    accessToken: text(saved.accessToken),
+    refreshToken: text(saved.refreshToken),
+    expiresAt:
+      typeof saved.expiresAt === 'number' ? saved.expiresAt : undefined,
+  } satisfies DiscordApiSaved;
+};
+
+/** A command Discord answered with an error: its code and words. */
+class DiscordError extends Error {
+  constructor(
+    readonly code: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** An open pipe to Discord, past its handshake. */
+interface Link {
+  request(command: string, args: object, ms?: number): Promise<unknown>;
+  close(): void;
+  readonly open: boolean;
+}
+
+// Opens the first of Discord's pipes that answers, and shakes hands; undefined
+// when none does (Discord isn't running). Rejects if Discord refuses the
+// app's id.
+const openLink = async (
+  pipes: string[],
+  clientId: string,
+): Promise<Link | undefined> => {
+  for (const pipe of pipes) {
+    const socket = await new Promise<net.Socket | undefined>((resolve) => {
+      const tried = net.connect(pipe);
+      tried.once('connect', () => resolve(tried));
+      tried.once('error', () => resolve(undefined));
+    });
+    if (socket) {
+      return shakeHands(socket, clientId);
+    }
+  }
+  return undefined;
+};
+
+const shakeHands = (socket: net.Socket, clientId: string) =>
+  new Promise<Link>((resolve, reject) => {
+    const waiting = new Map<
+      string,
+      { resolve: (data: unknown) => void; reject: (error: Error) => void }
+    >();
+    let open = true;
+    // `<ArrayBufferLike>`: a part of a bigger buffer, as `framesIn` leaves it.
+    let bytes: Buffer<ArrayBufferLike> = Buffer.alloc(0);
+    const end = (why: Error) => {
+      if (!open) {
+        return;
+      }
+      open = false;
+      socket.destroy();
+      for (const each of waiting.values()) {
+        each.reject(why);
+      }
+      waiting.clear();
+      reject(why);
+    };
+    const handshake = setTimeout(
+      () => end(new Error("Discord didn't answer its handshake")),
+      ANSWER_MS,
+    );
+    const link: Link = {
+      get open() {
+        return open;
+      },
+      close: () => end(new Error('Closed')),
+      request: (command, args, ms = ANSWER_MS) =>
+        new Promise((done, fail) => {
+          if (!open) {
+            fail(new Error('Discord closed the pipe'));
+            return;
+          }
+          const nonce = randomUUID();
+          const timer = setTimeout(() => {
+            waiting.delete(nonce);
+            fail(new Error(`Discord didn't answer ${command}`));
+          }, ms);
+          waiting.set(nonce, {
+            resolve: (data) => {
+              clearTimeout(timer);
+              done(data);
+            },
+            reject: (error) => {
+              clearTimeout(timer);
+              fail(error);
+            },
+          });
+          socket.write(frameBytes(OP_FRAME, { cmd: command, args, nonce }));
+        }),
+    };
+    socket.on('data', (chunk) => {
+      const { frames, rest } = framesIn(Buffer.concat([bytes, chunk]));
+      bytes = rest;
+      for (const { op, body } of frames) {
+        const message = record(body) ?? {};
+        if (op === OP_PING) {
+          socket.write(frameBytes(OP_PONG, body));
+        } else if (op === OP_CLOSE) {
+          end(new Error(`Discord closed the pipe: ${String(message.message)}`));
+        } else if (message.evt === 'READY') {
+          clearTimeout(handshake);
+          resolve(link);
+        } else if (typeof message.nonce === 'string') {
+          const answer = waiting.get(message.nonce);
+          waiting.delete(message.nonce);
+          const data = record(message.data) ?? {};
+          if (message.evt === 'ERROR') {
+            answer?.reject(
+              new DiscordError(Number(data.code), String(data.message)),
+            );
+          } else {
+            answer?.resolve(message.data);
+          }
+        }
+      }
+    });
+    socket.on('error', (error) => end(error));
+    socket.on('close', () => end(new Error('Discord closed the pipe')));
+    socket.write(frameBytes(OP_HANDSHAKE, { v: 1, client_id: clientId }));
+  });
+
+export interface DiscordApiOptions {
+  /** `discord-api.json` in the data folder. */
+  file: string;
+  /** Discord's pipes (tests use their own). */
+  pipes?: string[];
+  /** Asks Discord's web API for tokens (tests fake it). */
+  fetchTokens?: (form: Record<string, string>) => Promise<unknown>;
+}
+
+/** Discord's call through its local API (see the top of this file). */
+export interface DiscordApi {
+  /** The call now; with `approve`, asks Discord's "Authorize?" first if it's needed. Never rejects. */
+  call(approve?: boolean): Promise<DiscordCall>;
+  /** Sets one person's volume (Discord's percent) or mute, for this PC; answers the call after. Never rejects. */
+  setPerson(
+    id: string,
+    change: { volume?: number; muted?: boolean },
+  ): Promise<DiscordCall>;
+  close(): void;
+}
+
+const postTokens = async (form: Record<string, string>) => {
+  const answer = await fetch(TOKEN_URL, {
+    method: 'POST',
+    body: new URLSearchParams(form),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!answer.ok) {
+    throw new Error(`Discord's token answer was ${answer.status}`);
+  }
+  return answer.json() as Promise<unknown>;
+};
+
+const failedCall = (state: DiscordCall['state']): DiscordCall => ({
+  state,
+  channel: null,
+  people: [],
+});
+
+export const discordApi = ({
+  file,
+  pipes = DISCORD_PIPES,
+  fetchTokens = postTokens,
+}: DiscordApiOptions): DiscordApi => {
+  // The pipe, once signed in, and whose account it is.
+  let link: Link | undefined;
+  let selfId: string | undefined;
+  // While Discord asks the user (its "Authorize?" waits on them).
+  let approving = false;
+  // One sign-in at a time: the phone asks every few seconds.
+  let signingIn: Promise<DiscordCall['state'] | undefined> | undefined;
+
+  // Asks for a token and keeps it (beside the app's id and secret, and
+  // anything else the file has).
+  const newTokens = async (form: Record<string, string>) => {
+    const body = record(await fetchTokens(form)) ?? {};
+    const accessToken = text(body.access_token);
+    if (!accessToken) {
+      throw new Error("Discord's token answer had no token");
+    }
+    const expiresIn = typeof body.expires_in === 'number' ? body.expires_in : 0;
+    writeSaved(file, {
+      ...readSaved(file),
+      accessToken,
+      refreshToken: text(body.refresh_token),
+      expiresAt: Date.now() + expiresIn * 1000,
+    });
+    return accessToken;
+  };
+
+  const authenticate = async (open: Link, token: string) => {
+    const answer = record(
+      await open.request('AUTHENTICATE', { access_token: token }),
+    );
+    selfId = text(record(answer?.user)?.id);
+    link = open;
+  };
+
+  // Signs in with the kept token, refreshed if need be; undefined when
+  // signed in, else why not.
+  const signIn = async (
+    approve: boolean,
+  ): Promise<DiscordCall['state'] | undefined> => {
+    const saved = savedIn(readSaved(file));
+    if (!saved) {
+      return 'notSetUp';
+    }
+    const open = await openLink(pipes, saved.clientId);
+    if (!open) {
+      return 'noDiscord';
+    }
+    const app = {
+      client_id: saved.clientId,
+      client_secret: saved.clientSecret,
+    };
+    let token = saved.accessToken;
+    const runningOut =
+      saved.expiresAt !== undefined &&
+      saved.expiresAt - Date.now() < REFRESH_BEFORE_MS;
+    if (saved.refreshToken && (!token || runningOut)) {
+      token = await newTokens({
+        ...app,
+        grant_type: 'refresh_token',
+        refresh_token: saved.refreshToken,
+      }).catch(() => undefined);
+    }
+    if (token) {
+      try {
+        await authenticate(open, token);
+        return undefined;
+      } catch (error) {
+        console.error("Discord's API refused the token:", error);
+      }
+    }
+    if (!approve) {
+      open.close();
+      return 'needsApproval';
+    }
+    // Discord asks the user in its window; the answer comes when they've
+    // chosen, so the call says "approving" meanwhile.
+    approving = true;
+    void (async () => {
+      try {
+        const answer = record(
+          await open.request(
+            'AUTHORIZE',
+            { client_id: saved.clientId, scopes: SCOPES },
+            APPROVE_MS,
+          ),
+        );
+        const code = text(answer?.code);
+        if (!code) {
+          throw new Error('Discord gave no code');
+        }
+        const fresh = await newTokens({
+          ...app,
+          grant_type: 'authorization_code',
+          code,
+          redirect_uri: REDIRECT,
+        });
+        await authenticate(open, fresh);
+      } catch (error) {
+        console.error("Discord's API wasn't approved:", error);
+        open.close();
+      } finally {
+        approving = false;
+      }
+    })();
+    return 'approving';
+  };
+
+  // Signed in, or why not.
+  const ready = async (approve: boolean) => {
+    if (link?.open) {
+      return undefined;
+    }
+    link = undefined;
+    if (approving) {
+      return 'approving';
+    }
+    signingIn ??= signIn(approve)
+      .catch((error: unknown) => {
+        console.error("Discord's API couldn't be reached:", error);
+        return 'failed' as const;
+      })
+      .finally(() => {
+        signingIn = undefined;
+      });
+    return signingIn;
+  };
+
+  const call = async (approve = false): Promise<DiscordCall> => {
+    const notReady = await ready(approve);
+    if (notReady || !link) {
+      return failedCall(notReady ?? 'failed');
+    }
+    try {
+      return callIn(
+        await link.request('GET_SELECTED_VOICE_CHANNEL', {}),
+        selfId,
+      );
+    } catch (error) {
+      console.error("Discord's call couldn't be read:", error);
+      return failedCall('failed');
+    }
+  };
+
+  return {
+    call,
+    setPerson: async (id, { volume, muted }) => {
+      const notReady = await ready(false);
+      if (notReady || !link) {
+        return failedCall(notReady ?? 'failed');
+      }
+      try {
+        await link.request('SET_USER_VOICE_SETTINGS', {
+          user_id: id,
+          ...(volume !== undefined && { volume: amplitudeOf(volume) }),
+          ...(muted !== undefined && { mute: muted }),
+        });
+      } catch (error) {
+        console.error("Discord's volume couldn't be set:", error);
+      }
+      return call();
+    },
+    close: () => {
+      link?.close();
+      link = undefined;
+    },
+  };
+};

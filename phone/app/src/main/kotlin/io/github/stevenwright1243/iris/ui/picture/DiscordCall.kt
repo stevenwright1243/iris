@@ -1,0 +1,176 @@
+package io.github.stevenwright1243.iris.ui.picture
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.data.DiscordCallPerson
+import io.github.stevenwright1243.iris.data.DiscordCallState
+import io.github.stevenwright1243.iris.data.DiscordMenuActions
+import io.github.stevenwright1243.iris.data.PictureDiscordCall
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+// The people in Discord's call, at the foot of Discord's menu (the user's
+// ask, 2026-12-09): folded away until opened, then a row each, with their
+// name, their volume (a slider, Discord's percent, 0 to 200) and a mute
+// toggle, both as the PC hears them. The PC app reads and sets them through
+// Discord's local API; while open, it's asked again every few seconds, so
+// people coming and going show.
+
+private const val REFRESH_MS = 3_000L
+
+// The volume and mute columns' widths: the name takes what's left.
+private const val VOLUME_WEIGHT = 1.4f
+private val PERCENT_WIDTH = 48.dp
+private val MUTE_WIDTH = 48.dp
+
+/** The call's drop-down; [call] is null until the PC app has said. */
+@Composable
+fun DiscordCallSection(
+    call: PictureDiscordCall?,
+    actions: DiscordMenuActions,
+) {
+    val count = if (call?.state == DiscordCallState.InCall) "(${call.people.size})" else ""
+    Folded(stringResource(R.string.discord_call), count) {
+        // Only while it's open: folded, it isn't composed, and this stops.
+        LaunchedEffect(Unit) {
+            while (true) {
+                actions.askDiscordCall()
+                delay(REFRESH_MS)
+            }
+        }
+        DiscordCallTable(call, actions)
+    }
+}
+
+@Composable
+private fun DiscordCallTable(
+    call: PictureDiscordCall?,
+    actions: DiscordMenuActions,
+) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val says =
+        when (call?.state) {
+            null -> R.string.discord_call_asking
+            DiscordCallState.InCall -> if (call.people.isEmpty()) R.string.discord_call_alone else null
+            DiscordCallState.NotInVoice -> R.string.discord_call_not_in_voice
+            DiscordCallState.NoDiscord -> R.string.discord_call_no_discord
+            DiscordCallState.NotSetUp -> R.string.discord_call_not_set_up
+            DiscordCallState.NeedsApproval -> R.string.discord_call_needs_approval
+            DiscordCallState.Approving -> R.string.discord_call_approving
+            DiscordCallState.Failed -> R.string.discord_call_failed
+        }
+    if (says != null) {
+        Text(stringResource(says), style = MaterialTheme.typography.bodyMedium)
+    }
+    if (call?.state == DiscordCallState.NeedsApproval) {
+        OutlinedButton(onClick = { actions.askDiscordCall(approve = true) }) {
+            Text(stringResource(R.string.discord_call_approve))
+        }
+    }
+    if (call?.state != DiscordCallState.InCall || call.people.isEmpty()) return@Column
+    // The headings, over their columns.
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Heading(stringResource(R.string.discord_call_name), Modifier.weight(1f))
+        Heading(stringResource(R.string.discord_call_volume), Modifier.weight(VOLUME_WEIGHT))
+        Heading(stringResource(R.string.discord_call_mute), Modifier.width(MUTE_WIDTH), TextAlign.Center)
+    }
+    for (person in call.people) {
+        PersonRow(person, actions)
+    }
+}
+
+@Composable
+private fun Heading(
+    words: String,
+    modifier: Modifier,
+    align: TextAlign = TextAlign.Start,
+) = Text(
+    words,
+    style = MaterialTheme.typography.labelLarge,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    textAlign = align,
+    modifier = modifier,
+)
+
+// One person: their name, their volume, and their mute.
+@Composable
+private fun PersonRow(
+    person: DiscordCallPerson,
+    actions: DiscordMenuActions,
+) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Text(
+        person.name,
+        style = MaterialTheme.typography.bodyLarge,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f),
+    )
+    VolumeSlider(person, actions)
+    val muteWords =
+        stringResource(
+            if (person.muted) R.string.discord_call_unmute_person else R.string.discord_call_mute_person,
+            person.name,
+        )
+    IconToggleButton(
+        checked = person.muted,
+        onCheckedChange = { actions.setDiscordPerson(person.id, muted = it) },
+        modifier = Modifier.width(MUTE_WIDTH).semantics { contentDescription = muteWords },
+    ) {
+        Icon(
+            painterResource(if (person.muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up),
+            contentDescription = null,
+            tint = if (person.muted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+// The volume, sent when the finger lifts. What the slider shows starts over
+// whenever the PC's volume for them changes, so a refresh mid-drag (the
+// same volume) leaves the finger's alone.
+@Composable
+private fun RowScope.VolumeSlider(
+    person: DiscordCallPerson,
+    actions: DiscordMenuActions,
+) {
+    var shown by remember(person.id, person.volume) { mutableFloatStateOf(person.volume.toFloat()) }
+    val label = stringResource(R.string.discord_call_volume_of, person.name)
+    Row(Modifier.weight(VOLUME_WEIGHT), verticalAlignment = Alignment.CenterVertically) {
+        Slider(
+            value = shown,
+            onValueChange = { shown = it },
+            onValueChangeFinished = { actions.setDiscordPerson(person.id, volume = shown.roundToInt()) },
+            valueRange = 0f..200f,
+            modifier = Modifier.weight(1f).semantics { contentDescription = label },
+        )
+        Text(
+            stringResource(R.string.discord_call_percent, shown.roundToInt()),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(PERCENT_WIDTH),
+        )
+    }
+}

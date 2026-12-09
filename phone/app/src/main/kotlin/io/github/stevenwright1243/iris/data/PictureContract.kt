@@ -956,6 +956,72 @@ data class PictureDiscordVoice(
     val deafened: Boolean? = null,
 ) : PictureFromPc
 
+/**
+ * Asks for the people in Discord's call, through Discord's local API; with
+ * [approve], Discord first asks the user to let Iris's Discord app in, if it
+ * hasn't yet.
+ */
+@Serializable
+@SerialName("askDiscordCall")
+data class PictureAskDiscordCall(
+    val approve: Boolean = false,
+) : PictureFromPhone
+
+/** Sets one person's [volume] (Discord's percent, 0 to 200) or mute, as the PC hears them. */
+@Serializable
+@SerialName("setDiscordPerson")
+data class PictureSetDiscordPerson(
+    val id: String,
+    val volume: Int? = null,
+    val muted: Boolean? = null,
+) : PictureFromPhone
+
+/** Where Discord's call stands. */
+@Serializable
+enum class DiscordCallState {
+    @SerialName("inCall")
+    InCall,
+
+    @SerialName("notInVoice")
+    NotInVoice,
+
+    @SerialName("noDiscord")
+    NoDiscord,
+
+    /** No Discord app's id and secret in the PC's `discord-api.json`. */
+    @SerialName("notSetUp")
+    NotSetUp,
+
+    /** Discord hasn't let Iris's app in yet. */
+    @SerialName("needsApproval")
+    NeedsApproval,
+
+    /** Discord is asking the user now, in its window. */
+    @SerialName("approving")
+    Approving,
+
+    @SerialName("failed")
+    Failed,
+}
+
+/** One person in Discord's call: their [volume] (Discord's percent) and mute, as the PC hears them. */
+@Serializable
+data class DiscordCallPerson(
+    val id: String,
+    val name: String,
+    val volume: Int = 100,
+    val muted: Boolean = false,
+)
+
+/** Discord's call: its [channel]'s name and the [people] in it (the user left out), by name. */
+@Serializable
+@SerialName("discordCall")
+data class PictureDiscordCall(
+    val state: DiscordCallState = DiscordCallState.Failed,
+    val channel: String? = null,
+    val people: List<DiscordCallPerson> = emptyList(),
+) : PictureFromPc
+
 @Serializable
 @SerialName("askChromeGpu")
 data object PictureAskChromeGpu : PictureFromPhone

@@ -104,7 +104,9 @@ app.whenReady().then(() => {
   }
   // One Windows port for the whole app: its PowerShell (for the process
   // list) is ended when the app quits.
-  const windows = realWindowsPort();
+  const windows = realWindowsPort({
+    discordApiFile: path.join(folder, 'discord-api.json'),
+  });
   // Hermit Purple's picks are copied once from its own data folder (only
   // read), wherever Iris's is: a trial's scratch folder too.
   const core = createIrisCore(folder, windows, {
