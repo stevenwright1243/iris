@@ -73,8 +73,15 @@ object ScreenWindows {
         seenNow.value = null
     }
 
+    private val looksNow = MutableStateFlow(0)
+
+    /** How many looks the service has had while wanted: for the picture page's readout of what's seen. */
+    val looks: StateFlow<Int> = looksNow.asStateFlow()
+
     internal fun saw(windows: List<SeenWindow>) {
-        if (wanted) seenNow.value = windows
+        if (!wanted) return
+        seenNow.value = windows
+        looksNow.value++
     }
 }
 
