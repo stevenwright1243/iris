@@ -34,21 +34,30 @@ class TheaterSizeTest {
 
     @Test
     fun `a tall window leaves the picture at its own place`() {
-        // The own place needs 1080/3 + 1080/2.3704 = 360 + 455.6 = 815.6 dp.
+        // The own place is 1080/3 + 8 = 368 down, the picture 1080/2.3704 =
+        // 455.6 tall; as much under it needs 368 + 455.6 + 368 = 1191.6 dp.
         assertNull(theaterPlace(DpSize(1080.dp, 2000.dp), lg, inTheater = true))
     }
 
     @Test
-    fun `the exact boundary of the own place keeps the picture there`() {
-        // Shape 2, width 600: 600/3 + 600/2 = 200 + 300 = 500, which fits 500 tall.
-        assertNull(theaterPlace(DpSize(600.dp, 500.dp), 2f, inTheater = true))
+    fun `the own place holds while the space under it matches the space above`() {
+        // Shape 2, width 600: 600/3 + 8 = 208 down, 300 tall, 208 under: 716.
+        assertNull(theaterPlace(DpSize(600.dp, 716.dp), 2f, inTheater = true))
     }
 
     @Test
-    fun `one dp under the boundary fills the width`() {
-        // 499 tall does not fit 500. The width limit is 600, the height's is
-        // 499 * 2 = 998, so the width: 600 by 600/2 = 300, centred: (499 - 300) / 2 = 99.5.
-        assertPlace(600f, 300f, 99.5f, theaterPlace(DpSize(600.dp, 499.dp), 2f, inTheater = true))
+    fun `one dp under that the picture is centred, a hair above its own place`() {
+        // 715 tall: (715 - 300) / 2 = 207.5, just above the own place's 208,
+        // so it moves on smoothly rather than jumping.
+        assertPlace(600f, 300f, 207.5f, theaterPlace(DpSize(600.dp, 715.dp), 2f, inTheater = true))
+    }
+
+    @Test
+    fun `the picture never sits on the window's foot`() {
+        // Shape 2, 600 by 500: the own place, 208 down, would end at 508,
+        // past the foot (the old rule put it at 200, flush with it; the
+        // user's video, 2026-12-09). Centred instead: (500 - 300) / 2 = 100.
+        assertPlace(600f, 300f, 100f, theaterPlace(DpSize(600.dp, 500.dp), 2f, inTheater = true))
     }
 
     @Test
@@ -90,12 +99,12 @@ class TheaterSizeTest {
 
     @Test
     fun `a covered foot can end the own place`() {
-        // Shape 2, width 600: the own place needs 500, which a 700-tall
+        // Shape 2, width 600: the own place needs 716, which an 800-tall
         // window has, but only 400 of it is in sight. Width limit 300 tall,
         // the in-sight limit 400 / 0.8 = 500: 600 by 300, centred in the
         // 400, (400 - 300) / 2 = 50.
-        assertNull(theaterPlace(DpSize(600.dp, 700.dp), 2f, inTheater = true))
-        assertPlace(600f, 300f, 50f, theaterPlace(DpSize(600.dp, 700.dp), 2f, inTheater = true, shown = 400.dp))
+        assertNull(theaterPlace(DpSize(600.dp, 800.dp), 2f, inTheater = true))
+        assertPlace(600f, 300f, 50f, theaterPlace(DpSize(600.dp, 800.dp), 2f, inTheater = true, shown = 400.dp))
     }
 
     @Test

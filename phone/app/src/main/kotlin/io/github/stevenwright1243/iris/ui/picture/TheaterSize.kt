@@ -17,14 +17,22 @@ data class TheaterPlace(
     val top: Dp,
 )
 
+/** The page's gap between its parts, so also between the space above the picture and the picture. */
+val PAGE_GAP = 8.dp
+
 /**
  * The picture's place in theater, in a [window] too short for the picture's
  * own place (split screen; the user's ask, 2026-12-03): it fills the
  * window's width until it would be too tall, then the window's height,
- * centred both ways. With room (the window at least as tall as the space
- * above the picture, a third of its width, plus the picture itself), or not
- * in theater, it stays at Hermit Purple's place (the user's choice), and the
- * answer is null. [shape] is the picture's width over its height.
+ * centred both ways. [shape] is the picture's width over its height.
+ *
+ * With room, or not in theater, it stays at Hermit Purple's place (the
+ * user's choice), a third of the window's width (and the page's gap) down,
+ * and the answer is null. Room means at least as much space under the
+ * picture as above it: the picture never sits on the window's foot, only
+ * on its top when there's no space left at all (the user's video,
+ * 2026-12-09). So as the window shortens, the picture stays put until the
+ * space under it matches the space above, then stays centred.
  *
  * [shown] is the height of the window still in sight, from its top: less
  * than the window's when another app covers its foot (the app below in split
@@ -40,11 +48,11 @@ fun theaterPlace(
     shown: Dp = window.height,
 ): TheaterPlace? {
     val inSight = shown.coerceIn(0.dp, window.height)
-    val atOwnPlace = window.width / 3 + window.width / shape <= inSight
-    if (!inTheater || atOwnPlace) return null
     // The tallest it may be: the window's width allows, the window's height
     // allows, and the part in sight allows with a fifth of it hidden.
     val height = minOf(window.width / shape, window.height, inSight / MIN_SHOWN)
-    val top = ((inSight - height) / 2).coerceAtLeast(0.dp)
-    return TheaterPlace(DpSize(height * shape, height), top)
+    val centred = (inSight - height) / 2
+    // Centred lower than its own place: the own place has room under it.
+    if (!inTheater || centred >= window.width / 3 + PAGE_GAP) return null
+    return TheaterPlace(DpSize(height * shape, height), centred.coerceAtLeast(0.dp))
 }

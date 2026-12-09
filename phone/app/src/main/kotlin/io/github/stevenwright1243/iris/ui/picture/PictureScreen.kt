@@ -254,7 +254,7 @@ fun PictureScreen(
                     // (less the column's spacing below it), none when that's
                     // the window's top.
                     if (place != null) {
-                        if (place.top > 8.dp) Spacer(Modifier.height(place.top - 8.dp))
+                        if (place.top > PAGE_GAP) Spacer(Modifier.height(place.top - PAGE_GAP))
                     } else if (!floating) {
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
                             val width = maxWidth
