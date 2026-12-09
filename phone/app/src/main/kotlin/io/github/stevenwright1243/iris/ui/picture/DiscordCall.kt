@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
@@ -43,10 +44,16 @@ import kotlin.math.roundToInt
 
 private const val REFRESH_MS = 3_000L
 
-// The volume and mute columns' widths: the name takes what's left.
-private const val VOLUME_WEIGHT = 1.4f
+// The volume and mute columns' widths: the name takes what's left, cut short
+// with "…" a little before the slider. The volume has four times the name's
+// share (the slider half as long again as at first, the user's ask,
+// 2026-12-09), and the mute button a gap each side of it.
+private const val VOLUME_WEIGHT = 4f
 private val PERCENT_WIDTH = 48.dp
-private val MUTE_WIDTH = 48.dp
+private val NAME_GAP = 8.dp
+private val MUTE_BUTTON = 48.dp
+private val MUTE_GAP = 8.dp
+private val MUTE_WIDTH = MUTE_BUTTON + MUTE_GAP * 2
 
 /** The call's drop-down; [call] is null until the PC app has said. */
 @Composable
@@ -94,7 +101,7 @@ private fun DiscordCallTable(
     if (call?.state != DiscordCallState.InCall || call.people.isEmpty()) return@Column
     // The headings, over their columns.
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Heading(stringResource(R.string.discord_call_name), Modifier.weight(1f))
+        Heading(stringResource(R.string.discord_call_name), Modifier.weight(1f).padding(end = NAME_GAP))
         Heading(stringResource(R.string.discord_call_volume), Modifier.weight(VOLUME_WEIGHT))
         Heading(stringResource(R.string.discord_call_mute), Modifier.width(MUTE_WIDTH), TextAlign.Center)
     }
@@ -127,7 +134,7 @@ private fun PersonRow(
         style = MaterialTheme.typography.bodyLarge,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.weight(1f).padding(end = NAME_GAP),
     )
     VolumeSlider(person, actions)
     val muteWords =
@@ -138,7 +145,11 @@ private fun PersonRow(
     IconToggleButton(
         checked = person.muted,
         onCheckedChange = { actions.setDiscordPerson(person.id, muted = it) },
-        modifier = Modifier.width(MUTE_WIDTH).semantics { contentDescription = muteWords },
+        modifier =
+            Modifier
+                .padding(horizontal = MUTE_GAP)
+                .width(MUTE_BUTTON)
+                .semantics { contentDescription = muteWords },
     ) {
         Icon(
             painterResource(if (person.muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up),
