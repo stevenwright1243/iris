@@ -32,8 +32,9 @@ import io.github.stevenwright1243.iris.R
 // suspends their music profile and plays nothing, so the phone's whole
 // sound went silent (phone app 0.68.0, the user's trial, 2026-12-09).
 // Picked again whenever a device comes or goes; never a Bluetooth device
-// named "DEA..." (CallDevice.kt). Android ends call mode by itself if
-// Iris's process goes.
+// named "DEA..." (CallDevice.kt), and no call mode at all while one would be
+// passed over for the loudspeaker, so the music stays on it. Android ends
+// call mode by itself if Iris's process goes.
 
 private const val CHANNEL = "mic"
 
@@ -103,41 +104,55 @@ class PhoneMicService : Service() {
 
     private fun callMode(on: Boolean) {
         if (on) {
-            audio.mode = AudioManager.MODE_IN_COMMUNICATION
             pickDevice()
             audio.registerAudioDeviceCallback(devicesChanged, Handler(Looper.getMainLooper()))
         } else {
             audio.unregisterAudioDeviceCallback(devicesChanged)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                audio.clearCommunicationDevice()
-            } else {
-                @Suppress("DEPRECATION")
-                audio.isSpeakerphoneOn = false
-                @Suppress("DEPRECATION")
-                audio.isBluetoothScoOn = false
-                @Suppress("DEPRECATION")
-                audio.stopBluetoothSco()
-            }
-            audio.mode = AudioManager.MODE_NORMAL
+            leaveCall()
         }
     }
 
+    // Out of call mode: the call's device let go, and the phone's sound as
+    // it was.
+    private fun leaveCall() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            audio.clearCommunicationDevice()
+        } else {
+            @Suppress("DEPRECATION")
+            audio.isSpeakerphoneOn = false
+            @Suppress("DEPRECATION")
+            audio.isBluetoothScoOn = false
+            @Suppress("DEPRECATION")
+            audio.stopBluetoothSco()
+        }
+        if (audio.mode != AudioManager.MODE_NORMAL) audio.mode = AudioManager.MODE_NORMAL
+    }
+
+    private fun named(device: AudioDeviceInfo) = CallDevice(device.type, device.productName.toString())
+
     // The call's device (`pickCallDevice`: headphones, never a "DEA..." one,
-    // else the loudspeaker), set only when it changes.
+    // else the loudspeaker), set only when it changes; and call mode only
+    // while `callModeWanted` (not while a "DEA..." device would be passed
+    // over for the loudspeaker, so the music stays on it).
     private fun pickDevice() {
+        val outputs = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val devices = audio.availableCommunicationDevices
-            val picked =
-                pickCallDevice(
-                    devices.map { CallDevice(it.type, it.productName.toString()) },
-                )?.let { devices[it] }
+            val picked = pickCallDevice(devices.map(::named))?.let { devices[it] }
+            if (!callModeWanted(picked?.let(::named), outputs.map(::named))) {
+                leaveCall()
+                return
+            }
+            if (audio.mode != AudioManager.MODE_IN_COMMUNICATION) audio.mode = AudioManager.MODE_IN_COMMUNICATION
             if (picked != null && picked.id != audio.communicationDevice?.id) audio.setCommunicationDevice(picked)
         } else {
-            val outputs = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            val type =
-                pickCallDevice(
-                    outputs.map { CallDevice(it.type, it.productName.toString()) },
-                )?.let { outputs[it].type }
+            val picked = pickCallDevice(outputs.map(::named))?.let { outputs[it] }
+            if (!callModeWanted(picked?.let(::named), outputs.map(::named))) {
+                leaveCall()
+                return
+            }
+            if (audio.mode != AudioManager.MODE_IN_COMMUNICATION) audio.mode = AudioManager.MODE_IN_COMMUNICATION
+            val type = picked?.type
             val bluetooth = type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
             @Suppress("DEPRECATION")
             if (bluetooth && !audio.isBluetoothScoOn) {

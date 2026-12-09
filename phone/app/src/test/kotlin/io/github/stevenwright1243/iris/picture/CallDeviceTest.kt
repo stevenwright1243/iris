@@ -1,6 +1,7 @@
 package io.github.stevenwright1243.iris.picture
 
 import android.media.AudioDeviceInfo.TYPE_BLE_HEADSET
+import android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
 import android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO
 import android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
 import android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
@@ -52,6 +53,18 @@ class CallDeviceTest {
         // Only names starting with DEA: one with it later on is fine.
         val notDea = CallDevice(TYPE_BLUETOOTH_SCO, "My DEA700 dock")
         assertEquals(notDea, pick(speaker, notDea))
+    }
+
+    // With only DEA connected, the music stays on it: no call mode, which
+    // would move the music to the call's device (the phone's speaker).
+    @Test
+    fun `no call mode while DEA plays and would be passed over for the speaker`() {
+        val deaMusic = CallDevice(TYPE_BLUETOOTH_A2DP, "DEA700")
+        val budsMusic = CallDevice(TYPE_BLUETOOTH_A2DP, "Galaxy Buds3 Pro")
+        assertEquals(false, callModeWanted(speaker, listOf(earpiece, speaker, deaMusic, dea)))
+        assertEquals(true, callModeWanted(buds, listOf(speaker, deaMusic, dea, budsMusic, buds)))
+        assertEquals(true, callModeWanted(speaker, listOf(earpiece, speaker)))
+        assertEquals(true, callModeWanted(buds, listOf(speaker, budsMusic, buds)))
     }
 
     @Test
