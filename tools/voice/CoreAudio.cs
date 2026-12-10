@@ -29,10 +29,20 @@ namespace IrisAudio {
   }
   [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorCom {}
 
+  // Windows' WAVEFORMATEXTENSIBLE: how a device's sound is laid out.
+  [StructLayout(LayoutKind.Sequential, Pack = 1)] public struct WaveFormat {
+    public short tag; public short channels; public int rate; public int bytesPerSecond;
+    public short blockAlign; public short bits; public short extraSize;
+    public short validBits; public int channelMask; public Guid kind;
+  }
+
   // Undocumented but long-stable interface that Windows' own Sound panel uses to change the default device.
   [Guid("f8679f50-850a-41cf-9c72-430f290290c8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   interface IPolicyConfig {
-    int GetMixFormat(); int GetDeviceFormat(); int ResetDeviceFormat(); int SetDeviceFormat();
+    int GetMixFormat();
+    [PreserveSig] int GetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string id, int factory, out IntPtr format);
+    int ResetDeviceFormat();
+    [PreserveSig] int SetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string id, ref WaveFormat device, ref WaveFormat mix);
     int GetProcessingPeriod(); int SetProcessingPeriod(); int GetShareMode(); int SetShareMode();
     int GetPropertyValue(); int SetPropertyValue();
     int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, int role);
@@ -78,6 +88,35 @@ namespace IrisAudio {
     public static void SetDefault(string id) {
       var p = (IPolicyConfig)(new PolicyConfigCom());
       for (int role = 0; role <= 2; role++) Marshal.ThrowExceptionForHR(p.SetDefaultEndpoint(id, role));
+    }
+
+    static WaveFormat Stereo48(short bits, string kind) {
+      return new WaveFormat {
+        tag = unchecked((short)0xFFFE), channels = 2, rate = 48000, bytesPerSecond = 48000 * 2 * bits / 8,
+        blockAlign = (short)(2 * bits / 8), bits = bits, extraSize = 22,
+        validBits = bits, channelMask = 3, kind = new Guid(kind),
+      };
+    }
+
+    static bool IsStereo48(IPolicyConfig p, string id) {
+      IntPtr at; Marshal.ThrowExceptionForHR(p.GetDeviceFormat(id, 0, out at));
+      try {
+        // WAVEFORMATEX's start: the channels 2 bytes in, the rate 4, the
+        // bits 14.
+        return Marshal.ReadInt16(at, 2) == 2 && Marshal.ReadInt32(at, 4) == 48000 && Marshal.ReadInt16(at, 14) == 16;
+      } finally { Marshal.FreeCoTaskMem(at); }
+    }
+
+    // Sets a device's format to 16-bit stereo at 48 kHz, as the Sound panel's
+    // "Default Format" does; false if that's what it had already.
+    public static bool SetStereo48(string id) {
+      var p = (IPolicyConfig)(new PolicyConfigCom());
+      if (IsStereo48(p, id)) return false;
+      var device = Stereo48(16, "00000001-0000-0010-8000-00aa00389b71"); // whole numbers
+      var mix = Stereo48(32, "00000003-0000-0010-8000-00aa00389b71"); // floats, which Windows mixes in
+      Marshal.ThrowExceptionForHR(p.SetDeviceFormat(id, ref device, ref mix));
+      if (!IsStereo48(p, id)) throw new Exception("Windows kept the device's old format.");
+      return true;
     }
 
     // Sets one of the two defaults: role 0 the Sound panel's "Set Default" (console and

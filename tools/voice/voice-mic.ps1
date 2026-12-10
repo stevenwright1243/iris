@@ -225,6 +225,22 @@ function Switch-BackSpeaker {
     }
 }
 
+# Steam's driver hands what's played into one end to the other as it is, with
+# no conversion, so both ends must be set to one format. As installed they
+# weren't (48 kHz stereo in, 44.1 kHz mono out): a 1000 Hz tone came out at
+# 459 Hz, and voices in Discord as low, broken noise (2026-12-09).
+function Set-SteamMicFormat {
+    foreach ($end in @($true, $VirtualMicName), @($false, $VirtualMicName.Replace('Microphone (', 'Speakers ('))) {
+        $device = Get-Endpoint $end[0] $end[1]
+        if (-not $device) { continue }
+        try {
+            if ([IrisAudio.Audio]::SetStereo48($device.Id)) { Write-Line "$($device.Name) set to 48 kHz stereo." }
+        } catch {
+            Write-Line "$($device.Name) couldn't be set to 48 kHz stereo, so the mic may sound wrong: $($_.Exception.Message)"
+        }
+    }
+}
+
 function Switch-On { Switch-ToVirtualMic; Switch-ToSpeaker }
 function Switch-Off { Switch-Back; Switch-BackSpeaker }
 
@@ -253,6 +269,7 @@ if ($SwitchOn) {
             Write-Line 'Started Steam (its virtual mic needs it).'
         }
     }
+    if ($VirtualMicName -like '*Steam*') { Set-SteamMicFormat }
     Switch-On
     return
 }

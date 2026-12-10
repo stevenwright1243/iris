@@ -31,12 +31,23 @@ const MOST_IN_PACKET: usize = 5_760;
 /// two `mic-test` ran dry every few seconds into Steam's device, a 22 ms
 /// gap now and then; with three, none in 11 s (2026-12-09).
 const PREBUFFER: usize = RATE * 60 / 1000;
-/// Beyond this much waiting, in the device and here (the phone's clock
-/// running a little fast, or a burst after a stall), the oldest here is
-/// cut, back to PREBUFFER.
-const MOST_WAITING: usize = RATE / 8;
-/// The device's own buffer: 100 ms, in 100-ns units, room for all that
-/// waits (MOST_WAITING); what's in it is what plays next.
+/// Each time it runs dry, what's held grows by this much, up to
+/// MOST_PREBUFFER: a phone connection's unevenness needs more than home
+/// Wi-Fi's.
+const PREBUFFER_STEP: usize = RATE * 20 / 1000;
+const MOST_PREBUFFER: usize = RATE * 160 / 1000;
+/// This much waiting (in the device and here) beyond what's held, as after
+/// a stall, and the oldest here is cut.
+const MOST_OVER: usize = RATE * 100 / 1000;
+/// How much faster it plays for each sample waiting over what's held (or
+/// slower, for each under): 1.2% at 20 ms, about what a Galaxy S24 sends
+/// over 50 packets a second (50.6, 2026-12-09). Cutting that instead
+/// skipped every couple of seconds.
+const PACE_GAIN: f64 = 0.012 / (RATE as f64 * 0.020);
+/// The most it's sped up or slowed down, too little to hear.
+const MOST_PACE: f64 = 0.03;
+/// The device's own buffer: 100 ms, in 100-ns units; what's in it is what
+/// plays next.
 const DEVICE_BUFFER_HNS: i64 = 1_000_000;
 /// With no packet for this long, the device is closed.
 const IDLE: Duration = Duration::from_secs(2);
@@ -117,8 +128,10 @@ impl Output {
         let mut client = device
             .get_iaudioclient()
             .map_err(|e| anyhow!("{name} wouldn't open ({e})"))?;
-        // Mono floats at 48 kHz, which Windows converts to the device's own.
-        let format = WaveFormat::new(32, 32, SampleType::Float, RATE, 1, None);
+        // Stereo floats at 48 kHz, the same sound on both sides. Steam's
+        // device hands sound on as it's given, and Windows would play mono
+        // on the left only.
+        let format = WaveFormat::new(32, 32, SampleType::Float, RATE, 2, None);
         client
             .initialize_client(
                 &format,
@@ -147,15 +160,25 @@ impl Output {
             .map_err(|e| anyhow!("{e}"))? as usize)
     }
 
-    /// Hands the device as much of `waiting` as it has room for.
-    fn write(&self, waiting: &mut VecDeque<f32>, bytes: &mut Vec<u8>) -> Result<()> {
+    /// Hands the device as much of `waiting` as it has room for, at `pace`.
+    fn write(
+        &self,
+        waiting: &mut VecDeque<f32>,
+        pace: &mut Pace,
+        bytes: &mut Vec<u8>,
+    ) -> Result<()> {
         let room = self
             .client
             .get_available_space_in_frames()
             .map_err(|e| anyhow!("{e}"))? as usize;
-        let n = room.min(waiting.len());
         bytes.clear();
-        bytes.extend(waiting.drain(..n).flat_map(f32::to_le_bytes));
+        for _ in 0..room {
+            let Some(sample) = pace.next(waiting) else {
+                break;
+            };
+            bytes.extend(sample.to_le_bytes());
+            bytes.extend(sample.to_le_bytes());
+        }
         self.render
             .write_to_device(bytes, None)
             .map_err(|e| anyhow!("{e}"))
@@ -165,6 +188,61 @@ impl Output {
 impl Drop for Output {
     fn drop(&mut self) {
         let _ = self.client.stop_stream();
+    }
+}
+
+/// How fast the sound is played: a little faster or slower than it came,
+/// so that what's waiting stays at what's held.
+struct Pace {
+    /// How much is held: PREBUFFER, or more after running dry.
+    held: usize,
+    /// What's been waiting, averaged over about half a second (packets
+    /// come 20 ms at a time).
+    waiting: f64,
+    /// Samples taken for each one played.
+    step: f64,
+    /// Where the next sample played falls, between the second and third
+    /// waiting.
+    at: f64,
+    /// Whether it's filling up to `held` before playing.
+    filling: bool,
+}
+
+impl Pace {
+    fn new() -> Self {
+        Self {
+            held: PREBUFFER,
+            waiting: PREBUFFER as f64,
+            step: 1.0,
+            at: 0.0,
+            filling: true,
+        }
+    }
+
+    /// Sets the pace, with `waiting` samples left to play in all.
+    fn follow(&mut self, waiting: usize) {
+        self.waiting += (waiting as f64 - self.waiting) * 0.01;
+        let over = self.waiting - self.held as f64;
+        self.step = 1.0 + (over * PACE_GAIN).clamp(-MOST_PACE, MOST_PACE);
+    }
+
+    /// The next sample to play: on a smooth curve (a cubic) through the
+    /// four around it. None when too few are waiting.
+    fn next(&mut self, waiting: &mut VecDeque<f32>) -> Option<f32> {
+        if waiting.len() < 4 {
+            return None;
+        }
+        let (a, b, c, d) = (waiting[0], waiting[1], waiting[2], waiting[3]);
+        let t = self.at as f32;
+        let sample = b + 0.5
+            * t
+            * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)));
+        self.at += self.step;
+        while self.at >= 1.0 {
+            self.at -= 1.0;
+            waiting.pop_front();
+        }
+        Some(sample)
     }
 }
 
@@ -181,8 +259,7 @@ fn play(device: &str, rx: &Receiver<Arrival>, counts: &Mutex<Counts>) -> Result<
     let mut last_arrival: Option<Instant> = None;
     // The last packet's length, for concealing a lost one.
     let mut last_frame = RATE / 50;
-    // Whether it's filling up to PREBUFFER before playing.
-    let mut filling = true;
+    let mut pace = Pace::new();
     let mut pcm = vec![0f32; MOST_IN_PACKET];
     let mut bytes = Vec::new();
     loop {
@@ -196,6 +273,10 @@ fn play(device: &str, rx: &Receiver<Arrival>, counts: &Mutex<Counts>) -> Result<
             .into_iter()
             .chain(std::iter::from_fn(|| rx.try_recv().ok()))
         {
+            if arrival.data.is_empty() {
+                // Padding, not sound.
+                continue;
+            }
             last_arrival = Some(Instant::now());
             c.packets += 1;
             if !arrival.contiguous {
@@ -222,7 +303,7 @@ fn play(device: &str, rx: &Receiver<Arrival>, counts: &Mutex<Counts>) -> Result<
             );
             output = None;
             waiting.clear();
-            filling = true;
+            pace = Pace::new();
         }
         if output.is_none() && recent && Instant::now() >= open_at {
             match Output::open(device) {
@@ -251,11 +332,11 @@ fn play(device: &str, rx: &Receiver<Arrival>, counts: &Mutex<Counts>) -> Result<
         }
         c.playing = output.is_some();
         if let Some(out) = &output
-            && let Err(e) = feed(out, &mut waiting, &mut filling, &mut bytes, &mut c)
+            && let Err(e) = feed(out, &mut waiting, &mut pace, &mut bytes, &mut c)
         {
             eprintln!("the mic's device went ({e:#}); opening it again");
             output = None;
-            filling = true;
+            pace.filling = true;
         }
     }
 }
@@ -277,19 +358,21 @@ fn format_of(name: &str, direction: Direction) -> String {
     }
 }
 
-/// `iris-picture mic-test [seconds]`: plays a 440 Hz tone into the virtual
-/// mic for `seconds`, through the same path as the phone's (Opus in 20 ms
-/// packets, one in 50 lost on purpose), printing the counts each second.
-/// To hear it at the other end, record "Microphone (Steam Streaming
-/// Microphone)" meanwhile (ffmpeg's dshow input, with volumedetect).
-pub fn test(seconds: u64) -> Result<()> {
+/// `iris-picture mic-test [seconds] [device]`: plays a 440 Hz tone into the
+/// virtual mic (or the device named) for `seconds`, through the same path as
+/// the phone's (Opus in 20 ms packets, 50.6 a second as the phone's come, one
+/// in 50 lost on purpose), printing the counts each second. To hear it at the
+/// other end, record "Microphone (Steam Streaming Microphone)" meanwhile
+/// (ffmpeg's dshow input) and look at its pitch, not only its level: with the
+/// two ends' formats different, the level was right and the sound unusable.
+pub fn test(seconds: u64, device: Option<String>) -> Result<()> {
     let _ = initialize_mta();
     println!("{DEVICE}: {}", format_of(DEVICE, Direction::Render));
     let capture = DEVICE.replacen("Speakers", "Microphone", 1);
     println!("{capture}: {}", format_of(&capture, Direction::Capture));
     let mut encoder = opus_pure::OpusEncoder::new(RATE as i32, 1, opus_pure::Application::Voip)
         .map_err(|e| anyhow!("Opus's encoder ({e})"))?;
-    let mic = Mic::start(DEVICE.to_owned());
+    let mic = Mic::start(device.unwrap_or(DEVICE.to_owned()));
     let frame = RATE / 50;
     let mut pcm = vec![0f32; frame];
     let mut packet = vec![0u8; 1500];
@@ -297,7 +380,7 @@ pub fn test(seconds: u64) -> Result<()> {
     let mut next_second = Duration::from_secs(1);
     let mut lost_one = false;
     for n in 0u64.. {
-        let due = Duration::from_millis(20 * n);
+        let due = Duration::from_secs_f64(n as f64 / 50.6);
         if due >= Duration::from_secs(seconds) {
             break;
         }
@@ -305,8 +388,8 @@ pub fn test(seconds: u64) -> Result<()> {
             std::thread::sleep(wait);
         }
         for (i, v) in pcm.iter_mut().enumerate() {
-            let t = (n as usize * frame + i) as f32 / RATE as f32;
-            *v = 0.25 * (2.0 * std::f32::consts::PI * 440.0 * t).sin();
+            let t = (n as usize * frame + i) as f64 / RATE as f64;
+            *v = 0.25 * (2.0 * std::f64::consts::PI * 440.0 * t).sin() as f32;
         }
         let size = encoder
             .encode(&pcm, frame, &mut packet)
@@ -337,31 +420,37 @@ pub fn test(seconds: u64) -> Result<()> {
     Ok(())
 }
 
-/// Keeps the device fed: nothing until PREBUFFER has gathered, then all
-/// that comes; run dry (the device empty, nothing waiting), it gathers
-/// again; too much waiting, the oldest goes.
+/// Keeps the device fed: nothing until `pace.held` has gathered, then all
+/// that comes; run dry (the device empty), it gathers again, and more; too
+/// much waiting, the oldest goes.
 fn feed(
     out: &Output,
     waiting: &mut VecDeque<f32>,
-    filling: &mut bool,
+    pace: &mut Pace,
     bytes: &mut Vec<u8>,
     c: &mut Counts,
 ) -> Result<()> {
     let queued = out.queued()?;
-    if !*filling && queued == 0 && waiting.is_empty() {
-        *filling = true;
+    if !pace.filling && queued == 0 {
+        pace.filling = true;
+        pace.held = (pace.held + PREBUFFER_STEP).min(MOST_PREBUFFER);
         c.dry += 1;
     }
-    if *filling {
-        if waiting.len() < PREBUFFER {
+    if pace.filling {
+        if waiting.len() < pace.held {
             return Ok(());
         }
-        *filling = false;
+        pace.filling = false;
+        pace.waiting = pace.held as f64;
     }
-    if queued + waiting.len() > MOST_WAITING {
-        let extra = (queued + waiting.len() - PREBUFFER).min(waiting.len());
+    let mut total = queued + waiting.len();
+    if total > pace.held + MOST_OVER {
+        let extra = (total - pace.held).min(waiting.len());
         waiting.drain(..extra);
+        total -= extra;
+        pace.waiting = pace.held as f64;
         c.cut += 1;
     }
-    out.write(waiting, bytes)
+    pace.follow(total);
+    out.write(waiting, pace, bytes)
 }

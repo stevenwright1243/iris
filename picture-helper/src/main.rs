@@ -9,8 +9,9 @@
 //!   sending, and prints each second how many frames came and went and how
 //!   long encoding took. With a file, the first 10 seconds of video go
 //!   there (H.264 as Annex B, AV1 as OBUs), to check the picture with ffplay.
-//! - `iris-picture mic-test [seconds]`: plays a tone into the virtual mic
-//!   the phone's mic goes to (mic.rs), to check that path without the phone.
+//! - `iris-picture mic-test [seconds] [device]`: plays a tone into the virtual
+//!   mic the phone's mic goes to (mic.rs), or the device named, to check that
+//!   path without the phone.
 //!
 //! AV1 is preferred, H.264 the fallback; `IRIS_PICTURE_CODEC=h264` (or
 //! `av1`) allows only that one, to compare them.
@@ -70,10 +71,10 @@ fn main() -> Result<()> {
                 Some(given) => given.parse().context("seconds must be a whole number")?,
                 None => 10,
             };
-            mic::test(seconds)
+            mic::test(seconds, args.get(3).cloned())
         }
         _ => bail!(
-            "usage: iris-picture serve | iris-picture measure [seconds] [file] | iris-picture mic-test [seconds]"
+            "usage: iris-picture serve | iris-picture measure [seconds] [file] | iris-picture mic-test [seconds] [device]"
         ),
     }
 }
