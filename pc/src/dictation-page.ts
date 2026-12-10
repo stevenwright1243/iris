@@ -171,11 +171,13 @@ const start = async (id: number) => {
   bar.classList.remove('open');
   try {
     // Plain sound, only made louder if it's quiet: the engine copes with
-    // noise better than with what's left once it's filtered.
+    // noise better than with what's left once it's filtered. What the PC
+    // itself is playing is taken out of it (`all`: every program's sound);
+    // with nothing playing, that changes nothing.
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
-        echoCancellation: false,
+        echoCancellation: 'all',
         noiseSuppression: false,
         autoGainControl: true,
       },

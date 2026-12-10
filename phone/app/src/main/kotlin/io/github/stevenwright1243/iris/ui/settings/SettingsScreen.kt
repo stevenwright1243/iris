@@ -134,6 +134,7 @@ fun SettingsScreen(
     // Android asks the user the first time.
     val dictation = irisApp().dictationSetting
     val dictationOn by dictation.on.collectAsStateWithLifecycle(initialValue = false)
+    val ignorePlaying by dictation.ignorePlaying.collectAsStateWithLifecycle(initialValue = true)
     val dictationWords by viewModel.dictationWords.collectAsStateWithLifecycle()
     val dictationStyle by viewModel.dictationStyle.collectAsStateWithLifecycle()
     val micRefusedText = stringResource(R.string.dictation_mic_refused)
@@ -202,6 +203,8 @@ fun SettingsScreen(
         onDiagnosticsChange = { on -> scope.launch { diagnostics.save(on) } },
         dictationOn = dictationOn,
         onDictationChange = onDictationChange,
+        ignorePlaying = ignorePlaying,
+        onIgnorePlayingChange = { ignore -> scope.launch { dictation.saveIgnorePlaying(ignore) } },
         dictationWords = dictationWords,
         onDictationWords = viewModel::setDictationWords,
         dictationStyle = dictationStyle,
@@ -262,6 +265,8 @@ internal fun SettingsScreen(
     onDiagnosticsChange: (Boolean) -> Unit = {},
     dictationOn: Boolean = false,
     onDictationChange: (Boolean) -> Unit = {},
+    ignorePlaying: Boolean = true,
+    onIgnorePlayingChange: (Boolean) -> Unit = {},
     dictationWords: List<String>? = null,
     onDictationWords: (String) -> Unit = {},
     dictationStyle: DictationStyle? = null,
@@ -311,6 +316,8 @@ internal fun SettingsScreen(
                 onDictationChange,
                 serviceOn = coverWatchOn,
                 onOpenService = onOpenCoverWatch,
+                ignorePlaying,
+                onIgnorePlayingChange,
                 dictationWords,
                 onDictationWords,
                 dictationStyle,
@@ -390,7 +397,7 @@ private fun Threads(
 
 // Dictation: the switch for its floating button; the way to Iris's
 // accessibility service while that's off, as the button is the service's;
-// and, kept on the PC (null: it isn't connected), the style dictations are
+// whether the mic leaves out what the phone's playing; and, kept on the PC (null: it isn't connected), the style dictations are
 // written in and the words to get right, one a line.
 @Composable
 private fun Dictation(
@@ -398,6 +405,8 @@ private fun Dictation(
     onChange: (Boolean) -> Unit,
     serviceOn: Boolean,
     onOpenService: () -> Unit,
+    ignorePlaying: Boolean,
+    onIgnorePlayingChange: (Boolean) -> Unit,
     words: List<String>?,
     onWords: (String) -> Unit,
     style: DictationStyle?,
@@ -414,6 +423,10 @@ private fun Dictation(
                 color = MaterialTheme.colorScheme.error,
             )
             OutlinedButton(onClick = onOpenService) { Text(stringResource(R.string.cover_watch_open)) }
+        }
+        if (on) {
+            SwitchRow(stringResource(R.string.dictation_ignore_playing), ignorePlaying, onIgnorePlayingChange)
+            Text(stringResource(R.string.dictation_ignore_playing_help), style = MaterialTheme.typography.bodySmall)
         }
         if (words == null || style == null) {
             Text(stringResource(R.string.dictation_words_offline), style = MaterialTheme.typography.bodyMedium)

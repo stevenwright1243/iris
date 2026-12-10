@@ -19,13 +19,18 @@ data class BubblePlace(
 )
 
 // Dictation's own settings, kept on the phone: whether the button shows (off
-// until the user turns it on, as it needs the mic), and where.
+// until the user turns it on, as it needs the mic), and where; and whether
+// the mic leaves out what the phone's playing.
 interface DictationSettingStore {
     val on: Flow<Boolean>
 
     val place: Flow<BubblePlace>
 
+    val ignorePlaying: Flow<Boolean>
+
     suspend fun save(on: Boolean)
+
+    suspend fun saveIgnorePlaying(ignore: Boolean)
 
     suspend fun savePlace(place: BubblePlace)
 }
@@ -37,6 +42,7 @@ class DataStoreDictationSettingStore(
     private val onKey = booleanPreferencesKey("dictation")
     private val leftKey = booleanPreferencesKey("dictationLeft")
     private val aboveKey = intPreferencesKey("dictationAboveDp")
+    private val ignorePlayingKey = booleanPreferencesKey("dictationIgnorePlaying")
 
     // `distinctUntilChanged`: the file holds other settings too, and a
     // change to one of those isn't news here.
@@ -49,8 +55,15 @@ class DataStoreDictationSettingStore(
                 BubblePlace(it[leftKey] ?: usual.left, it[aboveKey] ?: usual.aboveDp)
             }.distinctUntilChanged()
 
+    override val ignorePlaying: Flow<Boolean> =
+        store.data.map { it[ignorePlayingKey] ?: true }.distinctUntilChanged()
+
     override suspend fun save(on: Boolean) {
         store.edit { it[onKey] = on }
+    }
+
+    override suspend fun saveIgnorePlaying(ignore: Boolean) {
+        store.edit { it[ignorePlayingKey] = ignore }
     }
 
     override suspend fun savePlace(place: BubblePlace) {

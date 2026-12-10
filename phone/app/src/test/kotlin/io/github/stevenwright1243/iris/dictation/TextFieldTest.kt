@@ -1,5 +1,7 @@
 package io.github.stevenwright1243.iris.dictation
 
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.text.InputType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,5 +51,15 @@ class TextFieldTest {
         // Every number -16384 (its bytes 0x00, 0xC0): half of full loudness.
         val half = ByteArray(3200) { if (it % 2 == 0) 0 else 0xC0.toByte() }
         assertEquals(0.5f, loudnessOf(half), 0.001f)
+    }
+
+    @Test
+    fun `cancels the echo of what's playing out loud, outside a call`() {
+        val speaker = listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        val headphones = listOf(AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+        assertTrue(cancelsEcho(playing = true, AudioManager.MODE_NORMAL, speaker))
+        assertFalse(cancelsEcho(playing = false, AudioManager.MODE_NORMAL, speaker))
+        assertFalse(cancelsEcho(playing = true, AudioManager.MODE_NORMAL, headphones))
+        assertFalse(cancelsEcho(playing = true, AudioManager.MODE_IN_COMMUNICATION, speaker))
     }
 }

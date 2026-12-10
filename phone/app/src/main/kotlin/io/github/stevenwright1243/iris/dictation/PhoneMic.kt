@@ -1,9 +1,19 @@
 package io.github.stevenwright1243.iris.dictation
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AudioEffect
+import android.media.audiofx.NoiseSuppressor
+import android.os.Build
+import androidx.annotation.RequiresApi
+import io.github.stevenwright1243.iris.data.PhoneLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -17,13 +27,52 @@ const val SAMPLE_RATE = 16_000
 // up with the voice.
 private const val PIECE_BYTES = SAMPLE_RATE / 25 * 2
 
+// What only the user hears, not the mic.
+private val HEADPHONES =
+    setOf(
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+        AudioDeviceInfo.TYPE_WIRED_HEADSET,
+        AudioDeviceInfo.TYPE_USB_HEADSET,
+        AudioDeviceInfo.TYPE_BLE_HEADSET,
+        AudioDeviceInfo.TYPE_HEARING_AID,
+    )
+
+/**
+ * Whether to have the phone take what it's playing out of what the mic
+ * hears: only with something [playing] out loud ([outputs]: the kinds of
+ * device it plays on), as the user's voice comes out a little the worse for
+ * it; and not in a call ([mode]), whose app has the mic that way already.
+ */
+fun cancelsEcho(
+    playing: Boolean,
+    mode: Int,
+    outputs: List<Int>,
+): Boolean = playing && mode == AudioManager.MODE_NORMAL && outputs.any { it !in HEADPHONES }
+
 /**
  * The phone's mic, for dictation. Recorded from Iris's accessibility
  * service, which Android lets use the mic with another app in front (it's
  * bound by the system); as voice recognition, the kind Android lets a
- * service record during another app's call.
+ * service record during another app's call. While the phone plays something
+ * out loud, if [ignorePlaying], it's recorded as a call's speech instead:
+ * the kind whose echo the phone cancels.
  */
-class PhoneSpeechSource : SpeechSource {
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+class PhoneSpeechSource(
+    context: Context,
+    private val ignorePlaying: () -> Boolean,
+) : SpeechSource {
+    private val audio = context.getSystemService(AudioManager::class.java)
+
+    private fun cancelling(): Boolean {
+        val playing = audio.isMusicActive
+        val media = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
+        val outputs = audio.getAudioDevicesForAttributes(media).map { it.type }
+        val cancels = ignorePlaying() && cancelsEcho(playing, audio.mode, outputs)
+        PhoneLog.say("dictation", "playing $playing on $outputs, mode ${audio.mode}, echo cancelled $cancels")
+        return cancels
+    }
+
     // The permission is looked at before (DictationOverlay); without it,
     // Android refuses the recorder, which is an error here like any other.
     @SuppressLint("MissingPermission")
@@ -35,15 +84,30 @@ class PhoneSpeechSource : SpeechSource {
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,
                 )
+            val cancelling = cancelling()
             val recorder =
-                AudioRecord(
-                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                    SAMPLE_RATE,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
+                AudioRecord
+                    .Builder()
+                    .setAudioSource(
+                        if (cancelling) {
+                            MediaRecorder.AudioSource.VOICE_COMMUNICATION
+                        } else {
+                            MediaRecorder.AudioSource.VOICE_RECOGNITION
+                        },
+                    ).setAudioFormat(
+                        AudioFormat
+                            .Builder()
+                            .setSampleRate(SAMPLE_RATE)
+                            .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .build(),
+                    )
                     // A second's room, so a busy phone loses nothing.
-                    maxOf(least, SAMPLE_RATE * 2),
-                )
+                    .setBufferSizeInBytes(maxOf(least, SAMPLE_RATE * 2))
+                    // A call's speech would silence any other app's mic.
+                    .setPrivacySensitive(false)
+                    .build()
+            val effects = if (cancelling) effectsFor(recorder) else emptyList()
             try {
                 if (recorder.state != AudioRecord.STATE_INITIALIZED) throw IOException("The mic wouldn't open.")
                 recorder.startRecording()
@@ -59,10 +123,22 @@ class PhoneSpeechSource : SpeechSource {
                     if (read > 0) onPiece(piece.copyOf(read))
                 }
             } finally {
+                effects.forEach { it.release() }
                 if (recorder.state == AudioRecord.STATE_INITIALIZED) recorder.stop()
                 recorder.release()
             }
         }
+
+    // What the phone does to a call's speech: its echo cancelling on, and
+    // its noise removal off, which the speech engine hears worse for. (Each
+    // is null on a phone without it.)
+    private fun effectsFor(recorder: AudioRecord): List<AudioEffect> {
+        val session = recorder.audioSessionId
+        val echo = AcousticEchoCanceler.create(session)?.apply { enabled = true }
+        val noise = NoiseSuppressor.create(session)?.apply { enabled = false }
+        PhoneLog.say("dictation", "echo canceller on: ${echo?.enabled}, noise remover on: ${noise?.enabled}")
+        return listOfNotNull(echo, noise)
+    }
 }
 
 /** How loud [piece] is (16-bit little-endian numbers), 0 to 1. */

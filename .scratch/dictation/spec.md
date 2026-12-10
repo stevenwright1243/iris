@@ -26,6 +26,7 @@ The user's ask (2026-12-10): something like the Wispr Flow app inside Iris. Tap 
 - **The user's words** (`dictationWords`) are given to the engine, which then hears "ComfyUI" for "Comfy UI" (tried), and written as the user writes them.
 - **Tidying** is plain rules (`dictation-text.ts`).
 - **The phone** streams the speech to `/dictate` as it's spoken ([contract/README.md](../../contract/README.md)), so there's nothing left to upload at the end. The button, the mic and the typing are all Iris's one accessibility service's, which the user switched on for split screen. It types through Android 13's input connection for accessibility services, as a keyboard would, so it needn't be the keyboard.
+- **What's playing out loud** on the device dictated on is taken out of what the mic hears, as Discord does (the user's pick over pausing it, 2026-12-10; a trial): the phone's own echo canceller (a call's kind of recording, only while something plays; a switch in Settings › Dictation) and Chromium's on the PC (`echoCancellation: 'all'`). Noise removal stays off, which [makes speech engines mishear](https://arxiv.org/abs/2512.17562v1).
 - **The PC's keys** are looked at 25 times a second rather than hooked (`push-to-talk.ts` says why).
 
 ## Chosen, and why (research of 2026-12-10)
