@@ -1,6 +1,13 @@
 // Discord's call on the Picture page (the user's ask, 2026-12-09): the people
 // in the voice channel, each one's volume and mute as this PC hears them, and
-// changing those, through Discord's local API (its "RPC", over a named pipe).
+// changing those; and the user's own mute, deafen and voice channel (the
+// user's ask, 2026-12-09: Discord's window hides its buttons for those while
+// a stream is full screen); through Discord's local API (its "RPC", over a
+// named pipe). It has no command for the status, so that's still done by
+// pressing buttons (discord.ts), and Go Live too. Mute and deafen stay as
+// set when Iris's pipe closes (read in Discord's code, 2026-12-09, though
+// its docs say settings go back), so a restart of Iris never unmutes the
+// user.
 // Discord's window doesn't show volumes (they're in each person's right-click
 // menu, which a background click doesn't open: tried 2026-12-09), so this is
 // the user's choice over pressing buttons.
@@ -27,7 +34,8 @@
 import { randomUUID } from 'node:crypto';
 import net from 'node:net';
 import { readSaved, writeSaved } from './app-data';
-import type { DiscordCall, DiscordCallPerson } from './contract';
+import type { DiscordCall, DiscordCallPerson, DiscordInfo } from './contract';
+import type { DiscordVoice } from './discord';
 
 const OP_HANDSHAKE = 0;
 const OP_FRAME = 1;
@@ -51,6 +59,8 @@ const ANSWER_MS = 5000;
 const APPROVE_MS = 120_000;
 // A token this close to running out is refreshed first.
 const REFRESH_BEFORE_MS = 60 * 60 * 1000;
+// How long after a failed sign-in before Iris tries again by itself.
+const REST_MS = 60_000;
 
 /** One message: its op and its JSON. */
 export interface Frame {
@@ -327,8 +337,29 @@ export interface DiscordApi {
     id: string,
     change: { volume?: number; muted?: boolean },
   ): Promise<DiscordCall>;
+  // The rest answer undefined while Iris isn't signed in to Discord (the
+  // caller presses Discord's buttons instead), and reject when Discord
+  // says no.
+  /** Whether the user is muted and deafened. */
+  voice(): Promise<DiscordVoice | undefined>;
+  /** The same, with the voice channel they're in (`live` always false: the API doesn't say). */
+  panel(): Promise<DiscordInfo | undefined>;
+  /** Mutes or deafens the user, or undoes it; answers how it is after. */
+  toggle(which: 'mute' | 'deafen'): Promise<DiscordVoice | undefined>;
+  /** Joins a voice channel, or leaves the one they're in (null). `already`: there was nothing to do. */
+  join(channelId: string | null): Promise<'done' | 'already' | undefined>;
   close(): void;
 }
+
+/** The state in GET_VOICE_SETTINGS' answer (SET_VOICE_SETTINGS' is the same). */
+const voiceOf = (settings: unknown): DiscordVoice => {
+  const { mute, deaf } = record(settings) ?? {};
+  return {
+    found: true,
+    muted: typeof mute === 'boolean' ? mute : null,
+    deafened: typeof deaf === 'boolean' ? deaf : null,
+  };
+};
 
 const postTokens = async (form: Record<string, string>) => {
   const answer = await fetch(TOKEN_URL, {
@@ -496,8 +527,100 @@ export const discordApi = ({
     }
   };
 
+  // The pipe, signed in, for what's asked unseen every few seconds: after a
+  // sign-in that failed it rests a while, rather than asking Discord's web
+  // API for a token each time. (`call` still tries when the user looks.)
+  let restUntil = 0;
+  const signedIn = async () => {
+    if (!link?.open && Date.now() < restUntil) {
+      return undefined;
+    }
+    const notReady = await ready(false);
+    if (notReady === 'needsApproval' || notReady === 'failed') {
+      restUntil = Date.now() + REST_MS;
+    }
+    return notReady ? undefined : link;
+  };
+
+  const channelNow = async (open: Link) =>
+    record(await open.request('GET_SELECTED_VOICE_CHANNEL', {}));
+
+  // Servers' names, by id: they're asked for once.
+  const servers = new Map<string, string>();
+  const serverName = async (open: Link, id: string) => {
+    const known = servers.get(id);
+    if (known !== undefined) {
+      return known;
+    }
+    const guild = record(await open.request('GET_GUILD', { guild_id: id }));
+    const name = text(guild?.name) ?? '';
+    servers.set(id, name);
+    return name;
+  };
+
   return {
     call,
+    voice: async () => {
+      const open = await signedIn();
+      return open && voiceOf(await open.request('GET_VOICE_SETTINGS', {}));
+    },
+    panel: async () => {
+      const open = await signedIn();
+      if (!open) {
+        return undefined;
+      }
+      const { muted, deafened } = voiceOf(
+        await open.request('GET_VOICE_SETTINGS', {}),
+      );
+      const channel = await channelNow(open);
+      const id = text(channel?.id);
+      if (!channel || !id) {
+        return { muted, deafened };
+      }
+      // A call with a friend is in no server.
+      const guild = text(channel.guild_id);
+      return {
+        muted,
+        deafened,
+        voice: {
+          channel: text(channel.name) ?? '',
+          server: guild ? await serverName(open, guild) : '',
+          live: false,
+          ...(guild && {
+            link: `https://discord.com/channels/${guild}/${id}`,
+          }),
+        },
+      };
+    },
+    toggle: async (which) => {
+      const open = await signedIn();
+      if (!open) {
+        return undefined;
+      }
+      const now = voiceOf(await open.request('GET_VOICE_SETTINGS', {}));
+      return voiceOf(
+        await open.request(
+          'SET_VOICE_SETTINGS',
+          which === 'mute' ? { mute: !now.muted } : { deaf: !now.deafened },
+        ),
+      );
+    },
+    join: async (channelId) => {
+      const open = await signedIn();
+      if (!open) {
+        return undefined;
+      }
+      const now = text((await channelNow(open))?.id) ?? null;
+      if (now === channelId) {
+        return 'already';
+      }
+      // `force`: even out of another channel.
+      await open.request('SELECT_VOICE_CHANNEL', {
+        channel_id: channelId,
+        ...(channelId !== null && { force: true }),
+      });
+      return 'done';
+    },
     setPerson: async (id, { volume, muted }) => {
       const notReady = await ready(false);
       if (notReady || !link) {

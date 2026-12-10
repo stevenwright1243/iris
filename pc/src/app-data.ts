@@ -100,8 +100,9 @@ written by its PC app.
     those, and only within 24 hours. Recorded by the PC app; Resume clears
     it.
 - \`discord-api.json\`: the Discord app (made by the user on Discord's
-  developer site) through which the Picture page's Discord menu lists the
-  voice call's people and sets their volume: its \`clientId\` and
+  developer site) through which the Picture page's Discord menu mutes,
+  deafens, leaves and rejoins the voice call, lists its people and sets
+  their volume: its \`clientId\` and
   \`clientSecret\` (written by hand), and the \`accessToken\`,
   \`refreshToken\` and \`expiresAt\` Discord gives once the user approves
   it in Discord (written by the PC app). Secret: don't share it. Without it,

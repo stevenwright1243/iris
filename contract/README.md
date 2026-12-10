@@ -270,21 +270,22 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     once Chrome's processes have gone (nothing changes if they don't
     within 15 s), and Chrome starts again with `--restore-last-session`;
     answered with notices and the state.
-  - Discord's: Discord's own buttons pressed by name through Windows UI
-    Automation. `{"type":"askDiscord"}` is answered with
+  - Discord's: through Discord's local API (`pc/src/discord-api.ts`, with
+    the user's own Discord app in the data folder's `discord-api.json`),
+    except Go Live and the statuses, which it can't do: those press
+    Discord's own buttons by name through Windows UI Automation, as
+    everything here does when the API can't be used.
+    `{"type":"askDiscord"}` is answered with
     `picture-discord-voice.json` (`found`, `muted`, `deafened`; null when it
     couldn't tell). `picture-discord.json` does `mute` or `deafen` (toggled,
     answered with the voice state), `online`, `idle`, `doNotDisturb`,
     `invisible` (the latter three Forever), `goLiveChrome` /
     `goLiveVlc` (shares that window; needs a voice channel joined),
-    `reconnect` (opens the voice channel Discord was last seen in, by its
-    `discord://` link, and presses Join Voice; the PC app keeps that
-    channel in its `discordLastVoice` setting, from the full state's
+    `reconnect` (joins the voice channel Discord was last seen in; the PC
+    app keeps it in its `discordLastVoice` setting, from the full state's
     `discord.voice.link` and from each Disconnect) or `disconnect` (leaves
     the voice channel), answered with a notice; each in its turn among the
-    clicks. The voice call's people come instead through Discord's local
-    API (`pc/src/discord-api.ts`, with the user's own Discord app in the
-    data folder's `discord-api.json`): `{"type":"askDiscordCall"}` is
+    clicks. The voice call's people: `{"type":"askDiscordCall"}` is
     answered with `picture-discord-call.json`, its `state` one of `inCall`
     (the `channel`'s name and its `people` but the user, by name, each
     Discord's `id`, their `name` as Discord shows it, their `volume` in
@@ -445,8 +446,8 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   Windows' media sessions: Chrome, Edge, Firefox, Brave, Opera) or VLC
   (from its window title), the one that began playing last, or once none
   plays, the last one that did (`playing` false), even after it's closed;
-  music apps aren't counted. `discord` is Discord's voice panel while its
-  window is open: `muted` and `deafened` (null when that couldn't be
+  music apps aren't counted. `discord` is the user's voice in Discord while
+  it's open: `muted` and `deafened` (null when that couldn't be
   told), and while in a voice channel, `voice`: its `channel`, `server`,
   and whether it's streaming (`live`). `nowPlaying` and `discord` are read
   only while a phone app has the live WebSocket open (every 5 s); once none

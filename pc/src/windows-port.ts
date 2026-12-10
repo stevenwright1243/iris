@@ -389,11 +389,11 @@ export interface WindowsPort {
    * the folder it shows. Resolves once it's there (or gave up waiting).
    */
   toExplorerSearch(): Promise<void>;
-  /** Whether Discord is muted and deafened (its voice panel's buttons). */
+  /** Whether Discord is muted and deafened. */
   discordVoice(): Promise<DiscordVoice>;
   /**
-   * Discord's voice panel: muted, deafened and the voice channel it's in;
-   * undefined without Discord's window. Never rejects.
+   * Discord's voice: muted, deafened and the voice channel it's in;
+   * undefined without Discord. Never rejects.
    */
   discordPanel(): Promise<DiscordInfo | undefined>;
   /**
@@ -403,8 +403,9 @@ export interface WindowsPort {
    */
   mediaSessions(): Promise<MediaSession[]>;
   /**
-   * One of Discord's menu's actions, by pressing Discord's own buttons by
-   * name (discord.ts): what to tell the user, if anything, and the voice
+   * One of Discord's menu's actions, through Discord's local API
+   * (discord-api.ts) or, for what it can't do, by pressing Discord's own
+   * buttons (discord.ts): what to tell the user, if anything, and the voice
    * state after Mute or Deafen. Reconnect joins `channel`.
    */
   discord(

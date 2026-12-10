@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { DiscordAction } from './contract';
 import { claudeCheck } from './claude-check';
 import { t3Code } from './t3-code';
 import {
@@ -44,15 +45,19 @@ import { pressesForSkip, pressesWith } from './keys';
 import { appVolumeCommand, volumeNotice } from './app-volume';
 import { localStateFile, readGpuSetting, writeGpuSetting } from './chrome-gpu';
 import {
+  channelIdOf,
   discordCommand,
   discordFullScreenCommand,
+  discordLiveCommand,
   discordNotice,
   discordPanelCommand,
   discordStateCommand,
+  liveIn,
   panelIn,
   voiceIn,
+  type VoiceChannelSeen,
 } from './discord';
-import { discordApi } from './discord-api';
+import { discordApi, type DiscordApi } from './discord-api';
 import {
   listSessionsCommand,
   playPauseWay,
@@ -774,6 +779,55 @@ export const realWindowsPort = ({
       console.error(`${what} went wrong:`, error);
       return '';
     });
+  // What Discord's local API answers; undefined without it, or when it
+  // went wrong.
+  const fromDiscordApi = async <T>(
+    ask: (api: DiscordApi) => Promise<T | undefined>,
+  ) => {
+    try {
+      return discordCalls && (await ask(discordCalls));
+    } catch (error) {
+      console.error("Discord's API couldn't be read:", error);
+      return undefined;
+    }
+  };
+  // One of Discord's menu's actions through its local API; undefined for
+  // one that takes its buttons (Go Live, the status, or any without the
+  // API). Rejects when Discord says no.
+  const byDiscordApi = async (
+    action: DiscordAction,
+    channel?: VoiceChannelSeen,
+  ) => {
+    if (!discordCalls) {
+      return undefined;
+    }
+    if (action === 'mute' || action === 'deafen') {
+      const voice = await discordCalls.toggle(action);
+      return voice && { voice };
+    }
+    if (action === 'disconnect') {
+      const left = await discordCalls.join(null);
+      return (
+        left && {
+          notice:
+            left === 'done'
+              ? 'Left the voice channel'
+              : "Discord isn't in a voice channel",
+        }
+      );
+    }
+    const id = channel && channelIdOf(channel.link);
+    if (action === 'reconnect' && channel && id !== undefined) {
+      const joined = await discordCalls.join(id);
+      return (
+        joined && {
+          notice:
+            joined === 'already' ? `Already in ${channel.channel}` : undefined,
+        }
+      );
+    }
+    return undefined;
+  };
   return {
     // explorer.exe is also the taskbar and the desktop, which aren't apps.
     focusedProgram: () => {
@@ -822,10 +876,25 @@ export const realWindowsPort = ({
       );
     },
     folderExists: isFolder,
+    // Discord's local API's answers, or its buttons' without it.
     discordVoice: async () =>
+      (await fromDiscordApi((api) => api.voice())) ??
       voiceIn(await askUi(discordStateCommand(), "Reading Discord's state")),
-    discordPanel: async () =>
-      panelIn(await askUi(discordPanelCommand(), "Reading Discord's panel")),
+    discordPanel: async () => {
+      const info = await fromDiscordApi((api) => api.panel());
+      if (!info) {
+        return panelIn(
+          await askUi(discordPanelCommand(), "Reading Discord's panel"),
+        );
+      }
+      if (!info.voice) {
+        return info;
+      }
+      const live = liveIn(
+        await askUi(discordLiveCommand(), 'Reading whether Discord is live'),
+      );
+      return { ...info, voice: { ...info.voice, live } };
+    },
     mediaSessions: async () =>
       sessionsIn(
         await mediaShell.ask(listSessionsCommand()).catch((error: unknown) => {
@@ -834,6 +903,18 @@ export const realWindowsPort = ({
         }),
       ),
     discord: async (action, channel) => {
+      try {
+        const done = await byDiscordApi(action, channel);
+        if (done) {
+          return done;
+        }
+      } catch (error) {
+        // Not tried again by its buttons: Discord may have done it, and
+        // then they'd undo it.
+        console.error(`Discord's ${action} went wrong:`, error);
+        const why = error instanceof Error ? `: ${error.message}` : '';
+        return { notice: `Discord's ${action} went wrong${why}` };
+      }
       const command = discordCommand(action, channel);
       if (command === undefined) {
         return { notice: "Iris can't open that voice channel" };

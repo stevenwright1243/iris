@@ -1,5 +1,5 @@
 // Discord's local API (discord-api.ts): its messages, its volume curve, the
-// call in its answers, and signing in, against a fake Discord on a pipe of
+// call in its answers, signing in, and what it does, against a fake Discord on a pipe of
 // the test's own.
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -107,6 +107,7 @@ const fakeDiscord = async () => {
       name: 'General',
       voice_states: [person('1', {}), person('2', { username: 'teq' })],
     } as object | null,
+    settings: { mute: false, deaf: false } as object,
     // Held until the test lets it go, as the user takes a moment.
     approve: undefined as (() => void) | undefined,
     // Discord quitting: its pipe closed, and gone.
@@ -153,6 +154,13 @@ const fakeDiscord = async () => {
           }
         } else if (cmd === 'GET_SELECTED_VOICE_CHANNEL') {
           answer(fake.channel);
+        } else if (cmd === 'GET_VOICE_SETTINGS') {
+          answer(fake.settings);
+        } else if (cmd === 'SET_VOICE_SETTINGS') {
+          fake.settings = { ...fake.settings, ...args };
+          answer(fake.settings);
+        } else if (cmd === 'GET_GUILD') {
+          answer({ id: args.guild_id, name: 'serfer' });
         } else {
           answer({});
         }
@@ -286,6 +294,86 @@ describe('signing in', () => {
       { user_id: '2', volume: amplitudeOf(99) },
       { user_id: '2', mute: true },
     ]);
+  });
+
+  it('mutes and deafens the user, the other way round from now', async () => {
+    const fake = await fakeDiscord();
+    save({ accessToken: 'good' });
+    const api = open([fake.pipe]);
+    fake.settings = { mute: false, deaf: true };
+    expect(await api.voice()).toEqual({
+      found: true,
+      muted: false,
+      deafened: true,
+    });
+    await api.toggle('mute');
+    await api.toggle('deafen');
+    expect(
+      fake.sent
+        .filter((each) => each.cmd === 'SET_VOICE_SETTINGS')
+        .map((each) => each.args),
+    ).toEqual([{ mute: true }, { deaf: false }]);
+    expect(await api.voice()).toEqual({
+      found: true,
+      muted: true,
+      deafened: false,
+    });
+  });
+
+  it("tells the user's voice channel and its server", async () => {
+    const fake = await fakeDiscord();
+    save({ accessToken: 'good' });
+    const api = open([fake.pipe]);
+    fake.channel = { id: '20', name: 'General', guild_id: '10' };
+    const inGeneral = {
+      muted: false,
+      deafened: false,
+      voice: {
+        channel: 'General',
+        server: 'serfer',
+        live: false,
+        link: 'https://discord.com/channels/10/20',
+      },
+    };
+    expect(await api.panel()).toEqual(inGeneral);
+    expect(await api.panel()).toEqual(inGeneral);
+    // The server's name is asked for once.
+    expect(fake.sent.filter((each) => each.cmd === 'GET_GUILD')).toHaveLength(
+      1,
+    );
+    fake.channel = null;
+    expect(await api.panel()).toEqual({ muted: false, deafened: false });
+  });
+
+  it('joins and leaves a voice channel', async () => {
+    const fake = await fakeDiscord();
+    save({ accessToken: 'good' });
+    const api = open([fake.pipe]);
+    fake.channel = { id: '20', name: 'General', guild_id: '10' };
+    expect(await api.join('20')).toBe('already');
+    expect(await api.join('30')).toBe('done');
+    expect(await api.join(null)).toBe('done');
+    fake.channel = null;
+    expect(await api.join(null)).toBe('already');
+    expect(
+      fake.sent
+        .filter((each) => each.cmd === 'SELECT_VOICE_CHANNEL')
+        .map((each) => each.args),
+    ).toEqual([{ channel_id: '30', force: true }, { channel_id: null }]);
+  });
+
+  it('rests after Discord refuses, until the user looks', async () => {
+    const fake = await fakeDiscord();
+    save({ accessToken: 'bad' });
+    const api = open([fake.pipe]);
+    expect(await api.voice()).toBeUndefined();
+    expect(await api.voice()).toBeUndefined();
+    expect(
+      fake.sent.filter((each) => each.cmd === 'AUTHENTICATE'),
+    ).toHaveLength(1);
+    save({ accessToken: 'good' });
+    expect((await api.call()).state).toBe('inCall');
+    expect(await api.voice()).toMatchObject({ found: true });
   });
 
   it('says Discord has gone once it quits', async () => {

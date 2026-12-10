@@ -174,7 +174,7 @@ export interface NowPlaying {
 }
 
 /**
- * Discord on the PC, read from its window: whether it's `muted` and
+ * Discord on the PC, from its local API (or its window): whether it's `muted` and
  * `deafened` (null when that couldn't be told), and the voice channel it's
  * in, if any, and whether it's streaming there (`live`).
  */
@@ -207,7 +207,7 @@ export interface FullState {
    * read only while a phone app is connected.
    */
   nowPlaying?: NowPlaying;
-  /** Discord on the PC, while its window is open; read only while a phone app is connected. */
+  /** Discord on the PC, while it's open; read only while a phone app is connected. */
   discord?: DiscordInfo;
   /**
    * What the AI stack holds of the PC; read only while a phone app is

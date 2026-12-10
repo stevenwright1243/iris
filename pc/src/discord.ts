@@ -1,6 +1,8 @@
 // Discord's menu on the Picture page (the user's ask, 2026-12-04; their
-// choice of pressing Discord's own buttons by name): mute, deafen, the
-// status, and Go Live with Chrome or VLC. Discord has no official way to
+// choice of pressing Discord's own buttons by name): the status, and Go Live
+// with Chrome or VLC; and mute, deafen, the voice channel and leaving it
+// when Discord's local API can't be used, which does those otherwise
+// (discord-api.ts; the user's ask, 2026-12-09). Discord has no official way to
 // set the status or start Go Live (research, 2026-12-04: its local RPC does
 // mute and deafen only for an app the user registers), but its buttons are
 // named in Windows UI Automation, wherever its window is, so they're found
@@ -75,6 +77,8 @@ const CLASS = [
   // The channel link's web address (its value), for Reconnect.
   'string url = ""; try { object v; if (link != null && link.TryGetCurrentPattern(ValuePattern.Pattern, out v)) url = ((ValuePattern)v).Current.Value ?? ""; } catch (ElementNotAvailableException) {}',
   'return "state mute " + Toggled(mute) + " deafen " + Toggled(deafen) + (connected ? " voice " + (live ? "live " : "") + "at " + (url == "" ? "-" : url) + " in " + (channel ?? "") : ""); }',
+  // Whether the user is streaming, for when the local API says the rest.
+  'public static string Live() { var w = Window(); return w != null && Find(w, ControlType.Button, n => n.StartsWith("Stop Streaming") || n.StartsWith("Stop Sharing")) != null ? "live" : "notLive"; }',
   // Leaves the voice channel: the voice panel's Disconnect.
   'public static string Disconnect() { var w = Window(); if (w == null) return "noDiscord"; var b = Find(w, ControlType.Button, n => n == "Disconnect"); if (b == null) return "notInVoice"; return Press(b) ? "ok" : "missing Disconnect"; }',
   // Joins the voice channel shown once Discord's window title starts with
@@ -86,7 +90,13 @@ const CLASS = [
   'var join = Wait(w, ControlType.Button, n => n == "Join Voice"); if (join == null) return "missing Join Voice"; return Press(join) ? "ok" : "missing Join Voice"; }',
   'public static string Toggle(string name) { var w = Window(); if (w == null) return "noDiscord"; var b = Voice(w, name); if (b == null || !Press(b)) return "missing " + name; Thread.Sleep(300); return State(); }',
   'static void Close(AutomationElement e) { try { object p; if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p) && ((ExpandCollapsePattern)p).Current.ExpandCollapseState == ExpandCollapseState.Expanded) ((ExpandCollapsePattern)p).Collapse(); } catch {} }',
+  // While a stream is full screen Discord has no status button, so it
+  // leaves full screen for the moment it takes.
   'public static string Status(string which) { var w = Window(); if (w == null) return "noDiscord";',
+  'var exit = Find(w, ControlType.Button, n => n == "Exit Full Screen"); if (exit == null) return StatusNow(w, which);',
+  'Press(exit); Wait(w, ControlType.Button, n => n == "Manage profile and status"); var answer = StatusNow(w, which);',
+  'var full = Wait(w, ControlType.Button, n => n == "Full Screen"); if (full != null) Press(full); return answer; }',
+  'static string StatusNow(AutomationElement w, string which) {',
   'var profile = Find(w, ControlType.Button, n => n == "Manage profile and status"); if (profile == null) return "missing Manage profile and status"; Press(profile);',
   'var status = Wait(w, ControlType.Button, n => n.StartsWith("Your Status")); if (status == null) { Close(profile); return "missing Your Status"; } Press(status);',
   'var item = Wait(w, ControlType.MenuItem, n => n.StartsWith(which)); if (item == null) { Close(profile); return "missing " + which; } Press(item);',
@@ -158,6 +168,20 @@ export const appLinkOf = (link: string) => {
   const ids = /^https:\/\/discord\.com\/channels\/(\d+)\/(\d+)$/.exec(link);
   return ids ? `discord://-/channels/${ids[1]}/${ids[2]}` : undefined;
 };
+
+/**
+ * A channel's id, from its web address (for Discord's local API); undefined
+ * for anything else.
+ */
+export const channelIdOf = (link: string) =>
+  /^https:\/\/discord\.com\/channels\/\d+\/(\d+)$/.exec(link)?.[1];
+
+/** The PowerShell line that reads whether the user is streaming (`Live`). */
+export const discordLiveCommand = () =>
+  `${compile}; [IrisDiscord.Discord]::Live()`;
+
+/** Whether the class's `Live` answer says they are. */
+export const liveIn = (answer: string) => /^live\s*$/m.test(answer);
 
 /** The PowerShell line that reads whether Discord is muted and deafened. */
 export const discordStateCommand = () =>
