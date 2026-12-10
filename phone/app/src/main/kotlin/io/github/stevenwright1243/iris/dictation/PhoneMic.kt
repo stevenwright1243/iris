@@ -13,8 +13,9 @@ import kotlin.math.sqrt
 /** Speech as it goes to the PC: this many 16-bit numbers a second, one channel. */
 const val SAMPLE_RATE = 16_000
 
-// A tenth of a second, two bytes a number.
-private const val PIECE_BYTES = SAMPLE_RATE / 10 * 2
+// A 25th of a second, two bytes a number: short, so the button's bars keep
+// up with the voice.
+private const val PIECE_BYTES = SAMPLE_RATE / 25 * 2
 
 /**
  * The phone's mic, for dictation. Recorded from Iris's accessibility

@@ -25,46 +25,54 @@
       #bar {
         display: flex;
         align-items: center;
-        gap: 10px;
-        max-width: 440px;
+        gap: 12px;
+        max-width: 420px;
         min-height: 20px;
-        padding: 10px 16px;
-        border-radius: 22px;
-        background: #1e1e25;
-        border: 1px solid #45455a;
+        padding: 8px 18px;
+        border: 2px solid transparent;
+        border-radius: 32px;
+        background:
+          linear-gradient(#17131f, #17131f) padding-box,
+          linear-gradient(#45455a, #45455a) border-box;
         box-shadow: 0 4px 14px rgb(0 0 0 / 45%);
+        /* How lively the voice is (0 to 1), and how far its colours have
+           turned: set each frame by src/dictation-page.ts. */
+        --energy: 0;
+        --turn: 0rad;
       }
       #bar[data-look='none'] {
         visibility: hidden;
       }
+      /* The mic is open (or the PC's at work on what it heard): the edge
+         turns neon and spins, and the pill glows and swells with the voice. */
+      #bar.open[data-look='listening'],
+      #bar[data-look='working'] {
+        background:
+          linear-gradient(#17131f, #17131f) padding-box,
+          conic-gradient(
+              from var(--turn),
+              #4de3ff,
+              #9b5cff,
+              #ff4dc4,
+              #9b5cff,
+              #4de3ff,
+              #9b5cff,
+              #ff4dc4,
+              #9b5cff,
+              #4de3ff
+            )
+            border-box;
+        box-shadow: 0 0 calc(5px + var(--energy) * 13px)
+          rgb(184 92 255 / calc(35% + var(--energy) * 60%));
+        transform: scale(calc(0.97 + var(--energy) * 0.07));
+      }
       #levels {
-        display: flex;
-        align-items: center;
-        gap: 3px;
-        height: 20px;
-      }
-      #levels i {
-        width: 3px;
-        height: 4px;
-        border-radius: 2px;
-        background: #6b6b7a;
-      }
-      /* The mic is open: what's said is heard from here on. */
-      #bar.open #levels i {
-        background: #8794ff;
+        width: 150px;
+        height: 46px;
+        flex: none;
       }
       [data-look='says'] #levels {
         display: none;
-      }
-      [data-look='working'] #levels i {
-        animation: wave 0.9s ease-in-out infinite;
-        animation-delay: calc(var(--n) * 70ms);
-        background: #8794ff;
-      }
-      @keyframes wave {
-        50% {
-          height: 14px;
-        }
       }
       #words:empty {
         display: none;
@@ -75,7 +83,7 @@
     <!-- The dictation bar: shown at the foot of the screen while the user
          dictates on the PC (src/pc-dictation.ts). -->
     <div id="bar" data-look="none" role="status">
-      <div id="levels"></div>
+      <canvas id="levels"></canvas>
       <span id="words"></span>
     </div>
     <script type="module" src="/src/dictation-page.ts"></script>

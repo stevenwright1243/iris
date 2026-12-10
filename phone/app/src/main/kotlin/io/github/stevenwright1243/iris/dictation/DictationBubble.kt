@@ -2,9 +2,6 @@ package io.github.stevenwright1243.iris.dictation
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -12,23 +9,24 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import io.github.stevenwright1243.iris.R
-import kotlin.math.abs
 import kotlin.math.hypot
 
 /** The button's height, and its width while idle, in dp. */
 const val BUBBLE_DP = 52
+
+// The bars' size while the user speaks.
+private const val BARS_WIDE_DP = 150
+private const val BARS_TALL_DP = 60
 
 // Held this long without moving, it listens until let go.
 private const val HOLD_MS = 300L
 
 private const val BACK = 0xF02B2540.toInt()
 private const val EDGE = 0xFF6A5A9C.toInt()
-private const val LIVE = 0xFFC3ADFF.toInt()
 private const val INK = 0xFFF3EEFF.toInt()
 
 /** What the user does to the button. */
@@ -76,10 +74,10 @@ class DictationBubble(
 
     private val mic = icon(R.drawable.ic_mic, R.string.dictate)
     private val drop = icon(R.drawable.ic_close, R.string.dictation_drop) { touches.dropped() }
-    private val levels = LevelBars(context)
+    private val pill = PillBackground(density, BACK, EDGE)
+    private val bars = VoiceView(context).apply { onFrame = ::beat }
     private val done = icon(R.drawable.ic_check, R.string.dictation_done) { touches.done() }
     private val again = icon(R.drawable.ic_refresh, R.string.dictation_again) { touches.again() }
-    private val working = ProgressBar(context).apply { indeterminateTintList = tint(LIVE) }
     private val words =
         TextView(context).apply {
             setTextColor(INK)
@@ -90,20 +88,14 @@ class DictationBubble(
 
     init {
         gravity = Gravity.CENTER
-        background =
-            GradientDrawable().apply {
-                cornerRadius = BUBBLE_DP / 2 * density
-                setColor(BACK)
-                setStroke(dp(1), EDGE)
-            }
+        background = pill
         minimumHeight = dp(BUBBLE_DP)
         val square = LayoutParams(dp(BUBBLE_DP), dp(BUBBLE_DP))
         addView(mic, square)
         addView(words, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         addView(again, square)
         addView(drop, square)
-        addView(levels, LayoutParams(dp(72), dp(BUBBLE_DP)))
-        addView(working, LayoutParams(dp(BUBBLE_DP), dp(28)))
+        addView(bars, LayoutParams(dp(BARS_WIDE_DP), dp(BARS_TALL_DP)).apply { setMargins(dp(10), 0, dp(10), 0) })
         addView(done, square)
         show(DictationState.Idle)
     }
@@ -137,9 +129,8 @@ class DictationBubble(
         val tapped = state is DictationState.Listening && !state.held
         mic.shown(state == DictationState.Idle)
         drop.shown(tapped || state is DictationState.Failed)
-        levels.shown(state is DictationState.Listening)
+        showBars(state)
         done.shown(tapped)
-        working.shown(state == DictationState.Working)
         again.shown(state is DictationState.Failed)
         val text =
             when (state) {
@@ -170,8 +161,40 @@ class DictationBubble(
         visibility = if (shown) VISIBLE else GONE
     }
 
-    /** Shows how loud the user is, 0 to 1. */
-    fun loudness(loud: Float) = levels.show(loud)
+    /** Shows the user's voice, by its pitch [bands] (`bandsOf`). */
+    fun voice(bands: FloatArray) {
+        bars.bands = bands
+    }
+
+    // Whether the bars are on show, the pill beating with them.
+    private var live = false
+
+    private fun showBars(state: DictationState) {
+        val was = live
+        live = state is DictationState.Listening || state == DictationState.Working
+        bars.working = state == DictationState.Working
+        bars.shown(live)
+        if (live && !was) bars.begin()
+        if (!live) {
+            pill.rest()
+            scaleX = 1f
+            scaleY = 1f
+        }
+    }
+
+    // Each frame of the bars: the pill's edge glows, and the whole of it
+    // swells with the voice (from a little small, as it can't grow past its
+    // window).
+    private fun beat(
+        energy: Float,
+        turn: Float,
+    ) {
+        if (!live) return
+        pill.pulse(energy, turn)
+        val size = 0.94f + 0.06f * energy.coerceIn(0f, 1f)
+        scaleX = size
+        scaleY = size
+    }
 
     // --- Touch: only what no button of its own takes ---------------------------
 
@@ -226,37 +249,5 @@ class DictationBubble(
             touches.tapped()
         }
         return true
-    }
-}
-
-// The bars that move with the user's voice, the middle ones tallest.
-private class LevelBars(
-    context: Context,
-) : View(context) {
-    private val paint =
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = LIVE
-            strokeCap = Paint.Cap.ROUND
-        }
-    private var loud = 0f
-
-    fun show(loudness: Float) {
-        loud = loudness
-        invalidate()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val step = width / (BARS + 1f)
-        paint.strokeWidth = step / 2
-        for (n in 0 until BARS) {
-            val middle = 1 - abs(n - (BARS - 1) / 2f) / BARS
-            val half = height * (0.03f + minOf(1f, loud * 7) * 0.28f * middle)
-            val x = step * (n + 1)
-            canvas.drawLine(x, height / 2f - half, x, height / 2f + half, paint)
-        }
-    }
-
-    private companion object {
-        const val BARS = 7
     }
 }
