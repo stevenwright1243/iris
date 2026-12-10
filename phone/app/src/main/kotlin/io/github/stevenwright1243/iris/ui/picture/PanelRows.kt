@@ -39,6 +39,7 @@ import io.github.stevenwright1243.iris.data.PanelRowActions
 import io.github.stevenwright1243.iris.data.PictureChromeGpu
 import io.github.stevenwright1243.iris.data.PictureProtonVpn
 import io.github.stevenwright1243.iris.data.ProtonVpnDo
+import io.github.stevenwright1243.iris.data.TrackKind
 import io.github.stevenwright1243.iris.data.WatchedVideo
 import io.github.stevenwright1243.iris.data.WebAddress
 import java.net.URI
@@ -67,24 +68,22 @@ fun PanelRows(
 }
 
 /**
- * Chrome's menu on the app button (Hermit Purple's web addresses): the
- * saved ones, each its name over its short address, with ✕ to remove it;
- * then a box to type a new one. The phone's own keyboard types here (Hermit
- * Purple had to take focus on the PC for this). Each opens in Chrome as a
- * new tab; [onOpened] is told, so the menu can close.
+ * Chrome's menu on the app button: its graphics acceleration; Crunchyroll's
+ * subtitles and dub ([languages]; null while Chrome isn't showing it); and
+ * the web addresses, folded away, each opened in Chrome as a new tab
+ * ([onOpened] is told, so the menu can close).
  */
 @Composable
 fun ChromeMenu(
     addresses: List<WebAddress>,
     gpu: PictureChromeGpu?,
+    languages: Languages?,
     actions: PanelRowActions,
     onQbittorrent: () -> Unit,
     onClose: () -> Unit,
     onOpened: () -> Unit,
     modifier: Modifier = Modifier,
 ) = Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    var address by rememberSaveable { mutableStateOf("") }
-    var name by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(Unit) { actions.askChromeGpu() }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         MenuTitle(AppMenu.Chrome, stringResource(R.string.chrome), Modifier.weight(1f))
@@ -121,7 +120,37 @@ fun ChromeMenu(
             }
         }
     }
-    Text(stringResource(R.string.web_addresses), style = MaterialTheme.typography.titleMedium)
+    // Crunchyroll's subtitles and dub (the user's ask, 2026-12-10).
+    Text(stringResource(R.string.crunchyroll), style = MaterialTheme.typography.titleMedium)
+    if (languages == null) {
+        Text(stringResource(R.string.crunchyroll_hint), style = MaterialTheme.typography.bodyMedium)
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (kind in listOf(TrackKind.Subtitles, TrackKind.Audio)) {
+                LanguageMenu(languages, kind, Modifier.weight(1f)) { onClick ->
+                    OutlinedButton(onClick, Modifier.fillMaxWidth()) { Text("${languageWords(kind)} ▾") }
+                }
+            }
+        }
+    }
+    // Folded away (the user's ask, 2026-12-10).
+    Folded(stringResource(R.string.web_addresses), "(${addresses.size})") {
+        WebAddresses(addresses, actions, onOpened)
+    }
+}
+
+// The web addresses (Hermit Purple's): the saved ones, each its name over
+// its short address, with ✕ to remove it; then a box to type a new one. The
+// phone's own keyboard types here (Hermit Purple had to take focus on the PC
+// for this).
+@Composable
+private fun WebAddresses(
+    addresses: List<WebAddress>,
+    actions: PanelRowActions,
+    onOpened: () -> Unit,
+) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    var address by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
     if (addresses.isEmpty()) {
         Text(stringResource(R.string.no_web_addresses), style = MaterialTheme.typography.bodyMedium)
     }

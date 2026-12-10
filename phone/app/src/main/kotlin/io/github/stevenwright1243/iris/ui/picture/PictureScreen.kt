@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -130,6 +129,7 @@ fun PictureScreen(
     val discordVoice by viewModel.discordVoice.collectAsStateWithLifecycle()
     val discordCall by viewModel.discordCall.collectAsStateWithLifecycle()
     val chromeGpu by viewModel.chromeGpu.collectAsStateWithLifecycle()
+    val crunchyroll by viewModel.crunchyroll.collectAsStateWithLifecycle()
     val qbittorrent by viewModel.qbittorrent.collectAsStateWithLifecycle()
     val browsing by viewModel.folderBrowser.state.collectAsStateWithLifecycle()
     // `?.let`: only while the folder browser is open (File Explorer's menu's
@@ -409,6 +409,12 @@ fun PictureScreen(
                                 ChromeMenu(
                                     addresses = webAddresses.orEmpty(),
                                     gpu = chromeGpu,
+                                    languages =
+                                        if (focusedApp.isCrunchyroll) {
+                                            crunchyrollLanguages(crunchyroll, viewModel)
+                                        } else {
+                                            null
+                                        },
                                     actions = viewModel,
                                     // qBittorrent in Chrome's quadrant, with
                                     // its own menu in this one's place.
@@ -527,12 +533,28 @@ fun PictureScreen(
                     }
                 }
                 if (mediaShown && strip != null) {
-                    MediaRow(
-                        viewModel,
-                        Modifier
-                            .padding(horizontal = 16.dp)
-                            .offset(y = strip.endInclusive - KEY_HEIGHT - PAGE_GAP),
-                    )
+                    // At the strip's foot. (The box only places them: touches
+                    // go through it to the layer under it.)
+                    Box(
+                        Modifier.fillMaxWidth().height(strip.endInclusive - PAGE_GAP),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        TheaterControls(
+                            // For what's being watched; none for anything
+                            // else, or without room for a second row.
+                            languages =
+                                when {
+                                    strip.endInclusive - strip.start < KEY_HEIGHT * 2 + PAGE_GAP * 3 -> null
+                                    focusedApp.isCrunchyroll -> crunchyrollLanguages(crunchyroll, viewModel)
+                                    appMenuFor(focusedApp.name) == AppMenu.Vlc -> vlcLanguages(vlc, viewModel)
+                                    else -> null
+                                },
+                            voice = discordVoice,
+                            keys = viewModel,
+                            discord = viewModel,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
                 }
             }
         }

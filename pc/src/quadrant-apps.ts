@@ -677,6 +677,30 @@ export const appControls = (
     sendChromeGpu();
   };
 
+  // Crunchyroll's dubs and subtitles (crunchyroll.ts), one picked first if
+  // given. Not a click, so it doesn't wait its turn among them.
+  const crunchyroll = async (pick?: {
+    kind: 'audio' | 'subtitles';
+    name: string;
+  }) => {
+    const tracks = await windows.crunchyroll(pick);
+    if (
+      tracks &&
+      pick &&
+      !tracks[pick.kind].some(
+        ({ name, playing }) => playing && name === pick.name,
+      )
+    ) {
+      notify(`Crunchyroll didn't change to ${pick.name}`);
+    }
+    toViewer({
+      type: 'crunchyroll',
+      state: tracks ? 'open' : 'noPlayer',
+      audio: tracks?.audio ?? [],
+      subtitles: tracks?.subtitles ?? [],
+    });
+  };
+
   // qBittorrent's menu (qbittorrent-menu.ts).
   const torrents = qbittorrentMenu(
     {
@@ -845,6 +869,12 @@ export const appControls = (
         case 'setChromeGpu':
           return run("Switching Chrome's graphics acceleration", () =>
             setChromeGpu(message.on),
+          );
+        case 'askCrunchyroll':
+          return run("Reading Crunchyroll's languages", () => crunchyroll());
+        case 'crunchyrollTrack':
+          return run("Changing Crunchyroll's language", () =>
+            crunchyroll({ kind: message.kind, name: message.name }),
           );
         case 'playExplorerSelection':
           return run(

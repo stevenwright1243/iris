@@ -265,8 +265,9 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   connected) is answered with `picture-focused-app.json`, the program with
   keyboard focus on the PC (its `name` without `.exe`, its `exe`, and its
   `icon` as a PNG in base64, null if it has none; all null with no app in
-  focus, the taskbar and the desktop counting as none), and again whenever
-  that changes, while it's the viewer. After the first, once,
+  focus, the taskbar and the desktop counting as none; `"site":
+  "crunchyroll"` too while it's Chrome showing Crunchyroll), and again
+  whenever that changes, while it's the viewer. After the first, once,
   `picture-app-icons.json`: the logos of the apps with menus (`chrome`,
   `discord`, `explorer`, `vlc`, `qbittorrent`), each its program's icon as a PNG in
   base64 (null if not found), for their menus' buttons. The menus (their messages answered
@@ -278,7 +279,15 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     as its menu's Exit does, the setting changes in Chrome's Local State
     once Chrome's processes have gone (nothing changes if they don't
     within 15 s), and Chrome starts again with `--restore-last-session`;
-    answered with notices and the state.
+    answered with notices and the state. And Crunchyroll's dubs and
+    subtitles (on theater's media buttons too, while Crunchyroll is in
+    focus), by its player's own menu through Windows UI Automation
+    (`pc/src/crunchyroll.ts`): `{"type":"askCrunchyroll"}` is answered with
+    `picture-crunchyroll.json` (`state` `open`, with the `audio` and
+    `subtitles` there are, each its language's `name` in Crunchyroll and
+    whether `playing`; or `noPlayer`, with none);
+    `picture-crunchyroll-track.json` picks one by name, answered the same
+    (after a notice if it didn't change).
   - Discord's: through Discord's local API (`pc/src/discord-api.ts`, with
     the user's own Discord app in the data folder's `discord-api.json`),
     except Go Live and the statuses, which it can't do: those press

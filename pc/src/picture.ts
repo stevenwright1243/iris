@@ -93,6 +93,8 @@ export const isAppControl = (
   message.type === 'setDiscordPerson' ||
   message.type === 'askChromeGpu' ||
   message.type === 'setChromeGpu' ||
+  message.type === 'askCrunchyroll' ||
+  message.type === 'crunchyrollTrack' ||
   message.type === 'askQbittorrent' ||
   message.type === 'qbittorrentDo';
 
@@ -266,7 +268,8 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     type === 'askExplorerFolders' ||
     type === 'playExplorerSelection' ||
     type === 'askDiscord' ||
-    type === 'askChromeGpu'
+    type === 'askChromeGpu' ||
+    type === 'askCrunchyroll'
   ) {
     return { type };
   }
@@ -307,6 +310,15 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     (id as number) >= -1
   ) {
     return { type, kind, id: id as number };
+  }
+  if (
+    type === 'crunchyrollTrack' &&
+    (kind === 'audio' || kind === 'subtitles') &&
+    typeof name === 'string' &&
+    name !== '' &&
+    name.length <= MAX_TEXT
+  ) {
+    return { type, kind, name };
   }
   if (type === 'askTitle' && typeof path === 'string') {
     return { type, path };

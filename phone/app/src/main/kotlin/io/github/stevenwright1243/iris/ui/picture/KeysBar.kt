@@ -126,22 +126,15 @@ fun KeysBar(
     }
 }
 
-/** The media buttons in a row of their own, as theater shows them. */
+/**
+ * The media buttons (the user's ask, 2026-12-03), here and in theater:
+ * play/pause for the app in focus (a quadrant button or the whole-LG button
+ * gives it focus), and the PC's own volume up, down and mute. Around
+ * play/pause, back to the start and 5 seconds back or forward (the user's
+ * ask, 2026-12-09): VLC by its remote control, Chrome by YouTube's keys.
+ */
 @Composable
-fun MediaRow(
-    actions: KeysBarActions,
-    modifier: Modifier = Modifier,
-) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GAP)) { MediaKeys(actions) }
-}
-
-// The media buttons (the user's ask, 2026-12-03): play/pause for the
-// app in focus (a quadrant button or the whole-LG button gives it
-// focus), and the PC's own volume up, down and mute. Around play/pause,
-// back to the start and 5 seconds back or forward (the user's ask,
-// 2026-12-09): VLC by its remote control, Chrome by YouTube's keys.
-@Composable
-private fun RowScope.MediaKeys(actions: KeysBarActions) {
+fun RowScope.MediaKeys(actions: KeysBarActions) {
     IconKey(MediaIcons.Restart, stringResource(R.string.media_restart)) {
         actions.pressShortcut(ShortcutName.Restart)
     }
@@ -261,9 +254,9 @@ private fun ShortcutsMenu(onShortcut: (ShortcutName) -> Unit) {
     }
 }
 
-// A row of keys, each a seventh of the width unless weighted otherwise.
+/** A row of keys, sharing its width by their weights. */
 @Composable
-private fun KeyRow(content: @Composable RowScope.() -> Unit) {
+fun KeyRow(content: @Composable RowScope.() -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GAP), content = content)
 }
 
@@ -355,12 +348,23 @@ fun RowScope.IconKey(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
+) = IconKey(icon, label, Modifier.weight(1f), onClick = onClick)
+
+/** One key as an [icon] ([label] for a screen reader), lit while [lit]. */
+@Composable
+fun IconKey(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    lit: Boolean = false,
+    onClick: () -> Unit,
 ) {
-    FilledTonalButton(
+    Button(
         onClick = onClick,
+        colors = if (lit) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
         shape = KEY_SHAPE,
         contentPadding = PaddingValues(0.dp),
-        modifier = Modifier.weight(1f).height(KEY_HEIGHT),
+        modifier = modifier.fillMaxWidth().height(KEY_HEIGHT),
     ) {
         Icon(icon, label)
     }

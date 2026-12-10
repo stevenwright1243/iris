@@ -34,8 +34,8 @@ export const watchFocusedApp = (
   everyMs = FOCUS_EVERY_MS,
 ): FocusedAppWatch => {
   let timer: ReturnType<typeof setInterval> | undefined;
-  // The program last told (lower case), null for none; undefined before
-  // the first look, so the first is always told.
+  // The program last told (lower case, with its site if any), null for
+  // none; undefined before the first look, so the first is always told.
   let told: string | null | undefined;
   // Each program's icon in base64, null when it has none.
   const icons = new Map<string, string | null>();
@@ -55,7 +55,9 @@ export const watchFocusedApp = (
 
   const look = async () => {
     const program = windows.focusedProgram();
-    const key = program ? program.exe.toLowerCase() : null;
+    const key = program
+      ? `${program.exe.toLowerCase()} ${program.site ?? ''}`
+      : null;
     if (key === told) {
       return;
     }

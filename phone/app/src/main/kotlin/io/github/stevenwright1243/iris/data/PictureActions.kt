@@ -73,7 +73,7 @@ interface VlcPanelActions {
     fun vlcButton(button: VlcButton)
 
     fun vlcTrack(
-        kind: VlcTrackKind,
+        kind: TrackKind,
         id: Int,
     )
 
@@ -85,6 +85,16 @@ interface VlcPanelActions {
 
     /** Plays a video from the watch history again. */
     fun playWatched(file: String)
+}
+
+/** What Crunchyroll's language buttons do on the PC. */
+interface CrunchyrollActions {
+    fun askCrunchyroll()
+
+    fun crunchyrollTrack(
+        kind: TrackKind,
+        name: String,
+    )
 }
 
 /**

@@ -43,9 +43,32 @@ object MediaIcons {
     val VolumeUp = lineIcon("volumeUp", "${SPEAKER}M16 12h6M19 9v6")
     val VolumeDown = lineIcon("volumeDown", "${SPEAKER}M16 12h6")
     val Mute = lineIcon("mute", "${SPEAKER}M16 9l5 6M21 9l-5 6")
+
+    /** A screen with lines of text at its foot. */
+    val Subtitles = lineIcon("subtitles", "M3 5h18v14H3zM7 11h3M14 11h3M7 15h6M16 15h1")
+
+    /** Two alphabets, for the dub. Lucide's "languages" icon (ISC licence). */
+    val Dub =
+        lineIcon("dub", "M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6")
+
+    /** The list's mark by the one playing. */
+    val Tick = lineIcon("tick", "M5 12l5 5 9-10")
+
+    // Discord's mute and deafen: a microphone or headphones, crossed out
+    // while on. The headphones are Lucide's (ISC licence).
+    private const val HEADPHONES =
+        "M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1" +
+            "a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"
+    private const val CROSSED_OUT = "M3 3l18 18"
+    val MicOff = lineIcon("micOff", "${ZoomPadIcons.MIC}$CROSSED_OUT")
+    val Headphones = lineIcon("headphones", HEADPHONES)
+    val HeadphonesOff = lineIcon("headphonesOff", "$HEADPHONES$CROSSED_OUT")
 }
 
 object ZoomPadIcons {
+    // A microphone, which Discord's mute icon shares.
+    internal const val MIC = "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"
+
     val ZoomIn = lineIcon("zoomIn", "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13M15.5 15.5 20 20M8 10.5h5M10.5 8v5")
     val ZoomOut = lineIcon("zoomOut", "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13M15.5 15.5 20 20M8 10.5h5")
     val ScrollUp = lineIcon("scrollUp", "M12 20V5M6 11l6-6 6 6M5 3h14")
@@ -86,7 +109,7 @@ object ZoomPadIcons {
         )
 
     /** A microphone, for Voice (the phone's mic as the PC's), the Picture page's shortcut switch. */
-    val Mic = lineIcon("mic", "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8")
+    val Mic = lineIcon("mic", MIC)
 
     /** The D-pad's arrow for each direction: chevrons, and corners between them. */
     fun arrow(direction: Direction): ImageVector = arrows.getValue(direction)

@@ -542,6 +542,33 @@ class PictureSessionTest {
         }
 
     @Test
+    fun `keeps Crunchyroll's languages until it asks again, and changes them`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            connection.toPhone.send("""{"type":"focusedApp","name":"chrome","site":"crunchyroll"}""")
+            connection.toPhone.send(ContractExamples.text("picture-crunchyroll.json"))
+            runCurrent()
+            assertEquals("crunchyroll", session.focusedApp.value.site)
+            assertEquals(
+                PictureCrunchyroll(
+                    CrunchyrollState.Open,
+                    audio = listOf(CrunchyrollTrack("Japanese", playing = true), CrunchyrollTrack("Français")),
+                    subtitles = listOf(CrunchyrollTrack("English", playing = true), CrunchyrollTrack("None")),
+                ),
+                session.crunchyroll.value,
+            )
+            session.crunchyrollTrack(TrackKind.Subtitles, "English")
+            session.askCrunchyroll()
+            runCurrent()
+            assertEquals(null, session.crunchyroll.value)
+            assertEquals(
+                listOf(example("picture-crunchyroll-track.json"), """{"type":"askCrunchyroll"}""".asJson()),
+                connection.sentMessages,
+            )
+        }
+
+    @Test
     fun `keeps the quadrants' choices, and shows the PC's notices`() =
         runTest {
             val session = session()

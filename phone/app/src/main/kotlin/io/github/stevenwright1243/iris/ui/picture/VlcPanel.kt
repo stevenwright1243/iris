@@ -33,11 +33,11 @@ import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.PictureTitleVideos
 import io.github.stevenwright1243.iris.data.PictureVideoLibrary
 import io.github.stevenwright1243.iris.data.PictureVlc
+import io.github.stevenwright1243.iris.data.TrackKind
 import io.github.stevenwright1243.iris.data.VlcButton
 import io.github.stevenwright1243.iris.data.VlcPanelActions
 import io.github.stevenwright1243.iris.data.VlcStateName
 import io.github.stevenwright1243.iris.data.VlcTrack
-import io.github.stevenwright1243.iris.data.VlcTrackKind
 import io.github.stevenwright1243.iris.data.WatchedVideo
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -172,11 +172,11 @@ private fun Controls(
 
         VlcStateName.Open -> {
             Text(vlc.file, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Tracks(stringResource(R.string.vlc_audio), vlc.audio) { actions.vlcTrack(VlcTrackKind.Audio, it) }
+            Tracks(stringResource(R.string.vlc_audio), vlc.audio) { actions.vlcTrack(TrackKind.Audio, it) }
             Tracks(
                 stringResource(R.string.vlc_subtitles),
                 vlc.subtitles,
-            ) { actions.vlcTrack(VlcTrackKind.Subtitles, it) }
+            ) { actions.vlcTrack(TrackKind.Subtitles, it) }
         }
     }
 }
@@ -188,8 +188,10 @@ private val VIDEO = Regex("""\.(mkv|mp4|m4v|avi|webm|mov|wmv|flv|mpe?g|m2ts|ogv)
 
 private val WANTED = Regex("""\b(english|eng|en|japanese|jpn|ja|jp)\b|日本語""", RegexOption.IGNORE_CASE)
 
-// A track list, trimmed to Disable, the one playing and English or Japanese
-// ones, with Show all for the rest; the one playing lit. A tap picks one.
+/** A track list trimmed to Disable, the one playing, and English or Japanese ones. */
+fun List<VlcTrack>.worthShowing() = filter { it.id == -1 || it.playing || WANTED.containsMatchIn(it.name) }
+
+// A track list, trimmed (`worthShowing`), with Show all for the rest; the one playing lit. A tap picks one.
 @Composable
 private fun Tracks(
     heading: String,
@@ -197,7 +199,7 @@ private fun Tracks(
     onPick: (Int) -> Unit,
 ) {
     var all by rememberSaveable(heading) { mutableStateOf(false) }
-    val shown = if (all) tracks else tracks.filter { it.id == -1 || it.playing || WANTED.containsMatchIn(it.name) }
+    val shown = if (all) tracks else tracks.worthShowing()
     Text(heading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     for (track in shown) {
         val colors = if (track.playing) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()

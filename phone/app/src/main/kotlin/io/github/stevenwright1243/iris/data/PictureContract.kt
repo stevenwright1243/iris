@@ -759,7 +759,7 @@ data class PictureVlcButton(
 
 /** Audio or subtitles. */
 @Serializable
-enum class VlcTrackKind {
+enum class TrackKind {
     @SerialName("audio")
     Audio,
 
@@ -770,7 +770,7 @@ enum class VlcTrackKind {
 @Serializable
 @SerialName("vlcTrack")
 data class PictureVlcTrack(
-    val kind: VlcTrackKind,
+    val kind: TrackKind,
     val id: Int,
 ) : PictureFromPhone
 
@@ -856,7 +856,8 @@ data object PictureWatchFocusedApp : PictureFromPhone
 
 /**
  * The app in focus on the PC: its program's [name] (no `.exe`), its [exe],
- * and its [icon] as a PNG in base64; all null with none in focus.
+ * and its [icon] as a PNG in base64; all null with none in focus. While
+ * it's Chrome showing Crunchyroll, [site] is `crunchyroll`.
  */
 @Serializable
 @SerialName("focusedApp")
@@ -864,6 +865,7 @@ data class PictureFocusedApp(
     val name: String? = null,
     val exe: String? = null,
     val icon: String? = null,
+    val site: String? = null,
 ) : PictureFromPc
 
 /**
@@ -1061,6 +1063,45 @@ data class PictureSetChromeGpu(
 data class PictureChromeGpu(
     val on: Boolean? = null,
 ) : PictureFromPc
+
+/** One of Crunchyroll's dubs or subtitles: its language's [name] there, whether [playing]. */
+@Serializable
+data class CrunchyrollTrack(
+    val name: String = "",
+    val playing: Boolean = false,
+)
+
+/** Whether Crunchyroll's player has an episode open in Chrome. */
+@Serializable
+enum class CrunchyrollState {
+    @SerialName("noPlayer")
+    NoPlayer,
+
+    @SerialName("open")
+    Open,
+}
+
+/** Crunchyroll's dubs ([audio]) and [subtitles], for the episode open in Chrome. */
+@Serializable
+@SerialName("crunchyroll")
+data class PictureCrunchyroll(
+    val state: CrunchyrollState = CrunchyrollState.NoPlayer,
+    val audio: List<CrunchyrollTrack> = emptyList(),
+    val subtitles: List<CrunchyrollTrack> = emptyList(),
+) : PictureFromPc
+
+/** Asks for Crunchyroll's dubs and subtitles (its player's menu opens for a moment on the PC). */
+@Serializable
+@SerialName("askCrunchyroll")
+data object PictureAskCrunchyroll : PictureFromPhone
+
+/** Picks a dub or subtitles in Crunchyroll's player, by [name]. */
+@Serializable
+@SerialName("crunchyrollTrack")
+data class PictureCrunchyrollTrack(
+    val kind: TrackKind,
+    val name: String,
+) : PictureFromPhone
 
 /** qBittorrent's menu's actions. */
 @Serializable

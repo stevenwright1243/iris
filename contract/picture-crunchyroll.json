@@ -1,0 +1,12 @@
+{
+  "type": "crunchyroll",
+  "state": "open",
+  "audio": [
+    { "name": "Japanese", "playing": true },
+    { "name": "Français", "playing": false }
+  ],
+  "subtitles": [
+    { "name": "English", "playing": true },
+    { "name": "None", "playing": false }
+  ]
+}

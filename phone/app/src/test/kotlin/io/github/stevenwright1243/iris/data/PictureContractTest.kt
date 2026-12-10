@@ -192,7 +192,8 @@ class PictureContractTest {
                 "picture-focus-lg-front.json" to PictureFocusLgFront,
                 "picture-hover.json" to PictureHover(0.25, 0.75),
                 "picture-vlc-button.json" to PictureVlcButton(VlcButton.VolumeUp),
-                "picture-vlc-track.json" to PictureVlcTrack(VlcTrackKind.Subtitles, 4),
+                "picture-vlc-track.json" to PictureVlcTrack(TrackKind.Subtitles, 4),
+                "picture-crunchyroll-track.json" to PictureCrunchyrollTrack(TrackKind.Subtitles, "English"),
                 "picture-play-from-library.json" to
                     PicturePlayFromLibrary("D:\\Torrents\\Show S01\\Show.S01E02.1080p.mkv"),
                 "picture-open-web-address.json" to

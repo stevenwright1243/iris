@@ -116,6 +116,24 @@ describe('the app in focus', () => {
     });
   });
 
+  it('says when Chrome is showing Crunchyroll, and when it stops', async () => {
+    fake.focusedProgram = { name: 'chrome', exe: CHROME.exe };
+    const viewer = await openViewer();
+    viewer.send({ type: 'watchFocusedApp' });
+    const chrome = {
+      type: 'focusedApp',
+      name: 'chrome',
+      exe: CHROME.exe,
+      icon: icon(CHROME.exe),
+    };
+    expect(await viewer.next()).toEqual(chrome);
+    expect(await viewer.next()).toEqual(logos);
+    fake.focusedProgram = { ...fake.focusedProgram, site: 'crunchyroll' };
+    expect(await viewer.next()).toEqual({ ...chrome, site: 'crunchyroll' });
+    fake.focusedProgram = { name: 'chrome', exe: CHROME.exe };
+    expect(await viewer.next()).toEqual(chrome);
+  });
+
   it("makes each program's icon once", async () => {
     const viewer = await openViewer();
     viewer.send({ type: 'watchFocusedApp' });
@@ -267,6 +285,54 @@ describe("File Explorer's menu", () => {
       notice("Torrents isn't there any more"),
     );
     expect(fake.input).toEqual([]);
+  });
+});
+
+describe("Crunchyroll's dubs and subtitles", () => {
+  const TRACKS = {
+    audio: [
+      { name: 'Japanese', playing: true },
+      { name: 'Français', playing: false },
+    ],
+    subtitles: [
+      { name: 'English', playing: false },
+      { name: 'None', playing: true },
+    ],
+  };
+
+  it('are told when asked, and changed by name', async () => {
+    const viewer = await openViewer();
+    fake.crunchyroll = TRACKS;
+    viewer.send({ type: 'askCrunchyroll' });
+    expect(await viewer.next()).toEqual({
+      type: 'crunchyroll',
+      state: 'open',
+      ...TRACKS,
+    });
+    viewer.send(example('picture-crunchyroll-track.json'));
+    expect(await viewer.next()).toEqual(example('picture-crunchyroll.json'));
+  });
+
+  it('say so without a player, or when one is not changed', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'askCrunchyroll' });
+    expect(await viewer.next()).toEqual({
+      type: 'crunchyroll',
+      state: 'noPlayer',
+      audio: [],
+      subtitles: [],
+    });
+    fake.crunchyroll = TRACKS;
+    fake.crunchyrollPicks = false;
+    viewer.send({ type: 'crunchyrollTrack', kind: 'audio', name: 'Français' });
+    expect(await viewer.next()).toEqual(
+      notice("Crunchyroll didn't change to Français"),
+    );
+    expect(await viewer.next()).toEqual({
+      type: 'crunchyroll',
+      state: 'open',
+      ...TRACKS,
+    });
   });
 });
 

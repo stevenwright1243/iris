@@ -10,6 +10,7 @@ import type {
   SkipName,
   VlcButtonName,
 } from './contract';
+import type { CrunchyrollTracks } from './crunchyroll';
 import type { DiscordVoice, VoiceChannelSeen } from './discord';
 import type { KeyPress } from './keys';
 import type { VlcState } from './vlc';
@@ -360,9 +361,12 @@ export interface WindowsPort {
   /**
    * The program with keyboard focus (its window's root: a dialog's owner),
    * its `name` (its file's, without `.exe`) and `exe`; undefined with none,
-   * when Windows won't say, or for the taskbar and the desktop.
+   * when Windows won't say, or for the taskbar and the desktop. While it's
+   * Chrome showing Crunchyroll, `site` says so.
    */
-  focusedProgram(): { name: string; exe: string } | undefined;
+  focusedProgram():
+    | { name: string; exe: string; site?: 'crunchyroll' }
+    | undefined;
   /**
    * The folder the File Explorer window in focus shows (its tab in front),
    * as a full path; undefined when no File Explorer window has focus, or it
@@ -432,6 +436,15 @@ export interface WindowsPort {
   chromeGpu(): boolean | undefined;
   /** Switches it in Chrome's settings file, Chrome not running; answers whether it saved. */
   setChromeGpu(on: boolean): boolean;
+  /**
+   * The dubs and subtitles of the episode Crunchyroll's player has open in
+   * Chrome (crunchyroll.ts), having first picked `pick` if given;
+   * undefined without one. Never rejects.
+   */
+  crunchyroll(pick?: {
+    kind: 'audio' | 'subtitles';
+    name: string;
+  }): Promise<CrunchyrollTracks | undefined>;
   /**
    * Quits Chrome as its menu's Exit does (its window given focus, then
    * Alt+F, X), so every window and tab is kept for its next start;

@@ -28,10 +28,13 @@ import {
   setDisplayMode,
   shownWindowsOf,
   terminateIfSame,
+  topLevelWindows,
   turnWheel,
   typeUnicode,
   windowClassName,
+  windowTitle,
 } from './win32';
+import { nameOf } from './app-windows';
 import {
   explorerFolderCommand,
   explorerSelectionCommand,
@@ -44,6 +47,11 @@ import {
 import { pressesForSkip, pressesWith } from './keys';
 import { appVolumeCommand, volumeNotice } from './app-volume';
 import { localStateFile, readGpuSetting, writeGpuSetting } from './chrome-gpu';
+import {
+  crunchyrollCommand,
+  crunchyrollTracksIn,
+  isCrunchyroll,
+} from './crunchyroll';
 import {
   channelIdOf,
   discordCommand,
@@ -772,7 +780,7 @@ export const realWindowsPort = ({
       return '';
     });
   // A third for Discord's buttons, which can take a few seconds (UI
-  // Automation over Discord's whole window).
+  // Automation over Discord's whole window), and Crunchyroll's menu.
   const uiShell = powerShellSession();
   const askUi = (command: string, what: string) =>
     uiShell.ask(command).catch((error: unknown) => {
@@ -839,7 +847,31 @@ export const realWindowsPort = ({
       if (name.toLowerCase() === 'explorer' && !explorerInFocus()) {
         return undefined;
       }
-      return { name, exe };
+      return name.toLowerCase() === 'chrome' &&
+        isCrunchyroll(windowTitle(foregroundRoot()))
+        ? { name, exe, site: 'crunchyroll' }
+        : { name, exe };
+    },
+    // In the front-most Chrome window showing Crunchyroll.
+    crunchyroll: async (pick) => {
+      const window = topLevelWindows().find(
+        ({ exe, title }) =>
+          exe !== null &&
+          nameOf(exe).toLowerCase() === 'chrome' &&
+          isCrunchyroll(title),
+      );
+      if (!window) {
+        return undefined;
+      }
+      const answer = await askUi(
+        crunchyrollCommand(window.hwnd, pick),
+        "Crunchyroll's dubs and subtitles",
+      );
+      const tracks = crunchyrollTracksIn(answer);
+      if (!tracks && !/noPlayer/.test(answer)) {
+        console.error(`Crunchyroll's dubs and subtitles: ${answer.trim()}`);
+      }
+      return tracks;
     },
     explorerFolder: async () => {
       const hwnd = explorerInFocus();

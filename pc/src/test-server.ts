@@ -29,6 +29,7 @@ import type {
   SkipName,
   VlcButtonName,
 } from './contract';
+import type { CrunchyrollTracks } from './crunchyroll';
 import type { DiscordVoice } from './discord';
 import type { VlcState } from './vlc';
 import { createIrisCore, type IrisCore } from './iris-core';
@@ -315,7 +316,13 @@ interface Fake {
   // Whether the front app on the LG is full screen.
   lgFrontFullScreen: boolean;
   // The program in focus, for the app button.
-  focusedProgram: { name: string; exe: string } | undefined;
+  focusedProgram:
+    | { name: string; exe: string; site?: 'crunchyroll' }
+    | undefined;
+  // Crunchyroll's dubs and subtitles (undefined: no player), and whether a
+  // pick there works.
+  crunchyroll: CrunchyrollTracks | undefined;
+  crunchyrollPicks: boolean;
   // The folder the File Explorer window in focus shows, if one has focus.
   explorerFolder: string | undefined;
   // The files selected in the File Explorer window in focus; undefined
@@ -452,6 +459,8 @@ const freshFake = (): Fake => ({
   focusedMiddle: undefined,
   lgFrontFullScreen: false,
   focusedProgram: { name: DISCORD.name, exe: DISCORD.exe },
+  crunchyroll: undefined,
+  crunchyrollPicks: true,
   explorerFolder: undefined,
   explorerSelection: undefined,
   explorerSearch: false,
@@ -637,6 +646,18 @@ const windows: WindowsPort = {
   releaseLeft: (x, y) => void fake.input.push({ release: 'left', x, y }),
   programInFront: () => fake.programInFront,
   focusedProgram: () => fake.focusedProgram,
+  crunchyroll: async (pick) => {
+    if (pick && fake.crunchyroll && fake.crunchyrollPicks) {
+      fake.crunchyroll = {
+        ...fake.crunchyroll,
+        [pick.kind]: fake.crunchyroll[pick.kind].map(({ name }) => ({
+          name,
+          playing: name === pick.name,
+        })),
+      };
+    }
+    return fake.crunchyroll;
+  },
   explorerFolder: async () => fake.explorerFolder,
   openInExplorer: async (folder) => {
     fake.input.push({ explorer: folder });

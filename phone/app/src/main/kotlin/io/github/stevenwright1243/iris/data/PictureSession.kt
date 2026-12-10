@@ -133,6 +133,7 @@ class PictureSession(
     KeysBarActions,
     PanelRowActions,
     VlcPanelActions,
+    CrunchyrollActions,
     ExplorerFolderActions,
     DiscordMenuActions,
     QbittorrentMenuActions {
@@ -310,7 +311,7 @@ class PictureSession(
     override fun vlcButton(button: VlcButton) = sendControl(PictureVlcButton(button))
 
     override fun vlcTrack(
-        kind: VlcTrackKind,
+        kind: TrackKind,
         id: Int,
     ) = sendControl(PictureVlcTrack(kind, id))
 
@@ -368,6 +369,22 @@ class PictureSession(
     override fun askChromeGpu() = sendControl(PictureAskChromeGpu)
 
     override fun setChromeGpu(on: Boolean) = sendControl(PictureSetChromeGpu(on))
+
+    // Crunchyroll's dubs and subtitles, as the PC app last said. Asking
+    // again forgets them (null until it answers): the episode may have
+    // changed since.
+    private val mutableCrunchyroll = MutableStateFlow<PictureCrunchyroll?>(null)
+    val crunchyroll: StateFlow<PictureCrunchyroll?> = mutableCrunchyroll.asStateFlow()
+
+    override fun askCrunchyroll() {
+        mutableCrunchyroll.value = null
+        sendControl(PictureAskCrunchyroll)
+    }
+
+    override fun crunchyrollTrack(
+        kind: TrackKind,
+        name: String,
+    ) = sendControl(PictureCrunchyrollTrack(kind, name))
 
     // qBittorrent's menu, as the PC app last said (null until it has).
     private val mutableQbittorrent = MutableStateFlow<PictureQbittorrent?>(null)
@@ -543,6 +560,10 @@ class PictureSession(
 
             is PictureChromeGpu -> {
                 mutableChromeGpu.value = message
+            }
+
+            is PictureCrunchyroll -> {
+                mutableCrunchyroll.value = message
             }
 
             is PictureQbittorrent -> {

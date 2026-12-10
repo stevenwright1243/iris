@@ -1083,13 +1083,16 @@ export interface PicturePlayFromLibrary {
  * The app in focus on the PC, to the viewer whenever it changes (and when
  * the viewer joins): its program's `name` (no `.exe`), its `exe`, and its
  * icon as a PNG in base64 (null if it couldn't be read); `null` fields all
- * round with no app in focus. The phone's app button follows it.
+ * round with no app in focus. The phone's app button follows it. While
+ * Chrome shows Crunchyroll, `site` says so (left out otherwise), so the
+ * phone app can offer its dubs and subtitles.
  */
 export interface PictureFocusedApp {
   type: 'focusedApp';
   name: string | null;
   exe: string | null;
   icon: string | null;
+  site?: 'crunchyroll';
 }
 
 /** The apps whose logos the phone shows on their menus' buttons. */
@@ -1283,6 +1286,35 @@ export interface PictureChromeGpu {
   on: boolean | null;
 }
 
+/** One of Crunchyroll's dubs or subtitles, by its language's name there, and whether it's the one playing. */
+export interface CrunchyrollTrack {
+  name: string;
+  playing: boolean;
+}
+
+/**
+ * Crunchyroll's dubs (`audio`) and subtitles, for the episode open in
+ * Chrome; `noPlayer` (and none of either) if there's none.
+ */
+export interface PictureCrunchyroll {
+  type: 'crunchyroll';
+  state: 'noPlayer' | 'open';
+  audio: CrunchyrollTrack[];
+  subtitles: CrunchyrollTrack[];
+}
+
+/** Asks for Crunchyroll's dubs and subtitles (`crunchyroll`); its player's menu opens for a moment. */
+export interface PictureAskCrunchyroll {
+  type: 'askCrunchyroll';
+}
+
+/** Picks a dub or subtitles in Crunchyroll's player by name; answered with `crunchyroll`. */
+export interface PictureCrunchyrollTrack {
+  type: 'crunchyrollTrack';
+  kind: 'audio' | 'subtitles';
+  name: string;
+}
+
 /** qBittorrent's menu's actions. */
 export const QBITTORRENT_ACTIONS = [
   'show',
@@ -1375,6 +1407,8 @@ export type PictureAppControl =
   | PictureSetDiscordPerson
   | PictureAskChromeGpu
   | PictureSetChromeGpu
+  | PictureAskCrunchyroll
+  | PictureCrunchyrollTrack
   | PictureAskQbittorrent
   | PictureQbittorrentDo;
 
@@ -1441,6 +1475,7 @@ export type PictureFromPc =
   | PictureDiscordVoice
   | PictureDiscordCall
   | PictureChromeGpu
+  | PictureCrunchyroll
   | PictureQbittorrent
   | PictureWebAddresses
   | PictureProtonVpn

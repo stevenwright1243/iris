@@ -2,6 +2,7 @@ package io.github.stevenwright1243.iris.ui.picture
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.stevenwright1243.iris.data.CrunchyrollActions
 import io.github.stevenwright1243.iris.data.DiscordMenuActions
 import io.github.stevenwright1243.iris.data.ExplorerFolderActions
 import io.github.stevenwright1243.iris.data.FolderListing
@@ -52,6 +53,7 @@ class PictureViewModel private constructor(
     KeysBarActions by session,
     PanelRowActions by session,
     VlcPanelActions by session,
+    CrunchyrollActions by session,
     ExplorerFolderActions by session,
     ExplorerMenuActions,
     DiscordMenuActions by session,
@@ -219,6 +221,9 @@ class PictureViewModel private constructor(
     val discordVoice = session.discordVoice
     val discordCall = session.discordCall
     val chromeGpu = session.chromeGpu
+
+    // Crunchyroll's dubs and subtitles.
+    val crunchyroll = session.crunchyroll
 
     // qBittorrent's menu.
     val qbittorrent = session.qbittorrent

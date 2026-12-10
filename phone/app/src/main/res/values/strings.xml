@@ -318,6 +318,15 @@
     <string name="discord_call_approve">Ask Discord</string>
     <string name="discord_call_approving">Discord is asking on the PC: choose Authorize there.</string>
     <string name="discord_call_failed">Discord\'s call couldn\'t be read. Trying again…</string>
+    <string name="discord_mute_label">Mute yourself in Discord</string>
+    <string name="discord_unmute_label">Unmute yourself in Discord</string>
+    <string name="discord_deafen_label">Deafen yourself in Discord</string>
+    <string name="discord_undeafen_label">Undeafen yourself in Discord</string>
+    <string name="dub">Dub</string>
+    <string name="language_playing">Playing</string>
+    <string name="crunchyroll">Crunchyroll</string>
+    <string name="crunchyroll_hint">Open Crunchyroll in Chrome to change the subtitles and dub here.</string>
+    <string name="crunchyroll_no_player">No episode is open in Crunchyroll.</string>
     <string name="graphics_acceleration">Graphics acceleration</string>
     <string name="graphics_on">On</string>
     <string name="graphics_off">Off</string>

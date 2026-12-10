@@ -593,7 +593,7 @@ const exePathOfProcess = (processId: number): string | null => {
 };
 
 /** A window's title (`''` for none). */
-const windowTitle = (hwnd: number) => {
+export const windowTitle = (hwnd: number) => {
   const buffer = Buffer.alloc(512 * 2);
   const length = GetWindowText(hwnd, buffer, 512);
   return buffer.toString('utf16le', 0, length * 2);
