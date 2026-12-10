@@ -34,9 +34,6 @@ object MediaIcons {
 
     val PlayPause = lineIcon("playPause", "M4 6v12l8-6zM16 6v12M20 6v12")
 
-    // Back to the start: a bar and a triangle pointing at it.
-    val Restart = lineIcon("restart", "M5 6v12M19 6v12l-10-6z")
-
     // 5 seconds back or forward: two triangles, as a player's rewind and fast forward.
     val Back5 = lineIcon("back5", "M11 6v12l-8-6zM21 6v12l-8-6z")
     val Forward5 = lineIcon("forward5", "M3 6v12l8-6zM13 6v12l8-6z")

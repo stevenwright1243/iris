@@ -117,15 +117,17 @@ describe('the media buttons', () => {
     });
   });
 
-  it('skip back, forward and to the start in the app in focus, in turn', async () => {
+  it('skip back, forward, to the start and to the next video in the app in focus, in turn', async () => {
     const viewer = await openViewer();
     viewer.send({ type: 'shortcut', shortcut: 'back5' });
     viewer.send({ type: 'shortcut', shortcut: 'forward5' });
     viewer.send({ type: 'shortcut', shortcut: 'restart' });
-    expect(await inputRecords(3)).toEqual([
+    viewer.send({ type: 'shortcut', shortcut: 'nextMedia' });
+    expect(await inputRecords(4)).toEqual([
       { skip: 'back5' },
       { skip: 'forward5' },
       { skip: 'restart' },
+      { skip: 'nextMedia' },
     ]);
   });
 

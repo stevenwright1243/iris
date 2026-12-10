@@ -10,13 +10,17 @@
 // the sessions, for what's playing on the PC (pc-status.ts).
 import type { MediaSession } from './windows-port';
 
-/**
- * The PowerShell line that toggles play/pause on the media session whose
- * app id has `name` in it, printing `toggled`, or `none` without one.
- * `name` is kept to letters, digits, dots, dashes and underscores, so it
- * can't break out of the line.
- */
-export const togglePlayPauseCommand = (name: string) => {
+// The PowerShell line that makes a `call` on the media session whose app id
+// has `name` in it, printing `done`, `refused` if the app wouldn't, or
+// `none` without one. `name` is kept to letters, digits, dots, dashes and
+// underscores, so it can't break out of the line.
+const onSession = (
+  name: string,
+  call:
+    | 'TryTogglePlayPauseAsync()'
+    | 'TrySkipNextAsync()'
+    | 'TryChangePlaybackPositionAsync(0)',
+) => {
   const safe = name.replace(/[^A-Za-z0-9._-]/g, '');
   return [
     'Add-Type -AssemblyName System.Runtime.WindowsRuntime',
@@ -26,9 +30,21 @@ export const togglePlayPauseCommand = (name: string) => {
     '$asked = $asTask.MakeGenericMethod($manager).Invoke($null, @($manager::RequestAsync()))',
     '$null = $asked.Wait(3000)',
     `$session = $asked.Result.GetSessions() | Where-Object { $_.SourceAppUserModelId -like '*${safe}*' } | Select-Object -First 1`,
-    "if ($session) { $toggled = $asTask.MakeGenericMethod([bool]).Invoke($null, @($session.TryTogglePlayPauseAsync())); $null = $toggled.Wait(3000); 'toggled' } else { 'none' }",
+    `if ($session) { $called = $asTask.MakeGenericMethod([bool]).Invoke($null, @($session.${call})); if ($called.Wait(3000) -and $called.Result) { 'done' } else { 'refused' } } else { 'none' }`,
   ].join('; ');
 };
+
+/** The PowerShell line that toggles play/pause in the app named `name`, with `onSession`'s answers. */
+export const togglePlayPauseCommand = (name: string) =>
+  onSession(name, 'TryTogglePlayPauseAsync()');
+
+/** The PowerShell line that goes back to the start in the app named `name`, with `onSession`'s answers. */
+export const restartCommand = (name: string) =>
+  onSession(name, 'TryChangePlaybackPositionAsync(0)');
+
+/** The PowerShell line that skips to what's next in the app named `name`, with `onSession`'s answers. */
+export const skipNextCommand = (name: string) =>
+  onSession(name, 'TrySkipNextAsync()');
 
 /**
  * The PowerShell line that lists Windows' media sessions as JSON: an array

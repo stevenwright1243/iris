@@ -284,11 +284,15 @@ export const pressVlcButton = async (
 
 /**
  * The keys bar's skip buttons in VLC: its own 5 s jumps (the VLC panel's
- * hotkeys, which work while paused), or back to the start (`seek 0`, which
- * VLC refuses while paused, so it's unpaused for it and paused again).
- * Answers whether VLC answered.
+ * hotkeys, which work while paused), back to the start (`seek 0`, which
+ * VLC refuses while paused, so it's unpaused for it and paused again), or
+ * on to the next video (the VLC panel's). Answers whether VLC answered.
  */
 export const skipInVlc = async (skip: SkipName) => {
+  if (skip === 'nextMedia') {
+    const now = await pressVlcButton('nextVideo');
+    return !(now && 'state' in now && now.state === 'noVlc');
+  }
   const answer = await withVlc(async (ask) => {
     if (skip !== 'restart') {
       // `key` answers nothing; `status` after it says it's done.

@@ -317,7 +317,7 @@ enum class ShortcutName {
     @SerialName("playPause")
     PlayPause,
 
-    /** The skip buttons, for the app in focus: 5 seconds back or forward, or back to the start. */
+    /** The skip buttons, for the app in focus: 5 seconds back or forward, back to the start, or the next video. */
     @SerialName("back5")
     Back5,
 
@@ -326,6 +326,9 @@ enum class ShortcutName {
 
     @SerialName("restart")
     Restart,
+
+    @SerialName("nextMedia")
+    NextMedia,
 }
 
 /** The zoom pad's middle button: where is the window in focus? */

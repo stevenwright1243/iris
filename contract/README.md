@@ -117,10 +117,14 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     `playPause` (for the app in focus only: VLC through its remote
     control's `pause`, any other app through its own Windows media
     session, Chrome with none by YouTube's K; otherwise a notice),
-    `back5`, `forward5` and `restart` (the skip buttons, for the app in
-    focus only: VLC through its remote control's 5 s jump hotkeys and
-    `seek 0`, with a notice if it isn't answering; any other app by
-    YouTube's keys, Left, Right and Home),
+    `back5`, `forward5`, `restart` and `nextMedia` (the skip buttons, the
+    last two by holding the first two, for the app in focus only: VLC
+    through its remote control's 5 s jump hotkeys, `seek 0` and `next`,
+    with a notice if it isn't answering; any other app by YouTube's keys,
+    Left, Right, Home and Shift+N, but `restart` through its media session
+    if it can, and `nextMedia` by Crunchyroll's own Next Episode button or,
+    outside a web browser, its media session, with a notice if there's
+    nothing next),
     `taskManager` (Ctrl+Shift+Esc), `screenshot` (Win+Shift+S); and two the
     PC app does itself: `showLgDesktop` (the programs' windows on the LG
     minimized; the next time, those brought back) and `closeExplorer`

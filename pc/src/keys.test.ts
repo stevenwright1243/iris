@@ -85,6 +85,16 @@ describe('pressesForSkip', () => {
   ] as const)('sends %s as %s', (skip, key) => {
     expect(pressesForSkip(skip)).toEqual(pressesFor(key));
   });
+
+  it("sends the next video as Shift+N, YouTube's key and Crunchyroll's", () => {
+    const VK_N = 0x4e;
+    expect(pressesForSkip('nextMedia')).toEqual([
+      { code: VK_SHIFT, up: false, extended: false },
+      { code: VK_N, up: false, extended: false },
+      { code: VK_N, up: true, extended: false },
+      { code: VK_SHIFT, up: true, extended: false },
+    ]);
+  });
 });
 
 describe('sticky modifiers', () => {

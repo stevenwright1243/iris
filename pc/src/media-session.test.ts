@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { playPauseWay, togglePlayPauseCommand } from './media-session';
+import {
+  playPauseWay,
+  restartCommand,
+  skipNextCommand,
+  togglePlayPauseCommand,
+} from './media-session';
 
 describe('play/pause for the app in focus', () => {
   it("goes to VLC's remote control, and to every other app's own media session", () => {
@@ -13,5 +18,14 @@ describe('play/pause for the app in focus', () => {
     expect(togglePlayPauseCommand("a'; Stop-Computer; '")).toContain(
       "-like '*aStop-Computer*'",
     );
+  });
+
+  it('goes back to the start, or on to what is next, in that session', () => {
+    expect(restartCommand('chrome')).toContain("-like '*chrome*'");
+    expect(restartCommand('chrome')).toContain(
+      'TryChangePlaybackPositionAsync(0)',
+    );
+    expect(skipNextCommand('Spotify')).toContain("-like '*Spotify*'");
+    expect(skipNextCommand('Spotify')).toContain('TrySkipNextAsync()');
   });
 });

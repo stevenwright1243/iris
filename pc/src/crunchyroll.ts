@@ -66,6 +66,11 @@ const CLASS = [
   'return "menu\\n" + Lines(w, "audio") + Lines(w, "subtitle"); }',
   // A new dub may have brought a new player, and its menu button with it.
   'finally { if (!wasOpen) { try { menu = Menu(w); if (menu != null && Open(menu)) menu.Collapse(); } catch (ElementNotAvailableException) {} catch (InvalidOperationException) {} } } }',
+  // Presses the player's Next Episode: `ok`, or `noNext` without it (the last one).
+  'public static string Next(long hwnd) { try {',
+  'var b = AutomationElement.FromHandle(new IntPtr(hwnd)).FindFirst(TreeScope.Descendants, new AndCondition(Type(ControlType.Button), new PropertyCondition(AutomationElement.NameProperty, "Next Episode")));',
+  'object p; if (b == null || !b.TryGetCurrentPattern(InvokePattern.Pattern, out p)) return "noNext"; ((InvokePattern)p).Invoke(); return "ok"; }',
+  'catch (ElementNotAvailableException) { return "noNext"; } catch (InvalidOperationException) { return "noNext"; } }',
   'public static string Tracks(long hwnd, string kind, string name) {',
   'try { return Work(AutomationElement.FromHandle(new IntPtr(hwnd)), kind, Encoding.UTF8.GetString(Convert.FromBase64String(name))); }',
   'catch (ElementNotAvailableException) { return "noPlayer"; } catch (InvalidOperationException e) { return "error " + e.Message; } } } }',
@@ -88,6 +93,13 @@ export const crunchyrollCommand = (
   const name = Buffer.from(pick?.name ?? '', 'utf8').toString('base64');
   return `${compile}; [IrisCrunchyroll.Player]::Tracks(${Math.trunc(hwnd)}, '${kind}', '${name}')`;
 };
+
+/**
+ * The PowerShell line that goes to the next episode in the Crunchyroll
+ * player in Chrome's window `hwnd`: answers `ok`, or `noNext`.
+ */
+export const crunchyrollNextCommand = (hwnd: number) =>
+  `${compile}; [IrisCrunchyroll.Player]::Next(${Math.trunc(hwnd)})`;
 
 /** The dubs and subtitles in the class's answer; undefined without a player. */
 export const crunchyrollTracksIn = (

@@ -379,7 +379,8 @@ export const pictureInputs = (
           } else if (
             shortcut === 'back5' ||
             shortcut === 'forward5' ||
-            shortcut === 'restart'
+            shortcut === 'restart' ||
+            shortcut === 'nextMedia'
           ) {
             // In its turn too, for the same reason.
             enqueue(`Skipping (${shortcut})`, async () => {

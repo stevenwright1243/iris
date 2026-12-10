@@ -307,11 +307,13 @@ export interface WindowsPort {
    */
   playPause(): Promise<string | undefined>;
   /**
-   * A skip button for the app in focus: 5 seconds back or forward, or back
-   * to the start. VLC through its remote control (its 5 s jump hotkeys,
-   * `seek 0`); any other app by YouTube's keys (Left, Right, Home).
-   * Resolves with what to tell the user when VLC isn't answering, or
-   * undefined once done.
+   * A skip button for the app in focus: 5 seconds back or forward, back to
+   * the start, or on to the next video. VLC through its remote control (its
+   * 5 s jump hotkeys, `seek 0`, `next`); any other app by YouTube's keys
+   * (Left, Right, Home, Shift+N), but back to the start by its media
+   * session if it can, and on to the next by Crunchyroll's own button, or
+   * outside a web browser by its media session. Resolves with what to tell
+   * the user when it couldn't be done, or undefined once done.
    */
   skip(skip: SkipName): Promise<string | undefined>;
   /**

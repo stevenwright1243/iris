@@ -49,6 +49,7 @@ import { appVolumeCommand, volumeNotice } from './app-volume';
 import { localStateFile, readGpuSetting, writeGpuSetting } from './chrome-gpu';
 import {
   crunchyrollCommand,
+  crunchyrollNextCommand,
   crunchyrollTracksIn,
   isCrunchyroll,
 } from './crunchyroll';
@@ -67,9 +68,12 @@ import {
 } from './discord';
 import { discordApi, type DiscordApi } from './discord-api';
 import {
+  browserOf,
   listSessionsCommand,
   playPauseWay,
+  restartCommand,
   sessionsIn,
+  skipNextCommand,
   togglePlayPauseCommand,
 } from './media-session';
 import { protonVpnPort } from './proton-vpn';
@@ -1043,7 +1047,7 @@ export const realWindowsPort = ({
           console.error("Windows' media sessions couldn't be asked:", error);
           return '';
         });
-      if (answer.includes('toggled')) {
+      if (/done|refused/.test(answer)) {
         return undefined;
       }
       // Chrome registers a media session only while a page has media; with
@@ -1066,6 +1070,45 @@ export const realWindowsPort = ({
         return (await skipInVlc(skip))
           ? undefined
           : "VLC isn't answering (its remote control may be off)";
+      }
+      // Back to the start through the app's media session if it can: it
+      // works wherever its focus is, and on Crunchyroll, which has no Home
+      // key (tried, 2026-12-10).
+      if (skip === 'restart') {
+        const answer = await askMedia(
+          restartCommand(program),
+          'Going back to the start',
+        );
+        if (answer.includes('done')) {
+          return undefined;
+        }
+      }
+      // Crunchyroll's next episode, by its player's own button, which works
+      // wherever the page's focus is.
+      const front = foregroundRoot();
+      if (
+        skip === 'nextMedia' &&
+        program.toLowerCase() === 'chrome' &&
+        isCrunchyroll(windowTitle(front))
+      ) {
+        const answer = await askUi(
+          crunchyrollNextCommand(front),
+          "Crunchyroll's next episode",
+        );
+        return /^ok\s*$/m.test(answer)
+          ? undefined
+          : 'Crunchyroll has no next episode here';
+      }
+      // What's next, in an app that isn't a web browser: through its media
+      // session, since Shift+N is for web pages' players.
+      if (skip === 'nextMedia' && !browserOf(program)) {
+        const answer = await askMedia(
+          skipNextCommand(program),
+          'Skipping to what is next',
+        );
+        return answer.includes('done')
+          ? undefined
+          : `${program} has nothing to skip to`;
       }
       warnIfBlocked(skip, sendKeyPresses(pressesForSkip(skip)));
       return undefined;

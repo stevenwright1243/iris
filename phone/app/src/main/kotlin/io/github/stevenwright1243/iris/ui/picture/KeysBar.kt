@@ -130,23 +130,29 @@ fun KeysBar(
  * The media buttons (the user's ask, 2026-12-03), here and in theater:
  * play/pause for the app in focus (a quadrant button or the whole-LG button
  * gives it focus), and the PC's own volume up, down and mute. Around
- * play/pause, back to the start and 5 seconds back or forward (the user's
- * ask, 2026-12-09): VLC by its remote control, Chrome by YouTube's keys.
+ * play/pause, 5 seconds back or forward (the user's ask, 2026-12-09), and
+ * held for 3 seconds, back to the start or on to the next video (the user's
+ * ask, 2026-12-10): VLC by its remote control, Chrome by YouTube's keys.
  */
 @Composable
 fun RowScope.MediaKeys(actions: KeysBarActions) {
-    IconKey(MediaIcons.Restart, stringResource(R.string.media_restart)) {
-        actions.pressShortcut(ShortcutName.Restart)
-    }
-    IconKey(MediaIcons.Back5, stringResource(R.string.media_back_5)) {
-        actions.pressShortcut(ShortcutName.Back5)
-    }
+    HoldKey(
+        MediaIcons.Back5,
+        stringResource(R.string.media_back_5),
+        stringResource(R.string.media_restart),
+        Modifier.weight(1f),
+        onHold = { actions.pressShortcut(ShortcutName.Restart) },
+    ) { actions.pressShortcut(ShortcutName.Back5) }
     IconKey(MediaIcons.PlayPause, stringResource(R.string.media_play_pause)) {
         actions.pressShortcut(ShortcutName.PlayPause)
     }
-    IconKey(MediaIcons.Forward5, stringResource(R.string.media_forward_5)) {
-        actions.pressShortcut(ShortcutName.Forward5)
-    }
+    HoldKey(
+        MediaIcons.Forward5,
+        stringResource(R.string.media_forward_5),
+        stringResource(R.string.media_next),
+        Modifier.weight(1f),
+        onHold = { actions.pressShortcut(ShortcutName.NextMedia) },
+    ) { actions.pressShortcut(ShortcutName.Forward5) }
     IconKey(MediaIcons.VolumeUp, stringResource(R.string.media_volume_up)) {
         actions.pressKey(PictureKeyName.VolumeUp)
     }

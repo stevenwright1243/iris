@@ -57,7 +57,8 @@ private fun WatchingRow(
                 IconKey(icon, languageWords(kind), Modifier, onClick = onClick)
             }
         }
-        Spacer(Modifier.weight(3f))
+        // Two keys' room, as two spaces, so these line up with the six under them.
+        repeat(2) { Spacer(Modifier.weight(1f)) }
         val muted = voice?.muted == true
         val deafened = voice?.deafened == true
         IconKey(
