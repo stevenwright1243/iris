@@ -113,9 +113,9 @@ class Dictation(
         val pieces = mutableListOf<ByteArray>()
         val live = Channel<ByteArray>(Channel.UNLIMITED)
         var loudest = 0f
-        val level = VoiceLevel()
     }
 
+    private val level = VoiceLevel()
     private var speech: Speech? = null
     private var recording: Job? = null
     private var sending: Deferred<DictationAnswer?>? = null
@@ -139,7 +139,7 @@ class Dictation(
                         said.live.trySend(piece)
                         val loud = loudnessOf(piece)
                         if (loud > said.loudest) said.loudest = loud
-                        loudnessNow.value = said.level.of(loud, piece.size / 2f / SAMPLE_RATE)
+                        loudnessNow.value = level.of(loud, piece.size / 2f / SAMPLE_RATE)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -169,7 +169,10 @@ class Dictation(
                 recording?.cancelAndJoin()
                 said.live.close()
                 val bytes = said.pieces.sumOf { it.size }
-                PhoneLog.say("dictation", "heard $bytes bytes, loudest ${said.loudest}")
+                PhoneLog.say(
+                    "dictation",
+                    "heard $bytes bytes, loudest ${said.loudest}, room ${level.room}, voice ${level.voice}",
+                )
                 when {
                     bytes < LEAST_BYTES -> {
                         drop()

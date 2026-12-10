@@ -40,6 +40,7 @@ const bars = Array.from({ length: BARS }, (_, n) => {
 
 // The voice's level now (0 to 1).
 let level = 0;
+const levelOf = createVoiceLevel();
 
 // The bars at the voice's level, the middle ones tallest, each dancing by
 // itself; drawn every frame while it listens.
@@ -110,7 +111,6 @@ const start = async (id: number) => {
   let shut = () => {};
   let waiting = new Float32Array(PIECE);
   let filled = 0;
-  const levelOf = createVoiceLevel();
   const flush = () => {
     if (filled === 0) {
       return;
