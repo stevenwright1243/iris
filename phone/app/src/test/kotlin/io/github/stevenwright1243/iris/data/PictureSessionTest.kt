@@ -374,6 +374,46 @@ class PictureSessionTest {
         }
 
     @Test
+    fun `opened on a full-screen app, shows the whole LG, but a lost connection leaves the view`() =
+        runTest {
+            val session = session()
+            session.pause()
+            runCurrent()
+            session.resume()
+            runCurrent()
+            val opened = transport.connections.last()
+            val ask = """{"type":"askLgFullScreen"}""".asJson()
+            assertEquals(listOf(ask), opened.sentMessages)
+            opened.toPhone.send(ContractExamples.text("picture-lg-full-screen.json"))
+            runCurrent()
+            assertTrue(session.view.value.same(View.WHOLE))
+            assertTrue(session.bounds.value.same(View.WHOLE))
+            // Zoomed in since, then lost and tried again: not asked.
+            session.chooseView(View.quarter(right = true, bottom = true))
+            opened.end.complete(null)
+            advanceTimeBy(1_500)
+            assertEquals(emptyList<Any>(), transport.connections.last().sentMessages)
+            assertTrue(session.view.value.same(View.quarter(right = true, bottom = true)))
+        }
+
+    @Test
+    fun `opened on a full-screen app, a view the user has moved meanwhile stays`() =
+        runTest {
+            val session = session()
+            session.pause()
+            runCurrent()
+            session.resume()
+            runCurrent()
+            session.bringQuadrantApp(Quadrant.TopRight)
+            transport.connections
+                .last()
+                .toPhone
+                .send(ContractExamples.text("picture-lg-full-screen.json"))
+            runCurrent()
+            assertTrue(session.view.value.same(View.quarter(right = true, bottom = false)))
+        }
+
+    @Test
     fun `the middle button centres on the window in focus, then shows the whole LG`() =
         runTest {
             val session = session()

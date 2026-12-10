@@ -347,6 +347,18 @@ data class PictureFocusedWindow(
     val middle: LgPoint? = null,
 ) : PictureFromPc
 
+/** Asked as Hermit Purple opens: is the front-most app on the LG full screen? */
+@Serializable
+@SerialName("askLgFullScreen")
+data object PictureAskLgFullScreen : PictureFromPhone
+
+/** Whether the front-most app on the LG is full screen there. */
+@Serializable
+@SerialName("lgFullScreen")
+data class PictureLgFullScreen(
+    val fullScreen: Boolean = false,
+) : PictureFromPc
+
 /** The whole-LG button: the front-most app on the LG gets focus. */
 @Serializable
 @SerialName("focusLgFront")

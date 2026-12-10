@@ -67,6 +67,7 @@ export const isAppControl = (
   message.type === 'quadrantApp' ||
   message.type === 'focusLgFront' ||
   message.type === 'askFocusedWindow' ||
+  message.type === 'askLgFullScreen' ||
   message.type === 'fill' ||
   message.type === 'placeAll' ||
   message.type === 'askQuadrantChoices' ||
@@ -231,6 +232,7 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     type === 'fill' ||
     type === 'focusLgFront' ||
     type === 'askFocusedWindow' ||
+    type === 'askLgFullScreen' ||
     type === 'placeAll' ||
     type === 'askQuadrantChoices'
   ) {

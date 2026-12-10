@@ -51,6 +51,8 @@ export interface AppControlsOptions {
   lookMs?: number;
   /** How long after its window opens to look again, past a splash screen. */
   settleMs?: number;
+  /** How long a full-screen app is looked for as the phone app opens. */
+  fullScreenMs?: number;
   /** How long Chrome has to quit before its graphics switch (tests make it short). */
   chromeQuitMs?: number;
   /** How long qBittorrent has to quit (tests make it short). */
@@ -69,6 +71,9 @@ const LOOK_MS = 250;
 // A moment more after its window opens, in case that was a splash screen
 // that gives way to the real one.
 const SETTLE_MS = 500;
+
+// How long a full-screen app is looked for as the phone app opens.
+const FULL_SCREEN_MS = 2000;
 
 // How long Chrome has to quit (it saves its windows and tabs first).
 const CHROME_QUIT_MS = 15_000;
@@ -152,6 +157,7 @@ export const appControls = (
     startMs = START_MS,
     lookMs = LOOK_MS,
     settleMs = SETTLE_MS,
+    fullScreenMs = FULL_SCREEN_MS,
     chromeQuitMs = CHROME_QUIT_MS,
     qbittorrentQuitMs,
   }: AppControlsOptions = {},
@@ -231,6 +237,25 @@ export const appControls = (
     if (notice) {
       notify(notice);
     }
+  };
+
+  // Whether the front app on the LG is full screen, for the phone app as
+  // it opens. It's asked just as the LG goes to 4K for the viewer, and a
+  // full-screen app takes the new size a moment after: so once that change
+  // has been made, it's looked for until found, for a while.
+  const sendLgFullScreen = async () => {
+    await inTurn('Waiting for the LG', async () => {}, undefined);
+    for (
+      let waited = 0;
+      !windows.lgFrontIsFullScreen() && waited < fullScreenMs;
+      waited += lookMs
+    ) {
+      await sleep(lookMs);
+    }
+    toViewer({
+      type: 'lgFullScreen',
+      fullScreen: windows.lgFrontIsFullScreen(),
+    });
   };
 
   // Place all: each quadrant's app in turn, out of full screen too, then
@@ -698,6 +723,8 @@ export const appControls = (
             );
             toViewer({ type: 'focusedWindow', middle });
           });
+        case 'askLgFullScreen':
+          return run('Looking for a full-screen app', sendLgFullScreen);
         case 'focusLgFront':
           // In its turn, after any tap before it.
           return run('Focusing the front app on the LG', async () => {

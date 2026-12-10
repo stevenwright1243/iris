@@ -192,6 +192,11 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     window in focus as fractions of the LG (null when none, or it isn't on
     the LG), which the phone app centres its view on (a second press, the
     view unchanged, shows the whole LG).
+  - `{"type":"askLgFullScreen"}`: as Hermit Purple opens on the phone (or
+    comes back into sight): answered with `picture-lg-full-screen.json`,
+    whether the front-most program on the LG is full screen there (looked
+    for up to 2 s, since the LG's resolution may just have changed); if so,
+    the phone app shows the whole LG.
   - `picture-focus-lg-front.json`: the whole-LG button: the front-most
     program window on the LG gets keyboard focus (the phone app shows the
     whole LG itself), so play/pause acts on it.

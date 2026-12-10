@@ -449,6 +449,7 @@ export const windowMover = (
   | 'parkCursor'
   | 'focusedWindowMiddle'
   | 'focusLgFront'
+  | 'lgFrontIsFullScreen'
   | 'vlcTitle'
   | 'bringVlcForward'
   | 'fileExists'
@@ -476,6 +477,11 @@ export const windowMover = (
     const monitor = lg();
     const hwnd = monitor && frontOnLg(topLevelWindows(), monitor);
     return hwnd !== undefined && hwnd !== null && focusWindow(hwnd);
+  },
+  lgFrontIsFullScreen: () => {
+    const monitor = lg();
+    const hwnd = monitor && frontOnLg(topLevelWindows(), monitor);
+    return hwnd !== undefined && fullScreenOn(hwnd, monitor!);
   },
   vlcTitle: () => windowOfProgramNamed(topLevelWindows(), 'vlc.exe')?.title,
   bringVlcForward: async () => {

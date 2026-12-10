@@ -811,6 +811,24 @@ export interface PictureFocusedWindow {
 }
 
 /**
+ * Asked as Hermit Purple opens on the phone: is the front-most program on
+ * the LG full screen? (`lgFullScreen`)
+ */
+export interface PictureAskLgFullScreen {
+  type: 'askLgFullScreen';
+}
+
+/**
+ * Whether the front-most program on the LG is full screen there: the phone
+ * app then shows the whole LG. Said at once if it is; if not, after a
+ * moment, in case the LG's resolution has only just changed.
+ */
+export interface PictureLgFullScreen {
+  type: 'lgFullScreen';
+  fullScreen: boolean;
+}
+
+/**
  * The Fill button, for the program window in focus, a step a tap: maximized
  * on the LG; then, once it is, full screen by its full-screen key (F11, or
  * F in Chrome and VLC); then, once it's full screen, out of it again. A
@@ -1331,6 +1349,7 @@ export type PictureAppControl =
   | PictureQuadrantApp
   | PictureFocusLgFront
   | PictureAskFocusedWindow
+  | PictureAskLgFullScreen
   | PictureFill
   | PicturePlaceAll
   | PictureAskQuadrantChoices
@@ -1414,6 +1433,7 @@ export type PictureFromPc =
   | PictureLg
   | QuadrantChoices
   | PictureQuadrantFullScreen
+  | PictureLgFullScreen
   | PictureFocusedWindow
   | PictureFocusedApp
   | PictureAppIcons

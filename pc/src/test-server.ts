@@ -312,6 +312,8 @@ interface Fake {
   skipNotice: string | undefined;
   // The middle of the window in focus, in real pixels.
   focusedMiddle: { x: number; y: number } | undefined;
+  // Whether the front app on the LG is full screen.
+  lgFrontFullScreen: boolean;
   // The program in focus, for the app button.
   focusedProgram: { name: string; exe: string } | undefined;
   // The folder the File Explorer window in focus shows, if one has focus.
@@ -448,6 +450,7 @@ const freshFake = (): Fake => ({
   playPauseNotice: undefined,
   skipNotice: undefined,
   focusedMiddle: undefined,
+  lgFrontFullScreen: false,
   focusedProgram: { name: DISCORD.name, exe: DISCORD.exe },
   explorerFolder: undefined,
   explorerSelection: undefined,
@@ -620,6 +623,7 @@ const windows: WindowsPort = {
     fake.input.push({ focusLgFront: true });
     return true;
   },
+  lgFrontIsFullScreen: () => fake.lgFrontFullScreen,
   showLgDesktop: () => void fake.input.push({ desktop: true }),
   closeExplorerWindows: () => {
     fake.input.push({ closeExplorer: true });
@@ -901,6 +905,7 @@ const serverOnly = () =>
       startMs: 100,
       lookMs: 5,
       settleMs: 0,
+      fullScreenMs: 200,
       chromeQuitMs: 100,
       qbittorrentQuitMs: 100,
     },

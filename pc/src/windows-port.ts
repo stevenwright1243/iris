@@ -325,6 +325,8 @@ export interface WindowsPort {
    * whole-LG button); resolves whether there was one and it got focus.
    */
   focusLgFront(): Promise<boolean>;
+  /** Whether the front-most program window on the LG is full screen there. */
+  lgFrontIsFullScreen(): boolean;
   /**
    * The middle of the window with keyboard focus (its root: a dialog's
    * owner), in real pixels; undefined with none.

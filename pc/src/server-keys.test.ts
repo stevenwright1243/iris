@@ -168,6 +168,31 @@ describe("the zoom pad's middle button", () => {
   });
 });
 
+describe('a phone app just opened', () => {
+  it('learns whether the front app on the LG is full screen', async () => {
+    const viewer = await openViewer();
+    fake.lgFrontFullScreen = true;
+    viewer.send({ type: 'askLgFullScreen' });
+    expect(await viewer.next()).toEqual(example('picture-lg-full-screen.json'));
+  });
+
+  it('hears of one that goes full screen a moment later', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'askLgFullScreen' });
+    setTimeout(() => (fake.lgFrontFullScreen = true), 30);
+    expect(await viewer.next()).toEqual(example('picture-lg-full-screen.json'));
+  });
+
+  it('hears that none is', async () => {
+    const viewer = await openViewer();
+    viewer.send({ type: 'askLgFullScreen' });
+    expect(await viewer.next()).toEqual({
+      type: 'lgFullScreen',
+      fullScreen: false,
+    });
+  });
+});
+
 describe("the click-mode button's held keys", () => {
   it('hold Shift down until let go, telling the viewer', async () => {
     const viewer = await openViewer();

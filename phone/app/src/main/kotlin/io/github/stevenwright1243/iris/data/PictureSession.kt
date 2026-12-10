@@ -448,6 +448,8 @@ class PictureSession(
         // And the quadrants' apps, so File Explorer's quadrant button goes
         // to its own view from the first tap.
         out.trySend(encodePictureFromPhone(PictureAskQuadrantChoices))
+        // And, just opened, whether the app on the LG is full screen.
+        if (viewOnOpening != null) out.trySend(encodePictureFromPhone(PictureAskLgFullScreen))
         // The PC app switched Windows' mic back when the last opening
         // ended: on again, if the button is.
         if (mutableMicOn.value) out.trySend(encodePictureFromPhone(PictureMic(true)))
@@ -501,6 +503,10 @@ class PictureSession(
 
             is PictureQuadrantFullScreen -> {
                 showFullScreenApp(message.quadrant)
+            }
+
+            is PictureLgFullScreen -> {
+                showOnOpening(message.fullScreen)
             }
 
             is PictureNotice -> {
@@ -826,8 +832,30 @@ class PictureSession(
         if (!mutableMicOn.value) connection?.cancel()
     }
 
-    /** In sight again: the picture starts afresh. */
+    /**
+     * In sight (again): the picture starts afresh, showing the whole LG if
+     * the app on it is full screen (the user's ask, 2026-12-09).
+     */
     fun resume() {
+        if (seen.value) return
+        viewOnOpening = mutableView.value
         seen.value = true
+        // For a call the mic kept going; otherwise it's asked as it opens.
+        sendControl(PictureAskLgFullScreen)
+    }
+
+    // The view as the picture came into sight, until the PC app has said
+    // whether the app on the LG is full screen. (Not asked after a lost
+    // connection, which leaves the view as the user has it.)
+    private var viewOnOpening: View? = null
+
+    // The PC app's answer: the whole LG for a full-screen app, unless the
+    // user has already moved the view.
+    private fun showOnOpening(fullScreen: Boolean) {
+        if (fullScreen && viewOnOpening?.same(mutableView.value) == true) {
+            mutableBounds.value = View.WHOLE
+            chooseView(View.WHOLE)
+        }
+        viewOnOpening = null
     }
 }
