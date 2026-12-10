@@ -160,10 +160,16 @@ class VoiceSense(
     }
 }
 
+/** The bars' [level], 0 to 1, and how [sure] the voice sense is that it heard speech. */
+class Heard(
+    val level: Float,
+    val sure: Float,
+)
+
 /** How high the bars should stand as sound comes in, for one dictation. */
 fun interface VoiceEar {
-    /** The bars' level, 0 to 1, after the next [piece] (16-bit numbers, of any size). */
-    fun hear(piece: ByteArray): Float
+    /** Where they should be after the next [piece] (16-bit numbers, of any size). */
+    fun hear(piece: ByteArray): Heard
 }
 
 /** The real ear. */
@@ -173,6 +179,7 @@ fun voiceEar(
 ): VoiceEar {
     val chunk = FloatArray(CHUNK)
     var filled = 0
+    var sure = 0f
     var height = 0f
     return VoiceEar { piece ->
         for (i in 0 until piece.size / 2) {
@@ -183,9 +190,10 @@ fun voiceEar(
                 filled = 0
                 var sum = 0f
                 for (each in chunk) sum += each * each
-                height = level.of(sense.hear(chunk), sqrt(sum / CHUNK), CHUNK.toFloat() / SAMPLE_RATE)
+                sure = sense.hear(chunk)
+                height = level.of(sure, sqrt(sum / CHUNK), CHUNK.toFloat() / SAMPLE_RATE)
             }
         }
-        height
+        Heard(height, sure)
     }
 }

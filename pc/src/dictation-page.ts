@@ -8,7 +8,7 @@ import type {
   ToDictationPage,
 } from './dictation-bridge';
 import { SAMPLE_RATE } from './speech-engine';
-import { createVoiceLevel, danceOf, glide } from './voice-level';
+import { createVoiceLevel, danceOf, glide, rippleOf } from './voice-level';
 import { createVoiceEar, createVoiceSense, VOICE_NUMBERS } from './voice-sense';
 
 declare global {
@@ -46,7 +46,8 @@ let height = 0;
 let drawn = 0;
 
 // The bars at the voice's level, the middle ones tallest, each dancing by
-// itself; drawn every frame while it listens.
+// itself, or rippling a little while nobody speaks; drawn every frame while
+// it listens.
 const dance = (time: number) => {
   if (bar.dataset.look !== 'listening') {
     return;
@@ -55,7 +56,9 @@ const dance = (time: number) => {
   drawn = time;
   bars.forEach((each, n) => {
     const middle = 1 - Math.abs(n - (BARS - 1) / 2) / BARS;
-    each.style.height = `${4 + height * 16 * middle * danceOf(n, time / 1000)}px`;
+    const dancing = height * 16 * middle * danceOf(n, time / 1000);
+    const rippling = (1 - height) * 3 * rippleOf(n, time / 1000);
+    each.style.height = `${4 + dancing + rippling}px`;
   });
   requestAnimationFrame(dance);
 };

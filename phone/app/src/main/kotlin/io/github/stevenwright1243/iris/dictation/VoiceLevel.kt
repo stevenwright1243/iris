@@ -6,9 +6,11 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 // The user is speaking when the voice sense (VoiceSense.kt) is this sure
-// it's speech, and it's at least this share of how loud they are. (A small
-// one: the rooms they're in are loud, but seldom with anyone else's voice.)
-private const val SURE = 0.5f
+// it's speech (over loud music, it's less sure of a voice, and still not
+// this sure of the music), and it's at least this share of how loud they
+// are. (A small one: the rooms they're in are loud, but seldom with anyone
+// else's voice.)
+private const val SURE = 0.3f
 private const val OF_VOICE = 0.1f
 
 // How loud the user is (0 to 1): what's guessed at first, and the least it
@@ -43,6 +45,15 @@ fun danceOf(
         0.38f * sin(seconds * (11 + (n * 2.3f) % 5) + n * 1.9f) +
         0.22f * sin(seconds * (19 + (n * 3.1f) % 6) + n * 4.2f)
 
+/**
+ * How far bar [n] is up in the slow, small ripple the bars make while nobody
+ * speaks, at this time ([seconds]): 0 to 1.
+ */
+fun rippleOf(
+    n: Int,
+    seconds: Float,
+): Float = 0.5f + 0.5f * sin(seconds * 2.6f - n * 0.9f)
+
 /** The bars' height [seconds] later, on their way from [now] to [level]: they glide, rather than jump. */
 fun glide(
     now: Float,
@@ -51,8 +62,8 @@ fun glide(
 ): Float = now + (level - now) * (1 - exp(-seconds / (if (level > now) RISE else FALL)))
 
 /**
- * How high dictation's bars stand (pure logic): flat unless the user is
- * speaking, and then against how loud they usually are, so a quiet voice, or
+ * How high dictation's bars stand (pure logic): down (with a small ripple,
+ * to show they're alive) unless the user is speaking, and then against how loud they usually are, so a quiet voice, or
  * a quiet mic, moves them as far as a loud one. Kept from one dictation to
  * the next: it knows the user's voice by then. The PC app's voice-level.ts is
  * the same in TypeScript: change both.

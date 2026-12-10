@@ -54,7 +54,7 @@ class DictationTest {
             },
             newEar = {
                 if (earFails) throw IOException("no numbers")
-                VoiceEar { 0.5f }
+                VoiceEar { Heard(level = 0.5f, sure = 0.9f) }
             },
             // The test's own clock.
             hearing = EmptyCoroutineContext,

@@ -4,6 +4,7 @@ import {
   createVoiceLevel,
   danceOf,
   glide,
+  rippleOf,
   type VoiceLevel,
 } from './voice-level';
 
@@ -48,6 +49,20 @@ it('glides up fast and down more gently', () => {
   expect(glide(1, 0, 0.05)).toBeGreaterThan(0.6);
   expect(glide(1, 0, 0.5)).toBeLessThan(0.02);
   expect(glide(0.5, 0.5, 1)).toBe(0.5);
+});
+
+it('has a slow ripple along the bars, within bounds', () => {
+  for (let n = 0; n < 9; n++) {
+    const heights = Array.from({ length: 300 }, (_, frame) =>
+      rippleOf(n, frame / 60),
+    );
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...heights)).toBeLessThanOrEqual(1);
+    expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(0.9);
+    // Never more than a little from one frame to the next.
+    const steps = heights.slice(1).map((at, i) => Math.abs(at - heights[i]!));
+    expect(Math.max(...steps)).toBeLessThan(0.03);
+  }
 });
 
 it('has each bar dance by itself, within bounds', () => {

@@ -1,12 +1,15 @@
-// How high dictation's bars stand (pure logic): flat unless the user is
-// speaking, and then against how loud they usually are, so a quiet voice, or
-// a quiet mic, moves them as far as a loud one. The phone app's VoiceLevel.kt
-// is the same in Kotlin: change both. (Loudness is 0 to 1.)
+// How high dictation's bars stand (pure logic): down (with a small ripple,
+// to show they're alive) unless the user is speaking, and then against how
+// loud they usually are, so a quiet voice, or a quiet mic, moves them as far
+// as a loud one. The phone app's VoiceLevel.kt is the same in Kotlin: change
+// both. (Loudness is 0 to 1.)
 
 // The user is speaking when the voice sense (voice-sense.ts) is this sure
-// it's speech, and it's at least this share of how loud they are. (A small
-// one: the rooms they're in are loud, but seldom with anyone else's voice.)
-const SURE = 0.5;
+// it's speech (over loud music, it's less sure of a voice, and still not
+// this sure of the music), and it's at least this share of how loud they
+// are. (A small one: the rooms they're in are loud, but seldom with anyone
+// else's voice.)
+const SURE = 0.3;
 const OF_VOICE = 0.1;
 
 // How loud the user is: what's guessed at first, and the least it can be.
@@ -36,6 +39,13 @@ export const danceOf = (n: number, seconds: number) =>
   0.85 +
   0.38 * Math.sin(seconds * (11 + ((n * 2.3) % 5)) + n * 1.9) +
   0.22 * Math.sin(seconds * (19 + ((n * 3.1) % 6)) + n * 4.2);
+
+/**
+ * How far bar `n` is up in the slow, small ripple the bars make while nobody
+ * speaks, at this time (in seconds): 0 to 1.
+ */
+export const rippleOf = (n: number, seconds: number) =>
+  0.5 + 0.5 * Math.sin(seconds * 2.6 - n * 0.9);
 
 /** The bars' height `seconds` later, on their way from `now` to `level`: they glide, rather than jump. */
 export const glide = (now: number, level: number, seconds: number) =>

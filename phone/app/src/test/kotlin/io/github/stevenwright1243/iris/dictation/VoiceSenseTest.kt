@@ -41,7 +41,7 @@ class VoiceSenseTest {
     fun `moves the bars for speech and leaves them flat for loud noise`() {
         val ear = voiceEar(VoiceSense(numbers), VoiceLevel())
         // Pieces of a 25th of a second, as the mic gives them.
-        val spoken = speech.toList().chunked(1280).map { ear.hear(it.toByteArray()) }
+        val spoken = speech.toList().chunked(1280).map { ear.hear(it.toByteArray()).level }
         assertTrue("${spoken.max()}", spoken.max() > 0.8f)
         // Three seconds, the same on every run (the generator's seed).
         val random = Random(1)
@@ -53,7 +53,7 @@ class VoiceSenseTest {
                     piece[2 * i] = value.toInt().toByte()
                     piece[2 * i + 1] = (value.toInt() shr 8).toByte()
                 }
-                ear.hear(piece)
+                ear.hear(piece).level
             }
         // Flat once the last word has died away.
         assertEquals(0f, noise.drop(25).max(), 0f)

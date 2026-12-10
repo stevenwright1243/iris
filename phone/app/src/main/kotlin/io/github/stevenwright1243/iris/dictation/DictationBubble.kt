@@ -230,7 +230,7 @@ class DictationBubble(
 }
 
 // The bars that grow with the user's voice, the middle ones tallest, each
-// dancing by itself.
+// dancing by itself, or rippling a little while nobody speaks.
 private class LevelBars(
     context: Context,
 ) : View(context) {
@@ -258,7 +258,9 @@ private class LevelBars(
         paint.strokeWidth = step / 2
         for (n in 0 until BARS) {
             val middle = 1 - abs(n - (BARS - 1) / 2f) / BARS
-            val half = height * (0.03f + standing * 0.28f * middle * danceOf(n, seconds))
+            val dancing = standing * 0.28f * middle * danceOf(n, seconds)
+            val rippling = (1 - standing) * 0.035f * rippleOf(n, seconds)
+            val half = height * (0.03f + dancing + rippling)
             val x = step * (n + 1)
             canvas.drawLine(x, height / 2f - half, x, height / 2f + half, paint)
         }

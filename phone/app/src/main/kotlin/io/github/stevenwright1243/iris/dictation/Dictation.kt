@@ -131,9 +131,11 @@ class Dictation(
         // can't keep up.
         val forBars = Channel<ByteArray>(FOR_BARS, BufferOverflow.DROP_OLDEST)
 
-        // How high they stood (0 to 9) each quarter of a second, for the
-        // log. (A StringBuffer: two threads may have it at once.)
+        // How high they stood, and how sure the voice sense was of speech
+        // (each 0 to 9), each quarter of a second, for the log. (A
+        // StringBuffer: two threads may have it at once.)
         val bars = StringBuffer()
+        val sure = StringBuffer()
     }
 
     private var speech: Speech? = null
@@ -184,13 +186,17 @@ class Dictation(
             val ear = newEar()
             var count = 0
             var highest = 0f
+            var surest = 0f
             for (piece in said.forBars) {
-                val level = ear.hear(piece)
-                loudnessNow.value = level
-                highest = maxOf(highest, level)
+                val heard = ear.hear(piece)
+                loudnessNow.value = heard.level
+                highest = maxOf(highest, heard.level)
+                surest = maxOf(surest, heard.sure)
                 if (++count % BARS_LOG_PIECES == 0) {
                     said.bars.append((highest * 9).roundToInt())
+                    said.sure.append((surest * 9).roundToInt())
                     highest = 0f
+                    surest = 0f
                 }
             }
         } catch (cancelled: CancellationException) {
@@ -201,8 +207,10 @@ class Dictation(
         }
     }
 
-    private fun logBars(said: Speech) =
+    private fun logBars(said: Speech) {
         PhoneLog.say("dictation", "bars ${said.bars.toString().takeLast(BARS_LOG_MOST)}")
+        PhoneLog.say("dictation", "sure ${said.sure.toString().takeLast(BARS_LOG_MOST)}")
+    }
 
     /** The user has finished speaking: gets the text and puts it in. */
     fun finish() {
