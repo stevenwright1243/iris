@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, anyhow};
 use serde::Deserialize;
 use serde_json::json;
+use str0m::bwe::{Bitrate, BweKind};
 use str0m::change::{SdpAnswer, SdpPendingOffer};
 use str0m::format::{Codec as RtcCodec, FormatParams};
 use str0m::media::{Direction, Frequency, MediaKind, MediaTime, Mid, Pt};
@@ -35,12 +36,10 @@ use crate::capture::Tick;
 use crate::encode::Codec;
 use crate::mic::{self, Mic};
 use crate::picture::{self, Picture};
+use crate::rate::{self, Rate};
+use crate::slow_link::SlowLink;
 use crate::sound;
 
-/// The picture's bitrate, in bits a second: measured beside a game at 4K
-/// (2026-12-03). Fixed for now; WebRTC's estimate of what the network
-/// carries isn't used yet.
-const BITRATE: u32 = 40_000_000;
 /// H.264's High profiles at level 3.1, both offered, the receiver taking the
 /// one it knows: Constrained High (`640c1f`) is the one the phone's WebRTC
 /// takes, plain High (`64001f`) desktop Chromium's. Our stream is High with
@@ -116,6 +115,7 @@ pub fn serve() -> Result<()> {
     let (tx, rx) = mpsc::channel::<Msg>();
     let quit = Arc::new(AtomicBool::new(false));
     let want_key = Arc::new(AtomicBool::new(false));
+    let rate = Arc::new(Rate::new());
 
     // stdin: the PC app's messages, until it closes it.
     let to_net = tx.clone();
@@ -132,7 +132,12 @@ pub fn serve() -> Result<()> {
         let _ = to_net.send(Msg::Quit);
     });
 
-    let mut net = Net::start(tx.clone(), want_key.clone(), &crate::codecs_allowed()?)?;
+    let mut net = Net::start(
+        tx.clone(),
+        want_key.clone(),
+        rate.clone(),
+        &crate::codecs_allowed()?,
+    )?;
     let mut sent = Sent::default();
     // What's sent, once the picture has started: its size and codec.
     let mut sending: Option<(u32, u32, Codec)> = None;
@@ -174,7 +179,8 @@ pub fn serve() -> Result<()> {
             Msg::Sound(packet) => net.write_sound(packet, &mut sent)?,
             Msg::Second(second) => {
                 if let (true, Some(sending)) = (net.connected, sending) {
-                    sent.report(second, sending, net.egress.as_ref(), net.mic.take_counts());
+                    let mic = net.mic.take_counts();
+                    sent.report(second, sending, net.egress.as_ref(), mic, &rate);
                 }
             }
             Msg::FromPc(FromPc::Answer { sdp }) => {
@@ -185,7 +191,10 @@ pub fn serve() -> Result<()> {
                         let tx = tx.clone();
                         let quit = quit.clone();
                         let want_key = want_key.clone();
-                        std::thread::spawn(move || run_picture(codec, &tx, &quit, &want_key));
+                        let rate = rate.clone();
+                        std::thread::spawn(move || {
+                            run_picture(codec, &tx, &quit, &want_key, &rate);
+                        });
                     }
                     if net.sound_pt.is_some() {
                         let tx = tx.clone();
@@ -197,9 +206,14 @@ pub fn serve() -> Result<()> {
             Msg::FromPc(FromPc::Candidate { candidate }) => net.add_candidate(&candidate)?,
             Msg::Started(width, height, codec) => {
                 eprintln!(
-                    "sending {width}x{height} in {} at {} Mbps",
+                    "sending {width}x{height} in {}, {} {} Mbps",
                     codec.name(),
-                    BITRATE / 1_000_000
+                    if rate.steady {
+                        "steady at"
+                    } else {
+                        "starting at"
+                    },
+                    rate.now() / 1_000_000
                 );
                 sending = Some((width, height, codec));
             }
@@ -215,8 +229,14 @@ pub fn serve() -> Result<()> {
 
 /// The picture thread: capture, encode in `codec`, hand each frame to the
 /// network. Says when it has started, or why it couldn't go on.
-fn run_picture(codec: Codec, tx: &Sender<Msg>, quit: &AtomicBool, want_key: &AtomicBool) {
-    let picture = match picture::start(codec, BITRATE) {
+fn run_picture(
+    codec: Codec,
+    tx: &Sender<Msg>,
+    quit: &AtomicBool,
+    want_key: &AtomicBool,
+    rate: &Rate,
+) {
+    let picture = match picture::start(codec, rate.now()) {
         Ok(picture) => picture,
         Err(e) => {
             let _ = tx.send(Msg::Failed(format!("it couldn't capture the LG ({e:#}).")));
@@ -225,7 +245,7 @@ fn run_picture(codec: Codec, tx: &Sender<Msg>, quit: &AtomicBool, want_key: &Ato
     };
     let encoder = &picture.feed.encoder;
     let _ = tx.send(Msg::Started(encoder.width, encoder.height, codec));
-    if let Err(e) = send_picture(picture, tx, quit, want_key) {
+    if let Err(e) = send_picture(picture, tx, quit, want_key, rate) {
         let _ = tx.send(Msg::Failed(format!("its picture stopped ({e:#}).")));
     }
 }
@@ -250,6 +270,7 @@ fn send_picture(
     tx: &Sender<Msg>,
     quit: &AtomicBool,
     want_key: &AtomicBool,
+    rate: &Rate,
 ) -> Result<()> {
     let Picture {
         capture, mut feed, ..
@@ -273,6 +294,7 @@ fn send_picture(
                 }
                 Tick::Repeat => second.repeated += 1,
             }
+            feed.encoder.set_bitrate(rate.now())?;
             let key = want_key.swap(false, Ordering::Relaxed);
             let data = feed.encoder.encode(key)?;
             second.encode_ms += at.elapsed().as_secs_f64() * 1000.0;
@@ -308,6 +330,9 @@ struct Net {
     pt: Option<Pt>,
     connected: bool,
     want_key: Arc<AtomicBool>,
+    rate: Arc<Rate>,
+    /// A made-up slow connection, when testing.
+    slow: Option<SlowLink>,
     /// The first frame's time: RTP times count from it.
     first: Option<Instant>,
     egress: Option<MediaEgressStats>,
@@ -318,7 +343,12 @@ impl Net {
     /// and the home network's), offers them with the picture, and says the
     /// offer to the PC app, in `codecs` (most wanted first: the first the
     /// phone takes is sent).
-    fn start(tx: Sender<Msg>, want_key: Arc<AtomicBool>, codecs: &[Codec]) -> Result<Self> {
+    fn start(
+        tx: Sender<Msg>,
+        want_key: Arc<AtomicBool>,
+        rate: Arc<Rate>,
+        codecs: &[Codec],
+    ) -> Result<Self> {
         let mut config = Rtc::builder()
             .clear_codecs()
             .set_extension(PLAYOUT_DELAY_ID, Extension::PlayoutDelay)
@@ -326,6 +356,13 @@ impl Net {
             // resends too (the default holds 1000).
             .set_send_buffer_video(4000)
             .set_stats_interval(Some(Duration::from_secs(1)));
+        // How much the connection carries, estimated; each change told at
+        // once (not a mean over 3 s), for the encoder to follow.
+        if !rate.steady {
+            config = config
+                .enable_bwe(Some(Bitrate::bps(rate::START.into())))
+                .set_bwe_smoothing(false);
+        }
         for codec in codecs {
             match codec {
                 Codec::Av1 => config.codec_config().enable_av1(true),
@@ -421,6 +458,8 @@ impl Net {
         say(json!({ "type": "offer", "sdp": offer.to_sdp_string() }));
         Ok(Self {
             rtc,
+            rate,
+            slow: SlowLink::asked_for(&sockets),
             sockets,
             mid,
             sound_mid,
@@ -546,7 +585,9 @@ impl Net {
             match self.rtc.poll_output()? {
                 Output::Timeout(at) => return Ok(at),
                 Output::Transmit(t) => {
-                    if let Some(socket) = self
+                    if let Some(slow) = &mut self.slow {
+                        slow.send(t.source, t.destination, &t.contents);
+                    } else if let Some(socket) = self
                         .sockets
                         .iter()
                         .find(|s| s.local_addr().is_ok_and(|a| a == t.source))
@@ -565,6 +606,13 @@ impl Net {
                         if state == IceConnectionState::Disconnected {
                             self.connected = false;
                         }
+                    }
+                    Event::EgressBitrateEstimate(BweKind::Twcc { estimate, .. }) => {
+                        self.rate.carries(estimate.as_f64());
+                        self.rtc.bwe().set_bitrate(
+                            Bitrate::bps(self.rate.least_sent()),
+                            Bitrate::bps(rate::wanted()),
+                        );
                     }
                     Event::KeyframeRequest(_) => self.want_key.store(true, Ordering::Relaxed),
                     Event::MediaEgressStats(stats) if stats.mid == self.mid => {
@@ -634,6 +682,7 @@ impl Sent {
         (width, height, codec): (u32, u32, Codec),
         egress: Option<&MediaEgressStats>,
         mic: mic::Counts,
+        rate: &Rate,
     ) {
         let frames = s.new + s.repeated;
         let m = &mut self.mic;
@@ -651,7 +700,7 @@ impl Sent {
             "fps": frames,
             "mbps": round(s.bytes as f64 * 8.0 / 1e6),
             "encodeMs": if frames > 0 { round(s.encode_ms / frames as f64) } else { 0.0 },
-            "limitedBy": "none",
+            "limitedBy": if rate.held_back() { "bandwidth" } else { "none" },
             "sound": if self.sound { "stereo" } else { "none" },
             // The phone's mic arriving this second and playing into the
             // virtual mic.
@@ -672,7 +721,7 @@ impl Sent {
         let frames = span.new + span.repeated;
         let (plis, nacks) = egress.map_or((0, 0), |e| (e.plis, e.nacks));
         eprintln!(
-            "5 s: {} captured (longest gap {:.0} ms), {} repeated{}; encoded {:.1} fps, {:.1} Mbps, {:.1} ms a frame; {} key frames (phone asked {}), {} resend asks, loss {}, round trip {}; sound {} packets, {}",
+            "5 s: {} captured (longest gap {:.0} ms), {} repeated{}; encoded {:.1} fps, {:.1} Mbps (aiming for {:.1}), {:.1} ms a frame; {} key frames (phone asked {}), {} resend asks, loss {}, round trip {}; sound {} packets, {}",
             span.came,
             span.longest_gap_ms,
             span.repeated,
@@ -683,6 +732,7 @@ impl Sent {
             },
             frames as f64 / 5.0,
             span.bytes as f64 * 8.0 / 5.0 / 1e6,
+            f64::from(rate.now()) / 1e6,
             if frames > 0 {
                 span.encode_ms / frames as f64
             } else {

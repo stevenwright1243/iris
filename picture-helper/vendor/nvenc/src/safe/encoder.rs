@@ -9,6 +9,7 @@ use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 
 use crate::input_buffer::InputBuffer;
 use crate::safe::bitstream::BitStream;
+use crate::safe::session::InitParams;
 use crate::sys::enums::{
     NVencBufferFormat, NVencBufferUsage, NVencInputResourceType, NVencMemoryHeap, NVencPicStruct,
     NVencPicType,
@@ -24,8 +25,9 @@ use crate::sys::{
     structs::{
         NV_ENC_CONFIG_VER, NV_ENC_CREATE_BITSTREAM_BUFFER_VER, NV_ENC_LOCK_BITSTREAM_VER,
         NV_ENC_MAP_INPUT_RESOURCE_VER, NV_ENC_PIC_PARAMS_VER, NV_ENC_PRESET_CONFIG_VER,
-        NV_ENC_REGISTER_RESOURCE_VER, NVencCreateBitstreamBuffer, NVencInitializeParams,
-        NVencLockBitStream, NVencPicParams, NVencPresetConfig,
+        NV_ENC_RECONFIGURE_PARAMS_VER, NV_ENC_REGISTER_RESOURCE_VER, NVencCreateBitstreamBuffer,
+        NVencInitializeParams, NVencLockBitStream, NVencPicParams, NVencPresetConfig,
+        NVencReconfigureParams,
     },
 };
 
@@ -159,6 +161,27 @@ impl Encoder {
             None,
             flags,
         )
+    }
+
+    /// Iris: changes a running encoder's settings (its bitrate, say) from
+    /// the next frame on, with no key frame. Everything but what's to
+    /// change must be as it was started with.
+    pub fn reconfigure(&self, init_params: InitParams) -> Result<(), NVencError> {
+        let mut params = NVencReconfigureParams {
+            version: NV_ENC_RECONFIGURE_PARAMS_VER,
+            rsvd: 0,
+            re_init_encode_params: init_params.raw(),
+            bitflags: 0,
+            rsvd2: 0,
+        };
+        unsafe {
+            (self.encoder.function_list.nvenc_reconfigure_encoder)(
+                self.encoder.encoder.as_ptr(),
+                &raw mut params,
+            )
+        }
+        .into_error()?;
+        Ok(())
     }
 
     /// Ends the encoder session

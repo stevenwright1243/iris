@@ -158,10 +158,12 @@ pub struct InitParams<'a> {
     // TODO: Support for async encoding and bit fields
 }
 
-impl Session<NeedsInit> {
-    pub fn init_encoder(self, init_params: InitParams) -> Result<Encoder, NVencError> {
+impl InitParams<'_> {
+    // Iris: apart from `init_encoder`, for changing a running encoder too.
+    pub(crate) fn raw(self) -> NVencInitializeParams {
+        let init_params = self;
         // This sucks, lol
-        let raw_init_params = NVencInitializeParams {
+        NVencInitializeParams {
             encode_guid: init_params.encode_guid,
             preset_guid: init_params.preset_guid,
             encode_width: init_params.resolution[0],
@@ -187,9 +189,13 @@ impl Session<NeedsInit> {
             output_stats_level: crate::sys::enums::NVencOutputStatsLevel::None,
             rsvd1: unsafe { std::mem::zeroed() },
             rsvd2: unsafe { std::mem::zeroed() },
-        };
+        }
+    }
+}
 
-        self.encoder.init_encoder(raw_init_params)?;
+impl Session<NeedsInit> {
+    pub fn init_encoder(self, init_params: InitParams) -> Result<Encoder, NVencError> {
+        self.encoder.init_encoder(init_params.raw())?;
         Ok(Encoder {
             encoder: self.encoder,
             marker: PhantomData,

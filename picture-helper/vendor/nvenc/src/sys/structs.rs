@@ -556,11 +556,12 @@ pub const NV_ENC_INITIALIZE_PARAMS_VER: u32 = struct_version(7) | (1 << 31);
 
 #[repr(C)]
 pub struct NVencReconfigureParams {
-    version: u32,
-    rsvd: u32,
-    re_init_encode_params: NVencInitializeParams,
-    bitflags: u32,
-    rsvd2: u32,
+    // Iris: these for the crate.
+    pub(crate) version: u32,
+    pub(crate) rsvd: u32,
+    pub(crate) re_init_encode_params: NVencInitializeParams,
+    pub(crate) bitflags: u32,
+    pub(crate) rsvd2: u32,
 }
 
 pub const NV_ENC_RECONFIGURE_PARAMS_VER: u32 = struct_version(2) | (1 << 31);

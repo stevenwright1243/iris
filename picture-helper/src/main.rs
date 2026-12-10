@@ -21,7 +21,9 @@ mod encode;
 mod gpu;
 mod mic;
 mod picture;
+mod rate;
 mod serve;
+mod slow_link;
 mod sound;
 
 use std::fs::File;

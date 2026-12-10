@@ -44,5 +44,9 @@ features = [
     "Win32_UI_HiDpi",
 ]
 
+# Our copy of str0m, with one number changed (vendor/str0m/Cargo.toml).
+[patch.crates-io]
+str0m = { path = "vendor/str0m" }
+
 [profile.release]
 debug = 1
