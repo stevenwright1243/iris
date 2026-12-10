@@ -10,9 +10,11 @@ import io.github.stevenwright1243.iris.data.withPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
@@ -23,6 +25,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.CoroutineContext
+import kotlin.math.roundToInt
 
 // The mic goes on this long after the user finishes, so a last word still
 // being said isn't cut off.
@@ -39,6 +43,12 @@ private const val SAYS_MS = 2500L
 
 // Less speech than this is a slip of the finger: 0.3 s.
 private const val LEAST_BYTES = (0.3 * SAMPLE_RATE * 2).toInt()
+
+// The most pieces of sound (a 25th of a second each) waiting for the bars,
+// how many go to each number in the log, and the most numbers there.
+private const val FOR_BARS = 8
+private const val BARS_LOG_PIECES = 6
+private const val BARS_LOG_MOST = 160
 
 /** The phone's mic. */
 fun interface SpeechSource {
@@ -90,13 +100,16 @@ sealed interface DictationState {
  * Dictating on the phone: records the user, sends it to the PC as it's
  * spoken, and hands the text that comes back to [putIn] (which answers
  * whether it went in; it's on the clipboard otherwise). Called on one thread
- * (the main one), which [scope] runs on.
+ * (the main one), which [scope] runs on; only the bars' part, from [newEar]
+ * on, runs on [hearing].
  */
 class Dictation(
     private val scope: CoroutineScope,
     private val pcAddress: Flow<String?>,
     private val mic: SpeechSource,
     private val transport: DictationTransport,
+    private val newEar: () -> VoiceEar,
+    private val hearing: CoroutineContext = Dispatchers.Default,
     private val putIn: suspend (DictationText) -> Boolean,
 ) {
     private val stateNow = MutableStateFlow<DictationState>(DictationState.Idle)
@@ -104,7 +117,7 @@ class Dictation(
 
     private val loudnessNow = MutableStateFlow(0f)
 
-    /** How loud the user is just now, 0 to 1, for them ([VoiceLevel]), while listening. */
+    /** How loud the user is just now, 0 to 1, for them ([VoiceLevel]); 0 while they don't speak. */
     val loudness: StateFlow<Float> = loudnessNow.asStateFlow()
 
     // What the user has said: all of it, to send again if need be, and the
@@ -113,11 +126,19 @@ class Dictation(
         val pieces = mutableListOf<ByteArray>()
         val live = Channel<ByteArray>(Channel.UNLIMITED)
         var loudest = 0f
+
+        // The same on its way to the bars: the oldest is left out if they
+        // can't keep up.
+        val forBars = Channel<ByteArray>(FOR_BARS, BufferOverflow.DROP_OLDEST)
+
+        // How high they stood (0 to 9) each quarter of a second, for the
+        // log. (A StringBuffer: two threads may have it at once.)
+        val bars = StringBuffer()
     }
 
-    private val level = VoiceLevel()
     private var speech: Speech? = null
     private var recording: Job? = null
+    private var barsMoving: Job? = null
     private var sending: Deferred<DictationAnswer?>? = null
     private var limit: Job? = null
 
@@ -137,9 +158,9 @@ class Dictation(
                     mic.record { piece ->
                         said.pieces += piece
                         said.live.trySend(piece)
+                        said.forBars.trySend(piece)
                         val loud = loudnessOf(piece)
                         if (loud > said.loudest) said.loudest = loud
-                        loudnessNow.value = level.of(loud, piece.size / 2f / SAMPLE_RATE)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -149,6 +170,7 @@ class Dictation(
                     say(DictationSays.NoMic)
                 }
             }
+        barsMoving = scope.launch(hearing) { moveBars(said) }
         sending = scope.async { ask(said.live) }
         limit =
             scope.launch {
@@ -156,6 +178,31 @@ class Dictation(
                 finish()
             }
     }
+
+    private suspend fun moveBars(said: Speech) {
+        try {
+            val ear = newEar()
+            var count = 0
+            var highest = 0f
+            for (piece in said.forBars) {
+                val level = ear.hear(piece)
+                loudnessNow.value = level
+                highest = maxOf(highest, level)
+                if (++count % BARS_LOG_PIECES == 0) {
+                    said.bars.append((highest * 9).roundToInt())
+                    highest = 0f
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            // Only the bars are lost: the dictation goes on.
+            PhoneLog.say("dictation", "no bars: $failure")
+        }
+    }
+
+    private fun logBars(said: Speech) =
+        PhoneLog.say("dictation", "bars ${said.bars.toString().takeLast(BARS_LOG_MOST)}")
 
     /** The user has finished speaking: gets the text and puts it in. */
     fun finish() {
@@ -167,12 +214,11 @@ class Dictation(
             scope.launch {
                 delay(LINGER_MS)
                 recording?.cancelAndJoin()
+                barsMoving?.cancel()
                 said.live.close()
                 val bytes = said.pieces.sumOf { it.size }
-                PhoneLog.say(
-                    "dictation",
-                    "heard $bytes bytes, loudest ${said.loudest}, room ${level.room}, voice ${level.voice}",
-                )
+                PhoneLog.say("dictation", "heard $bytes bytes, loudest ${said.loudest}")
+                logBars(said)
                 when {
                     bytes < LEAST_BYTES -> {
                         drop()
@@ -193,6 +239,7 @@ class Dictation(
 
     /** Drops the dictation, whatever it's at. */
     fun cancel() {
+        if (stateNow.value is DictationState.Listening) speech?.let(::logBars)
         after?.cancel()
         drop()
         stateNow.value = DictationState.Idle
@@ -208,6 +255,7 @@ class Dictation(
 
     private fun drop() {
         recording?.cancel()
+        barsMoving?.cancel()
         sending?.cancel()
         limit?.cancel()
         speech = null

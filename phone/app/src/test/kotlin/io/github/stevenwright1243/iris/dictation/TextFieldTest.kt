@@ -50,25 +50,4 @@ class TextFieldTest {
         val half = ByteArray(3200) { if (it % 2 == 0) 0 else 0xC0.toByte() }
         assertEquals(0.5f, loudnessOf(half), 0.001f)
     }
-
-    @Test
-    fun `moves the bars as far for a quiet voice as for a loud one`() {
-        for (loud in listOf(0.06f, 0.2f, 0.5f)) {
-            val level = VoiceLevel()
-            // Syllables of 0.2 s, with gaps as long.
-            val levels = (0 until 150).map { level.of(if (it % 10 < 5) loud else 0.003f, 0.04f) }
-            assertTrue("$loud", levels.drop(100).max() > 0.8f)
-        }
-    }
-
-    @Test
-    fun `leaves the bars flat while nobody speaks`() {
-        val level = VoiceLevel()
-        repeat(100) { level.of(if (it % 10 < 5) 0.2f else 0.004f, 0.04f) }
-        // Thirty seconds of the room's noise.
-        val quiet = (0 until 750).map { level.of(if (it % 2 == 0) 0.004f else 0.006f, 0.04f) }
-        assertEquals(0f, quiet.max(), 0f)
-        // The next word.
-        assertTrue(level.of(0.12f, 0.04f) > 0.5f)
-    }
 }

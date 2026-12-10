@@ -8,7 +8,8 @@ import type {
   ToDictationPage,
 } from './dictation-bridge';
 import { SAMPLE_RATE } from './speech-engine';
-import { createVoiceLevel, danceOf } from './voice-level';
+import { createVoiceLevel, danceOf, glide } from './voice-level';
+import { createVoiceEar, createVoiceSense, VOICE_NUMBERS } from './voice-sense';
 
 declare global {
   interface Window {
@@ -38,9 +39,11 @@ const bars = Array.from({ length: BARS }, (_, n) => {
 
 // --- What it shows ---------------------------------------------------------
 
-// The voice's level now (0 to 1).
+// The voice's level now (0 to 1), and how high the bars stand, on their way
+// to it.
 let level = 0;
-const levelOf = createVoiceLevel();
+let height = 0;
+let drawn = 0;
 
 // The bars at the voice's level, the middle ones tallest, each dancing by
 // itself; drawn every frame while it listens.
@@ -48,9 +51,11 @@ const dance = (time: number) => {
   if (bar.dataset.look !== 'listening') {
     return;
   }
+  height = glide(height, level, Math.max(0, time - drawn) / 1000);
+  drawn = time;
   bars.forEach((each, n) => {
     const middle = 1 - Math.abs(n - (BARS - 1) / 2) / BARS;
-    each.style.height = `${4 + level * 16 * middle * danceOf(n, time / 1000)}px`;
+    each.style.height = `${4 + height * 16 * middle * danceOf(n, time / 1000)}px`;
   });
   requestAnimationFrame(dance);
 };
@@ -60,6 +65,8 @@ const show = (shown: BarLook) => {
   bar.dataset.look = shown.look;
   if (shown.look === 'listening' && was !== 'listening') {
     level = 0;
+    height = 0;
+    drawn = performance.now();
     requestAnimationFrame(dance);
   }
   words.textContent =
@@ -101,6 +108,18 @@ const soundSystem = () =>
     return made;
   })());
 
+// The voice sense's numbers (voice-sense/assets, which Vite serves:
+// vite.renderer.config.mts), and how loud the user is, kept from one
+// dictation to the next.
+const voiceNumbers = fetch('./silero-vad.bin')
+  .then(async (got) => {
+    const numbers = new Float32Array(await got.arrayBuffer());
+    // Anything else is a page saying there's no such file.
+    return numbers.length === VOICE_NUMBERS ? numbers : undefined;
+  })
+  .catch(() => undefined);
+const levelOf = createVoiceLevel();
+
 // The dictation now, while there is one: `close` shuts its mic, which may
 // not be open yet.
 let now: { id: number; close: () => void; flush: () => void } | undefined;
@@ -111,18 +130,25 @@ const start = async (id: number) => {
   let shut = () => {};
   let waiting = new Float32Array(PIECE);
   let filled = 0;
+  let ear: ReturnType<typeof createVoiceEar> | undefined;
+  void voiceNumbers.then((numbers) => {
+    ear = createVoiceEar(
+      // Without it, all sound counts as speech, if it's loud enough.
+      numbers ? createVoiceSense(numbers) : () => 1,
+      levelOf,
+    );
+  });
   const flush = () => {
     if (filled === 0) {
       return;
     }
     const piece = new Int16Array(filled);
-    let sum = 0;
     for (let i = 0; i < filled; i++) {
       const sample = Math.max(-1, Math.min(1, waiting[i]!));
-      sum += sample * sample;
       piece[i] = Math.round(sample * 32_767);
     }
-    level = levelOf(Math.sqrt(sum / filled), filled / SAMPLE_RATE);
+    // (`?.`: no bars until the voice sense has loaded, the first time.)
+    level = ear?.(waiting.subarray(0, filled)) ?? 0;
     filled = 0;
     window.dictation.send({
       type: 'speech',

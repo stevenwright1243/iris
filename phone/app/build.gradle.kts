@@ -35,8 +35,8 @@ android {
         // Raise both before building an APK to send to the phone
         // (docs/agents/phone-trial.md): the Settings screen shows the name.
         // (101, 0.79.0, was the neon bars, taken back.)
-        versionCode = 107
-        versionName = "0.85.0"
+        versionCode = 108
+        versionName = "0.86.0"
         // Only the phone's kind of processor: WebRTC's native library is
         // about 12 MB for each kind, and the phone (an S24+) is 64-bit Arm.
         ndk { abiFilters += "arm64-v8a" }
@@ -81,6 +81,13 @@ android {
         buildConfig = false
         shaders = false
     }
+
+    // The voice sense's numbers, for dictation's bars: the PC app has them
+    // too (voice-sense/README.md).
+    sourceSets
+        .getByName("main")
+        .assets.directories
+        .add("../../voice-sense/assets")
 
     packaging {
         resources {
@@ -157,4 +164,8 @@ tasks.withType<Test>().configureEach {
     val contract = rootProject.layout.projectDirectory.dir("../contract")
     inputs.dir(contract).withPropertyName("contract").withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("iris.contract", contract.asFile.absolutePath)
+    // The same for the voice sense's numbers and example.
+    val voiceSense = rootProject.layout.projectDirectory.dir("../voice-sense")
+    inputs.dir(voiceSense).withPropertyName("voiceSense").withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("iris.voiceSense", voiceSense.asFile.absolutePath)
 }

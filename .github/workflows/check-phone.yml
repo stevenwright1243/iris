@@ -1,13 +1,13 @@
-# The phone app's checks. Runs only when something under phone/ or
-# contract/ (the examples both halves' tests read), or this file, changes, on
-# pushes and pull requests; the PC app has its own workflow, check-pc.yml.
+# The phone app's checks. Runs only when something under phone/, contract/ or
+# voice-sense/ (the examples both halves' tests read), or this file, changes,
+# on pushes and pull requests; the PC app has its own workflow, check-pc.yml.
 name: Check phone app
 
 on:
   push:
-    paths: ['phone/**', 'contract/**', '.github/workflows/check-phone.yml']
+    paths: ['phone/**', 'contract/**', 'voice-sense/**', '.github/workflows/check-phone.yml']
   pull_request:
-    paths: ['phone/**', 'contract/**', '.github/workflows/check-phone.yml']
+    paths: ['phone/**', 'contract/**', 'voice-sense/**','.github/workflows/check-phone.yml']
 
 jobs:
   phone:

@@ -2,31 +2,33 @@ package io.github.stevenwright1243.iris.dictation
 
 import kotlin.math.exp
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 
-// The room's own noise (loudness is 0 to 1): what's guessed at first, and the
-// least and most it can be taken for.
-private const val ROOM = 0.008f
-private const val ROOM_LEAST = 0.0005f
-private const val ROOM_MOST = 0.03f
+// The user is speaking when the voice sense (VoiceSense.kt) is this sure
+// it's speech, and it's at least this share of how loud they are. (A small
+// one: the rooms they're in are loud, but seldom with anyone else's voice.)
+private const val SURE = 0.5f
+private const val OF_VOICE = 0.1f
 
-// How many seconds of steady sound before the room counts as twice as noisy.
-private const val ROOM_DOUBLES = 2f
-
-// How loud the voice is: what's guessed at first, and the least it can be.
+// How loud the user is (0 to 1): what's guessed at first, and the least it
+// can be.
 private const val VOICE = 0.1f
-private const val VOICE_LEAST = 0.05f
+private const val VOICE_LEAST = 0.04f
 
-// How fast it forgets a louder voice, while there's sound: by about a tenth
-// each second.
-private const val FORGET = 0.12f
+// How fast it learns they're louder (the share of the difference, each time
+// it looks), and that they're quieter (each second).
+private const val LEARN = 0.1f
+private const val FORGET = 0.06f
 
-// Speech is this many times louder than the room, and this share of how loud
-// the voice gets, or more.
-private const val OVER_ROOM = 3f
-private const val OF_VOICE = 0.15f
+// The bars stay up this long (in seconds) between words, and at least this
+// high while the user speaks.
+private const val BETWEEN_WORDS = 0.25f
+private const val SPEAKING = 0.3f
+
+// How long (in seconds) the bars take to rise and to fall, most of the way.
+private const val RISE = 0.05f
+private const val FALL = 0.12f
 
 /**
  * How far bar [n] has danced at this time ([seconds]), as a share of the
@@ -41,38 +43,44 @@ fun danceOf(
         0.38f * sin(seconds * (11 + (n * 2.3f) % 5) + n * 1.9f) +
         0.22f * sin(seconds * (19 + (n * 3.1f) % 6) + n * 4.2f)
 
+/** The bars' height [seconds] later, on their way from [now] to [level]: they glide, rather than jump. */
+fun glide(
+    now: Float,
+    level: Float,
+    seconds: Float,
+): Float = now + (level - now) * (1 - exp(-seconds / (if (level > now) RISE else FALL)))
+
 /**
- * How high dictation's bars stand for a voice (pure logic): flat while nobody
- * speaks, and, for speech, against how loud the voice usually is, so a quiet
- * one, or a quiet mic, moves them as far as a loud one. Kept from one
- * dictation to the next: it knows the room and the voice by then. The PC
- * app's voice-level.ts is the same in TypeScript: change both.
+ * How high dictation's bars stand (pure logic): flat unless the user is
+ * speaking, and then against how loud they usually are, so a quiet voice, or
+ * a quiet mic, moves them as far as a loud one. Kept from one dictation to
+ * the next: it knows the user's voice by then. The PC app's voice-level.ts is
+ * the same in TypeScript: change both.
  */
 class VoiceLevel {
-    /** How noisy it takes the room to be. */
-    var room = ROOM
-        private set
+    private var voice = VOICE
+    private var since = Float.POSITIVE_INFINITY
 
-    /** How loud it takes the voice to be. */
-    var voice = VOICE
-        private set
-
-    /** The level, 0 to 1, of a bit of sound [seconds] long and this [loud]. */
+    /**
+     * The level, 0 to 1, of a bit of sound [seconds] long and this [loud],
+     * which the voice sense is this [sure] is speech.
+     */
     fun of(
+        sure: Float,
         loud: Float,
         seconds: Float,
     ): Float {
-        // The room is the quietest it's been lately: even speech has gaps.
-        room = min(loud, room * 2f.pow(seconds / ROOM_DOUBLES)).coerceIn(ROOM_LEAST, ROOM_MOST)
-        // Silence never makes it forget the voice, or the room would become it.
-        if (loud > voice) {
-            voice += (loud - voice) / 2
-        } else if (loud > OVER_ROOM * room) {
-            voice = max(VOICE_LEAST, voice * exp(-seconds * FORGET))
+        if (sure >= SURE) {
+            voice =
+                if (loud > voice) {
+                    voice + (loud - voice) * LEARN
+                } else {
+                    max(VOICE_LEAST, voice * exp(-seconds * FORGET))
+                }
         }
-        val quietest = max(OVER_ROOM * room, OF_VOICE * voice)
-        val loudest = max(voice, 2 * quietest)
+        since = if (sure >= SURE && loud >= OF_VOICE * voice) 0f else since + seconds
+        if (since > BETWEEN_WORDS) return 0f
         // The power lifts the softer parts of speech.
-        return ((loud - quietest) / (loudest - quietest)).coerceIn(0f, 1f).pow(0.6f)
+        return (loud / voice).pow(0.6f).coerceIn(SPEAKING, 1f)
     }
 }

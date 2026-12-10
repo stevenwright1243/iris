@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.IOException
+import kotlin.coroutines.EmptyCoroutineContext
 
 // Dictating on the phone, with a made-up mic and PC, on the test's own clock.
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -22,6 +23,7 @@ class DictationTest {
     // asked (null: out of reach), and what it was sent.
     private var spoken = listOf(sound(16_000), sound(16_000))
     private var micFails = false
+    private var earFails = false
     private val answers = mutableListOf<String?>(ContractExamples.text("dictation-text.json"))
     private val sent = mutableListOf<Int>()
 
@@ -50,11 +52,35 @@ class DictationTest {
                 sent += bytes
                 answers.removeAt(0) ?: throw IOException("no route to host")
             },
-            {
+            newEar = {
+                if (earFails) throw IOException("no numbers")
+                VoiceEar { 0.5f }
+            },
+            // The test's own clock.
+            hearing = EmptyCoroutineContext,
+            putIn = {
                 putIn += it
                 fieldTakes
             },
         )
+
+    @Test
+    fun `moves the bars while it listens, and dictates without them if need be`() =
+        runTest {
+            val dictation = dictation()
+            dictation.start(held = false)
+            runCurrent()
+            assertEquals(0.5f, dictation.loudness.value, 0f)
+            dictation.cancel()
+            runCurrent()
+            assertEquals(0f, dictation.loudness.value, 0f)
+            earFails = true
+            dictation.start(held = false)
+            runCurrent()
+            dictation.finish()
+            advanceTimeBy(1000)
+            assertEquals(listOf(text), putIn)
+        }
 
     @Test
     fun `sends what's said and puts the PC's text in`() =

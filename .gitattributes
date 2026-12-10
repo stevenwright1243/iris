@@ -6,3 +6,7 @@
 # Windows scripts need CRLF to run; Gradle's wrapper jar is binary.
 *.bat text eol=crlf
 *.jar binary
+
+# The voice sense's numbers and example speech.
+*.bin binary
+*.pcm binary

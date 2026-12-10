@@ -51,6 +51,13 @@ class DictationOverlay(
     private fun px(dp: Int) = (dp * density).toInt()
 
     private val mic = PhoneSpeechSource()
+
+    // For the bars: read at the first dictation (`by lazy`), and the user's
+    // usual loudness, kept from one dictation to the next.
+    private val voiceNumbers by lazy {
+        service.assets.open("silero-vad.bin").use { VoiceSense.numbersOf(it.readBytes()) }
+    }
+    private val voiceLevel = VoiceLevel()
     private val dictation =
         Dictation(
             scope,
@@ -63,7 +70,8 @@ class DictationOverlay(
                 mic.record(onPiece)
             },
             app.dictationTransport,
-            FieldTyper(service)::put,
+            newEar = { voiceEar(VoiceSense(voiceNumbers), voiceLevel) },
+            putIn = FieldTyper(service)::put,
         )
 
     private var on = false

@@ -239,8 +239,12 @@ private class LevelBars(
             color = LIVE
             strokeCap = Paint.Cap.ROUND
         }
+
+    // The voice's level, and how high the bars stand, on their way to it.
     private var loud = 0f
+    private var standing = 0f
     private val began = System.nanoTime()
+    private var drawn = 0f
 
     fun show(loudness: Float) {
         loud = loudness
@@ -248,11 +252,13 @@ private class LevelBars(
 
     override fun onDraw(canvas: Canvas) {
         val seconds = (System.nanoTime() - began) / 1e9f
+        standing = glide(standing, loud, seconds - drawn)
+        drawn = seconds
         val step = width / (BARS + 1f)
         paint.strokeWidth = step / 2
         for (n in 0 until BARS) {
             val middle = 1 - abs(n - (BARS - 1) / 2f) / BARS
-            val half = height * (0.03f + loud * 0.28f * middle * danceOf(n, seconds))
+            val half = height * (0.03f + standing * 0.28f * middle * danceOf(n, seconds))
             val x = step * (n + 1)
             canvas.drawLine(x, height / 2f - half, x, height / 2f + half, paint)
         }

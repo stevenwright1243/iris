@@ -15,7 +15,7 @@ Electron Forge + Vite + TypeScript, set up like Hermit Purple's (`C:\AI\hermit-p
 
 Data: `Documents\Apps\Iris` (`pc/src/app-data.ts`, the `app-data-safety` way). `IRIS_DATA_DIR` points a run elsewhere; every test gets a fresh temporary folder through it (`pc/src/test-data-folder.ts`). **The user's everyday PC app runs from this checkout on `Documents\Apps\Iris`** (`tools/iris-app.ps1`, which also starts it at sign-in): `iris-app.ps1 restart`, under the watchdog, brings a change to the PC app's code to it (editing the code doesn't restart it); `status` says how it stands. It holds port 4870, so a phone trial on a scratch folder needs it stopped first, with the user's go-ahead.
 
-Dictation ([spec](.scratch/dictation/spec.md)): its speech model is fetched by `tools/get-speech-model.ps1` into `%LOCALAPPDATA%\Iris\models`. A run with `IRIS_DATA_DIR` set never watches the Ctrl+Win keys (the user's everyday app does).
+Dictation ([spec](.scratch/dictation/spec.md)): its speech model is fetched by `tools/get-speech-model.ps1` into `%LOCALAPPDATA%\Iris\models`. A run with `IRIS_DATA_DIR` set never watches the Ctrl+Win keys (the user's everyday app does). Its bars move only for speech, which both halves tell from the user's loud rooms with the [voice sense](voice-sense/README.md).
 
 `tools/rgb/`: the Python behind the RGB and LG monitor buttons (and the RGB and LG desktop shortcuts, and Startup's "RGB On"), moved from `C:\AI\Personal\rgb-toggle`; `rgb.pyw`'s docstring has its commands. Its data (`state.json`, and old backups) is in `Documents\Apps\RGB Toggle`. No checks of its own yet beyond `python -m py_compile`.
 
