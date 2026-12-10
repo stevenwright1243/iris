@@ -68,33 +68,8 @@ fun KeysBar(
     var more by rememberSaveable { mutableStateOf(false) }
     var menu by rememberSaveable { mutableStateOf<Menu?>(null) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(GAP)) {
-        // The media buttons (the user's ask, 2026-12-03): play/pause for the
-        // app in focus (a quadrant button or the whole-LG button gives it
-        // focus), and the PC's own volume up, down and mute. Around play/pause,
-        // back to the start and 5 seconds back or forward (the user's ask,
-        // 2026-12-09): VLC by its remote control, Chrome by YouTube's keys.
         KeyRow {
-            IconKey(MediaIcons.Restart, stringResource(R.string.media_restart)) {
-                actions.pressShortcut(ShortcutName.Restart)
-            }
-            IconKey(MediaIcons.Back5, stringResource(R.string.media_back_5)) {
-                actions.pressShortcut(ShortcutName.Back5)
-            }
-            IconKey(MediaIcons.PlayPause, stringResource(R.string.media_play_pause)) {
-                actions.pressShortcut(ShortcutName.PlayPause)
-            }
-            IconKey(MediaIcons.Forward5, stringResource(R.string.media_forward_5)) {
-                actions.pressShortcut(ShortcutName.Forward5)
-            }
-            IconKey(MediaIcons.VolumeUp, stringResource(R.string.media_volume_up)) {
-                actions.pressKey(PictureKeyName.VolumeUp)
-            }
-            IconKey(MediaIcons.VolumeDown, stringResource(R.string.media_volume_down)) {
-                actions.pressKey(PictureKeyName.VolumeDown)
-            }
-            IconKey(MediaIcons.Mute, stringResource(R.string.media_mute)) {
-                actions.pressKey(PictureKeyName.VolumeMute)
-            }
+            MediaKeys(actions)
             Key(stringResource(R.string.key_more), lit = more, label = stringResource(R.string.more_keys)) {
                 more = !more
                 menu = null
@@ -148,6 +123,45 @@ fun KeysBar(
                 NavigationKeys(actions)
             }
         }
+    }
+}
+
+/** The media buttons in a row of their own, as theater shows them. */
+@Composable
+fun MediaRow(
+    actions: KeysBarActions,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GAP)) { MediaKeys(actions) }
+}
+
+// The media buttons (the user's ask, 2026-12-03): play/pause for the
+// app in focus (a quadrant button or the whole-LG button gives it
+// focus), and the PC's own volume up, down and mute. Around play/pause,
+// back to the start and 5 seconds back or forward (the user's ask,
+// 2026-12-09): VLC by its remote control, Chrome by YouTube's keys.
+@Composable
+private fun RowScope.MediaKeys(actions: KeysBarActions) {
+    IconKey(MediaIcons.Restart, stringResource(R.string.media_restart)) {
+        actions.pressShortcut(ShortcutName.Restart)
+    }
+    IconKey(MediaIcons.Back5, stringResource(R.string.media_back_5)) {
+        actions.pressShortcut(ShortcutName.Back5)
+    }
+    IconKey(MediaIcons.PlayPause, stringResource(R.string.media_play_pause)) {
+        actions.pressShortcut(ShortcutName.PlayPause)
+    }
+    IconKey(MediaIcons.Forward5, stringResource(R.string.media_forward_5)) {
+        actions.pressShortcut(ShortcutName.Forward5)
+    }
+    IconKey(MediaIcons.VolumeUp, stringResource(R.string.media_volume_up)) {
+        actions.pressKey(PictureKeyName.VolumeUp)
+    }
+    IconKey(MediaIcons.VolumeDown, stringResource(R.string.media_volume_down)) {
+        actions.pressKey(PictureKeyName.VolumeDown)
+    }
+    IconKey(MediaIcons.Mute, stringResource(R.string.media_mute)) {
+        actions.pressKey(PictureKeyName.VolumeMute)
     }
 }
 

@@ -56,3 +56,41 @@ fun theaterPlace(
     if (!inTheater || centred >= window.width / 3 + PAGE_GAP) return null
     return TheaterPlace(DpSize(height * shape, height), centred.coerceAtLeast(0.dp))
 }
+
+/**
+ * Theater's media strip, as heights from the window's top: from the
+ * [picture]'s foot down to two thirds of the window (the user's line,
+ * 2026-12-10). A tap in it shows the media buttons, at its foot. Null where
+ * there's too little of it for their row (a short window).
+ */
+fun mediaStrip(
+    windowHeight: Dp,
+    picture: TheaterPlace,
+): ClosedRange<Dp>? {
+    val top = picture.top + picture.size.height
+    val foot = windowHeight * 2 / 3
+    return if (foot - top >= KEY_HEIGHT + PAGE_GAP * 2) top..foot else null
+}
+
+/** What a tap does in theater. */
+enum class TheaterTap { ShowMedia, HideMedia, Leave, Nothing }
+
+/**
+ * What a tap at height [y] does in theater (the user's rules, 2026-12-10):
+ * in the media [strip] it shows the media buttons; anywhere else it leaves
+ * theater, except that while they show it only hides them, so leaving takes
+ * a second tap. A tap that misses a button, in the strip, does nothing.
+ */
+fun theaterTap(
+    y: Dp,
+    strip: ClosedRange<Dp>?,
+    mediaShown: Boolean,
+): TheaterTap {
+    val inStrip = strip != null && y in strip
+    return when {
+        inStrip && mediaShown -> TheaterTap.Nothing
+        inStrip -> TheaterTap.ShowMedia
+        mediaShown -> TheaterTap.HideMedia
+        else -> TheaterTap.Leave
+    }
+}

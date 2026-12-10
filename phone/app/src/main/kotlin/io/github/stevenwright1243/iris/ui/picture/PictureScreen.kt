@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -202,7 +203,8 @@ fun PictureScreen(
     }
     // Theater (Hermit Purple's): the controls hidden but keeping their room,
     // so the picture stays where it was, the whole LG shown, on a blurred,
-    // darkened copy of it; any tap leaves, and does nothing else.
+    // darkened copy of it; a tap leaves, or shows the media buttons, and
+    // does nothing on the PC.
     val theater by viewModel.theater.collectAsStateWithLifecycle()
     // Split screen with the Picture page showing turns theater on (the
     // user's idea, 2026-12-03); a tap still leaves it.
@@ -211,6 +213,10 @@ fun PictureScreen(
         if (split) viewModel.setTheater(true)
     }
     val inTheater = theater && !floating
+    // Whether theater's media buttons show; hidden afresh each time theater
+    // starts or the screen is split (`remember`'s keys: a change to either
+    // starts it anew).
+    var mediaShown by remember(inTheater, split) { mutableStateOf(false) }
     // How much of the window is in sight, in theater in split screen: the
     // app below covers this one's foot while its keyboard is up (the user's
     // video, 2026-12-08), and the picture moves and shrinks to stay in sight.
@@ -497,7 +503,38 @@ fun PictureScreen(
                     }
                 }
             }
-            if (inTheater) LeavesTheater(Modifier.matchParentSize()) { viewModel.setTheater(false) }
+            // Theater's taps, and the media buttons that a tap under the
+            // picture shows (the user's ask, 2026-12-10). In split screen
+            // any tap leaves, as before. The buttons are drawn after the
+            // layer that takes the taps, so over it, and get their own.
+            if (inTheater) {
+                val strip = if (split) null else mediaStrip(window.height, target)
+                TheaterTaps(Modifier.matchParentSize()) { y ->
+                    when (theaterTap(y, strip, mediaShown)) {
+                        TheaterTap.ShowMedia -> {
+                            mediaShown = true
+                        }
+
+                        TheaterTap.HideMedia -> {
+                            mediaShown = false
+                        }
+
+                        TheaterTap.Leave -> {
+                            viewModel.setTheater(false)
+                        }
+
+                        TheaterTap.Nothing -> {}
+                    }
+                }
+                if (mediaShown && strip != null) {
+                    MediaRow(
+                        viewModel,
+                        Modifier
+                            .padding(horizontal = 16.dp)
+                            .offset(y = strip.endInclusive - KEY_HEIGHT - PAGE_GAP),
+                    )
+                }
+            }
         }
     }
 }

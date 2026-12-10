@@ -33,6 +33,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.app.MultiWindowModeChangedInfo
 import androidx.core.util.Consumer
@@ -41,7 +42,8 @@ import io.github.stevenwright1243.iris.picture.WebRtcPicture
 
 // Theater (Hermit Purple's, the user's choice over full screen sideways):
 // the controls hidden, the whole LG shown where the picture was, on a
-// backdrop of the LG itself, blurred and darkened; any tap leaves.
+// backdrop of the LG itself, blurred and darkened; a tap leaves, or under
+// the picture shows the media buttons (`theaterTap`).
 
 // How much smaller than the screen the backdrop is sampled (Hermit
 // Purple's, from the user's mobile novels app), how much it's blurred, and
@@ -92,22 +94,23 @@ fun TheaterBackdrop(
 }
 
 /**
- * Laid over the whole page in theater: a tap anywhere leaves it, and does
+ * Laid over the whole page in theater: a tap anywhere goes to [onTap], with
+ * how far down the page it was (what it does is `theaterTap`'s), and does
  * nothing else (it never reaches the picture, where it could click the LG
  * and pause the video): its touch is taken before anything under it sees it.
- * Only a real tap leaves: one finger down and up again without moving
+ * Only a real tap counts: one finger down and up again without moving
  * (Android's touch slop), starting outside Android's own gesture strips (the
  * bottom edge's swipe up, the sides' Back). A touch there is often Android's
  * to take back, and the page then sees it end like a lift: the swipe up into
  * split screen left theater that way (the user's video, 2026-12-03). Any
- * other touch is taken too, but leaves nothing.
+ * other touch is taken too, but does nothing.
  */
 @Composable
-fun LeavesTheater(
+fun TheaterTaps(
     modifier: Modifier = Modifier,
-    onLeave: () -> Unit,
+    onTap: (y: Dp) -> Unit,
 ) {
-    val leave by rememberUpdatedState(onLeave)
+    val tapped by rememberUpdatedState(onTap)
     val density = LocalDensity.current
     val gestures = WindowInsets.systemGestures
     val direction = LocalLayoutDirection.current
@@ -137,7 +140,7 @@ fun LeavesTheater(
                         change.consume()
                     }
                 } while (event.changes.any { it.pressed })
-                if (tap) leave()
+                if (tap) tapped(at.y.toDp())
             }
         },
     )

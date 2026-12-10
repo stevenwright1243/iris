@@ -112,4 +112,40 @@ class TheaterSizeTest {
         // Shape 2, 600 by 250, "1000" in sight: as with none covered, 500 by 250 at the top.
         assertPlace(500f, 250f, 0f, theaterPlace(DpSize(600.dp, 250.dp), 2f, inTheater = true, shown = 1000.dp))
     }
+
+    // A picture 400 wide and 200 tall, 140 down: its foot is at 340.
+    private val picture = TheaterPlace(DpSize(400.dp, 200.dp), 140.dp)
+
+    @Test
+    fun `the media strip runs from the picture's foot to two thirds of the window`() {
+        // Two thirds of 900 is 600.
+        val strip = mediaStrip(900.dp, picture)
+        assertEquals(340f, strip!!.start.value, 0.01f)
+        assertEquals(600f, strip.endInclusive.value, 0.01f)
+    }
+
+    @Test
+    fun `no media strip where its row wouldn't fit`() {
+        // The row is 44 with a gap of 8 above and below, 60 in all. Two
+        // thirds of 600 is 400, 60 under the picture's foot; of 594, 396.
+        assertNotNull(mediaStrip(600.dp, picture))
+        assertNull(mediaStrip(594.dp, picture))
+    }
+
+    @Test
+    fun `a tap in the media strip shows the media buttons, anywhere else leaves`() {
+        val strip = 340.dp..600.dp
+        assertEquals(TheaterTap.ShowMedia, theaterTap(500.dp, strip, mediaShown = false))
+        assertEquals(TheaterTap.Leave, theaterTap(700.dp, strip, mediaShown = false))
+        assertEquals(TheaterTap.Leave, theaterTap(200.dp, strip, mediaShown = false))
+        assertEquals(TheaterTap.Leave, theaterTap(500.dp, null, mediaShown = false))
+    }
+
+    @Test
+    fun `while the media buttons show, a tap outside the strip only hides them`() {
+        val strip = 340.dp..600.dp
+        assertEquals(TheaterTap.HideMedia, theaterTap(700.dp, strip, mediaShown = true))
+        assertEquals(TheaterTap.HideMedia, theaterTap(200.dp, strip, mediaShown = true))
+        assertEquals(TheaterTap.Nothing, theaterTap(500.dp, strip, mediaShown = true))
+    }
 }

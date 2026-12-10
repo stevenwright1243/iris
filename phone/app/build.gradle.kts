@@ -34,8 +34,8 @@ android {
         targetSdk = 37
         // Raise both before building an APK to send to the phone
         // (docs/agents/phone-trial.md): the Settings screen shows the name.
-        versionCode = 96
-        versionName = "0.74.0"
+        versionCode = 97
+        versionName = "0.75.0"
         // Only the phone's kind of processor: WebRTC's native library is
         // about 12 MB for each kind, and the phone (an S24+) is 64-bit Arm.
         ndk { abiFilters += "arm64-v8a" }
