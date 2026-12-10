@@ -29,12 +29,12 @@ import androidx.compose.ui.semantics.Role
 
 // How long a hold takes (the user's choice, 2026-12-10), and how much of it
 // passes before it shows, so a tap doesn't flash.
-private const val HOLD_MS = 3000
+private const val HOLD_MS = 1000
 private const val SHOWS_AFTER_MS = 300
 
 /**
  * A media button with a second use: a tap does [onClick] ([label]); held
- * down for 3 seconds it does [onHold] ([holdLabel]) instead, with a buzz,
+ * down for a second it does [onHold] ([holdLabel]) instead, with a buzz,
  * the button filling from the left meanwhile. Let go before then, it's a tap.
  */
 @Composable
@@ -55,7 +55,7 @@ fun HoldKey(
         if (pressed) tween(HOLD_MS - SHOWS_AFTER_MS, SHOWS_AFTER_MS, LinearEasing) else snap(),
         label = "held",
     )
-    // Android's long press, made 3 seconds for this button. (`by usual`:
+    // Android's long press, made a second for this button. (`by usual`:
     // everything else about touches stays as the phone has it.)
     val usual = LocalViewConfiguration.current
     val slow =
