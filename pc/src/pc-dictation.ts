@@ -20,6 +20,7 @@ import {
   type ToDictationPage,
 } from './dictation-bridge';
 import type { Dictated, HowToWrite } from './dictation-text';
+import type { DiscordHush } from './discord-hush';
 import { pressesForShortcut, pressesOfCode } from './keys';
 import { createPushToTalk } from './push-to-talk';
 import { dictate, SAMPLE_RATE, type SpeechEngine } from './speech-engine';
@@ -27,6 +28,10 @@ import type { WindowsPort } from './windows-port';
 
 // How often the keys are looked at.
 const LOOK_MS = 40;
+
+// Discord is hushed once the keys have been held this long, so another
+// shortcut that begins with them (Ctrl+Win+Left) doesn't mute the user.
+const HUSH_AFTER_MS = 200;
 
 // How long words on the bar stay.
 const SAYS_MS = 2500;
@@ -82,6 +87,8 @@ interface PcDictationOptions {
   windows: WindowsPort;
   /** How the user wants dictations written now. */
   howToWrite: () => HowToWrite;
+  /** Hushes Discord while the user speaks. */
+  hush: DiscordHush;
 }
 
 /** Makes it, off. Call once, after the app is ready. */
@@ -89,6 +96,7 @@ export const createPcDictation = ({
   speech,
   windows,
   howToWrite,
+  hush,
 }: PcDictationOptions): PcDictation => {
   // --- The bar ---------------------------------------------------------------
 
@@ -129,6 +137,7 @@ export const createPcDictation = ({
       made.destroy();
       if (bar === made) {
         bar = undefined;
+        recording?.unhush();
         recording = undefined;
       }
     });
@@ -269,6 +278,8 @@ export const createPcDictation = ({
     heard: Uint8Array[];
     /** Called once the page has handed everything over. */
     ended: () => void;
+    /** Ends Discord's hush, if it began. */
+    unhush: () => void;
   }
   let nextId = 1;
   let recording: Recording | undefined;
@@ -288,6 +299,7 @@ export const createPcDictation = ({
         from.ended();
       } else {
         console.error(`The mic didn't open: ${message.reason}`);
+        from.unhush();
         if (recording === from) {
           recording = undefined;
         }
@@ -311,6 +323,7 @@ export const createPcDictation = ({
       }),
       wait(ENDED_LIMIT_MS),
     ]);
+    finishing.unhush();
     // Another dictation may have begun meanwhile: the bar is that one's.
     const showIfFree = (shown: BarLook) => {
       if (!recording) {
@@ -343,7 +356,18 @@ export const createPcDictation = ({
       windows.sendKeys(pressesOfCode(NO_KEY));
       speech.warm();
       bar ??= makeBar();
-      recording = { id: nextId++, heard: [], ended: () => {} };
+      const begun: Recording = {
+        id: nextId++,
+        heard: [],
+        ended: () => {},
+        unhush: () => {},
+      };
+      recording = begun;
+      setTimeout(() => {
+        if (recording === begun) {
+          begun.unhush = hush.begin();
+        }
+      }, HUSH_AFTER_MS);
       toPage({ type: 'start', id: recording.id });
       show({ look: 'listening', handsFree: false });
     },
@@ -352,6 +376,7 @@ export const createPcDictation = ({
     cancel: () => {
       if (recording) {
         toPage({ type: 'drop', id: recording.id });
+        recording.unhush();
         recording = undefined;
       }
       show({ look: 'none' });
@@ -390,6 +415,7 @@ export const createPcDictation = ({
       clearInterval(looking);
       looking = undefined;
       globalShortcut.unregister(PASTE_LAST);
+      recording?.unhush();
       recording = undefined;
       clearTimeout(hideTimer);
       bar?.destroy();

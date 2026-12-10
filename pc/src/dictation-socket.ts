@@ -5,6 +5,7 @@
 import type { RawData, WebSocket } from 'ws';
 import type { DictationFromPc } from './contract';
 import type { HowToWrite } from './dictation-text';
+import type { DiscordHush } from './discord-hush';
 import { dictate, SAMPLE_RATE, type SpeechEngine } from './speech-engine';
 
 // The most speech one dictation may be: ten minutes (the phone app stops at
@@ -35,16 +36,44 @@ const isEnd = (text: string) => {
   }
 };
 
+// The phone sends speech many times a second: none for this long and it's out
+// of reach, so Discord isn't kept muted on its account.
+const QUIET_MS = 3000;
+
+interface DictationOptions {
+  speech: SpeechEngine;
+  howToWrite: () => HowToWrite;
+  /** Hushes Discord while the user speaks. */
+  hush?: DiscordHush;
+  quietMs?: number;
+}
+
 /** Takes one dictation from `client`, answers it and closes. */
 export const takeDictation = (
   client: WebSocket,
-  speech: SpeechEngine,
-  howToWrite: () => HowToWrite,
+  { speech, howToWrite, hush, quietMs = QUIET_MS }: DictationOptions,
 ) => {
   speech.warm();
   const heard: Buffer[] = [];
   let bytes = 0;
   let over = false;
+
+  // Discord's hush, while the user is speaking (`unhush` ends it).
+  let unhush: (() => void) | undefined;
+  let quiet: ReturnType<typeof setTimeout> | undefined;
+  const notSpeaking = () => {
+    clearTimeout(quiet);
+    unhush?.();
+    unhush = undefined;
+  };
+  const speaking = () => {
+    unhush ??= hush?.begin();
+    clearTimeout(quiet);
+    quiet = setTimeout(notSpeaking, quietMs);
+  };
+  speaking();
+  client.on('close', notSpeaking);
+
   const answer = (message: DictationFromPc) => {
     if (client.readyState === client.OPEN) {
       client.send(JSON.stringify(message));
@@ -75,6 +104,7 @@ export const takeDictation = (
       return;
     }
     if (isBinary) {
+      speaking();
       const piece = bytesOf(data);
       bytes += piece.length;
       heard.push(piece);
@@ -87,6 +117,7 @@ export const takeDictation = (
       }
     } else if (isEnd(String(data))) {
       over = true;
+      notSpeaking();
       void finish();
     }
   });

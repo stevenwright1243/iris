@@ -320,6 +320,30 @@ describe('signing in', () => {
     });
   });
 
+  it('hushes the user only in a call, where they can be heard', async () => {
+    const fake = await fakeDiscord();
+    save({ accessToken: 'good' });
+    const api = open([fake.pipe]);
+    const sets = () =>
+      fake.sent
+        .filter((each) => each.cmd === 'SET_VOICE_SETTINGS')
+        .map((each) => each.args);
+    fake.channel = null;
+    expect(await api.hush()).toBe(false);
+    fake.channel = { id: '20', name: 'General' };
+    fake.settings = { mute: true, deaf: false };
+    expect(await api.hush()).toBe(false);
+    fake.settings = { mute: false, deaf: true };
+    expect(await api.hush()).toBe(false);
+    expect(sets()).toEqual([]);
+    fake.settings = { mute: false, deaf: false };
+    expect(await api.hush()).toBe(true);
+    await api.unhush();
+    // Unmuted by the user meanwhile: nothing more to do.
+    await api.unhush();
+    expect(sets()).toEqual([{ mute: true }, { mute: false }]);
+  });
+
   it("tells the user's voice channel and its server", async () => {
     const fake = await fakeDiscord();
     save({ accessToken: 'good' });

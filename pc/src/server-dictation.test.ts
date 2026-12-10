@@ -2,7 +2,7 @@
 // setup is in test-server.ts.
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { FullState } from './contract';
 import {
   example,
@@ -74,6 +74,32 @@ describe('dictation', () => {
     socket.close();
     await closed;
     expect(fake.speech).toEqual([]);
+  });
+
+  it('mutes Discord from its start until its end', async () => {
+    const { socket, next } = await dictating();
+    socket.send(SECOND);
+    await vi.waitFor(() => expect(fake.hushes).toEqual(['mute']));
+    socket.send(end);
+    await next();
+    await vi.waitFor(() => expect(fake.hushes).toEqual(['mute', 'unmute']));
+  });
+
+  it('unmutes Discord when dropped, or when the phone goes quiet', async () => {
+    const dropped = await dictating();
+    await vi.waitFor(() => expect(fake.hushes).toEqual(['mute']));
+    dropped.socket.close();
+    await vi.waitFor(() => expect(fake.hushes).toEqual(['mute', 'unmute']));
+    fake.hushes.length = 0;
+    const { socket } = await dictating();
+    socket.send(SECOND);
+    await vi.waitFor(() => expect(fake.hushes).toEqual(['mute', 'unmute']));
+    // It was only a bad patch: the user's still speaking.
+    socket.send(SECOND);
+    await vi.waitFor(() =>
+      expect(fake.hushes.slice(0, 3)).toEqual(['mute', 'unmute', 'mute']),
+    );
+    socket.close();
   });
 
   it('is refused for another device, and for a web page', async () => {

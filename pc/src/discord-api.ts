@@ -346,6 +346,10 @@ export interface DiscordApi {
   panel(): Promise<DiscordInfo | undefined>;
   /** Mutes or deafens the user, or undoes it; answers how it is after. */
   toggle(which: 'mute' | 'deafen'): Promise<DiscordVoice | undefined>;
+  /** Mutes the user if they're in a voice channel and can be heard there; whether it did. */
+  hush(): Promise<boolean | undefined>;
+  /** Unmutes the user, if they're muted. */
+  unhush(): Promise<void>;
   /** Joins a voice channel, or leaves the one they're in (null). `already`: there was nothing to do. */
   join(channelId: string | null): Promise<'done' | 'already' | undefined>;
   close(): void;
@@ -604,6 +608,29 @@ export const discordApi = ({
           which === 'mute' ? { mute: !now.muted } : { deaf: !now.deafened },
         ),
       );
+    },
+    hush: async () => {
+      const open = await signedIn();
+      if (!open) {
+        return undefined;
+      }
+      if (!text((await channelNow(open))?.id)) {
+        return false;
+      }
+      const now = voiceOf(await open.request('GET_VOICE_SETTINGS', {}));
+      // Deafened, they can't be heard either.
+      if (now.muted !== false || now.deafened) {
+        return false;
+      }
+      await open.request('SET_VOICE_SETTINGS', { mute: true });
+      return true;
+    },
+    unhush: async () => {
+      const open = await signedIn();
+      const now = open && voiceOf(await open.request('GET_VOICE_SETTINGS', {}));
+      if (now?.muted) {
+        await open?.request('SET_VOICE_SETTINGS', { mute: false });
+      }
     },
     join: async (channelId) => {
       const open = await signedIn();

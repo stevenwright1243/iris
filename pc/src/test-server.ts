@@ -31,6 +31,7 @@ import type {
 } from './contract';
 import type { CrunchyrollTracks } from './crunchyroll';
 import type { DiscordVoice } from './discord';
+import { createDiscordHush } from './discord-hush';
 import type { VlcState } from './vlc';
 import { createIrisCore, type IrisCore } from './iris-core';
 import type { KeyPress } from './keys';
@@ -293,6 +294,8 @@ interface Fake {
   speech: { bytes: number; words: readonly string[] }[];
   speechHeard: string;
   speechProblem: string | undefined;
+  // Each time Discord was muted or unmuted for a dictation.
+  hushes: ('mute' | 'unmute')[];
   // The programs with a window open, front first.
   programs: OpenProgramInfo[];
   // What starting a program does: opens a window, opens none, or is refused.
@@ -453,6 +456,7 @@ const freshFake = (): Fake => ({
   speech: [],
   speechHeard: '',
   speechProblem: undefined,
+  hushes: [],
   programs: [CHROME, DISCORD],
   startOpens: 'window',
   moveOutcome: 'moved',
@@ -680,6 +684,8 @@ const windows: WindowsPort = {
     }
   },
   discordVoice: async () => fake.discord,
+  hushDiscord: async () => false,
+  unhushDiscord: async () => {},
   // Mute and Deafen toggle the fake's state; the rest answer its notice.
   discord: async (action, channel) => {
     fake.input.push({
@@ -908,6 +914,22 @@ export const pcLooks = async (count = 1) => {
 // fake Tailscale address: often, so tests are quick.
 const POLL_MS = 5;
 
+// Discord's hush for one server, which a dictation's end outlives by a
+// moment: it keeps this test's own list, so it never adds to the next's.
+const fakeHush = () => {
+  const { hushes } = fake;
+  return createDiscordHush(
+    {
+      hushDiscord: async () => {
+        hushes.push('mute');
+        return true;
+      },
+      unhushDiscord: async () => void hushes.push('unmute'),
+    },
+    10,
+  );
+};
+
 // Starts the server on the fake Tailscale address (a free port, as tests
 // run side by side), without waiting for it to listen.
 const serverOnly = () =>
@@ -942,6 +964,8 @@ const serverOnly = () =>
     // The test's own: none unless a test makes it.
     videosFolder: path.join(fake.folder, 'videos'),
     phoneLogFile: path.join(fake.folder, 'phone-log.txt'),
+    hush: fakeHush(),
+    dictationQuietMs: 100,
     speech: {
       warm: () => {},
       hear: async (pcm, words) => {

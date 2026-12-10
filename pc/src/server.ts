@@ -25,6 +25,7 @@ import { commandIn, replyTo } from './commands';
 import type { ErrorMessage, LgMode, PictureFromPc } from './contract';
 import { BAD_REQUEST, LG_MODES, lgResolutionFailed, REFUSED } from './contract';
 import { MAX_DICTATION_MESSAGE, takeDictation } from './dictation-socket';
+import type { DiscordHush } from './discord-hush';
 import type { IrisCore } from './iris-core';
 import type { SpeechEngine } from './speech-engine';
 import {
@@ -97,6 +98,10 @@ interface ServerOptions {
   phoneLogFile?: string;
   /** Turns the phone's speech into text (`/dictate`); without it, there's no such address. */
   speech?: SpeechEngine;
+  /** Hushes Discord while the phone dictates. */
+  hush?: DiscordHush;
+  /** How long a dictation may say nothing before Discord's unmuted (tests make it short). */
+  dictationQuietMs?: number;
 }
 
 /**
@@ -234,6 +239,8 @@ export const startServer = ({
   phoneMic,
   phoneLogFile,
   speech,
+  hush,
+  dictationQuietMs,
 }: ServerOptions): RunningServer => {
   // Whether Windows' devices are switched for the phone's mic. Switched
   // back when the viewer goes and when the server closes; and when it
@@ -602,7 +609,12 @@ export const startServer = ({
     } else if (request.url === '/dictate' && speech) {
       dictations.handleUpgrade(request, socket, head, (client) => {
         keepTrack(client, phone.id);
-        takeDictation(client, speech, core.howToWrite);
+        takeDictation(client, {
+          speech,
+          howToWrite: core.howToWrite,
+          hush,
+          quietMs: dictationQuietMs,
+        });
         closeUnlessPhone(client, phone.id);
       });
     } else {

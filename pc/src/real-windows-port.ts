@@ -919,6 +919,8 @@ export const realWindowsPort = ({
     discordVoice: async () =>
       (await fromDiscordApi((api) => api.voice())) ??
       voiceIn(await askUi(discordStateCommand(), "Reading Discord's state")),
+    hushDiscord: async () => (await discordCalls?.hush()) ?? false,
+    unhushDiscord: async () => discordCalls?.unhush(),
     discordPanel: async () => {
       const info = await fromDiscordApi((api) => api.panel());
       if (!info) {

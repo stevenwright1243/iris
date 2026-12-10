@@ -9,6 +9,7 @@ import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { dataFolder, prepareFolder } from './app-data';
 import type { SettingsWindowEvents } from './bridge';
+import { createDiscordHush } from './discord-hush';
 import { helperPictureSender } from './helper-picture-sender';
 import { powerShellScript, scriptPhoneMic } from './phone-mic';
 import { createIrisCore } from './iris-core';
@@ -142,8 +143,10 @@ app.whenReady().then(() => {
   // Dictation: the phone's (through the server) and the PC's own share the
   // speech engine.
   const speech = realSpeechEngine();
+  const hush = createDiscordHush(windows);
   const server = startServer({
     speech,
+    hush,
     core,
     windows,
     picture: useHelper
@@ -184,6 +187,7 @@ app.whenReady().then(() => {
     speech,
     windows,
     howToWrite: core.howToWrite,
+    hush,
   });
   const mayDictate = process.env.IRIS_DATA_DIR === undefined;
   dictation.turn(mayDictate && core.settings().pcDictation);
@@ -244,6 +248,7 @@ app.whenReady().then(() => {
     stopWatchingVlc();
     stopWatchingTaskbar();
     dictation.close();
+    hush.close();
     speech.close();
     void server.close();
     core.close();

@@ -402,6 +402,13 @@ export interface WindowsPort {
   /** Whether Discord is muted and deafened. */
   discordVoice(): Promise<DiscordVoice>;
   /**
+   * Mutes the user in Discord if they're in a voice call and can be heard
+   * there (through its local API only); whether it did.
+   */
+  hushDiscord(): Promise<boolean>;
+  /** Unmutes the user in Discord, if they're muted. */
+  unhushDiscord(): Promise<void>;
+  /**
    * Discord's voice: muted, deafened and the voice channel it's in;
    * undefined without Discord. Never rejects.
    */

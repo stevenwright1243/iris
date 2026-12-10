@@ -18,6 +18,8 @@ The user's ask (2026-12-10): something like the Wispr Flow app inside Iris. Tap 
 
 **On both:** "um"s and stutters go; "new line" and "new paragraph" work when said on their own; "press enter" at the end presses it. And one style for both, picked in the phone's Settings (the user's ask, 2026-12-10, from Wispr Flow's): formal, casual (no commas, nor the last full stop) or very casual (no capitals, and no marks but question marks).
 
+**In a Discord call** on the PC (the user's ask, 2026-12-10): not muted, the user is muted while they speak and unmuted after, so the call doesn't hear it; muted already, they stay so. A phone that drops out of reach is taken for done after 3 s, so it never leaves them muted. (`discord-hush.ts`, through Discord's local API.)
+
 ## How it's built
 
 - **The speech engine** (`pc/src/speech-engine.ts`): NVIDIA's Parakeet TDT 0.6B v2 in transcribe-cpp, the Handy dictation app's engine (T3 Code uses it too), on the processor alone, so it never waits on a game or the AI stack. It runs in a child process, started when the user begins to speak (0.4 s) and ended after 10 idle minutes; about 1.2 GB of RAM meanwhile. Measured on this PC (9950X3D, 8 threads): 5 s of speech in 0.1 s, 15 s in 0.33 s, 37 s in 0.77 s. `tools/get-speech-model.ps1` fetches the model.
