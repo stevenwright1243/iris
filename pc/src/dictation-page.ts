@@ -8,8 +8,7 @@ import type {
   ToDictationPage,
 } from './dictation-bridge';
 import { SAMPLE_RATE } from './speech-engine';
-import { createVoiceBars } from './voice-bars';
-import { drawVoice } from './voice-drawing';
+import { createVoiceLevel } from './voice-level';
 
 declare global {
   interface Window {
@@ -21,91 +20,45 @@ declare global {
 // being said isn't cut off.
 const LINGER_MS = 300;
 
-// Speech goes to main a tenth of a second at a time.
-const PIECE = SAMPLE_RATE / 10;
+// Speech goes to main a 25th of a second at a time: short, so the bars keep
+// up with the voice.
+const PIECE = SAMPLE_RATE / 25;
+
+const BARS = 9;
 
 const bar = document.querySelector<HTMLElement>('#bar')!;
-const canvas = document.querySelector<HTMLCanvasElement>('#levels')!;
+const levels = document.querySelector<HTMLElement>('#levels')!;
 const words = document.querySelector<HTMLElement>('#words')!;
+const bars = Array.from({ length: BARS }, (_, n) => {
+  const each = document.createElement('i');
+  each.style.setProperty('--n', String(n));
+  levels.append(each);
+  return each;
+});
 
 // --- What it shows ---------------------------------------------------------
 
-// The voice bars' pitch bands: where each starts and the last ends, in Hz.
-const BAND_EDGES = [100, 180, 280, 430, 660, 1000, 1500, 2250, 3300, 5000];
-
-// The longest a frame counts as having taken, in seconds: after a pause the
-// bars go on from where they were.
-const LONGEST_FRAME = 0.05;
-
-let look: BarLook['look'] = 'none';
-let bars = createVoiceBars();
-// Tells the mic's pitches apart, while it's open.
-let analyser: AnalyserNode | undefined;
-let lastFrame: number | undefined;
-
-const pen = canvas.getContext('2d')!;
-
-// How loud each band of the mic's sound is now, 0 to 1.
-const bandsNow = () => {
-  if (!analyser) {
-    return [];
-  }
-  const spectrum = new Float32Array(analyser.frequencyBinCount);
-  // In decibels, one number for every `hz` of pitch.
-  analyser.getFloatFrequencyData(spectrum);
-  const hz = analyser.context.sampleRate / analyser.fftSize;
-  return BAND_EDGES.slice(0, -1).map((from, b) => {
-    const band = spectrum.subarray(
-      Math.floor(from / hz),
-      Math.ceil(BAND_EDGES[b + 1]! / hz),
-    );
-    return 10 ** (Math.max(...band) / 20);
-  });
-};
-
-// Draws a frame of the bars, the pill glowing and swelling with them, and
-// asks for the next while they're on show.
-const frame = (time: number) => {
-  const moving = look === 'listening' || look === 'working';
-  if (!moving) {
-    lastFrame = undefined;
-    return;
-  }
-  const dt = Math.min(LONGEST_FRAME, (time - (lastFrame ?? time)) / 1000);
-  lastFrame = time;
-  if (look === 'working') {
-    bars.work(dt);
-  } else {
-    bars.hear(bandsNow(), dt);
-  }
-  const live = look === 'working' || bar.classList.contains('open');
-  drawVoice(pen, bars, canvas.width, canvas.height, live);
-  bar.style.setProperty('--energy', bars.energy().toFixed(3));
-  bar.style.setProperty('--turn', `${bars.turn().toFixed(3)}rad`);
-  requestAnimationFrame(frame);
-};
-
 const show = (shown: BarLook) => {
-  const was = look;
-  look = shown.look;
-  bar.dataset.look = look;
+  bar.dataset.look = shown.look;
   words.textContent =
     shown.look === 'says'
       ? shown.text
       : shown.look === 'listening' && shown.handsFree
-        ? 'Ctrl+Win: done. Esc: drop it.'
+        ? 'Ctrl+Win when you’re done, Esc to drop it'
         : '';
-  if (look === 'listening' && was !== 'listening') {
-    bars = createVoiceBars();
-    // As sharp as the screen it's on is.
-    canvas.width = canvas.clientWidth * window.devicePixelRatio;
-    canvas.height = canvas.clientHeight * window.devicePixelRatio;
-  }
-  // Moving already: the frames go on by themselves.
-  if (look !== was && was !== 'listening' && was !== 'working') {
-    requestAnimationFrame(frame);
+  if (shown.look !== 'listening') {
+    for (const each of bars) {
+      each.style.height = '';
+    }
   }
 };
+
+// The bars at the voice's `level` (0 to 1): the middle ones tallest.
+const showLevel = (level: number) =>
+  bars.forEach((each, n) => {
+    const middle = 1 - Math.abs(n - (BARS - 1) / 2) / BARS;
+    each.style.height = `${4 + level * 16 * middle}px`;
+  });
 
 // --- The mic -----------------------------------------------------------------
 
@@ -143,15 +96,19 @@ const start = async (id: number) => {
   let shut = () => {};
   let waiting = new Float32Array(PIECE);
   let filled = 0;
+  const levelOf = createVoiceLevel();
   const flush = () => {
     if (filled === 0) {
       return;
     }
     const piece = new Int16Array(filled);
+    let sum = 0;
     for (let i = 0; i < filled; i++) {
       const sample = Math.max(-1, Math.min(1, waiting[i]!));
+      sum += sample * sample;
       piece[i] = Math.round(sample * 32_767);
     }
+    showLevel(levelOf(Math.sqrt(sum / filled), filled / SAMPLE_RATE));
     filled = 0;
     window.dictation.send({
       type: 'speech',
@@ -192,17 +149,8 @@ const start = async (id: number) => {
     const listener = new AudioWorkletNode(system, 'listener', {
       numberOfOutputs: 0,
     });
-    // For the bars: a 30th of a second at a time, hardly smoothed, so
-    // they're quick.
-    const pitches = new AnalyserNode(system, {
-      fftSize: 512,
-      smoothingTimeConstant: 0.2,
-    });
     shut = () => {
       listener.port.onmessage = null;
-      if (analyser === pitches) {
-        analyser = undefined;
-      }
       source.disconnect();
       stopMic();
       void system.suspend();
@@ -212,11 +160,7 @@ const start = async (id: number) => {
       return;
     }
     listener.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
-      if (!bar.classList.contains('open')) {
-        bar.classList.add('open');
-        analyser = pitches;
-        bars.burst();
-      }
+      bar.classList.add('open');
       for (const sample of data) {
         waiting[filled++] = sample;
         if (filled === PIECE) {
@@ -225,7 +169,6 @@ const start = async (id: number) => {
       }
     };
     source.connect(listener);
-    source.connect(pitches);
   } catch (error) {
     if (!closed) {
       window.dictation.send({

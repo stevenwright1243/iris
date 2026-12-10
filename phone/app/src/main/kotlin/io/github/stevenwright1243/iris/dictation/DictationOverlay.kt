@@ -96,7 +96,7 @@ class DictationOverlay(
                 refresh()
             }
         }
-        scope.launch { dictation.voice.collect { bubble?.voice(it) } }
+        scope.launch { dictation.loudness.collect { bubble?.loudness(it) } }
     }
 
     /** The keyboard's top is here on the screen, in pixels; null: none is up. */

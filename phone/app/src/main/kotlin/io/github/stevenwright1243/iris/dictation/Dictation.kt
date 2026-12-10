@@ -102,10 +102,10 @@ class Dictation(
     private val stateNow = MutableStateFlow<DictationState>(DictationState.Idle)
     val state: StateFlow<DictationState> = stateNow.asStateFlow()
 
-    private val voiceNow = MutableStateFlow(FloatArray(BANDS))
+    private val loudnessNow = MutableStateFlow(0f)
 
-    /** How loud each pitch band of the user's voice is just now ([bandsOf]), while listening. */
-    val voice: StateFlow<FloatArray> = voiceNow.asStateFlow()
+    /** How loud the user is just now, 0 to 1, for them ([VoiceLevel]), while listening. */
+    val loudness: StateFlow<Float> = loudnessNow.asStateFlow()
 
     // What the user has said: all of it, to send again if need be, and the
     // same on its way to the PC.
@@ -113,6 +113,7 @@ class Dictation(
         val pieces = mutableListOf<ByteArray>()
         val live = Channel<ByteArray>(Channel.UNLIMITED)
         var loudest = 0f
+        val level = VoiceLevel()
     }
 
     private var speech: Speech? = null
@@ -138,7 +139,7 @@ class Dictation(
                         said.live.trySend(piece)
                         val loud = loudnessOf(piece)
                         if (loud > said.loudest) said.loudest = loud
-                        voiceNow.value = bandsOf(piece)
+                        loudnessNow.value = said.level.of(loud, piece.size / 2f / SAMPLE_RATE)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -207,7 +208,7 @@ class Dictation(
         sending?.cancel()
         limit?.cancel()
         speech = null
-        voiceNow.value = FloatArray(BANDS)
+        loudnessNow.value = 0f
     }
 
     private fun say(what: DictationSays) {
