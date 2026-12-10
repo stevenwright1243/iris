@@ -624,6 +624,7 @@ const windows: WindowsPort = {
   typeText: (text) => void fake.input.push({ text }),
   pressKey: (key, times) => void fake.input.push({ key, times }),
   sendKeys: (presses) => void fake.input.push({ keys: presses }),
+  isKeyDown: () => false,
   appVolume: async (what) => {
     fake.input.push({ appVolume: what });
     return `chrome ${what}`;

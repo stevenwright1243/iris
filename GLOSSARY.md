@@ -98,6 +98,16 @@ _Avoid_: client, peer, watcher
 The part of the PC app that captures the LG and sends the picture, in a hidden window, only while there's a viewer.
 _Avoid_: streamer, host, encoder (on its own)
 
+## Dictation
+
+**Dictation**:
+The user speaking instead of typing: on the phone (the **dictation button**, floating by the keyboard in any app) or on the PC (holding Ctrl+Win, with the **dictation bar** showing it), the speech turned into text on the PC and put into the text field in use. One dictation is one such piece of speech.
+_Avoid_: voice typing, transcription; Voice (the shortcut that makes the phone the PC's mic)
+
+**Speech engine**:
+The part of the PC app that turns speech into text, on the processor alone. Not one of the AI stack's engines: Stop AI leaves it be.
+_Avoid_: engine (on its own), transcriber, model
+
 ## Inside the PC app
 
 **Iris core**:

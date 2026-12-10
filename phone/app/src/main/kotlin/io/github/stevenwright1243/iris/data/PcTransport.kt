@@ -16,6 +16,7 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 // How the bytes travel between the phone app and the PC app, and nothing
@@ -50,6 +51,19 @@ interface PcTransport {
     ): ByteArray?
 }
 
+/** How a dictation reaches the PC app. */
+fun interface DictationTransport {
+    /**
+     * Opens `/dictate` and sends [speech] as it comes, until it's closed;
+     * the PC app's answer ([decodeDictationAnswer]). Throws if the PC can't
+     * be reached.
+     */
+    suspend fun dictate(
+        host: String,
+        speech: ReceiveChannel<ByteArray>,
+    ): String
+}
+
 /**
  * The real transport: Ktor's client on OkHttp. OkHttp pings the WebSocket
  * every [PING_SECONDS] and fails it when a ping goes unanswered that long,
@@ -64,7 +78,28 @@ class KtorPcTransport(
         },
 ) : PcTransport,
     PictureTransport,
-    PhoneLogTransport {
+    PhoneLogTransport,
+    DictationTransport {
+    override suspend fun dictate(
+        host: String,
+        speech: ReceiveChannel<ByteArray>,
+    ): String {
+        var answer: String? = null
+        client.webSocket("ws://$host/dictate") {
+            // Sent as it's spoken, beside waiting for the answer below.
+            val sending =
+                launch {
+                    for (piece in speech) send(Frame.Binary(true, piece))
+                    send(Frame.Text(DICTATION_END))
+                }
+            for (frame in incoming) {
+                (frame as? Frame.Text)?.let { answer = it.readText() }
+            }
+            sending.cancel()
+        }
+        return answer ?: throw IOException("The PC app didn't answer.")
+    }
+
     override suspend fun postPhoneLog(
         host: String,
         body: String,

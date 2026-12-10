@@ -23,7 +23,6 @@ import type { Dictated } from './dictation-text';
 import { pressesForShortcut, pressesOfCode } from './keys';
 import { createPushToTalk } from './push-to-talk';
 import { dictate, SAMPLE_RATE, type SpeechEngine } from './speech-engine';
-import { isKeyDown } from './win32';
 import type { WindowsPort } from './windows-port';
 
 // How often the keys are looked at.
@@ -67,9 +66,6 @@ const OTHER_KEYS = Array.from({ length: 0xfe - 8 }, (_, n) => n + 8).filter(
     ![CTRL, 0xa2, 0xa3, LEFT_WIN, RIGHT_WIN, ESC, NO_KEY].includes(code) &&
     !(code >= 0xa6 && code <= 0xb7),
 );
-
-const bothTalkKeys = () =>
-  isKeyDown(CTRL) && (isKeyDown(LEFT_WIN) || isKeyDown(RIGHT_WIN));
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -185,7 +181,7 @@ export const createPcDictation = ({
   // keys one after the other), so Ctrl+V isn't Ctrl+Win+V. At most a second.
   const keysLetGo = async () => {
     for (let waited = 0; waited < 1000; waited += 20) {
-      if (!MODIFIERS.some(isKeyDown)) {
+      if (!MODIFIERS.some(windows.isKeyDown)) {
         return;
       }
       await wait(20);
@@ -364,7 +360,9 @@ export const createPcDictation = ({
 
   let looking: ReturnType<typeof setInterval> | undefined;
   const look = () => {
-    const down = bothTalkKeys();
+    const { isKeyDown } = windows;
+    const down =
+      isKeyDown(CTRL) && (isKeyDown(LEFT_WIN) || isKeyDown(RIGHT_WIN));
     talk.look(
       {
         talk: down,

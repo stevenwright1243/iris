@@ -152,6 +152,9 @@ suspend fun PcLink.shortcut(
     doing: String,
 ): CommandAnswer = send(ShortcutCommand(shortcutId, doing))
 
+/** Asks the PC app to keep these as the words for dictation to get right. */
+suspend fun PcLink.setDictationWords(words: List<String>): CommandAnswer = send(SetDictationWordsCommand(words))
+
 /** Asks the PC app to turn its watch on T3 Code's threads on or off. */
 suspend fun PcLink.setThreadWatch(on: Boolean): CommandAnswer = send(SetThreadWatchCommand(on))
 

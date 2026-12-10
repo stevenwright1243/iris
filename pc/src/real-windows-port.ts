@@ -18,6 +18,7 @@ import { t3Code } from './t3-code';
 import {
   closeWindow,
   foregroundRoot,
+  isKeyDown,
   monitorPath,
   monitors,
   mouseButton,
@@ -658,6 +659,7 @@ const inputPort: Pick<
   | 'typeText'
   | 'pressKey'
   | 'sendKeys'
+  | 'isKeyDown'
   | 'scroll'
   | 'pressLeft'
   | 'moveCursor'
@@ -707,6 +709,7 @@ const inputPort: Pick<
   pressKey: (key, times) =>
     warnIfBlocked(key, pressVirtualKey(VIRTUAL_KEYS[key], times)),
   sendKeys: (presses) => warnIfBlocked('keys', sendKeyPresses(presses)),
+  isKeyDown,
   scroll: (x, y, notches) => {
     moveCursorTo(x, y);
     turnWheel(notches * NOTCH);

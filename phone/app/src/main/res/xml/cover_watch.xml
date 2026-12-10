@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Iris's accessibility service (picture/CoverWatchService.kt): only the
      windows' changes, and the windows themselves (which takes
-     canRetrieveWindowContent); nothing spoken or read out. -->
+     canRetrieveWindowContent); nothing spoken or read out. And, for
+     dictation, typing into the field in use (flagInputMethodEditor; Android
+     13 and later, unknown to older ones, which ignore it). -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagRetrieveInteractiveWindows"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagInputMethodEditor"
     android:canRetrieveWindowContent="true"
     android:description="@string/cover_watch_description"
     android:notificationTimeout="50" />

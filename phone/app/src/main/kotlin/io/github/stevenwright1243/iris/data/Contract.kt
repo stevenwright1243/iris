@@ -46,6 +46,8 @@ data class FullState(
     val discord: DiscordInfo? = null,
     /** What the AI stack holds of the PC; null while not read (or no stack file). */
     val resources: Resources? = null,
+    /** The user's own words for dictation to get right, as they write them. */
+    val dictationWords: List<String> = emptyList(),
 ) : PcMessage
 
 /** Memory in use and in all, in MiB. */
@@ -433,6 +435,13 @@ data class ShortcutCommand(
     @SerialName("do") val doing: String,
 ) : PcCommand
 
+/** Keep these as the words for dictation to get right, in place of the ones before. */
+@Serializable
+@SerialName("setDictationWords")
+data class SetDictationWordsCommand(
+    val words: List<String>,
+) : PcCommand
+
 /** Turn the PC app's watch on T3 Code's threads on or off. */
 @Serializable
 @SerialName("setThreadWatch")
@@ -551,6 +560,33 @@ data class RemoveProjectCommand(
 
 /** Writes a command as the PC app reads it. */
 fun encodePcCommand(command: PcCommand): String = json.encodeToString(PcCommand.serializer(), command)
+
+// Dictation (`/dictate`): the phone app's end, after the speech, and the PC
+// app's one answer.
+
+/** What the phone app sends once the user has finished speaking. */
+const val DICTATION_END = """{"type":"dictationEnd"}"""
+
+@Serializable
+sealed interface DictationAnswer
+
+/** What the user said, to put in the field (`""` for nothing), and whether to press Enter after it. */
+@Serializable
+@SerialName("dictationText")
+data class DictationText(
+    val text: String,
+    val pressEnter: Boolean = false,
+) : DictationAnswer
+
+/** Why it couldn't be told, in words for the user. */
+@Serializable
+@SerialName("dictationFailed")
+data class DictationFailed(
+    val message: String,
+) : DictationAnswer
+
+/** Reads the PC app's answer to a dictation; throws if it isn't one. */
+fun decodeDictationAnswer(text: String): DictationAnswer = json.decodeFromString(DictationAnswer.serializer(), text)
 
 /**
  * What the phone app saw, for the agent working on it (`POST /phone-log`,

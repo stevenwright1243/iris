@@ -21,7 +21,8 @@
     <!-- The zoom pad's mic button (picture/PhoneMicService.kt): the phone's
          mic sent to the PC, in call mode (setting the call's device takes
          MODIFY_AUDIO_SETTINGS), by a foreground service of type microphone
-         so it goes on in picture-in-picture or with the screen off. -->
+         so it goes on in picture-in-picture or with the screen off. And
+         dictation's mic (dictation/), from the accessibility service. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
@@ -69,7 +70,8 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
         <!-- Where the other apps' windows are, for the picture page in split
-             screen (picture/CoverWatchService.kt); off until the user
+             screen, and dictation's button and typing
+             (picture/CoverWatchService.kt); off until the user
              switches it on in Android's accessibility settings. Only Android
              may bind it (the permission). -->
         <service

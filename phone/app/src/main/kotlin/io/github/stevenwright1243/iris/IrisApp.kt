@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import io.github.stevenwright1243.iris.data.AndroidWebPageOpener
 import io.github.stevenwright1243.iris.data.DataStoreDiagnosticsSettingStore
+import io.github.stevenwright1243.iris.data.DataStoreDictationSettingStore
 import io.github.stevenwright1243.iris.data.DataStoreFoldStore
 import io.github.stevenwright1243.iris.data.DataStorePcAddressStore
 import io.github.stevenwright1243.iris.data.DataStoreShortcutOrderStore
@@ -12,6 +13,8 @@ import io.github.stevenwright1243.iris.data.DataStoreThreadDismissStore
 import io.github.stevenwright1243.iris.data.DataStoreThreadNoticeStore
 import io.github.stevenwright1243.iris.data.DataStoreWarningSettingStore
 import io.github.stevenwright1243.iris.data.DiagnosticsSettingStore
+import io.github.stevenwright1243.iris.data.DictationSettingStore
+import io.github.stevenwright1243.iris.data.DictationTransport
 import io.github.stevenwright1243.iris.data.FoldStore
 import io.github.stevenwright1243.iris.data.KtorPcTransport
 import io.github.stevenwright1243.iris.data.PcAddressStore
@@ -48,6 +51,10 @@ class IrisApp : Application() {
     // opens and kept after, and its own connection to the PC app.
     val picture: WebRtcPicture by lazy { WebRtcPicture(this) }
     val pictureTransport: PictureTransport by lazy { KtorPcTransport() }
+
+    // Dictation (dictation/): its settings, and its connection to the PC app.
+    val dictationSetting: DictationSettingStore by lazy { DataStoreDictationSettingStore(this) }
+    val dictationTransport: DictationTransport by lazy { KtorPcTransport() }
 
     // For work that outlives a screen (starting the background watch). It
     // lives as long as the app does, so nothing ever cancels it.

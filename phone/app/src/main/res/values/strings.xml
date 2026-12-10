@@ -142,10 +142,28 @@
     <string name="threads_heading">T3 threads</string>
     <string name="threads_silent">Silent notifications</string>
     <string name="threads_silent_help">Thread news shows in the notification list with no sound, vibration or pop-up.</string>
+    <!-- Dictation: its part of Settings, and its floating button (dictation/). -->
+    <string name="dictation_heading">Dictation</string>
+    <string name="dictation_switch">Speak instead of typing</string>
+    <string name="dictation_help">A mic button by the keyboard, in any app. Tap it, speak, then tap ✓; or hold it while you speak. The PC turns it into text. Drag the button to move it, or down onto the keyboard to put it away until the keyboard next opens.</string>
+    <string name="dictation_service_off">It needs Iris\'s accessibility service, switched on in Android\'s settings.</string>
+    <string name="dictation_mic_refused">Iris needs the mic permission for dictation. Allow it in Android\'s settings for Iris, then turn this on again.</string>
+    <string name="dictation_words">Words to get right</string>
+    <string name="dictation_words_help">Names and jargon, one a line, each as you write it.</string>
+    <string name="dictation_words_offline">Connect to the PC to change the words dictation gets right.</string>
+    <string name="dictate">Dictate</string>
+    <string name="dictation_drop">Drop it</string>
+    <string name="dictation_done">Done speaking</string>
+    <string name="dictation_again">Try again</string>
+    <string name="dictation_unreachable">Couldn\'t reach the PC</string>
+    <string name="dictation_no_mic">Couldn\'t use the mic. Does Iris have the mic permission?</string>
+    <string name="dictation_no_sound">Android kept the mic silent</string>
+    <string name="dictation_no_words">No words heard</string>
+    <string name="dictation_copied">Copied: long-press to paste it</string>
     <!-- Split screen: Iris's accessibility service (picture/CoverWatchService.kt). -->
     <string name="split_heading">Split screen</string>
-    <string name="cover_watch_label">Iris: keep the picture in sight</string>
-    <string name="cover_watch_description">In split screen, when the app below slides up over Iris for its keyboard, the PC\'s picture moves up and shrinks into the part of Iris still in sight. Iris looks only at where windows are on the screen, never at what\'s in them.</string>
+    <string name="cover_watch_label">Iris: dictation, and the picture in sight</string>
+    <string name="cover_watch_description">Dictation, when it\'s on in Iris\'s Settings: a mic button by the keyboard types what you say into the text field you\'re in. Your speech goes only to your PC. Iris looks at what kind of field it is, and at the text just before the cursor, to put yours in properly.\n\nIn split screen, when the app below slides up over Iris for its keyboard, the PC\'s picture moves up and shrinks into the part of Iris still in sight; for that, Iris looks only at where windows are on the screen.</string>
     <string name="cover_watch_on">Keeping the picture in sight: on</string>
     <string name="cover_watch_off">Keeping the picture in sight: off</string>
     <string name="cover_watch_help">In split screen, when the app below opens its keyboard over Iris, the picture moves up and shrinks to stay in sight. It needs Iris\'s accessibility service, switched on in Android\'s settings.</string>

@@ -123,6 +123,28 @@ fun SettingsScreen(
     val diagnostics = irisApp().diagnosticsSetting
     val diagnosticsOn by diagnostics.enabled.collectAsStateWithLifecycle(initialValue = false)
     val scope = rememberCoroutineScope()
+    // Dictation: its button's switch, kept on the phone, which needs the mic;
+    // Android asks the user the first time.
+    val dictation = irisApp().dictationSetting
+    val dictationOn by dictation.on.collectAsStateWithLifecycle(initialValue = false)
+    val dictationWords by viewModel.dictationWords.collectAsStateWithLifecycle()
+    val micRefusedText = stringResource(R.string.dictation_mic_refused)
+    val askForMic =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) scope.launch { dictation.save(true) } else viewModel.micRefused(micRefusedText)
+        }
+    val onDictationChange = { on: Boolean ->
+        val mayUseMic =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        if (on && !mayUseMic) {
+            askForMic.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            scope.launch { dictation.save(on) }
+        }
+        // `Unit`: both branches' own answers differ; nobody wants either.
+        Unit
+    }
     val threadsRefusedText = stringResource(R.string.thread_notifications_refused)
     val turnThreadsOnIfAllowed = {
         if (NotificationManagerCompat.from(context).areNotificationsEnabled()) {
@@ -170,6 +192,10 @@ fun SettingsScreen(
         onOpenCoverWatch = { openCoverWatchSettings(context) },
         diagnosticsOn = diagnosticsOn,
         onDiagnosticsChange = { on -> scope.launch { diagnostics.save(on) } },
+        dictationOn = dictationOn,
+        onDictationChange = onDictationChange,
+        dictationWords = dictationWords,
+        onDictationWords = viewModel::setDictationWords,
     )
 }
 
@@ -224,6 +250,10 @@ internal fun SettingsScreen(
     onOpenCoverWatch: () -> Unit = {},
     diagnosticsOn: Boolean = false,
     onDiagnosticsChange: (Boolean) -> Unit = {},
+    dictationOn: Boolean = false,
+    onDictationChange: (Boolean) -> Unit = {},
+    dictationWords: List<String>? = null,
+    onDictationWords: (String) -> Unit = {},
 ) {
     // What's typed; it starts as the saved address once that's been read.
     // `rememberSaveable` keeps it through a rotation.
@@ -264,6 +294,14 @@ internal fun SettingsScreen(
             }
             Warnings(warnInNotification, onWarnChange)
             Threads(threadWatch, onThreadWatchChange, threadsSilent, onThreadsSilentChange)
+            Dictation(
+                dictationOn,
+                onDictationChange,
+                serviceOn = coverWatchOn,
+                onOpenService = onOpenCoverWatch,
+                dictationWords,
+                onDictationWords,
+            )
             SplitScreen(coverWatchOn, onOpenCoverWatch)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SettingHeading(stringResource(R.string.diagnostics_heading))
@@ -333,6 +371,50 @@ private fun Threads(
         }
         SwitchRow(stringResource(R.string.threads_silent), silent, onSilentChange)
         Text(stringResource(R.string.threads_silent_help), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+// Dictation: the switch for its floating button; the way to Iris's
+// accessibility service while that's off, as the button is the service's;
+// and the words to get right, one a line, kept on the PC (null: it isn't
+// connected).
+@Composable
+private fun Dictation(
+    on: Boolean,
+    onChange: (Boolean) -> Unit,
+    serviceOn: Boolean,
+    onOpenService: () -> Unit,
+    words: List<String>?,
+    onWords: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingHeading(stringResource(R.string.dictation_heading))
+        SwitchRow(stringResource(R.string.dictation_switch), on, onChange)
+        Text(stringResource(R.string.dictation_help), style = MaterialTheme.typography.bodySmall)
+        if (on && !serviceOn) {
+            Text(
+                stringResource(R.string.dictation_service_off),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+            OutlinedButton(onClick = onOpenService) { Text(stringResource(R.string.cover_watch_open)) }
+        }
+        if (words == null) {
+            Text(stringResource(R.string.dictation_words_offline), style = MaterialTheme.typography.bodyMedium)
+            return@Column
+        }
+        val saved = words.joinToString("\n")
+        // Starts again as what's saved whenever that changes.
+        var typed by rememberSaveable(saved) { mutableStateOf(saved) }
+        OutlinedTextField(
+            value = typed,
+            onValueChange = { typed = it },
+            label = { Text(stringResource(R.string.dictation_words)) },
+            supportingText = { Text(stringResource(R.string.dictation_words_help)) },
+            maxLines = 8,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedButton(onClick = { onWords(typed) }, enabled = typed != saved) { Text(stringResource(R.string.save)) }
     }
 }
 

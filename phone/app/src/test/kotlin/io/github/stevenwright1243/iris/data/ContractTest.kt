@@ -437,6 +437,7 @@ class ContractTest {
         // Each example, and the command that should be written the same.
         val commands =
             mapOf(
+                "set-dictation-words.json" to SetDictationWordsCommand(listOf("Snowball", "Hyte")),
                 "scan.json" to ScanCommand,
                 "list-folder.json" to ListFolderCommand("C:\\Iris-test\\projects"),
                 "add-project.json" to AddProjectCommand("serplora", "C:\\Iris-test\\projects\\serplora", "npm run dev"),
@@ -477,9 +478,23 @@ class ContractTest {
                     runCatching { Json.decodeFromString(PcCommand.serializer(), text) }.isFailure &&
                     runCatching { decodePictureFromPc(text) }.isFailure &&
                     runCatching { Json.decodeFromString(PictureFromPhone.serializer(), text) }.isFailure &&
-                    runCatching { Json.decodeFromString(PhoneLogMessage.serializer(), text) }.isFailure
+                    runCatching { Json.decodeFromString(PhoneLogMessage.serializer(), text) }.isFailure &&
+                    runCatching { decodeDictationAnswer(text) }.isFailure &&
+                    Json.parseToJsonElement(text) != Json.parseToJsonElement(DICTATION_END)
             }
         assertEquals(emptyList<String>(), unreadable)
+    }
+
+    @Test
+    fun `reads the answers to a dictation`() {
+        assertEquals(
+            DictationText("Is Tailscale up? Ask Snowball.", pressEnter = true),
+            decodeDictationAnswer(ContractExamples.text("dictation-text.json")),
+        )
+        assertEquals(
+            DictationFailed("The speech engine stopped. Try again."),
+            decodeDictationAnswer(ContractExamples.text("dictation-failed.json")),
+        )
     }
 
     @Test

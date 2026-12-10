@@ -290,6 +290,8 @@ export interface WindowsPort {
    * between them, for the program with keyboard focus.
    */
   sendKeys(presses: KeyPress[]): void;
+  /** Whether a key (Windows' virtual-key code) is down now, whatever has focus. */
+  isKeyDown(code: number): boolean;
   /**
    * The shortcuts menu's Show desktop, for the LG only: minimizes the
    * programs' windows on the LG; the next time, brings back those it

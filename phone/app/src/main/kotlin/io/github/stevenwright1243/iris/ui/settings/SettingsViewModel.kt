@@ -11,6 +11,7 @@ import io.github.stevenwright1243.iris.data.ThreadNoticeStore
 import io.github.stevenwright1243.iris.data.WarningSettingStore
 import io.github.stevenwright1243.iris.data.addProjectFolder
 import io.github.stevenwright1243.iris.data.removeProjectFolder
+import io.github.stevenwright1243.iris.data.setDictationWords
 import io.github.stevenwright1243.iris.data.setThreadWatch
 import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowser
 import io.github.stevenwright1243.iris.watch.WarningWatch
@@ -59,6 +60,11 @@ class SettingsViewModel(
         }
     }
 
+    /** Says why dictation can't be turned on ([text]: Android refused the mic). */
+    fun micRefused(text: String) {
+        _message.value = text
+    }
+
     /** Says why warnings can't be turned on ([text]: Android refused notifications). */
     fun notificationsRefused(text: String) {
         _message.value = text
@@ -94,6 +100,16 @@ class SettingsViewModel(
         link
             .map { (it as? PcLinkState.Connected)?.state?.projectFolders }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** The words for dictation to get right; null while the PC app isn't connected. */
+    val dictationWords: StateFlow<List<String>?> =
+        link
+            .map { (it as? PcLinkState.Connected)?.state?.dictationWords }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** Keeps the words for dictation to get right: one a line in [lines]. */
+    fun setDictationWords(lines: String) =
+        change { pcLink.setDictationWords(lines.lines().map { it.trim() }.filter { it.isNotEmpty() }) }
 
     /**
      * The thread watch's switch: on as the PC app says, or as just asked
