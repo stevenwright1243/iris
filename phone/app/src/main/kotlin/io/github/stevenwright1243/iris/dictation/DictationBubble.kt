@@ -229,7 +229,8 @@ class DictationBubble(
     }
 }
 
-// The bars that move with the user's voice, the middle ones tallest.
+// The bars that grow with the user's voice, the middle ones tallest, each
+// dancing by itself.
 private class LevelBars(
     context: Context,
 ) : View(context) {
@@ -239,21 +240,25 @@ private class LevelBars(
             strokeCap = Paint.Cap.ROUND
         }
     private var loud = 0f
+    private val began = System.nanoTime()
 
     fun show(loudness: Float) {
         loud = loudness
-        invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
+        val seconds = (System.nanoTime() - began) / 1e9f
         val step = width / (BARS + 1f)
         paint.strokeWidth = step / 2
         for (n in 0 until BARS) {
             val middle = 1 - abs(n - (BARS - 1) / 2f) / BARS
-            val half = height * (0.03f + loud * 0.28f * middle)
+            val half = height * (0.03f + loud * 0.28f * middle * danceOf(n, seconds))
             val x = step * (n + 1)
             canvas.drawLine(x, height / 2f - half, x, height / 2f + half, paint)
         }
+        // And again next frame. (Out of sight, Android doesn't draw it, so
+        // it stops by itself.)
+        postInvalidateOnAnimation()
     }
 
     private companion object {

@@ -8,7 +8,7 @@ import type {
   ToDictationPage,
 } from './dictation-bridge';
 import { SAMPLE_RATE } from './speech-engine';
-import { createVoiceLevel } from './voice-level';
+import { createVoiceLevel, danceOf } from './voice-level';
 
 declare global {
   interface Window {
@@ -38,8 +38,29 @@ const bars = Array.from({ length: BARS }, (_, n) => {
 
 // --- What it shows ---------------------------------------------------------
 
+// The voice's level now (0 to 1).
+let level = 0;
+
+// The bars at the voice's level, the middle ones tallest, each dancing by
+// itself; drawn every frame while it listens.
+const dance = (time: number) => {
+  if (bar.dataset.look !== 'listening') {
+    return;
+  }
+  bars.forEach((each, n) => {
+    const middle = 1 - Math.abs(n - (BARS - 1) / 2) / BARS;
+    each.style.height = `${4 + level * 16 * middle * danceOf(n, time / 1000)}px`;
+  });
+  requestAnimationFrame(dance);
+};
+
 const show = (shown: BarLook) => {
+  const was = bar.dataset.look;
   bar.dataset.look = shown.look;
+  if (shown.look === 'listening' && was !== 'listening') {
+    level = 0;
+    requestAnimationFrame(dance);
+  }
   words.textContent =
     shown.look === 'says'
       ? shown.text
@@ -52,13 +73,6 @@ const show = (shown: BarLook) => {
     }
   }
 };
-
-// The bars at the voice's `level` (0 to 1): the middle ones tallest.
-const showLevel = (level: number) =>
-  bars.forEach((each, n) => {
-    const middle = 1 - Math.abs(n - (BARS - 1) / 2) / BARS;
-    each.style.height = `${4 + level * 16 * middle}px`;
-  });
 
 // --- The mic -----------------------------------------------------------------
 
@@ -108,7 +122,7 @@ const start = async (id: number) => {
       sum += sample * sample;
       piece[i] = Math.round(sample * 32_767);
     }
-    showLevel(levelOf(Math.sqrt(sum / filled), filled / SAMPLE_RATE));
+    level = levelOf(Math.sqrt(sum / filled), filled / SAMPLE_RATE);
     filled = 0;
     window.dictation.send({
       type: 'speech',
