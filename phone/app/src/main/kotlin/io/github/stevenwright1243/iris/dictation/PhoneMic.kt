@@ -27,7 +27,9 @@ const val SAMPLE_RATE = 16_000
 // up with the voice.
 private const val PIECE_BYTES = SAMPLE_RATE / 25 * 2
 
-// What only the user hears, not the mic.
+// What only the user hears, not the mic. Not Bluetooth's usual kind (A2DP):
+// Android doesn't say whether that's headphones or a speaker, and the
+// user's music plays there.
 private val HEADPHONES =
     setOf(
         AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
@@ -104,11 +106,14 @@ class PhoneSpeechSource(
                     )
                     // A second's room, so a busy phone loses nothing.
                     .setBufferSizeInBytes(maxOf(least, SAMPLE_RATE * 2))
-                    // A call's speech would silence any other app's mic.
+                    // Android takes a call's speech for private, and keeps
+                    // the mic from every other app meanwhile, unless told
+                    // it isn't.
                     .setPrivacySensitive(false)
                     .build()
-            val effects = if (cancelling) effectsFor(recorder) else emptyList()
+            val effects = mutableListOf<AudioEffect>()
             try {
+                if (cancelling) setEffects(recorder, effects)
                 if (recorder.state != AudioRecord.STATE_INITIALIZED) throw IOException("The mic wouldn't open.")
                 recorder.startRecording()
                 if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
@@ -131,13 +136,23 @@ class PhoneSpeechSource(
 
     // What the phone does to a call's speech: its echo cancelling on, and
     // its noise removal off, which the speech engine hears worse for. (Each
-    // is null on a phone without it.)
-    private fun effectsFor(recorder: AudioRecord): List<AudioEffect> {
-        val session = recorder.audioSessionId
-        val echo = AcousticEchoCanceler.create(session)?.apply { enabled = true }
-        val noise = NoiseSuppressor.create(session)?.apply { enabled = false }
-        PhoneLog.say("dictation", "echo canceller on: ${echo?.enabled}, noise remover on: ${noise?.enabled}")
-        return listOfNotNull(echo, noise)
+    // is null on a phone without it, so `?.also` skips it.) They go into
+    // [effects], to be let go of at the end. Without them, the dictation
+    // goes on.
+    private fun setEffects(
+        recorder: AudioRecord,
+        effects: MutableList<AudioEffect>,
+    ) {
+        try {
+            val session = recorder.audioSessionId
+            val echo = AcousticEchoCanceler.create(session)?.also { effects += it }
+            echo?.enabled = true
+            val noise = NoiseSuppressor.create(session)?.also { effects += it }
+            noise?.enabled = false
+            PhoneLog.say("dictation", "echo canceller on: ${echo?.enabled}, noise remover on: ${noise?.enabled}")
+        } catch (failure: RuntimeException) {
+            PhoneLog.say("dictation", "no echo canceller: $failure")
+        }
     }
 }
 

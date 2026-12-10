@@ -51,6 +51,8 @@ class DictationOverlay(
     private fun px(dp: Int) = (dp * density).toInt()
 
     // Whether the mic is to leave out what the phone's playing (Settings).
+    // (`@Volatile`: the mic reads it on another thread.)
+    @Volatile
     private var ignorePlaying = true
     private val mic = PhoneSpeechSource(service) { ignorePlaying }
 

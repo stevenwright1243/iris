@@ -397,8 +397,9 @@ private fun Threads(
 
 // Dictation: the switch for its floating button; the way to Iris's
 // accessibility service while that's off, as the button is the service's;
-// whether the mic leaves out what the phone's playing; and, kept on the PC (null: it isn't connected), the style dictations are
-// written in and the words to get right, one a line.
+// whether the mic leaves out what the phone's playing; and, kept on the PC
+// (null: it isn't connected), the style dictations are written in and the
+// words to get right, one a line.
 @Composable
 private fun Dictation(
     on: Boolean,
