@@ -127,6 +127,9 @@ class Dictation(
         val live = Channel<ByteArray>(Channel.UNLIMITED)
         var loudest = 0f
 
+        // How loud each piece was, for the log.
+        val loud = mutableListOf<Float>()
+
         // The same on its way to the bars: the oldest is left out if they
         // can't keep up.
         val forBars = Channel<ByteArray>(FOR_BARS, BufferOverflow.DROP_OLDEST)
@@ -163,6 +166,7 @@ class Dictation(
                         said.forBars.trySend(piece)
                         val loud = loudnessOf(piece)
                         if (loud > said.loudest) said.loudest = loud
+                        said.loud += loud
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -225,7 +229,10 @@ class Dictation(
                 barsMoving?.cancel()
                 said.live.close()
                 val bytes = said.pieces.sumOf { it.size }
-                PhoneLog.say("dictation", "heard $bytes bytes, loudest ${said.loudest}")
+                // Its quiet parts (a fifth of it is quieter): the room, or
+                // what's left of the music.
+                val quiet = said.loud.sorted().let { it.getOrNull(it.size / 5) }
+                PhoneLog.say("dictation", "heard $bytes bytes, loudest ${said.loudest}, quiet $quiet")
                 logBars(said)
                 when {
                     bytes < LEAST_BYTES -> {

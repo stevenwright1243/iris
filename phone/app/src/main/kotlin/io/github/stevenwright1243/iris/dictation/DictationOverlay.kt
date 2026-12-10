@@ -50,7 +50,11 @@ class DictationOverlay(
 
     private fun px(dp: Int) = (dp * density).toInt()
 
-    private val mic = PhoneSpeechSource()
+    // Whether the mic is to leave out what the phone's playing (Settings).
+    // (`@Volatile`: the mic reads it on another thread.)
+    @Volatile
+    private var ignorePlaying = true
+    private val mic = PhoneSpeechSource(service) { ignorePlaying }
 
     // For the bars: read at the first dictation (`by lazy`), and the user's
     // usual loudness, kept from one dictation to the next.
@@ -105,6 +109,7 @@ class DictationOverlay(
                 refresh()
             }
         }
+        scope.launch { app.dictationSetting.ignorePlaying.collect { ignorePlaying = it } }
         scope.launch {
             app.dictationSetting.place.collect {
                 place = it
