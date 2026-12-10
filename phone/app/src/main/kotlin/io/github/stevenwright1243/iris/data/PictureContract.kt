@@ -495,6 +495,16 @@ data class PictureQuadrantApp(
 ) : PictureFromPhone
 
 /**
+ * [quadrant]'s app, just asked for, is full screen on the LG, and was only
+ * brought to the front.
+ */
+@Serializable
+@SerialName("quadrantFullScreen")
+data class PictureQuadrantFullScreen(
+    val quadrant: Quadrant,
+) : PictureFromPc
+
+/**
  * The zoom pad's Fill button, for the program window in focus, a step a
  * tap: maximized on the LG; then full screen (F11, or F in Chrome and VLC);
  * then out of full screen again. The PC app picks the step.

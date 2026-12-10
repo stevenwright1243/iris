@@ -113,6 +113,16 @@ describe('a quadrant button', () => {
     expect(await viewer.next()).toEqual(notice(message));
   });
 
+  it('tells the phone app when its app was left full screen', async () => {
+    await withApps(EXAMPLE_APPS);
+    fake.moveOutcome = 'keptFullScreen';
+    const viewer = await openViewer();
+    viewer.send({ type: 'quadrantApp', quadrant: 'topLeft' });
+    expect(await viewer.next()).toEqual(
+      example('picture-quadrant-full-screen.json'),
+    );
+  });
+
   it('does nothing for a quadrant with no app', async () => {
     await withApps(EXAMPLE_APPS);
     const viewer = await openViewer();
@@ -159,6 +169,14 @@ describe('Place all', () => {
     viewer.send({ type: 'placeAll' });
     expect(await viewer.next()).toEqual(notice('Starting Discord…'));
     expect(await viewer.next()).toEqual(notice("Discord couldn't be started"));
+  });
+
+  it('takes a full-screen app out of full screen, into its quadrant', async () => {
+    await withApps({ topLeft: EXAMPLE_APPS.topLeft });
+    fake.moveOutcome = 'keptFullScreen';
+    const viewer = await openViewer();
+    viewer.send({ type: 'placeAll' });
+    expect(await viewer.next()).toEqual(notice('1 app in its quadrant'));
   });
 
   it('says when no quadrant has an app', async () => {

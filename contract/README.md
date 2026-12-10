@@ -174,8 +174,11 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   - `picture-quadrant-app.json`: a quadrant button (`topLeft`, `topRight`,
     `bottomLeft`, `bottomRight`): the quadrant's app brought forward to
     fill its quarter of the LG's work area, in front with keyboard focus;
-    started first if it has no window open (up to 20 s for one), and taken
-    out of full screen by F11. A quadrant with no app does nothing.
+    started first if it has no window open (up to 20 s for one). One full
+    screen on the LG is left so, only brought to the front, and answered
+    with `picture-quadrant-full-screen.json`, so the phone app shows the
+    whole LG; one full screen elsewhere is taken out of it by F11. A
+    quadrant with no app does nothing.
   - `picture-fill.json`: the zoom pad's Fill button, for the program window
     in focus, which keeps focus, a step a tap: Discord on the LG with
     someone's stream being watched, that stream full screen; any other,
@@ -192,8 +195,9 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   - `picture-focus-lg-front.json`: the whole-LG button: the front-most
     program window on the LG gets keyboard focus (the phone app shows the
     whole LG itself), so play/pause acts on it.
-  - `picture-place-all.json`: every quadrant's app in turn, then a notice
-    saying how many were placed, or what went wrong.
+  - `picture-place-all.json`: every quadrant's app in turn, out of full
+    screen too, then a notice saying how many were placed, or what went
+    wrong.
   - `picture-ask-quadrant-choices.json`: asks for the panel's contents,
     answered with `picture-quadrant-choices.json`, then
     `picture-web-addresses.json`, `picture-watch-history.json`, and, once

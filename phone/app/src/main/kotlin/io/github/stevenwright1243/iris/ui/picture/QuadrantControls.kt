@@ -40,7 +40,8 @@ import io.github.stevenwright1243.iris.data.quadrantView
 
 // Hermit Purple's quadrant buttons and its settings panel's Quadrants' apps.
 // A quadrant button shows that quarter of the LG and brings its app forward
-// there; the whole-LG button only shows the whole LG (the zoom pad's Fill
+// there (an app full screen on the LG stays so, and the whole LG shows); the
+// whole-LG button only shows the whole LG (the zoom pad's Fill
 // button maximizes the program in focus on it); the last opens the panel, where
 // each quadrant's app is picked from the programs open on the PC.
 

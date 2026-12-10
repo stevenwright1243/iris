@@ -35,7 +35,12 @@ import type { Fill, WindowMove, WindowsPort } from './windows-port';
 type Brought =
   | { outcome: 'noApp' | 'alreadyStarting' }
   | {
-      outcome: WindowMove | 'notStarted' | 'didntOpen' | 'failed';
+      outcome:
+        | WindowMove
+        | 'keptFullScreen'
+        | 'notStarted'
+        | 'didntOpen'
+        | 'failed';
       name: string;
     };
 
@@ -94,6 +99,7 @@ const noticeFor = (brought: Brought): string | undefined => {
   const { name } = brought;
   switch (brought.outcome) {
     case 'moved':
+    case 'keptFullScreen':
       return undefined;
     case 'noWindow':
       return `${name} closed`;
@@ -179,10 +185,11 @@ export const appControls = (
   };
 
   // Brings an app forward into a quadrant: started first if it has no
-  // window.
+  // window. `keepFullScreen`: one full screen on the LG stays so.
   const bringApp = async (
     { name, exe }: QuadrantApp,
     quadrant: Quadrant,
+    keepFullScreen: boolean,
   ): Promise<Brought> => {
     if (starting.has(exe.toLowerCase())) {
       return { outcome: 'alreadyStarting' };
@@ -195,27 +202,44 @@ export const appControls = (
       }
     }
     // `<...>`: what it gives, either the move or the fallback.
-    const outcome = await inTurn<WindowMove | 'failed'>(
+    const outcome = await inTurn<WindowMove | 'keptFullScreen' | 'failed'>(
       `Bringing ${name} forward`,
-      () => windows.placeApp(exe, quadrant),
+      () => windows.placeApp(exe, quadrant, keepFullScreen),
       'failed',
     );
     return { outcome, name };
   };
 
   // Brings a quadrant's app forward.
-  const bring = async (quadrant: Quadrant): Promise<Brought> => {
+  const bring = async (
+    quadrant: Quadrant,
+    keepFullScreen: boolean,
+  ): Promise<Brought> => {
     const app = core.quadrantApps()[quadrant];
-    return app ? bringApp(app, quadrant) : { outcome: 'noApp' };
+    return app ? bringApp(app, quadrant, keepFullScreen) : { outcome: 'noApp' };
   };
 
-  // Place all: each quadrant's app in turn, then how it went, in the
-  // quadrant buttons' words (Windows not bringing one to the front still
-  // counts as placed: it's in its quadrant).
+  // A quadrant button: its app brought forward. One that's full screen on
+  // the LG stays so, and the phone app is told, to show the whole LG (the
+  // user's ask, 2026-12-09).
+  const quadrantButton = async (quadrant: Quadrant) => {
+    const brought = await bring(quadrant, true);
+    if (brought.outcome === 'keptFullScreen') {
+      toViewer({ type: 'quadrantFullScreen', quadrant });
+    }
+    const notice = noticeFor(brought);
+    if (notice) {
+      notify(notice);
+    }
+  };
+
+  // Place all: each quadrant's app in turn, out of full screen too, then
+  // how it went, in the quadrant buttons' words (Windows not bringing one
+  // to the front still counts as placed: it's in its quadrant).
   const placeAll = async () => {
     const results: Brought[] = [];
     for (const quadrant of QUADRANTS) {
-      results.push(await bring(quadrant));
+      results.push(await bring(quadrant, false));
     }
     const placed = results.filter(
       ({ outcome }) => outcome === 'moved' || outcome === 'noFocus',
@@ -636,7 +660,7 @@ export const appControls = (
       inTurn,
       toViewer,
       bringApp: async (app, quadrant) =>
-        noticeFor(await bringApp(app, quadrant)),
+        noticeFor(await bringApp(app, quadrant, false)),
       sendProtonVpn,
     },
     { quitMs: qbittorrentQuitMs, lookMs },
@@ -652,12 +676,9 @@ export const appControls = (
     take: (message) => {
       switch (message.type) {
         case 'quadrantApp':
-          return run('Bringing a quadrant app forward', async () => {
-            const notice = noticeFor(await bring(message.quadrant));
-            if (notice) {
-              notify(notice);
-            }
-          });
+          return run('Bringing a quadrant app forward', () =>
+            quadrantButton(message.quadrant),
+          );
         case 'askFocusedWindow':
           // In its turn, so a tap just before (focusing a window) has landed.
           return run('Finding the window in focus', async () => {

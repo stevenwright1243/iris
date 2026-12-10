@@ -356,6 +356,24 @@ class PictureSessionTest {
         }
 
     @Test
+    fun `a quadrant's full-screen app shows the whole LG, unless another quadrant was picked since`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            runCurrent()
+            session.bringQuadrantApp(Quadrant.TopLeft)
+            connection.toPhone.send(ContractExamples.text("picture-quadrant-full-screen.json"))
+            runCurrent()
+            assertTrue(session.view.value.same(View.WHOLE))
+            assertTrue(session.bounds.value.same(View.WHOLE))
+            session.bringQuadrantApp(Quadrant.TopLeft)
+            session.bringQuadrantApp(Quadrant.TopRight)
+            connection.toPhone.send(ContractExamples.text("picture-quadrant-full-screen.json"))
+            runCurrent()
+            assertTrue(session.view.value.same(View.quarter(right = true, bottom = false)))
+        }
+
+    @Test
     fun `the middle button centres on the window in focus, then shows the whole LG`() =
         runTest {
             val session = session()

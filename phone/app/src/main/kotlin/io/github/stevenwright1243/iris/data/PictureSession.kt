@@ -193,12 +193,23 @@ class PictureSession(
     /**
      * A quadrant button: shows that quarter of the LG (File Explorer's at
      * its own view: [quadrantView]), and has the PC app bring the
-     * quadrant's app forward into it (any notice comes back).
+     * quadrant's app forward into it (any notice comes back). If the app is
+     * full screen, the PC app says so, and [showFullScreenApp] shows it all.
      */
     fun bringQuadrantApp(quadrant: Quadrant) {
         mutableBounds.value = View.quarter(right = quadrant.right, bottom = quadrant.bottom)
         chooseView(quadrantView(quadrant, mutableQuadrantChoices.value))
         sendControl(PictureQuadrantApp(quadrant))
+    }
+
+    // The app [quadrant]'s button brought forward fills the LG: the whole
+    // LG (the user's ask, 2026-12-09). Not if the user has gone to another
+    // quadrant or the whole LG since, as the bounds tell.
+    private fun showFullScreenApp(quadrant: Quadrant) {
+        if (mutableBounds.value.same(View.quarter(right = quadrant.right, bottom = quadrant.bottom))) {
+            mutableBounds.value = View.WHOLE
+            chooseView(View.WHOLE)
+        }
     }
 
     // Where the zoom pad keeps the view (the user's ask, 2026-12-03): the
@@ -486,6 +497,10 @@ class PictureSession(
 
             is QuadrantChoices -> {
                 mutableQuadrantChoices.value = message
+            }
+
+            is PictureQuadrantFullScreen -> {
+                showFullScreenApp(message.quadrant)
             }
 
             is PictureNotice -> {

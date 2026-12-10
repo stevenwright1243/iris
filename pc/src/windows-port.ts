@@ -524,9 +524,15 @@ export interface WindowsPort {
    * Brings the front-most window of the program at `exe` forward to fill
    * `quadrant` of the LG's work area (less the taskbar), in front with
    * keyboard focus: restored from minimized or maximized first, and taken
-   * out of full screen by F11 (left as it is if it stays full screen).
+   * out of full screen by F11 (left as it is if it stays full screen). With
+   * `keepFullScreen`, one that's full screen on the LG stays that way, only
+   * brought to the front (`keptFullScreen`).
    */
-  placeApp(exe: string, quadrant: Quadrant): Promise<WindowMove>;
+  placeApp(
+    exe: string,
+    quadrant: Quadrant,
+    keepFullScreen: boolean,
+  ): Promise<WindowMove | 'keptFullScreen'>;
   /**
    * The Fill button's step for the program window in focus, which keeps its
    * focus: full screen on the LG, it leaves full screen (a Discord stream

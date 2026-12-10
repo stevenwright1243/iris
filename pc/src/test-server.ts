@@ -291,8 +291,9 @@ interface Fake {
   programs: OpenProgramInfo[];
   // What starting a program does: opens a window, opens none, or is refused.
   startOpens: 'window' | 'nothing' | 'refused';
-  // How moving a window (placing an app) goes.
-  moveOutcome: WindowMove;
+  // How moving a window (placing an app) goes; `keptFullScreen` only when
+  // it was to be left full screen.
+  moveOutcome: WindowMove | 'keptFullScreen';
   // What the Fill button does.
   fillOutcome: Fill;
   // How many File Explorer windows are open.
@@ -797,9 +798,11 @@ const windows: WindowsPort = {
     }
     return true;
   },
-  placeApp: async (exe, quadrant) => {
+  placeApp: async (exe, quadrant, keepFullScreen) => {
     fake.input.push({ place: quadrant, exe });
-    return fake.moveOutcome;
+    return fake.moveOutcome === 'keptFullScreen' && !keepFullScreen
+      ? 'moved'
+      : fake.moveOutcome;
   },
   fillFocused: async () => {
     fake.input.push({ fill: true });

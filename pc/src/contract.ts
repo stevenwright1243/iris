@@ -769,10 +769,20 @@ export type Quadrant = (typeof QUADRANTS)[number];
 /**
  * A quadrant button: the quadrant's app brought forward to fill its quarter
  * of the LG, in front with keyboard focus (started first if it has no
- * window open). The phone app shows that quadrant itself.
+ * window open). The phone app shows that quadrant itself. One full screen
+ * on the LG is left so, answered with `quadrantFullScreen`.
  */
 export interface PictureQuadrantApp {
   type: 'quadrantApp';
+  quadrant: Quadrant;
+}
+
+/**
+ * The quadrant's app just asked for is full screen on the LG, and was only
+ * brought to the front: the phone app shows the whole LG.
+ */
+export interface PictureQuadrantFullScreen {
+  type: 'quadrantFullScreen';
   quadrant: Quadrant;
 }
 
@@ -1403,6 +1413,7 @@ export type PictureFromPc =
   | SenderStats
   | PictureLg
   | QuadrantChoices
+  | PictureQuadrantFullScreen
   | PictureFocusedWindow
   | PictureFocusedApp
   | PictureAppIcons

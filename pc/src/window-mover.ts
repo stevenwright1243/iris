@@ -553,11 +553,21 @@ export const windowMover = (
   // let it run on after the PC app.
   startProgram: (exe, args) =>
     startDetached(currentCopy(exe, foldersIn, fs.existsSync), args),
-  placeApp: async (exe, quadrant) => {
+  placeApp: async (exe, quadrant, keepFullScreen) => {
     const hwnd = appWindow(topLevelWindows(), exe);
-    return hwnd === undefined
-      ? 'noWindow'
-      : moveWindow(hwnd, lg(), quadrant, true, fullScreenDiscordStream);
+    if (hwnd === undefined) {
+      return 'noWindow';
+    }
+    const monitor = lg();
+    if (
+      keepFullScreen &&
+      monitor &&
+      fullScreenOn(hwnd, monitor) &&
+      !outOfReach(hwnd)
+    ) {
+      return (await focusWindow(hwnd)) ? 'keptFullScreen' : 'noFocus';
+    }
+    return moveWindow(hwnd, monitor, quadrant, true, fullScreenDiscordStream);
   },
   // Focus stays with it (the phone never takes it).
   fillFocused: async () => {
