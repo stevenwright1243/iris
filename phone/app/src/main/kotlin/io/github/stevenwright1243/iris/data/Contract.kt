@@ -48,7 +48,25 @@ data class FullState(
     val resources: Resources? = null,
     /** The user's own words for dictation to get right, as they write them. */
     val dictationWords: List<String> = emptyList(),
+    /** How dictations are written; formal from a PC app that doesn't say. */
+    val dictationStyle: DictationStyle = DictationStyle.Formal,
 ) : PcMessage
+
+/** How dictations are written. */
+@Serializable
+enum class DictationStyle {
+    /** Capitals and punctuation. */
+    @SerialName("formal")
+    Formal,
+
+    /** Capitals, less punctuation. */
+    @SerialName("casual")
+    Casual,
+
+    /** No capitals, and no punctuation but question marks. */
+    @SerialName("veryCasual")
+    VeryCasual,
+}
 
 /** Memory in use and in all, in MiB. */
 @Serializable
@@ -440,6 +458,13 @@ data class ShortcutCommand(
 @SerialName("setDictationWords")
 data class SetDictationWordsCommand(
     val words: List<String>,
+) : PcCommand
+
+/** Have dictations written in this style from now on, the phone's and the PC's. */
+@Serializable
+@SerialName("setDictationStyle")
+data class SetDictationStyleCommand(
+    val style: DictationStyle,
 ) : PcCommand
 
 /** Turn the PC app's watch on T3 Code's threads on or off. */

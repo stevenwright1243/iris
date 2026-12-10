@@ -16,7 +16,7 @@ The user's ask (2026-12-10): something like the Wispr Flow app inside Iris. Tap 
 
 **On the PC:** hold Ctrl+Win, speak, let go. Tapped twice, it's hands-free until Ctrl+Win again. Esc drops it. Alt+Shift+Z pastes the last one again. A small bar at the foot of the screen shows it listening: grey until the mic is open, then coloured. The tray's menu turns it off.
 
-**On both:** "um"s and stutters go; "new line" and "new paragraph" work when said on their own; "press enter" at the end presses it.
+**On both:** "um"s and stutters go; "new line" and "new paragraph" work when said on their own; "press enter" at the end presses it. And one style for both, picked in the phone's Settings (the user's ask, 2026-12-10, from Wispr Flow's): formal, casual (no commas, nor the last full stop) or very casual (no capitals, and no marks but question marks).
 
 ## How it's built
 

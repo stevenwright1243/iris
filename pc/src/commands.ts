@@ -3,7 +3,7 @@
 // handed to Iris core. Neither caller holds logic of its own about them.
 // There is deliberately no command for changing the allowed phone: only the
 // settings window can, through its own call (settings-window-calls.ts).
-import type { Command, ErrorMessage } from './contract';
+import { DICTATION_STYLES, type Command, type ErrorMessage } from './contract';
 import type { Answer, IrisCore } from './iris-core';
 
 /**
@@ -32,6 +32,7 @@ export const commandIn = (body: unknown): Command | undefined => {
     app,
     force,
     words,
+    style,
   } = body as Record<string, unknown>;
   // `value is string`: where this check passes, TypeScript treats the value
   // as text.
@@ -42,6 +43,10 @@ export const commandIn = (body: unknown): Command | undefined => {
     words.every(isText)
   ) {
     return { type, words };
+  }
+  if (type === 'setDictationStyle') {
+    const known = DICTATION_STYLES.find((each) => each === style);
+    return known && { type, style: known };
   }
   if (
     type === 'shortcut' &&
@@ -132,6 +137,8 @@ export const replyTo = async (
       return fromAnswer(core.shortcut(command.shortcutId, command.do));
     case 'setDictationWords':
       return fromAnswer(core.setDictationWords(command.words));
+    case 'setDictationStyle':
+      return fromAnswer(core.setDictationStyle(command.style));
     case 'setThreadWatch':
       return fromAnswer(core.setThreadWatch(command.on));
     case 'settleThread':

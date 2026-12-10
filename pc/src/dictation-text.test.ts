@@ -1,9 +1,15 @@
 // What the user dictated, tidied (dictation-text.ts): pure logic.
 import { describe, expect, it } from 'vitest';
+import type { DictationStyle } from './contract';
 import { tidyDictation, wordsWith } from './dictation-text';
 
+const FORMAL = { words: [], style: 'formal' } as const;
+
 const tidy = (heard: string, words: string[] = []) =>
-  tidyDictation(heard, words).text;
+  tidyDictation(heard, { words, style: 'formal' }).text;
+
+const inStyle = (style: DictationStyle, heard: string, words: string[] = []) =>
+  tidyDictation(heard, { words, style }).text;
 
 describe('a dictation', () => {
   it('loses its "um"s, and the next word starts the sentence', () => {
@@ -50,19 +56,19 @@ describe('a dictation', () => {
   });
 
   it('presses Enter when told to at the end, and only then', () => {
-    expect(tidyDictation('Run the tests. Press enter.', [])).toEqual({
+    expect(tidyDictation('Run the tests. Press enter.', FORMAL)).toEqual({
       text: 'Run the tests.',
       pressEnter: true,
     });
-    expect(tidyDictation('Sounds good, press enter', [])).toEqual({
+    expect(tidyDictation('Sounds good, press enter', FORMAL)).toEqual({
       text: 'Sounds good',
       pressEnter: true,
     });
-    expect(tidyDictation('Press enter.', [])).toEqual({
+    expect(tidyDictation('Press enter.', FORMAL)).toEqual({
       text: '',
       pressEnter: true,
     });
-    expect(tidyDictation('Then press enter to go on.', [])).toEqual({
+    expect(tidyDictation('Then press enter to go on.', FORMAL)).toEqual({
       text: 'Then press enter to go on.',
       pressEnter: false,
     });
@@ -82,10 +88,56 @@ describe('a dictation', () => {
   });
 
   it('of nothing heard is nothing', () => {
-    expect(tidyDictation('  ', ['Iris'])).toEqual({
+    expect(tidyDictation('  ', { words: ['Iris'], style: 'formal' })).toEqual({
       text: '',
       pressEnter: false,
     });
+  });
+});
+
+describe("a dictation in the user's style", () => {
+  // Wispr Flow's own example, from the user's screenshot.
+  const lunch =
+    'Hey, are you free for lunch tomorrow? Let’s do 12 if that works for you.';
+
+  it('is as heard when formal', () => {
+    expect(inStyle('formal', lunch)).toBe(lunch);
+  });
+
+  it('has less punctuation when casual', () => {
+    expect(inStyle('casual', lunch)).toBe(
+      'Hey are you free for lunch tomorrow? Let’s do 12 if that works for you',
+    );
+    expect(inStyle('casual', "I'm home. Call me, okay?")).toBe(
+      "I'm home. Call me okay?",
+    );
+    expect(inStyle('casual', 'One. New line. Two.')).toBe('One\nTwo');
+  });
+
+  it('has no capitals, and only question marks, when very casual', () => {
+    expect(inStyle('veryCasual', lunch)).toBe(
+      'hey are you free for lunch tomorrow? let’s do 12 if that works for you',
+    );
+    expect(inStyle('veryCasual', "I'm home. Ask Claude: it knows!")).toBe(
+      "i'm home ask claude it knows",
+    );
+    expect(inStyle('veryCasual', 'I asked snowball.', ['Snowball'])).toBe(
+      'i asked Snowball',
+    );
+  });
+
+  it('keeps the marks inside numbers, names and times', () => {
+    const said = 'It costs 1,000.50 at example.com by 5:30 p.m.';
+    expect(inStyle('casual', said)).toBe(said);
+    expect(inStyle('veryCasual', said)).toBe(
+      'it costs 1,000.50 at example.com by 5:30 pm',
+    );
+  });
+
+  it('still presses Enter when told to', () => {
+    expect(
+      tidyDictation('On my way. Press enter.', { words: [], style: 'casual' }),
+    ).toEqual({ text: 'On my way', pressEnter: true });
   });
 });
 

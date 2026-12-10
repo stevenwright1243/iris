@@ -79,6 +79,9 @@ dictation: what the user says on the phone, turned into text on the PC.
 - The user's own words, for dictation to get right, are the full state's
   `dictationWords` (left out while there are none), set by
   `set-dictation-words.json` on `/commands`.
+- The style it's written in is the full state's `dictationStyle`
+  (`casual`, `veryCasual`; left out while it's `formal`), set by
+  `set-dictation-style.json`.
 
 ## The picture: `/picture`
 

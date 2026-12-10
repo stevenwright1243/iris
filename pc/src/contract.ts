@@ -219,7 +219,17 @@ export interface FullState {
    * they write them; none while there are none.
    */
   dictationWords?: string[];
+  /** How dictations are written; left out while it's formal. */
+  dictationStyle?: DictationStyle;
 }
+
+/**
+ * How dictations are written: formal (capitals and punctuation), casual
+ * (capitals, less punctuation) or very casual (no capitals, and no
+ * punctuation but question marks).
+ */
+export const DICTATION_STYLES = ['formal', 'casual', 'veryCasual'] as const;
+export type DictationStyle = (typeof DICTATION_STYLES)[number];
 
 /**
  * The end of what the user is dictating, after its speech, from the phone
@@ -491,9 +501,19 @@ export interface SetDictationWordsCommand {
   words: string[];
 }
 
+/**
+ * Have dictations written in this style from now on, the phone's and the
+ * PC's (`POST /commands`). Answered with the new full state.
+ */
+export interface SetDictationStyleCommand {
+  type: 'setDictationStyle';
+  style: DictationStyle;
+}
+
 /** What the phone app can ask the PC app to do. */
 export type Command =
   | SetDictationWordsCommand
+  | SetDictationStyleCommand
   | ShortcutCommand
   | SetThreadWatchCommand
   | SettleThreadCommand

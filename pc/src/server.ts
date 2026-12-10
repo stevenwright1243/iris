@@ -602,11 +602,7 @@ export const startServer = ({
     } else if (request.url === '/dictate' && speech) {
       dictations.handleUpgrade(request, socket, head, (client) => {
         keepTrack(client, phone.id);
-        takeDictation(
-          client,
-          speech,
-          () => core.settings().dictationWords ?? [],
-        );
+        takeDictation(client, speech, core.howToWrite);
         closeUnlessPhone(client, phone.id);
       });
     } else {

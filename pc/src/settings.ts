@@ -14,10 +14,12 @@ import {
   type Saved,
 } from './app-data';
 import {
+  DICTATION_STYLES,
   notAList,
   QUADRANTS,
   SAVE_FAILED,
   SETTINGS_BUSY,
+  type DictationStyle,
   type ErrorMessage,
   type LgMode,
   type Quadrant,
@@ -189,6 +191,8 @@ export interface Settings {
   // The user's own words for dictation to get right, as they write them;
   // undefined before any.
   dictationWords?: string[];
+  // How dictations are written: formal, casual or very casual.
+  dictationStyle: DictationStyle;
   // Whether holding Ctrl+Win dictates on the PC itself; on unless turned
   // off (the tray's menu).
   pcDictation: boolean;
@@ -290,6 +294,7 @@ export const DEFAULTS: Settings = {
   allowedPhone: null,
   port: 4870,
   threadWatch: false,
+  dictationStyle: 'formal',
   pcDictation: true,
   // `.t3` in the user's own folder, where T3 Code's installer puts it.
   t3Folder: path.join(os.homedir(), '.t3'),
@@ -521,6 +526,9 @@ const known = (saved: Saved): Settings => ({
   dictationWords: readList(saved.dictationWords, (entry) =>
     isText(entry) ? entry : undefined,
   ),
+  dictationStyle:
+    DICTATION_STYLES.find((style) => style === saved.dictationStyle) ??
+    DEFAULTS.dictationStyle,
   // Off only if the file says exactly `false`.
   pcDictation: saved.pcDictation !== false,
 });
@@ -808,6 +816,11 @@ export const settingQbittorrentPaused =
 export const settingDictationWords =
   (words: string[]): Change =>
   (saved) => ({ saved: { ...saved, dictationWords: words } });
+
+/** The change that has dictations written in `style`. */
+export const settingDictationStyle =
+  (style: DictationStyle): Change =>
+  (saved) => ({ saved: { ...saved, dictationStyle: style } });
 
 /** The change that turns dictating on the PC on or off. */
 export const settingPcDictation =

@@ -5,7 +5,12 @@
 // begins to speak (it's ready in under half a second), ended once nothing
 // has been dictated for a while. No Electron in here, so it can be tested;
 // main.ts gives it the child.
-import { tidyDictation, wordsWith, type Dictated } from './dictation-text';
+import {
+  tidyDictation,
+  wordsWith,
+  type Dictated,
+  type HowToWrite,
+} from './dictation-text';
 
 /** Speech as the halves send it: 16-bit numbers, one channel, this many a second. */
 export const SAMPLE_RATE = 16_000;
@@ -166,14 +171,12 @@ export const createSpeechEngine = ({
 };
 
 /**
- * One dictation: what `speech` hears in `pcm`, tidied, with the user's `own`
- * words written right. Rejects as `hear` does.
+ * One dictation: what `speech` hears in `pcm`, tidied and written as `how`
+ * says. Rejects as `hear` does.
  */
 export const dictate = async (
   speech: SpeechEngine,
   pcm: Uint8Array,
-  own: readonly string[],
-): Promise<Dictated> => {
-  const words = wordsWith(own);
-  return tidyDictation(await speech.hear(pcm, words), words);
-};
+  how: HowToWrite,
+): Promise<Dictated> =>
+  tidyDictation(await speech.hear(pcm, wordsWith(how.words)), how);

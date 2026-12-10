@@ -79,6 +79,9 @@ written by its PC app.
     Code for and keeps in memory, never in this folder.
   - \`dictationWords\`: the words for dictation to get right (names,
     jargon), each as it should be written. Kept from the phone's Settings.
+  - \`dictationStyle\`: how dictations are written: \`formal\` (unless set),
+    \`casual\` (less punctuation) or \`veryCasual\` (no capitals or
+    punctuation). Picked in the phone's Settings.
   - \`pcDictation\`: \`false\` to turn off dictating on the PC by holding
     Ctrl+Win (the tray menu's switch). What's dictated is never kept here.
   - \`t3Folder\`: T3 Code's own folder (\`.t3\` in the user's folder unless

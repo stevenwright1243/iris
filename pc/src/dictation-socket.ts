@@ -4,6 +4,7 @@
 // to upload. Nothing of it is kept.
 import type { RawData, WebSocket } from 'ws';
 import type { DictationFromPc } from './contract';
+import type { HowToWrite } from './dictation-text';
 import { dictate, SAMPLE_RATE, type SpeechEngine } from './speech-engine';
 
 // The most speech one dictation may be: ten minutes (the phone app stops at
@@ -38,7 +39,7 @@ const isEnd = (text: string) => {
 export const takeDictation = (
   client: WebSocket,
   speech: SpeechEngine,
-  ownWords: () => readonly string[],
+  howToWrite: () => HowToWrite,
 ) => {
   speech.warm();
   const heard: Buffer[] = [];
@@ -56,7 +57,8 @@ export const takeDictation = (
       return;
     }
     try {
-      const dictated = await dictate(speech, Buffer.concat(heard), ownWords());
+      const pcm = Buffer.concat(heard);
+      const dictated = await dictate(speech, pcm, howToWrite());
       answer({ type: 'dictationText', ...dictated });
     } catch (error) {
       answer({

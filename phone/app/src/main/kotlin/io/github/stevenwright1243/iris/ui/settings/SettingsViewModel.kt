@@ -3,6 +3,7 @@ package io.github.stevenwright1243.iris.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.stevenwright1243.iris.data.CommandAnswer
+import io.github.stevenwright1243.iris.data.DictationStyle
 import io.github.stevenwright1243.iris.data.FolderListing
 import io.github.stevenwright1243.iris.data.PcAddressStore
 import io.github.stevenwright1243.iris.data.PcLink
@@ -11,6 +12,7 @@ import io.github.stevenwright1243.iris.data.ThreadNoticeStore
 import io.github.stevenwright1243.iris.data.WarningSettingStore
 import io.github.stevenwright1243.iris.data.addProjectFolder
 import io.github.stevenwright1243.iris.data.removeProjectFolder
+import io.github.stevenwright1243.iris.data.setDictationStyle
 import io.github.stevenwright1243.iris.data.setDictationWords
 import io.github.stevenwright1243.iris.data.setThreadWatch
 import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowser
@@ -106,6 +108,15 @@ class SettingsViewModel(
         link
             .map { (it as? PcLinkState.Connected)?.state?.dictationWords }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** How dictations are written; null while the PC app isn't connected. */
+    val dictationStyle: StateFlow<DictationStyle?> =
+        link
+            .map { (it as? PcLinkState.Connected)?.state?.dictationStyle }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** Has dictations written in [style]. */
+    fun setDictationStyle(style: DictationStyle) = change { pcLink.setDictationStyle(style) }
 
     /** Keeps the words for dictation to get right: one a line in [lines]. */
     fun setDictationWords(lines: String) =

@@ -23,6 +23,7 @@ import {
   UNKNOWN_PROJECT,
   UNKNOWN_SHORTCUT,
   type Candidates,
+  type DictationStyle,
   type ErrorMessage,
   type FullState,
   type Quadrant,
@@ -33,6 +34,7 @@ import {
   type ThreadWatchInfo,
 } from './contract';
 import { createAiStack } from './ai-stack';
+import type { HowToWrite } from './dictation-text';
 import { runningApps } from './heavy-apps';
 import { createProcessList } from './process-list';
 import type { StopAiTimings } from './stop-ai';
@@ -59,6 +61,7 @@ import {
   saveOneChange,
   hermitPurplePicks,
   settingAllowedPhone,
+  settingDictationStyle,
   settingDictationWords,
   settingPcDictation,
   settingPick,
@@ -220,6 +223,10 @@ export interface IrisCore {
    * ones before (blanks and repeats dropped); or answers why not.
    */
   setDictationWords(words: readonly string[]): Answer;
+  /** Has dictations written in this style from now on, saving it. */
+  setDictationStyle(style: DictationStyle): Answer;
+  /** How the user wants dictations written: their words, and their style. */
+  howToWrite(): HowToWrite;
   /** Turns dictating on the PC itself (holding Ctrl+Win) on or off, saving it. */
   setPcDictation(on: boolean): Answer;
   /** The torrents qBittorrent's menu's Pause stopped, with when. */
@@ -559,6 +566,9 @@ export const createIrisCore = (
       // `?.length`: only when there's a list with something in it.
       ...(settings.dictationWords?.length && {
         dictationWords: settings.dictationWords,
+      }),
+      ...(settings.dictationStyle !== 'formal' && {
+        dictationStyle: settings.dictationStyle,
       }),
     };
   };
@@ -958,6 +968,11 @@ export const createIrisCore = (
       // A `Set` holds each once, in the order first put in.
       return save(settingDictationWords([...new Set(whole)]));
     },
+    setDictationStyle: (style) => save(settingDictationStyle(style)),
+    howToWrite: () => ({
+      words: settings.dictationWords ?? [],
+      style: settings.dictationStyle,
+    }),
     setPcDictation: (on) => save(settingPcDictation(on)),
     qbittorrentPaused: () => settings.qbittorrentPaused ?? [],
     setQbittorrentPaused: (paused) => save(settingQbittorrentPaused(paused)),

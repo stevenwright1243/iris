@@ -24,6 +24,7 @@ const WRITTEN_DEFAULTS = {
   allowedPhone: DEFAULTS.allowedPhone,
   port: DEFAULTS.port,
   threadWatch: false,
+  dictationStyle: 'formal',
   pcDictation: true,
 };
 

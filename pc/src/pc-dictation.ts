@@ -19,7 +19,7 @@ import {
   type FromDictationPage,
   type ToDictationPage,
 } from './dictation-bridge';
-import type { Dictated } from './dictation-text';
+import type { Dictated, HowToWrite } from './dictation-text';
 import { pressesForShortcut, pressesOfCode } from './keys';
 import { createPushToTalk } from './push-to-talk';
 import { dictate, SAMPLE_RATE, type SpeechEngine } from './speech-engine';
@@ -80,15 +80,15 @@ export interface PcDictation {
 interface PcDictationOptions {
   speech: SpeechEngine;
   windows: WindowsPort;
-  /** The user's own words, to get right. */
-  ownWords: () => readonly string[];
+  /** How the user wants dictations written now. */
+  howToWrite: () => HowToWrite;
 }
 
 /** Makes it, off. Call once, after the app is ready. */
 export const createPcDictation = ({
   speech,
   windows,
-  ownWords,
+  howToWrite,
 }: PcDictationOptions): PcDictation => {
   // --- The bar ---------------------------------------------------------------
 
@@ -323,7 +323,7 @@ export const createPcDictation = ({
       return;
     }
     try {
-      const dictated = await dictate(speech, pcm, ownWords());
+      const dictated = await dictate(speech, pcm, howToWrite());
       if (!dictated.text && !dictated.pressEnter) {
         showIfFree({ look: 'says', text: 'No words heard.' });
         return;

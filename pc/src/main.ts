@@ -142,7 +142,6 @@ app.whenReady().then(() => {
   // Dictation: the phone's (through the server) and the PC's own share the
   // speech engine.
   const speech = realSpeechEngine();
-  const ownWords = () => core.settings().dictationWords ?? [];
   const server = startServer({
     speech,
     core,
@@ -181,7 +180,11 @@ app.whenReady().then(() => {
 
   // The PC's own: not in a run on another data folder (an agent's, a
   // trial's), where the keys would be the user's everyday Iris's too.
-  const dictation = createPcDictation({ speech, windows, ownWords });
+  const dictation = createPcDictation({
+    speech,
+    windows,
+    howToWrite: core.howToWrite,
+  });
   const mayDictate = process.env.IRIS_DATA_DIR === undefined;
   dictation.turn(mayDictate && core.settings().pcDictation);
 

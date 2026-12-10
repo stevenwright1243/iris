@@ -5,6 +5,14 @@
 // model: the research (.scratch/dictation/spec.md) found the small ones that
 // run fast enough on the CPU drop or invent words.
 
+import type { DictationStyle } from './contract';
+
+/** How the user wants dictations written: their own words, as they write them, and their style. */
+export interface HowToWrite {
+  words: readonly string[];
+  style: DictationStyle;
+}
+
 /** A dictation, ready to go in: its text, and whether Enter follows it. */
 export interface Dictated {
   text: string;
@@ -104,10 +112,35 @@ const withWords = (text: string, words: readonly string[]) =>
       text,
     );
 
-/** What the engine `heard`, made ready to go in, with `words` written right. */
+// A mark that ends a word rather than sitting inside one: the comma of
+// "Hey, are", not of "1,000", nor the stop of "3.5" or "github.com".
+const AFTER_WORD = String.raw`(?=\s|$)`;
+const PAUSES = new RegExp(`[,;]${AFTER_WORD}`, 'g');
+const MARKS = new RegExp(`[.,;:!]+${AFTER_WORD}`, 'g');
+// The full stop that ends a line (`m`: each line's `$`), but not an
+// ellipsis's, nor that of "p.m.".
+const LAST_STOP = /(?<!\.)(?<!\b\p{L}\.\p{L})\.(?=[ \t]*$)/gmu;
+// "p.m.", which without its last stop would be "p.m".
+const INITIALS = new RegExp(`\\b(\\p{L})\\.(\\p{L})\\.${AFTER_WORD}`, 'gu');
+
+// Text in the user's style (Wispr Flow's three): formal as the engine
+// wrote it; casual without its commas and last full stop; very casual with
+// no capitals, and no marks but question marks.
+const styled = (text: string, style: DictationStyle) => {
+  switch (style) {
+    case 'formal':
+      return text;
+    case 'casual':
+      return text.replace(PAUSES, '').replace(LAST_STOP, '');
+    case 'veryCasual':
+      return text.replace(INITIALS, '$1$2').replace(MARKS, '').toLowerCase();
+  }
+};
+
+/** What the engine `heard`, made ready to go in, written as `how` says. */
 export const tidyDictation = (
   heard: string,
-  words: readonly string[],
+  { words, style }: HowToWrite,
 ): Dictated => {
   const spoken = withoutFillers(heard.trim()).replace(STUTTER, '$1').trim();
   const pressEnter = PRESS_ENTER.test(spoken);
@@ -127,5 +160,8 @@ export const tidyDictation = (
     // No space before a mark, nor a comma (an "um"'s) before a full stop.
     .replace(/ +([,.?!])/g, '$1')
     .replace(/,+([.?!])/g, '$1');
-  return { text: withWords(text, words).trim(), pressEnter };
+  // Very casual, only the words the user asked for themselves keep their
+  // capitals.
+  const right = style === 'veryCasual' ? words : wordsWith(words);
+  return { text: withWords(styled(text, style), right).trim(), pressEnter };
 };

@@ -107,7 +107,9 @@ describe('the speech engine', () => {
       },
       close: () => {},
     };
-    expect(await dictate(engine, PCM, ['Snowball'])).toEqual({
+    expect(
+      await dictate(engine, PCM, { words: ['Snowball'], style: 'formal' }),
+    ).toEqual({
       text: 'Ask Snowball about Tailscale.',
       pressEnter: false,
     });

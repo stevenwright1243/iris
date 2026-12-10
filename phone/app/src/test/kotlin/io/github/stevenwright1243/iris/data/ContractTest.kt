@@ -437,6 +437,7 @@ class ContractTest {
         // Each example, and the command that should be written the same.
         val commands =
             mapOf(
+                "set-dictation-style.json" to SetDictationStyleCommand(DictationStyle.VeryCasual),
                 "set-dictation-words.json" to SetDictationWordsCommand(listOf("Snowball", "Hyte")),
                 "scan.json" to ScanCommand,
                 "list-folder.json" to ListFolderCommand("C:\\Iris-test\\projects"),

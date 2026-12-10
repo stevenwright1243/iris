@@ -105,6 +105,20 @@ describe('the words for dictation', () => {
     expect(await state()).not.toHaveProperty('dictationWords');
   });
 
+  it('come with a style, which dictations are written in', async () => {
+    const { body } = await send(example('set-dictation-style.json'));
+    expect((body as FullState).dictationStyle).toBe('veryCasual');
+    fake.speechHeard = 'Hey, are you free?';
+    const { socket, next } = await dictating();
+    socket.send(SECOND);
+    socket.send(end);
+    expect(await next()).toMatchObject({ text: 'hey are you free?' });
+    const formal = await send({ type: 'setDictationStyle', style: 'formal' });
+    expect(formal.body).not.toHaveProperty('dictationStyle');
+    const odd = await send({ type: 'setDictationStyle', style: 'posh' });
+    expect(odd.status).toBe(400);
+  });
+
   it('must be words', async () => {
     const { status } = await send({ type: 'setDictationWords', words: [1] });
     expect(status).toBe(400);

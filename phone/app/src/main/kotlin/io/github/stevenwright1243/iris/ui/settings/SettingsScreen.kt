@@ -10,12 +10,15 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -24,10 +27,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +58,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.data.DictationStyle
 import io.github.stevenwright1243.iris.irisApp
 import io.github.stevenwright1243.iris.picture.CoverWatchService
 import io.github.stevenwright1243.iris.picture.ScreenWindows
@@ -128,6 +135,7 @@ fun SettingsScreen(
     val dictation = irisApp().dictationSetting
     val dictationOn by dictation.on.collectAsStateWithLifecycle(initialValue = false)
     val dictationWords by viewModel.dictationWords.collectAsStateWithLifecycle()
+    val dictationStyle by viewModel.dictationStyle.collectAsStateWithLifecycle()
     val micRefusedText = stringResource(R.string.dictation_mic_refused)
     val askForMic =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -196,6 +204,8 @@ fun SettingsScreen(
         onDictationChange = onDictationChange,
         dictationWords = dictationWords,
         onDictationWords = viewModel::setDictationWords,
+        dictationStyle = dictationStyle,
+        onDictationStyle = viewModel::setDictationStyle,
     )
 }
 
@@ -254,6 +264,8 @@ internal fun SettingsScreen(
     onDictationChange: (Boolean) -> Unit = {},
     dictationWords: List<String>? = null,
     onDictationWords: (String) -> Unit = {},
+    dictationStyle: DictationStyle? = null,
+    onDictationStyle: (DictationStyle) -> Unit = {},
 ) {
     // What's typed; it starts as the saved address once that's been read.
     // `rememberSaveable` keeps it through a rotation.
@@ -301,6 +313,8 @@ internal fun SettingsScreen(
                 onOpenService = onOpenCoverWatch,
                 dictationWords,
                 onDictationWords,
+                dictationStyle,
+                onDictationStyle,
             )
             SplitScreen(coverWatchOn, onOpenCoverWatch)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -376,8 +390,8 @@ private fun Threads(
 
 // Dictation: the switch for its floating button; the way to Iris's
 // accessibility service while that's off, as the button is the service's;
-// and the words to get right, one a line, kept on the PC (null: it isn't
-// connected).
+// and, kept on the PC (null: it isn't connected), the style dictations are
+// written in and the words to get right, one a line.
 @Composable
 private fun Dictation(
     on: Boolean,
@@ -386,6 +400,8 @@ private fun Dictation(
     onOpenService: () -> Unit,
     words: List<String>?,
     onWords: (String) -> Unit,
+    style: DictationStyle?,
+    onStyle: (DictationStyle) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingHeading(stringResource(R.string.dictation_heading))
@@ -399,10 +415,11 @@ private fun Dictation(
             )
             OutlinedButton(onClick = onOpenService) { Text(stringResource(R.string.cover_watch_open)) }
         }
-        if (words == null) {
+        if (words == null || style == null) {
             Text(stringResource(R.string.dictation_words_offline), style = MaterialTheme.typography.bodyMedium)
             return@Column
         }
+        Styles(style, onStyle)
         val saved = words.joinToString("\n")
         // Starts again as what's saved whenever that changes.
         var typed by rememberSaveable(saved) { mutableStateOf(saved) }
@@ -415,6 +432,86 @@ private fun Dictation(
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedButton(onClick = { onWords(typed) }, enabled = typed != saved) { Text(stringResource(R.string.save)) }
+    }
+}
+
+// The styles a dictation can be written in, each a card with what it means
+// and how a message comes out in it; a tap picks one.
+@Composable
+private fun Styles(
+    picked: DictationStyle,
+    onPick: (DictationStyle) -> Unit,
+) {
+    Text(stringResource(R.string.dictation_style), style = MaterialTheme.typography.bodyLarge)
+    // `selectableGroup`: a screen reader reads them as one choice of three.
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (style in DictationStyle.entries) {
+            StyleCard(style, style == picked) { onPick(style) }
+        }
+    }
+}
+
+@Composable
+private fun StyleCard(
+    style: DictationStyle,
+    picked: Boolean,
+    onPick: () -> Unit,
+) {
+    // Its name, what it means, and the example (`val (a, b, c)`: the
+    // triple's three into a variable each).
+    val (name, means, example) =
+        when (style) {
+            DictationStyle.Formal -> {
+                Triple(R.string.style_formal, R.string.style_formal_means, R.string.style_formal_example)
+            }
+
+            DictationStyle.Casual -> {
+                Triple(R.string.style_casual, R.string.style_casual_means, R.string.style_casual_example)
+            }
+
+            DictationStyle.VeryCasual -> {
+                Triple(
+                    R.string.style_very_casual,
+                    R.string.style_very_casual_means,
+                    R.string.style_very_casual_example,
+                )
+            }
+        }
+    val colors = MaterialTheme.colorScheme
+    OutlinedCard(
+        border = BorderStroke(if (picked) 2.dp else 1.dp, if (picked) colors.primary else colors.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier
+                .selectable(selected = picked, role = Role.RadioButton, onClick = onPick)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(name), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(means),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+                // `onClick = null`: the whole card handles the tap.
+                RadioButton(selected = picked, onClick = null)
+            }
+            Surface(
+                color = colors.surfaceContainerHigh,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    stringResource(example),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        }
     }
 }
 
