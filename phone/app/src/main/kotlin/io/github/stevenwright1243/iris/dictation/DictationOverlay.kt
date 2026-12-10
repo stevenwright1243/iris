@@ -14,13 +14,20 @@ import androidx.core.content.ContextCompat
 import io.github.stevenwright1243.iris.IrisApp
 import io.github.stevenwright1243.iris.data.BubblePlace
 import io.github.stevenwright1243.iris.data.PhoneLog
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.io.IOException
 
 // The gap between the button and the edge of the screen, in dp.
 private const val MARGIN_DP = 8
+
+// The keyboard has come to rest once it's been seen in one place this long:
+// its slide is seen about every 0.3 s.
+private const val SETTLE_MS = 600L
 
 /**
  * The dictation button floating over other apps, in Iris's accessibility
@@ -62,6 +69,12 @@ class DictationOverlay(
     private var on = false
     private var place = BubblePlace()
 
+    // Where the keyboard is going to be, however it's sliding.
+    private val keyboard = KeyboardSpot()
+
+    // Waiting for the keyboard to come to rest.
+    private var settling: Job? = null
+
     // The keyboard's top on the screen, in pixels, while one is up; and
     // where it last was, for a dictation that outlives it.
     private var keyboardTop: Int? = null
@@ -101,12 +114,36 @@ class DictationOverlay(
 
     /** The keyboard's top is here on the screen, in pixels; null: none is up. */
     fun keyboardAt(top: Int?) {
-        if (top != keyboardTop) PhoneLog.say("dictation", "keyboard at $top, field ${field()?.inputType}")
         if (top == null) away = false
-        if (top != null) lastTop = top
-        keyboardTop = top
+        val bounds = screenBounds()
+        val news = keyboard.looked(top, bounds.height(), screenName(), field()?.packageName)
+        if (news) {
+            PhoneLog.say("dictation", "keyboard at $top, button over ${keyboard.top}, field ${field()?.inputType}")
+            settling?.cancel()
+            if (top != null) {
+                settling =
+                    scope.launch {
+                        delay(SETTLE_MS)
+                        // Another look first: anything new starts this again.
+                        lookNow()
+                        ensureActive()
+                        keyboard.settled(screenName(), field()?.packageName)
+                        shownOver()
+                    }
+            }
+        }
+        shownOver()
+    }
+
+    // The button over where the keyboard is, or is going to be.
+    private fun shownOver() {
+        keyboardTop = keyboard.top
+        keyboardTop?.let { lastTop = it }
         refresh()
     }
+
+    // The screen as it's held now: the keyboard's place differs sideways.
+    private fun screenName() = screenBounds().let { "${it.width()}x${it.height()}" }
 
     /** The user has moved to another field. */
     fun fieldChanged() = refresh()
