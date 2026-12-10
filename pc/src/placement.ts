@@ -85,21 +85,21 @@ export const whollyIn = (frame: PixelRect, area: PixelRect) =>
 
 /**
  * Whether a window is full screen (F11 in a browser or Discord, a game's
- * full screen): covering its monitor exactly, not maximized, with no frame
- * (title bar or resizing border). Such a program holds its window there
- * itself, so Windows' moves don't stick, and only the program can leave
- * full screen (seen with Discord in Hermit Purple, 2026-11-18). `monitor`
- * is the monitor the window is on (null for none).
+ * full screen): covering its monitor exactly, with no frame (title bar or
+ * resizing border). Such a program holds its window there itself, so
+ * Windows' moves don't stick, and only the program can leave full screen
+ * (seen with Discord in Hermit Purple, 2026-11-18). Whether Windows calls
+ * it maximized says nothing: Discord full-screened while maximized still
+ * is (seen 2026-12-09), and a maximized window that isn't full screen has
+ * its frame. `monitor` is the monitor the window is on (null for none).
  */
 export const isFullScreen = (window: {
   rect: PixelRect;
   monitor: PixelRect | null;
-  maximized: boolean;
   framed: boolean;
 }) =>
   window.monitor !== null &&
   sameRect(window.rect, window.monitor) &&
-  !window.maximized &&
   !window.framed;
 
 /**

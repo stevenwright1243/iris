@@ -803,7 +803,8 @@ export interface PictureFocusedWindow {
 /**
  * The Fill button, for the program window in focus, a step a tap: maximized
  * on the LG; then, once it is, full screen by its full-screen key (F11, or
- * F in Chrome and VLC); then, once it's full screen, out of it again.
+ * F in Chrome and VLC); then, once it's full screen, out of it again. A
+ * stream being watched in Discord goes full screen at the first tap.
  */
 export interface PictureFill {
   type: 'fill';

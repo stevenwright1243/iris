@@ -15,6 +15,7 @@ import {
   appWindow,
   currentCopy,
   frontOnLg,
+  nameOf,
   openPrograms,
   programWindowInFront,
   windowOfProgramNamed,
@@ -59,6 +60,11 @@ import {
 import type { Fill, PixelRect, WindowMove, WindowsPort } from './windows-port';
 
 type Monitor = ReturnType<typeof monitors>[number];
+
+// Presses the Full Screen button of the stream being watched in Discord's
+// window `hwnd`, or its Exit Full Screen (`on` false); answers whether
+// there was one.
+type FullScreenDiscordStream = (hwnd: number, on: boolean) => Promise<boolean>;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -108,9 +114,15 @@ const windowIsFullScreen = (hwnd: number) => {
   return isFullScreen({
     rect,
     monitor: monitorAt(x, y) ?? null,
-    maximized: isMaximized(hwnd),
     framed: hasFrame(hwnd),
   });
+};
+
+// Whether a window is Discord's.
+const isDiscord = (hwnd: number) => {
+  const exe = topLevelWindows().find((each) => each.hwnd === hwnd)?.exe;
+  // `!= null`: neither null (Windows won't say) nor undefined (no window).
+  return exe != null && nameOf(exe).toLowerCase() === 'discord';
 };
 
 // Brings the window to the front with focus; answers whether it got there
@@ -132,8 +144,20 @@ const focusWindow = async (hwnd: number) => {
 // most programs; it must be in front for the key to reach it. Up to 1.5 s
 // for it to leave. If it doesn't, and its `program` (by name) has F as its
 // full-screen key (VLC), F, for 1.5 s more; otherwise no more keys are
-// sent, since F11 may mean something else to it.
-const leaveFullScreen = async (hwnd: number, program?: string) => {
+// sent, since F11 may mean something else to it. A stream in Discord leaves
+// by its own button first: F11 would leave the stream filling the window.
+const leaveFullScreen = async (
+  hwnd: number,
+  fullScreenDiscordStream: FullScreenDiscordStream,
+  program?: string,
+) => {
+  if (
+    isDiscord(hwnd) &&
+    (await fullScreenDiscordStream(hwnd, false)) &&
+    (await waitFor(() => !windowIsFullScreen(hwnd), 1500))
+  ) {
+    return true;
+  }
   pressVirtualKey(0x7a, 1);
   if (await waitFor(() => !windowIsFullScreen(hwnd), 1500)) {
     return true;
@@ -206,6 +230,7 @@ const moveWindow = async (
   lg: Monitor | undefined,
   to: Quadrant | 'whole',
   focus: boolean,
+  fullScreenDiscordStream: FullScreenDiscordStream,
 ): Promise<WindowMove> => {
   if (!lg) {
     return 'noLg';
@@ -222,7 +247,7 @@ const moveWindow = async (
     if (!(await focusWindow(hwnd))) {
       return windowExists(hwnd) ? 'noFocus' : 'noWindow';
     }
-    if (!(await leaveFullScreen(hwnd))) {
+    if (!(await leaveFullScreen(hwnd, fullScreenDiscordStream))) {
       return 'fullScreen';
     }
   }
@@ -245,15 +270,40 @@ const moveWindow = async (
 const fill = async (
   program: { hwnd: number; name: string; maximizable: boolean },
   lg: Monitor | undefined,
+  fullScreenDiscordStream: FullScreenDiscordStream,
 ): Promise<Fill> => {
   const { hwnd, name } = program;
+  // A program may show full screen in another window of its own (a video
+  // player's), which then has focus.
+  const fullScreenNow = () => {
+    const front = foregroundRoot();
+    return (
+      lg !== undefined &&
+      (fullScreenOn(hwnd, lg) ||
+        (front !== 0 && front !== hwnd && fullScreenOn(front, lg)))
+    );
+  };
   if (lg && fullScreenOn(hwnd, lg)) {
     if (outOfReach(hwnd)) {
       return 'admin';
     }
-    return (await leaveFullScreen(hwnd, name))
+    return (await leaveFullScreen(hwnd, fullScreenDiscordStream, name))
       ? 'leftFullScreen'
       : 'fullScreen';
+  }
+  // Someone's stream being watched in Discord goes full screen straight
+  // away, maximized or not (the user's ask, 2026-12-09): F11 would only
+  // full-screen Discord's window round it.
+  if (
+    lg &&
+    isDiscord(hwnd) &&
+    onLg(hwnd, lg) &&
+    !outOfReach(hwnd) &&
+    (await fullScreenDiscordStream(hwnd, true))
+  ) {
+    return (await waitFor(fullScreenNow, 1500))
+      ? 'enteredFullScreen'
+      : 'noFullScreen';
   }
   if (!program.maximizable) {
     return 'noWindow';
@@ -263,20 +313,17 @@ const fill = async (
       return 'admin';
     }
     pressVirtualKey(fullScreenKeyOf(name), 1);
-    // A program may show full screen in another window of its own (a
-    // video player's), which then has focus.
-    const fullScreenNow = () => {
-      const front = foregroundRoot();
-      return (
-        fullScreenOn(hwnd, lg) ||
-        (front !== 0 && front !== hwnd && fullScreenOn(front, lg))
-      );
-    };
     return (await waitFor(fullScreenNow, 1500))
       ? 'enteredFullScreen'
       : 'noFullScreen';
   }
-  const moved = await moveWindow(hwnd, lg, 'whole', false);
+  const moved = await moveWindow(
+    hwnd,
+    lg,
+    'whole',
+    false,
+    fullScreenDiscordStream,
+  );
   return moved === 'moved' ? 'maximized' : moved;
 };
 
@@ -381,9 +428,14 @@ const installedChrome = () =>
 // The windows the LG's Show desktop last minimized, front first.
 let minimizedForDesktop: number[] = [];
 
-/** The Windows port's part for the LG's apps; `lg` finds the LG now. */
+/**
+ * The Windows port's part for the LG's apps; `lg` finds the LG now, and
+ * `fullScreenDiscordStream` presses a Discord stream's Full Screen button
+ * (or Exit Full Screen).
+ */
 export const windowMover = (
   lg: () => Monitor | undefined,
+  fullScreenDiscordStream: FullScreenDiscordStream,
 ): Pick<
   WindowsPort,
   | 'openPrograms'
@@ -505,7 +557,7 @@ export const windowMover = (
     const hwnd = appWindow(topLevelWindows(), exe);
     return hwnd === undefined
       ? 'noWindow'
-      : moveWindow(hwnd, lg(), quadrant, true);
+      : moveWindow(hwnd, lg(), quadrant, true, fullScreenDiscordStream);
   },
   // Focus stays with it (the phone never takes it).
   fillFocused: async () => {
@@ -513,6 +565,9 @@ export const windowMover = (
     if (!program) {
       return { outcome: 'noWindow' };
     }
-    return { outcome: await fill(program, lg()), name: program.name };
+    return {
+      outcome: await fill(program, lg(), fullScreenDiscordStream),
+      name: program.name,
+    };
   },
 });

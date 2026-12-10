@@ -528,12 +528,13 @@ export interface WindowsPort {
   placeApp(exe: string, quadrant: Quadrant): Promise<WindowMove>;
   /**
    * The Fill button's step for the program window in focus, which keeps its
-   * focus: full screen on the LG, it leaves full screen (F11, then F in
-   * Chrome and VLC if F11 didn't do it); maximized on the LG, its
-   * full-screen key (keys.ts' `fullScreenKeyOf`) is pressed; otherwise it's
-   * maximized on the LG (moved onto it first, and out of full screen
-   * elsewhere). `noWindow` when no program window has focus. With the
-   * program's name, when found.
+   * focus: full screen on the LG, it leaves full screen (a Discord stream
+   * by its own button; else F11, then F in Chrome and VLC if F11 didn't do
+   * it); Discord on the LG with someone's stream being watched, the stream
+   * goes full screen; maximized on the LG, its full-screen key (keys.ts'
+   * `fullScreenKeyOf`) is pressed; otherwise it's maximized on the LG
+   * (moved onto it first, and out of full screen elsewhere). `noWindow`
+   * when no program window has focus. With the program's name, when found.
    */
   fillFocused(): Promise<{ outcome: Fill; name?: string }>;
 }
@@ -541,9 +542,10 @@ export interface WindowsPort {
 /**
  * What the Fill button did:
  * - maximized: maximized on the LG;
- * - enteredFullScreen: it was maximized on the LG, and is full screen now;
- * - noFullScreen: it was maximized on the LG, but its full-screen key
- *   didn't make it full screen;
+ * - enteredFullScreen: it was maximized on the LG (or Discord showing a
+ *   stream there), and is full screen now;
+ * - noFullScreen: the same, but its full-screen key (or the stream's
+ *   button) didn't make it full screen;
  * - leftFullScreen: it was full screen on the LG, and isn't now;
  * - or why it couldn't be maximized (a `WindowMove` but `moved`):
  *   `fullScreen` here also says it stayed full screen on the LG.

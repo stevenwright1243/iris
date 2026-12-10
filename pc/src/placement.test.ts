@@ -75,41 +75,28 @@ describe('isFullScreen', () => {
   const LG = { x: 0, y: 0, width: 5120, height: 2160 };
 
   it('is true for a frameless window covering its monitor exactly (Discord after F11)', () => {
-    expect(
-      isFullScreen({ rect: LG, monitor: LG, maximized: false, framed: false }),
-    ).toBe(true);
+    expect(isFullScreen({ rect: LG, monitor: LG, framed: false })).toBe(true);
   });
 
-  it('is false for a maximized window, which can be restored and moved', () => {
-    expect(
-      isFullScreen({ rect: LG, monitor: LG, maximized: true, framed: false }),
-    ).toBe(false);
+  it('is false for a maximized window, which hangs past its monitor (Discord, 2026-12-09)', () => {
+    const maximized = { x: -11, y: -11, width: 5142, height: 2182 };
+    expect(isFullScreen({ rect: maximized, monitor: LG, framed: true })).toBe(
+      false,
+    );
   });
 
   it('is false for a window with a frame sized to its monitor', () => {
-    expect(
-      isFullScreen({ rect: LG, monitor: LG, maximized: false, framed: true }),
-    ).toBe(false);
+    expect(isFullScreen({ rect: LG, monitor: LG, framed: true })).toBe(false);
   });
 
   it('is false for a frameless window smaller than its monitor, or off any', () => {
     const quadrant = { x: 2560, y: 0, width: 2560, height: 1080 };
-    expect(
-      isFullScreen({
-        rect: quadrant,
-        monitor: LG,
-        maximized: false,
-        framed: false,
-      }),
-    ).toBe(false);
-    expect(
-      isFullScreen({
-        rect: LG,
-        monitor: null,
-        maximized: false,
-        framed: false,
-      }),
-    ).toBe(false);
+    expect(isFullScreen({ rect: quadrant, monitor: LG, framed: false })).toBe(
+      false,
+    );
+    expect(isFullScreen({ rect: LG, monitor: null, framed: false })).toBe(
+      false,
+    );
   });
 });
 

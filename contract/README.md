@@ -177,11 +177,13 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     started first if it has no window open (up to 20 s for one), and taken
     out of full screen by F11. A quadrant with no app does nothing.
   - `picture-fill.json`: the zoom pad's Fill button, for the program window
-    in focus, which keeps focus, a step a tap: maximized on the LG (moved
-    onto it first, out of full screen elsewhere); once it is, its
-    full-screen key (F11, or F in Chrome and VLC: their video players'
-    key), with a notice if it didn't go full screen; and once it's full
-    screen on the LG, out of it (F11, then F in Chrome and VLC).
+    in focus, which keeps focus, a step a tap: Discord on the LG with
+    someone's stream being watched, that stream full screen; any other,
+    maximized on the LG (moved onto it first, out of full screen
+    elsewhere); once it is, its full-screen key (F11, or F in Chrome and
+    VLC: their video players' key), with a notice if it didn't go full
+    screen; and once it's full screen on the LG, out of it (a Discord
+    stream by its own button; else F11, then F in Chrome and VLC).
   - `{"type":"askFocusedWindow"}`: the zoom pad's middle button, in its
     turn: answered with `picture-focused-window.json`, the middle of the
     window in focus as fractions of the LG (null when none, or it isn't on

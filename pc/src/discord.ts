@@ -25,6 +25,13 @@
 // status shows as a text right after "Manage profile and status" ("Idle",
 // "Online"). What the panel says while streaming wasn't seen (going live
 // wasn't tried).
+//
+// Seen while watching someone's stream (2026-12-09): the call's tiles are
+// buttons, "Call tile, stream, <username>" and "Call tile, <username>", and
+// the call's "Full Screen" button is there even while Discord's controls
+// are faded out. It shows the whole call as it's laid out, full screen;
+// there it's named "Exit Full Screen". F11 (Discord's own) takes only the
+// window out of that, leaving the stream filling it.
 
 import type { DiscordAction, DiscordInfo } from './contract';
 
@@ -35,7 +42,7 @@ import type { DiscordAction, DiscordInfo } from './contract';
 // without Discord's window, or `missing <name>` for the first button it
 // couldn't find.
 const CLASS = [
-  'using System; using System.Diagnostics; using System.Threading; using System.Windows.Automation;',
+  'using System; using System.Collections.Generic; using System.Diagnostics; using System.Threading; using System.Windows.Automation;',
   'namespace IrisDiscord { public static class Discord {',
   'static AutomationElement Window() { foreach (var p in Process.GetProcessesByName("Discord")) { if (p.MainWindowHandle != IntPtr.Zero) return AutomationElement.FromHandle(p.MainWindowHandle); } return null; }',
   'static AutomationElement Find(AutomationElement root, ControlType type, Func<string, bool> named) {',
@@ -89,7 +96,31 @@ const CLASS = [
   'var share = Find(w, ControlType.Button, n => n.IndexOf("Share Your Screen", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("Share Screen", StringComparison.OrdinalIgnoreCase) >= 0); if (share == null) return "notInVoice"; Press(share);',
   'var apps = Wait(w, null, n => n.StartsWith("Applications")); if (apps != null) Press(apps);',
   'var tile = Wait(w, null, n => n.IndexOf(marker, StringComparison.OrdinalIgnoreCase) >= 0 && !n.EndsWith(" - Discord")); if (tile == null || !Press(tile)) return "missing " + marker;',
-  'var go = Wait(w, ControlType.Button, n => n == "Go Live"); if (go == null) return "missing Go Live"; Press(go); return "ok"; } } }',
+  'var go = Wait(w, ControlType.Button, n => n == "Go Live"); if (go == null) return "missing Go Live"; Press(go); return "ok"; }',
+  // Full-screens the stream being watched in the window `hwnd`: `noStream`
+  // without one. Streams the user hasn't started watching have a "Watch
+  // Stream" inside their tile, and their own has their own name (a text
+  // beside "Manage profile and status"); neither counts.
+  'static double Area(AutomationElement e) { var r = e.Cached.BoundingRectangle; return r.IsEmpty ? 0 : r.Width * r.Height; }',
+  'public static string FullScreenStream(long hwnd) { AutomationElementCollection all;',
+  'var cache = new CacheRequest(); cache.Add(AutomationElement.NameProperty); cache.Add(AutomationElement.ControlTypeProperty); cache.Add(AutomationElement.BoundingRectangleProperty);',
+  'AutomationElement w; try { w = AutomationElement.FromHandle(new IntPtr(hwnd)); using (cache.Activate()) { all = w.FindAll(TreeScope.Descendants, Condition.TrueCondition); } } catch (ElementNotAvailableException) { return "noStream"; }',
+  'var tiles = new List<AutomationElement>(); var unwatched = new List<System.Windows.Rect>(); var mine = new List<string>(); bool me = false, button = false;',
+  'foreach (AutomationElement e in all) { string n = e.Cached.Name ?? ""; var t = e.Cached.ControlType;',
+  'if (n == "Watch Stream" && !e.Cached.BoundingRectangle.IsEmpty) unwatched.Add(e.Cached.BoundingRectangle);',
+  'if (t == ControlType.Button) { if (n.StartsWith("Call tile, ") && Area(e) > 0) tiles.Add(e); else if (n == "Full Screen") button = true; else if (n == "Manage profile and status") me = true; else if (n == "Mute") me = false; }',
+  'else if (me && t == ControlType.Text) mine.Add("Call tile, stream, " + n); }',
+  // The biggest of other people's streams (one that's focused also has a
+  // small tile in the row under it).
+  'AutomationElement stream = null; foreach (var e in tiles) { string n = e.Cached.Name; if (!n.StartsWith("Call tile, stream, ") || mine.Exists(m => m.Equals(n, StringComparison.OrdinalIgnoreCase)) || unwatched.Exists(r => e.Cached.BoundingRectangle.Contains(r))) continue; if (stream == null || Area(e) > Area(stream)) stream = e; }',
+  'if (stream == null) return "noStream"; if (!button) return "missing Full Screen";',
+  // Full Screen shows the call as it's laid out, so a stream that's one
+  // tile among others its size (the grid) is focused first, by its tile.
+  'if (tiles.Exists(e => e != stream && Area(e) > Area(stream) / 2)) { if (!Press(stream)) return "missing " + stream.Cached.Name; Thread.Sleep(400); }',
+  'var full = Find(w, ControlType.Button, n => n == "Full Screen"); return full != null && Press(full) ? "ok" : "missing Full Screen"; }',
+  // Takes the call out of full screen again: `noStream` if it isn't in it.
+  'public static string LeaveFullScreen(long hwnd) { AutomationElement w; try { w = AutomationElement.FromHandle(new IntPtr(hwnd)); } catch (ElementNotAvailableException) { return "noStream"; }',
+  'var exit = Find(w, ControlType.Button, n => n == "Exit Full Screen"); return exit != null && Press(exit) ? "ok" : "noStream"; } } }',
 ].join(' ');
 
 // PowerShell's single-quoted text: a quote inside is doubled.
@@ -135,6 +166,15 @@ export const discordStateCommand = () =>
 /** The PowerShell line that reads Discord's voice panel (`Panel`): the state, and the voice channel. */
 export const discordPanelCommand = () =>
   `${compile}; [IrisDiscord.Discord]::Panel()`;
+
+/**
+ * The PowerShell line that full-screens the stream being watched in
+ * Discord's window `hwnd`, by its call's own Full Screen button; or, with
+ * `on` false, takes it out again by Exit Full Screen. Answers `ok`, or why
+ * it didn't.
+ */
+export const discordFullScreenCommand = (hwnd: number, on: boolean) =>
+  `${compile}; [IrisDiscord.Discord]::${on ? 'FullScreenStream' : 'LeaveFullScreen'}(${hwnd})`;
 
 /**
  * Discord's voice panel, from the class's `Panel` answer: undefined

@@ -45,6 +45,7 @@ import { appVolumeCommand, volumeNotice } from './app-volume';
 import { localStateFile, readGpuSetting, writeGpuSetting } from './chrome-gpu';
 import {
   discordCommand,
+  discordFullScreenCommand,
   discordNotice,
   discordPanelCommand,
   discordStateCommand,
@@ -1030,7 +1031,16 @@ export const realWindowsPort = ({
     ...t3Code(),
     ...claudeCheck(),
     ...inputPort,
-    ...windowMover(lgMonitor),
+    ...windowMover(lgMonitor, async (hwnd, on) => {
+      const answer = await askUi(
+        discordFullScreenCommand(hwnd, on),
+        `Discord's stream ${on ? 'into' : 'out of'} full screen`,
+      );
+      if (/missing/.test(answer)) {
+        console.error(`Discord's stream's full screen: ${answer.trim()}`);
+      }
+      return /^ok\s*$/m.test(answer);
+    }),
     ...protonVpnPort,
     ...qbittorrentPort,
     vlcOpenFile,
