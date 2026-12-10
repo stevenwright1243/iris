@@ -6,9 +6,10 @@ export default defineConfig({
     // `rollupOptions` (not the newer `rolldownOptions`) so this list merges
     // with the one Forge's Vite plugin sets under the same key.
     rollupOptions: {
-      // Load koffi (Win32 calls, added by a later ticket) from node_modules
-      // at runtime instead of bundling it, since it's a native module.
-      external: ['koffi'],
+      // Load koffi (Win32 calls) and transcribe-cpp (the speech engine) from
+      // node_modules at runtime instead of bundling them, since they're
+      // native modules.
+      external: ['koffi', 'transcribe-cpp'],
     },
   },
 });

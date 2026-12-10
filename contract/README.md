@@ -63,6 +63,23 @@ never send an `Origin`.
   `phone-log.txt` in its data folder and answers 204, or 400 `badRequest`
   for anything else.
 
+## Dictation: `/dictate`
+
+A WebSocket, let in only for the allowed phone like `/live`, for one
+dictation: what the user says on the phone, turned into text on the PC.
+
+- The phone app opens it as the user starts to speak and sends their speech
+  as it comes, in binary messages of any size: 16-bit little-endian PCM,
+  one channel, 16,000 samples a second. Then `dictation-end.json`.
+- The PC app answers once and closes it: the text (`dictation-text.json`;
+  an empty `text` when it heard no words, `pressEnter` when the user ended
+  with "press enter"), or why not (`dictation-failed.json`).
+- Closing it before the end drops the dictation. Nothing said is kept on
+  the PC.
+- The user's own words, for dictation to get right, are the full state's
+  `dictationWords` (left out while there are none), set by
+  `set-dictation-words.json` on `/commands`.
+
 ## The picture: `/picture`
 
 A WebSocket, let in only for the allowed phone like `/live`, that sets up

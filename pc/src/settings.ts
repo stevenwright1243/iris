@@ -186,6 +186,12 @@ export interface Settings {
   // The torrents qBittorrent's menu's Pause stopped, each by its hash with
   // when (an ISO time), for its Resume; undefined before any.
   qbittorrentPaused?: PausedTorrent[];
+  // The user's own words for dictation to get right, as they write them;
+  // undefined before any.
+  dictationWords?: string[];
+  // Whether holding Ctrl+Win dictates on the PC itself; on unless turned
+  // off (the tray's menu).
+  pcDictation: boolean;
 }
 
 /** A torrent Pause stopped: its hash, and when (an ISO time). */
@@ -284,6 +290,7 @@ export const DEFAULTS: Settings = {
   allowedPhone: null,
   port: 4870,
   threadWatch: false,
+  pcDictation: true,
   // `.t3` in the user's own folder, where T3 Code's installer puts it.
   t3Folder: path.join(os.homedir(), '.t3'),
 };
@@ -511,6 +518,11 @@ const known = (saved: Saved): Settings => ({
   ),
   discordLastVoice: readVoiceChannel(saved.discordLastVoice),
   qbittorrentPaused: readList(saved.qbittorrentPaused, readPaused),
+  dictationWords: readList(saved.dictationWords, (entry) =>
+    isText(entry) ? entry : undefined,
+  ),
+  // Off only if the file says exactly `false`.
+  pcDictation: saved.pcDictation !== false,
 });
 
 // What a save writes back of the known settings. Not the lists (projects,
@@ -531,6 +543,7 @@ const knownToWrite = (saved: Saved): Partial<Settings> => {
   delete settings.watchHistory;
   delete settings.explorerFolders;
   delete settings.qbittorrentPaused;
+  delete settings.dictationWords;
   // Nor T3 Code's folder unless the file names one: its default is in the
   // PC's own user folder, and a file copied to another PC should find that
   // PC's.
@@ -790,6 +803,16 @@ export const settingLastVoice =
 export const settingQbittorrentPaused =
   (paused: PausedTorrent[]): Change =>
   (saved) => ({ saved: { ...saved, qbittorrentPaused: paused } });
+
+/** The change that keeps the user's words for dictation (the whole list). */
+export const settingDictationWords =
+  (words: string[]): Change =>
+  (saved) => ({ saved: { ...saved, dictationWords: words } });
+
+/** The change that turns dictating on the PC on or off. */
+export const settingPcDictation =
+  (on: boolean): Change =>
+  (saved) => ({ saved: { ...saved, pcDictation: on } });
 
 /** The change that turns the thread watch on or off. */
 export const settingThreadWatch =

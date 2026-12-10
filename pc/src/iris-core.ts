@@ -59,6 +59,8 @@ import {
   saveOneChange,
   hermitPurplePicks,
   settingAllowedPhone,
+  settingDictationWords,
+  settingPcDictation,
   settingPick,
   settingQuadrantApp,
   settingLastVoice,
@@ -213,6 +215,13 @@ export interface IrisCore {
   explorerFolders(): string[];
   /** Saves the folder shortcuts (the whole list, as the menu changes it). */
   setExplorerFolders(folders: string[]): Answer;
+  /**
+   * Keeps the user's own words for dictation to get right, in place of the
+   * ones before (blanks and repeats dropped); or answers why not.
+   */
+  setDictationWords(words: readonly string[]): Answer;
+  /** Turns dictating on the PC itself (holding Ctrl+Win) on or off, saving it. */
+  setPcDictation(on: boolean): Answer;
   /** The torrents qBittorrent's menu's Pause stopped, with when. */
   qbittorrentPaused(): PausedTorrent[];
   /** Keeps the torrents Pause stopped (the whole list); or answers why not. */
@@ -547,6 +556,10 @@ export const createIrisCore = (
       ...lgOf(settings, infos),
       ...pcStatus.info(),
       ...(aiStack.resources() && { resources: aiStack.resources() }),
+      // `?.length`: only when there's a list with something in it.
+      ...(settings.dictationWords?.length && {
+        dictationWords: settings.dictationWords,
+      }),
     };
   };
   let state = fullStateNow();
@@ -940,6 +953,12 @@ export const createIrisCore = (
       save(settingPick('explorerFolders', folders)),
     lastVoiceChannel: () => settings.discordLastVoice,
     rememberVoiceChannel,
+    setDictationWords: (words) => {
+      const whole = words.map((word) => word.trim()).filter((word) => word);
+      // A `Set` holds each once, in the order first put in.
+      return save(settingDictationWords([...new Set(whole)]));
+    },
+    setPcDictation: (on) => save(settingPcDictation(on)),
     qbittorrentPaused: () => settings.qbittorrentPaused ?? [],
     setQbittorrentPaused: (paused) => save(settingQbittorrentPaused(paused)),
     recordWatched: (video) => {

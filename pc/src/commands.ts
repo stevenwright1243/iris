@@ -31,10 +31,18 @@ export const commandIn = (body: unknown): Command | undefined => {
     threadId,
     app,
     force,
+    words,
   } = body as Record<string, unknown>;
   // `value is string`: where this check passes, TypeScript treats the value
   // as text.
   const isText = (value: unknown): value is string => typeof value === 'string';
+  if (
+    type === 'setDictationWords' &&
+    Array.isArray(words) &&
+    words.every(isText)
+  ) {
+    return { type, words };
+  }
   if (
     type === 'shortcut' &&
     isText(shortcutId) &&
@@ -122,6 +130,8 @@ export const replyTo = async (
   switch (command.type) {
     case 'shortcut':
       return fromAnswer(core.shortcut(command.shortcutId, command.do));
+    case 'setDictationWords':
+      return fromAnswer(core.setDictationWords(command.words));
     case 'setThreadWatch':
       return fromAnswer(core.setThreadWatch(command.on));
     case 'settleThread':

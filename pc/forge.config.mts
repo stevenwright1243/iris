@@ -37,6 +37,18 @@ const config: ForgeConfig = {
           config: 'vite.preload.config.mts',
           target: 'preload',
         },
+        // And the dictation bar's.
+        {
+          entry: 'src/dictation-preload.ts',
+          config: 'vite.preload.config.mts',
+          target: 'preload',
+        },
+        // The speech engine's child process.
+        {
+          entry: 'src/speech-child.ts',
+          config: 'vite.main.config.mts',
+          target: 'main',
+        },
       ],
       renderer: [
         {

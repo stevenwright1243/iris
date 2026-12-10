@@ -77,6 +77,10 @@ written by its PC app.
     seconds, and the phone notifies when one finishes, fails or waits on
     the user. It only reads from T3 Code, with a read-only pass it asks T3
     Code for and keeps in memory, never in this folder.
+  - \`dictationWords\`: the words for dictation to get right (names,
+    jargon), each as it should be written. Kept from the phone's Settings.
+  - \`pcDictation\`: \`false\` to turn off dictating on the PC by holding
+    Ctrl+Win (the tray menu's switch). What's dictated is never kept here.
   - \`t3Folder\`: T3 Code's own folder (\`.t3\` in the user's folder unless
     set), where the PC app finds T3 Code's command and its running server.
   - \`quadrantApps\`: each quarter of the LG's app (\`topLeft\`, \`topRight\`,

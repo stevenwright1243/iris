@@ -214,7 +214,29 @@ export interface FullState {
    * connected, and only with a stack file.
    */
   resources?: ResourcesInfo;
+  /**
+   * The user's own words for dictation to get right (names, jargon), as
+   * they write them; none while there are none.
+   */
+  dictationWords?: string[];
 }
+
+/**
+ * The end of what the user is dictating, after its speech, from the phone
+ * app on `/dictate`.
+ */
+export interface DictationEnd {
+  type: 'dictationEnd';
+}
+
+/**
+ * What the PC app answers on `/dictate`: the text to put in the field (`''`
+ * when it heard nothing) and whether the user said to press Enter after it;
+ * or what went wrong, in words for the user.
+ */
+export type DictationFromPc =
+  | { type: 'dictationText'; text: string; pressEnter: boolean }
+  | { type: 'dictationFailed'; message: string };
 
 /** Memory in use and in all, in MiB. */
 export interface MemoryAmount {
@@ -459,8 +481,19 @@ export interface CloseAppCommand {
   force?: boolean;
 }
 
+/**
+ * Keep these as the words for dictation to get right, in place of the ones
+ * before (`POST /commands`). Blank ones and repeats are dropped. Answered
+ * with the new full state.
+ */
+export interface SetDictationWordsCommand {
+  type: 'setDictationWords';
+  words: string[];
+}
+
 /** What the phone app can ask the PC app to do. */
 export type Command =
+  | SetDictationWordsCommand
   | ShortcutCommand
   | SetThreadWatchCommand
   | SettleThreadCommand

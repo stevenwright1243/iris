@@ -1,0 +1,46 @@
+# Dictation: speak instead of typing, on the phone and the PC
+
+Status: built, not tried by the user
+
+The user's ask (2026-12-10): something like the Wispr Flow app inside Iris. Tap (or hold), speak, and the words go into whatever text field is in use, in any app on the phone and any program on the PC. The PC turns the speech into text.
+
+## How it works for the user
+
+**On the phone:** a round mic button floats by the keyboard whenever one is up over a text field (never for passwords, numbers or phone numbers).
+
+- Tap it, speak, tap ✓ (✕ drops it). Or hold it, speak, let go.
+- Drag it anywhere; it stays at that edge and height. Dragged down onto the keyboard, it's gone until the keyboard next opens.
+- The text goes in where the cursor is. If the app won't take it, it's on the clipboard, and the button says so.
+- If the PC can't be reached, the speech is kept: tap to try again.
+- Settings › Dictation: the switch, and the words to get right.
+
+**On the PC:** hold Ctrl+Win, speak, let go. Tapped twice, it's hands-free until Ctrl+Win again. Esc drops it. Alt+Shift+Z pastes the last one again. A small bar at the foot of the screen shows it listening: grey until the mic is open, then coloured. The tray's menu turns it off.
+
+**On both:** "um"s and stutters go; "new line" and "new paragraph" work when said on their own; "press enter" at the end presses it.
+
+## How it's built
+
+- **The speech engine** (`pc/src/speech-engine.ts`): NVIDIA's Parakeet TDT 0.6B v2 in transcribe-cpp, the Handy dictation app's engine (T3 Code uses it too), on the processor alone, so it never waits on a game or the AI stack. It runs in a child process, started when the user begins to speak (0.4 s) and ended after 10 idle minutes; about 1.2 GB of RAM meanwhile. Measured on this PC (9950X3D, 8 threads): 5 s of speech in 0.1 s, 15 s in 0.33 s, 37 s in 0.77 s. `tools/get-speech-model.ps1` fetches the model.
+- **The user's words** (`dictationWords`) are given to the engine, which then hears "ComfyUI" for "Comfy UI" (tried), and written as the user writes them.
+- **Tidying** is plain rules (`dictation-text.ts`).
+- **The phone** streams the speech to `/dictate` as it's spoken ([contract/README.md](../../contract/README.md)), so there's nothing left to upload at the end. The button, the mic and the typing are all Iris's one accessibility service's, which the user switched on for split screen. It types through Android 13's input connection for accessibility services, as a keyboard would, so it needn't be the keyboard.
+- **The PC's keys** are looked at 25 times a second rather than hooked (`push-to-talk.ts` says why).
+
+## Chosen, and why (research of 2026-12-10)
+
+| Choice               | Pick                                              | Why                                                                                                                                                                                             | Runner-up                                                                                                                                                            |
+| -------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model                | Parakeet TDT v2                                   | Takes the user's words; fast on the CPU; the English one                                                                                                                                        | Cohere Transcribe 2 Nano: more accurate, but no words list, and an open bug of empty answers on Windows ([Handy #2648](https://github.com/cjpais/Handy/issues/2648)) |
+| Tidying              | Rules                                             | No clean-up model runs under a second on the CPU, and the small ones lose or invent words                                                                                                       | An LLM pass on Basalt, when the GPU is free                                                                                                                          |
+| Typing on the phone  | Accessibility input connection, then paste        | Types at the cursor and reads nothing; setting the field's text replaces all of it and garbles some apps ([Dictate #314](https://github.com/DevEmperor/DictateKeyboard/issues/314))             | Being a keyboard                                                                                                                                                     |
+| Putting it in, on PC | Clipboard and Ctrl+V, then the clipboard put back | One piece, which every program takes                                                                                                                                                            | Typing it (used when the clipboard holds files)                                                                                                                      |
+| Ready-made apps      | None                                              | [Handy](https://github.com/cjpais/Handy) on the PC and [Dictate](https://github.com/DevEmperor/DictateKeyboard) on the phone do much of this; two more apps, and a second accessibility service | Those                                                                                                                                                                |
+
+Wispr Flow itself wasn't taken apart: its docs and the open-source apps above cover how it works.
+
+## Left out
+
+- Wispr's backtrack ("at 2, actually 3"), styles per app and command mode: they need a language model.
+- Languages other than English.
+- A history: nothing dictated is kept on either side beyond the last one, in memory.
+- Pausing the phone's music while dictating.

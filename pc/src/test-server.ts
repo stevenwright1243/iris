@@ -288,6 +288,11 @@ interface Fake {
   // the problem it answers with, if any.
   micSwitches: boolean[];
   micProblem: string | undefined;
+  // What the fake speech engine was given to hear (how much, with which
+  // words), what it heard, and what went wrong, if anything.
+  speech: { bytes: number; words: readonly string[] }[];
+  speechHeard: string;
+  speechProblem: string | undefined;
   // The programs with a window open, front first.
   programs: OpenProgramInfo[];
   // What starting a program does: opens a window, opens none, or is refused.
@@ -445,6 +450,9 @@ const freshFake = (): Fake => ({
   lgWhileViewing: false,
   micSwitches: [],
   micProblem: undefined,
+  speech: [],
+  speechHeard: '',
+  speechProblem: undefined,
   programs: [CHROME, DISCORD],
   startOpens: 'window',
   moveOutcome: 'moved',
@@ -933,6 +941,17 @@ const serverOnly = () =>
     // The test's own: none unless a test makes it.
     videosFolder: path.join(fake.folder, 'videos'),
     phoneLogFile: path.join(fake.folder, 'phone-log.txt'),
+    speech: {
+      warm: () => {},
+      hear: async (pcm, words) => {
+        fake.speech.push({ bytes: pcm.length, words });
+        if (fake.speechProblem) {
+          throw new Error(fake.speechProblem);
+        }
+        return fake.speechHeard;
+      },
+      close: () => {},
+    },
   });
 
 // Starts the server and resolves once it listens.
@@ -1140,6 +1159,10 @@ export const openLive = (origin?: string) => openSocket('/live', origin);
 // The picture's WebSocket, as the phone app opens it; with `origin`, as a
 // web page would.
 export const openPicture = (origin?: string) => openSocket('/picture', origin);
+
+// Dictation's WebSocket, likewise.
+export const openDictation = (origin?: string) =>
+  openSocket('/dictate', origin);
 
 // Resolves once the fake picture sender has recorded `count` things in all.
 export const pictureRecords = async (count: number) => {

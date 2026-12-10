@@ -24,11 +24,20 @@ export const createTray = (actions: {
   openSettings: () => void;
   openDataFolder: () => void;
   quit: () => void;
+  /** Dictating on the PC: whether it's on now, and a way to turn it on or off. */
+  dictation: { on: boolean; turn: (on: boolean) => void };
 }) => {
   const tray = new Tray(WAITING);
   const menu = Menu.buildFromTemplate([
     { label: 'Settings', click: actions.openSettings },
     { label: 'Open data folder', click: actions.openDataFolder },
+    {
+      label: 'Dictate by holding Ctrl+Win',
+      type: 'checkbox',
+      checked: actions.dictation.on,
+      // Electron has ticked or unticked it by then.
+      click: (item) => actions.dictation.turn(item.checked),
+    },
     { type: 'separator' },
     { label: 'Quit Iris', click: actions.quit },
   ]);

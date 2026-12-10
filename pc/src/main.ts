@@ -12,6 +12,8 @@ import type { SettingsWindowEvents } from './bridge';
 import { helperPictureSender } from './helper-picture-sender';
 import { powerShellScript, scriptPhoneMic } from './phone-mic';
 import { createIrisCore } from './iris-core';
+import { createPcDictation } from './pc-dictation';
+import { realSpeechEngine } from './real-speech-engine';
 import { PICTURE_SWITCHES, realPictureSender } from './picture-sender';
 import { realWindowsPort } from './real-windows-port';
 import { LG_PUT_BACK_MS, startServer } from './server';
@@ -137,7 +139,12 @@ app.whenReady().then(() => {
       ? `The picture: sent by the helper, ${helper}`
       : 'The picture: sent by Chromium',
   );
+  // Dictation: the phone's (through the server) and the PC's own share the
+  // speech engine.
+  const speech = realSpeechEngine();
+  const ownWords = () => core.settings().dictationWords ?? [];
   const server = startServer({
+    speech,
     core,
     windows,
     picture: useHelper
@@ -172,7 +179,23 @@ app.whenReady().then(() => {
   core.onPhoneChange((phone) => sendEvent('onPhone', phone));
   core.onUnusableChange((entries) => sendEvent('onUnusable', entries));
 
+  // The PC's own: not in a run on another data folder (an agent's, a
+  // trial's), where the keys would be the user's everyday Iris's too.
+  const dictation = createPcDictation({ speech, windows, ownWords });
+  const mayDictate = process.env.IRIS_DATA_DIR === undefined;
+  dictation.turn(mayDictate && core.settings().pcDictation);
+
   const tray = createTray({
+    dictation: {
+      on: core.settings().pcDictation,
+      turn: (on) => {
+        const answer = core.setPcDictation(on);
+        if (!answer.ok) {
+          console.error(`Dictation's switch: ${answer.error.message}`);
+        }
+        dictation.turn(mayDictate && on);
+      },
+    },
     openSettings,
     openDataFolder: () => void openFolder(folder),
     quit: () => app.quit(),
@@ -217,6 +240,8 @@ app.whenReady().then(() => {
     // closes whatever's left.
     stopWatchingVlc();
     stopWatchingTaskbar();
+    dictation.close();
+    speech.close();
     void server.close();
     core.close();
     windows.close();

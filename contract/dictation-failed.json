@@ -1,0 +1,4 @@
+{
+  "type": "dictationFailed",
+  "message": "The speech engine stopped. Try again."
+}

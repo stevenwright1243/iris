@@ -363,6 +363,15 @@ const MapVirtualKey = user32.func(
   'uint32_t __stdcall MapVirtualKeyW(uint32_t uCode, uint32_t uMapType)',
 );
 
+// A key's state now; the top bit (0x8000) says it's down.
+const GetAsyncKeyState = user32.func(
+  'int16_t __stdcall GetAsyncKeyState(int vKey)',
+);
+
+/** Whether a key (Windows' virtual-key code) is down now, whatever has focus. */
+export const isKeyDown = (code: number) =>
+  (GetAsyncKeyState(code) & 0x8000) !== 0;
+
 const INPUT_MOUSE = 0;
 const INPUT_KEYBOARD = 1;
 const MOUSE_FLAGS = {

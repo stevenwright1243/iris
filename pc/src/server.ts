@@ -24,7 +24,9 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { commandIn, replyTo } from './commands';
 import type { ErrorMessage, LgMode, PictureFromPc } from './contract';
 import { BAD_REQUEST, LG_MODES, lgResolutionFailed, REFUSED } from './contract';
+import { MAX_DICTATION_MESSAGE, takeDictation } from './dictation-socket';
 import type { IrisCore } from './iris-core';
+import type { SpeechEngine } from './speech-engine';
 import {
   isAppControl,
   isForSender,
@@ -93,6 +95,8 @@ interface ServerOptions {
    * without it, they're read and dropped.
    */
   phoneLogFile?: string;
+  /** Turns the phone's speech into text (`/dictate`); without it, there's no such address. */
+  speech?: SpeechEngine;
 }
 
 /**
@@ -229,6 +233,7 @@ export const startServer = ({
   focusEveryMs,
   phoneMic,
   phoneLogFile,
+  speech,
 }: ServerOptions): RunningServer => {
   // Whether Windows' devices are switched for the phone's mic. Switched
   // back when the viewer goes and when the server closes; and when it
@@ -564,6 +569,10 @@ export const startServer = ({
     noServer: true,
     maxPayload: MAX_PICTURE_MESSAGE,
   });
+  const dictations = new WebSocketServer({
+    noServer: true,
+    maxPayload: MAX_DICTATION_MESSAGE,
+  });
   server.on('upgrade', async (request, socket, head) => {
     // Nothing else listens on the raw connection while Tailscale is asked,
     // and an error with no listener (the caller hanging up meanwhile) would
@@ -588,6 +597,16 @@ export const startServer = ({
       pictureViewers.handleUpgrade(request, socket, head, (client) => {
         keepTrack(client, phone.id);
         takeViewer(client);
+        closeUnlessPhone(client, phone.id);
+      });
+    } else if (request.url === '/dictate' && speech) {
+      dictations.handleUpgrade(request, socket, head, (client) => {
+        keepTrack(client, phone.id);
+        takeDictation(
+          client,
+          speech,
+          () => core.settings().dictationWords ?? [],
+        );
         closeUnlessPhone(client, phone.id);
       });
     } else {
@@ -627,7 +646,11 @@ export const startServer = ({
   // Stops listening, closing every open connection and WebSocket.
   const stopListening = async () => {
     bound = undefined;
-    for (const client of [...live.clients, ...pictureViewers.clients]) {
+    for (const client of [
+      ...live.clients,
+      ...pictureViewers.clients,
+      ...dictations.clients,
+    ]) {
       client.terminate();
     }
     server.closeAllConnections();
@@ -718,6 +741,7 @@ export const startServer = ({
       }
       live.close();
       pictureViewers.close();
+      dictations.close();
       if (bound) {
         await stopListening();
       }
