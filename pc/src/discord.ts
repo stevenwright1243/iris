@@ -129,8 +129,12 @@ const CLASS = [
   'if (tiles.Exists(e => e != stream && Area(e) > Area(stream) / 2)) { if (!Press(stream)) return "missing " + stream.Cached.Name; Thread.Sleep(400); }',
   'var full = Find(w, ControlType.Button, n => n == "Full Screen"); return full != null && Press(full) ? "ok" : "missing Full Screen"; }',
   // Takes the call out of full screen again: `noStream` if it isn't in it.
+  // `stuck` if the call ended while it was full screen: the voice channel's
+  // page is left filling the screen with neither the exit button nor the
+  // rest of Discord (its status button), and only Esc leaves it.
   'public static string LeaveFullScreen(long hwnd) { AutomationElement w; try { w = AutomationElement.FromHandle(new IntPtr(hwnd)); } catch (ElementNotAvailableException) { return "noStream"; }',
-  'var exit = Find(w, ControlType.Button, n => n == "Exit Full Screen"); return exit != null && Press(exit) ? "ok" : "noStream"; } } }',
+  'var exit = Find(w, ControlType.Button, n => n == "Exit Full Screen"); if (exit != null) return Press(exit) ? "ok" : "noStream";',
+  'return Find(w, ControlType.Button, n => n == "Manage profile and status") == null ? "stuck" : "noStream"; } } }',
 ].join(' ');
 
 // PowerShell's single-quoted text: a quote inside is doubled.
@@ -195,7 +199,7 @@ export const discordPanelCommand = () =>
  * The PowerShell line that full-screens the stream being watched in
  * Discord's window `hwnd`, by its call's own Full Screen button; or, with
  * `on` false, takes it out again by Exit Full Screen. Answers `ok`, or why
- * it didn't.
+ * it didn't (`stuck`: full screen with no such button, so Esc is needed).
  */
 export const discordFullScreenCommand = (hwnd: number, on: boolean) =>
   `${compile}; [IrisDiscord.Discord]::${on ? 'FullScreenStream' : 'LeaveFullScreen'}(${hwnd})`;

@@ -1198,7 +1198,10 @@ export const realWindowsPort = ({
       if (/missing/.test(answer)) {
         console.error(`Discord's stream's full screen: ${answer.trim()}`);
       }
-      return /^ok\s*$/m.test(answer);
+      if (/^stuck\s*$/m.test(answer)) {
+        return 'stuck';
+      }
+      return /^ok\s*$/m.test(answer) ? 'pressed' : 'none';
     }),
     ...protonVpnPort,
     ...qbittorrentPort,

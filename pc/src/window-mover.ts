@@ -63,8 +63,12 @@ type Monitor = ReturnType<typeof monitors>[number];
 
 // Presses the Full Screen button of the stream being watched in Discord's
 // window `hwnd`, or its Exit Full Screen (`on` false); answers whether
-// there was one.
-type FullScreenDiscordStream = (hwnd: number, on: boolean) => Promise<boolean>;
+// there was one, or (leaving) that Discord is `stuck`: full screen without
+// one, which only Esc leaves.
+type FullScreenDiscordStream = (
+  hwnd: number,
+  on: boolean,
+) => Promise<'pressed' | 'none' | 'stuck'>;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -146,17 +150,24 @@ const focusWindow = async (hwnd: number) => {
 // full-screen key (VLC), F, for 1.5 s more; otherwise no more keys are
 // sent, since F11 may mean something else to it. A stream in Discord leaves
 // by its own button first: F11 would leave the stream filling the window.
+// A call that ended full screen has no button, and leaves by Esc (the
+// user's, 2026-12-10).
 const leaveFullScreen = async (
   hwnd: number,
   fullScreenDiscordStream: FullScreenDiscordStream,
   program?: string,
 ) => {
-  if (
-    isDiscord(hwnd) &&
-    (await fullScreenDiscordStream(hwnd, false)) &&
-    (await waitFor(() => !windowIsFullScreen(hwnd), 1500))
-  ) {
-    return true;
+  if (isDiscord(hwnd)) {
+    const exit = await fullScreenDiscordStream(hwnd, false);
+    if (exit === 'stuck') {
+      pressVirtualKey(0x1b, 1);
+    }
+    if (
+      exit !== 'none' &&
+      (await waitFor(() => !windowIsFullScreen(hwnd), 1500))
+    ) {
+      return true;
+    }
   }
   pressVirtualKey(0x7a, 1);
   if (await waitFor(() => !windowIsFullScreen(hwnd), 1500)) {
@@ -299,7 +310,7 @@ const fill = async (
     isDiscord(hwnd) &&
     onLg(hwnd, lg) &&
     !outOfReach(hwnd) &&
-    (await fullScreenDiscordStream(hwnd, true))
+    (await fullScreenDiscordStream(hwnd, true)) === 'pressed'
   ) {
     return (await waitFor(fullScreenNow, 1500))
       ? 'enteredFullScreen'
