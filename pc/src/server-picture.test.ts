@@ -3,7 +3,7 @@
 // messages it passes between the viewer and the picture sender (a fake that
 // only records; the real one captures the LG). The setup is in
 // test-server.ts.
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PictureFromPc } from './contract';
 import {
   example,
@@ -120,6 +120,19 @@ describe("the picture's WebSocket", () => {
     await pictureRecords(1);
     viewer.socket.close();
     expect(await pictureRecords(2)).toEqual(['start', 'stop']);
+  });
+
+  it('lets go of a viewer that drops off without closing', async () => {
+    fake.viewerPingMs = 50;
+    await restart();
+    const viewer = await openViewer();
+    // One that answers pings stays.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(fake.picture).toEqual(['start']);
+    // It reads nothing more, so answers no ping.
+    viewer.socket.pause();
+    expect(await pictureRecords(2)).toEqual(['start', 'stop']);
+    viewer.socket.terminate();
   });
 
   it('clicks the LG where the viewer tapped, in real pixels', async () => {
@@ -300,9 +313,59 @@ describe("the picture's WebSocket", () => {
       expect(fake.input).toEqual([TO_4K, TO_5K2K]);
     });
 
-    it('leaves an LG alone that is at another size', async () => {
+    it('puts back an LG the viewer found at 4K already', async () => {
       fake.lg = { x: 2560, y: 0, width: 3840, height: 2160 };
       const viewer = await openViewer(LG_4K);
+      expect(await pictureRecords(1)).toEqual(['start']);
+      expect(fake.input).toEqual([]);
+      viewer.socket.close();
+      expect(await inputRecords(1)).toEqual([TO_5K2K]);
+    });
+
+    it('puts back an LG left at 4K by a PC app ended by force', async () => {
+      fake.lg = { x: 2560, y: 0, width: 3840, height: 2160 };
+      await restart();
+      expect(await inputRecords(1)).toEqual([TO_5K2K]);
+    });
+
+    it('leaves an LG alone that the user sets to 4K with no viewer', async () => {
+      await nothingHappensFor(300);
+      fake.lg = { x: 2560, y: 0, width: 3840, height: 2160 };
+      await nothingHappensFor(300);
+      expect(fake.input).toEqual([]);
+    });
+
+    it('puts the LG back once it is on again', async () => {
+      const viewer = await openViewer(LG_4K);
+      const on = fake.lg;
+      // Off: the largest monitor is the HP.
+      fake.lg = { x: 0, y: 0, width: 1440, height: 2560 };
+      viewer.socket.close();
+      await nothingHappensFor(300);
+      expect(fake.input).toEqual([TO_4K]);
+      fake.lg = on;
+      expect(await inputRecords(2)).toEqual([TO_4K, TO_5K2K]);
+    });
+
+    it('tries again when Windows refuses to put the LG back', async () => {
+      const viewer = await openViewer(LG_4K);
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      fake.resolutionRefused = "the LG doesn't take that mode.";
+      viewer.socket.close();
+      expect(await inputRecords(2)).toEqual([TO_4K, TO_5K2K]);
+      fake.resolutionRefused = undefined;
+      expect(await inputRecords(3)).toEqual([TO_4K, TO_5K2K, TO_5K2K]);
+      await nothingHappensFor(300);
+      expect(fake.input).toHaveLength(3);
+    });
+
+    it('leaves an LG alone that is at another size', async () => {
+      fake.lg = { x: 2560, y: 0, width: 2560, height: 1440 };
+      const viewer = await openViewer({
+        type: 'lg',
+        width: 2560,
+        height: 1440,
+      });
       viewer.socket.close();
       await nothingHappensFor(300);
       expect(fake.input).toEqual([]);

@@ -76,10 +76,13 @@ interface ServerOptions {
   /** How long the cursor lingers after hover mode (tests make it short). */
   parkDelayMs?: number;
   /**
-   * Whether a 5K2K LG goes to 4K while there's a viewer, and how long after
-   * the last viewer leaves it goes back (the real app does; tests ask).
+   * Whether the LG is at 4K while there's a viewer and 5K2K otherwise, and
+   * how long after the last viewer leaves it goes back (the real app does;
+   * tests ask).
    */
   lgWhileViewing?: { putBackMs: number };
+  /** How often the viewer is checked to be still there (tests make it short). */
+  viewerPingMs?: number;
   /** How long a started app's window is waited for (tests make it short). */
   appOptions?: AppControlsOptions;
   /** The video library's folder (the user's torrents folder unless given). */
@@ -115,6 +118,10 @@ export const LG_PUT_BACK_MS = 60_000;
 // for it and, once listening, to notice it going away. Each look runs
 // `tailscale ip -4` (about 30 ms).
 const RETRY_MS = 5000;
+
+// How often the viewer is pinged, as the phone app pings the PC app (its
+// PcTransport).
+const VIEWER_PING_MS = 20_000;
 
 const NOT_FOUND: ErrorMessage = {
   type: 'error',
@@ -233,6 +240,7 @@ export const startServer = ({
   dragIdleMs,
   parkDelayMs,
   lgWhileViewing,
+  viewerPingMs = VIEWER_PING_MS,
   appOptions,
   videosFolder,
   focusEveryMs,
@@ -466,42 +474,66 @@ export const startServer = ({
   // While there's a viewer, a 5K2K LG goes to 4K (the user's choice,
   // 2026-12-03): 5K2K is too wide for NVIDIA's H.264 encoder and has to be
   // shrunk first, and the phone got only 15-30 frames a second of it,
-  // against about 48 at 4K. The LG goes back once the picture has been
-  // closed a while (if it's still at the 4K Iris set), or when the PC app
-  // quits. `putBack`: the mode to go back to, while Iris has changed it.
-  let putBack: LgMode | undefined;
+  // against about 48 at 4K. The LG goes back to 5K2K once the picture has
+  // been closed a while, or when the PC app quits.
+  //
+  // That goes by the size the LG is at, not by whether Iris remembers
+  // changing it: a PC app ended by force mid-view (as every restart ends
+  // it) forgot, and the LG then stayed at 4K for good, since the next
+  // viewer found it there (the user, 2026-12-11). So a 4K LG is put back
+  // after every view, and once after the PC app starts. At other times a 4K
+  // LG is the user's own doing (Windows' Display settings) and is left be.
+  //
+  // `putBackDue`: the LG is to be at 5K2K, and hasn't been seen there yet.
+  let putBackDue = false;
   let putBackTimer: ReturnType<typeof setTimeout> | undefined;
   const is = (lg: PixelRect | undefined, mode: LgMode) =>
     lg?.width === LG_MODES[mode].width && lg.height === LG_MODES[mode].height;
   const putLgBack = async () => {
-    if (!putBack || viewer) {
+    if (viewer || closed) {
       return;
     }
-    const mode = putBack;
-    putBack = undefined;
     if (is(windows.lgBounds(), '4k')) {
-      const change = await input.setLgMode(mode);
+      const change = await input.setLgMode('5k2k');
       if (typeof change === 'object') {
-        console.log(`The LG didn't go back to ${mode}: ${change.problem}`);
+        console.log(`The LG didn't go back to 5K2K: ${change.problem}`);
+      }
+      // A viewer may have come meanwhile.
+      if (viewer || closed) {
+        return;
       }
     }
+    putBackDue = !is(windows.lgBounds(), '5k2k');
+    // Windows refused, or the LG is off: looked at again later.
+    if (putBackDue) {
+      putLgBackLater();
+    }
+  };
+  const putLgBackLater = () => {
+    if (!lgWhileViewing || viewer || closed) {
+      return;
+    }
+    putBackDue = true;
+    clearTimeout(putBackTimer);
+    putBackTimer = setTimeout(() => void putLgBack(), lgWhileViewing.putBackMs);
   };
 
   // Starts the picture for a viewer that has just joined, at 4K if the LG
   // is at 5K2K and Iris may change it (the viewer hears the LG's size once
-  // it's final, and why not if Windows refused).
+  // it's final, and why not if Windows refused). An LG at 4K already is
+  // asked for too: it may be about to go back, which that then follows.
   const startViewing = (client: WebSocket) => {
     clearTimeout(putBackTimer);
-    if (!lgWhileViewing || !is(windows.lgBounds(), '5k2k')) {
+    const lg = windows.lgBounds();
+    if (!lgWhileViewing || !(is(lg, '5k2k') || is(lg, '4k'))) {
       tellLgSize();
       startPicture(client);
       return;
     }
     void input.setLgMode('4k').then((change) => {
-      if (change === 'changed') {
-        putBack = '5k2k';
-      }
       if (viewer !== client) {
+        // Gone before the LG changed, perhaps after it was last put back.
+        putLgBackLater();
         return;
       }
       if (typeof change === 'object') {
@@ -551,19 +583,28 @@ export const startServer = ({
         input.take(message);
       }
     });
+    // A phone that drops off (out of signal, its battery dead) closes
+    // nothing: one that doesn't answer a ping by the next is cut off, which
+    // closes it here too.
+    let answered = true;
+    client.on('pong', () => (answered = true));
+    const pings = setInterval(() => {
+      if (!answered) {
+        client.terminate();
+        return;
+      }
+      answered = false;
+      client.ping();
+    }, viewerPingMs);
     client.on('close', () => {
+      clearInterval(pings);
       if (viewer === client) {
         viewer = undefined;
         picture.stop();
         input.stop();
         focusWatch.stop();
         void switchMic(false);
-        if (lgWhileViewing && !closed) {
-          putBackTimer = setTimeout(
-            () => void putLgBack(),
-            lgWhileViewing.putBackMs,
-          );
-        }
+        putLgBackLater();
       }
     });
     startViewing(client);
@@ -716,6 +757,9 @@ export const startServer = ({
   };
   // `void`: runs for as long as the server does, so nothing waits for it.
   void watch();
+  // Once it listens, not as it starts: a second PC app (an agent's trial)
+  // can't listen while the user's does, so leaves the LG to it.
+  void listening.then(putLgBackLater);
 
   return {
     listening,
@@ -734,6 +778,7 @@ export const startServer = ({
       if (viewer) {
         viewer = undefined;
         picture.stop();
+        putBackDue = true;
       }
       input.stop();
       focusWatch.stop();
@@ -742,9 +787,9 @@ export const startServer = ({
       // doesn't wait for this, but Windows changes the mode before its
       // first wait.
       clearTimeout(putBackTimer);
-      if (putBack && is(windows.lgBounds(), '4k')) {
-        const { width, height, refreshRate } = LG_MODES[putBack];
-        putBack = undefined;
+      if (lgWhileViewing && putBackDue && is(windows.lgBounds(), '4k')) {
+        const { width, height, refreshRate } = LG_MODES['5k2k'];
+        putBackDue = false;
         void windows.setLgResolution(width, height, refreshRate);
       }
       live.close();

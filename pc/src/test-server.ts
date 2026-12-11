@@ -287,6 +287,8 @@ interface Fake {
   // Whether the server switches a 5K2K LG to 4K while there's a viewer
   // (read when it starts: `restart()` after setting it).
   lgWhileViewing: boolean;
+  // How often the viewer is pinged (likewise read when the server starts).
+  viewerPingMs: number | undefined;
   // Each switch of Windows' devices for the phone's mic (on or off), and
   // the problem it answers with, if any.
   micSwitches: boolean[];
@@ -459,6 +461,7 @@ const freshFake = (): Fake => ({
   programInFront: 'Discord',
   resolutionRefused: undefined,
   lgWhileViewing: false,
+  viewerPingMs: undefined,
   micSwitches: [],
   micProblem: undefined,
   speech: [],
@@ -986,6 +989,7 @@ const serverOnly = () =>
     focusEveryMs: 20,
     // Iris's own switch of a 5K2K LG to 4K, only in the tests that ask.
     lgWhileViewing: fake.lgWhileViewing ? { putBackMs: 200 } : undefined,
+    viewerPingMs: fake.viewerPingMs,
     phoneMic: {
       switchTo: async (on) => {
         fake.micSwitches.push(on);
