@@ -89,12 +89,19 @@ const withoutFillers = (text: string) =>
     )
     .replaceAll(GAP, '');
 
-// `$` and the like in a user's word, made to mean themselves in a pattern.
+// `$` and the like in a user's word, made to mean themselves in a pattern;
+// and where it has a capital inside ("SillyTavern"), a space or hyphen may
+// have been heard. (`(?<=\p{Ll})(?=\p{Lu})`: between a small letter and a
+// capital.)
 const literally = (word: string) =>
-  word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  word
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/\s+/g, '\\s+')
+    .replace(/(?<=\p{Ll})(?=\p{Lu})/gu, '[\\s-]?');
 
 // The words written as the user writes them, whatever capitals the engine
-// gave them ("tailscale" to "Tailscale"); whole words only.
+// gave them ("tailscale" to "Tailscale") and however it split them ("silly
+// tavern" to "SillyTavern"); whole words only.
 const withWords = (text: string, words: readonly string[]) =>
   words
     // Longest last, so "Claude Code" has the last say over "Claude".

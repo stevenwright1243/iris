@@ -82,6 +82,9 @@ describe('a dictation', () => {
         'Claude',
       ]),
     ).toBe('Is Tailscale up? Ask Claude Code, or Claude. The tailscales.');
+    expect(
+      tidy('Ask silly tavern or Comfy UI, on git-hub. The comfy uis.'),
+    ).toBe('Ask SillyTavern or ComfyUI, on GitHub. The comfy uis.');
     expect(tidy('I paid in a dollar shop.', ['A$AP'])).toBe(
       'I paid in a dollar shop.',
     );

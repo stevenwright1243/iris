@@ -1,7 +1,7 @@
 // The speech engine: turns recorded speech into text on this PC, on the
 // processor alone (the graphics card is left to games and the AI stack).
 // The model runs in a child process of its own (speech-child.ts), so a
-// crash there, or its 1.2 GB, isn't the PC app's: started when the user
+// crash there, or its 1.6 GB, isn't the PC app's: started when the user
 // begins to speak (it's ready in under half a second), ended once nothing
 // has been dictated for a while. No Electron in here, so it can be tested;
 // main.ts gives it the child.
@@ -50,7 +50,7 @@ export interface SpeechChild {
 // The child is ended after this long with nothing dictated.
 const IDLE_MS = 10 * 60_000;
 
-// The longest one dictation may take: five minutes of speech takes about 7 s.
+// The longest one dictation may take: five minutes of speech takes about 16 s.
 const LIMIT_MS = 60_000;
 
 export interface SpeechEngineOptions {

@@ -23,15 +23,20 @@ const parent = (
   }
 ).parentPort;
 
-// Once, at the start: the model takes about 0.4 s to load, while the user
+// Once, at the start: the model takes about 0.3 s to load, while the user
 // speaks. `import()`: the engine is an ES module and this file is built as a
 // CommonJS one.
 const loading = (async () => {
-  const { TranscribeModel } = await import('transcribe-cpp');
+  const { OutputTruncated, TranscribeModel } = await import('transcribe-cpp');
   const model = await TranscribeModel.load(process.argv[2]!, {
     backend: 'cpu',
   });
-  return model.createSession({ nThreads: THREADS });
+  return {
+    session: model.createSession({ nThreads: THREADS }),
+    // Not every model can be given words to listen for.
+    takesWords: model.supports('vocabulary'),
+    OutputTruncated,
+  };
 })();
 // A model that can't load is told to each piece of speech asked about (below).
 loading.catch(() => {});
@@ -49,10 +54,16 @@ const samplesOf = (pcm: Uint8Array) => {
 
 const answer = async ({ id, pcm, words }: ToSpeechChild) => {
   try {
-    const session = await loading;
-    const { text } = await session.run(samplesOf(pcm), {
-      vocabulary: [...words],
-    });
+    const { session, takesWords, OutputTruncated } = await loading;
+    const { text } = await session
+      .run(samplesOf(pcm), takesWords ? { vocabulary: [...words] } : {})
+      .catch((error: unknown) => {
+        // Cut short (it went round in circles): what it had by then will do.
+        if (error instanceof OutputTruncated && error.partialResult?.text) {
+          return error.partialResult;
+        }
+        throw error;
+      });
     parent.postMessage({ id, text });
   } catch (error) {
     parent.postMessage({

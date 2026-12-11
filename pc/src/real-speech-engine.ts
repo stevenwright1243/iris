@@ -6,14 +6,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createSpeechEngine, type SpeechEngine } from './speech-engine';
 
-// NVIDIA's Parakeet, English only, measured on this PC
-// (.scratch/dictation/spec.md). Fetched by tools/get-speech-model.ps1; it can
+// Cohere's Transcribe 2, the best of 16 in noise, measured on this PC
+// (.scratch/dictation/bench/results-models.md). Fetched by tools/get-speech-model.ps1; it can
 // be fetched again, so it's not in the data folder.
 const MODEL = path.join(
   process.env.LOCALAPPDATA ?? '',
   'Iris',
   'models',
-  'parakeet-tdt-0.6b-v2-Q8_0.gguf',
+  'cohere-transcribe-2.0-Q4_K_M.gguf',
 );
 
 /** Makes the real speech engine. Call after the app is ready. */
