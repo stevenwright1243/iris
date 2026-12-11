@@ -3,6 +3,7 @@
 // the processor alone, 8 threads, the app's list of words).
 //
 //   node hear.mjs <model.gguf> <out.jsonl> [--wavs <folder>] [--cond <a,b>]
+//     [--language en] [--style clean] [--manifest <file in the bench folder>]
 //     [--sets <a,b>] [--no-words] [--threads 8] [--pad <ms>] [--limit <n>]
 //
 // A line per wav in <out.jsonl>: {name, text, ms}; the last line has the
@@ -22,6 +23,9 @@ const wavs = option('wavs', path.join(DATA, 'wav'));
 const conds = option('cond')?.split(',');
 const sets = option('sets')?.split(',');
 const threads = Number(option('threads', 8));
+const language = option('language');
+const style = option('style');
+const manifest = option('manifest', 'manifest.jsonl');
 const pad = Math.round((Number(option('pad', 0)) / 1000) * 16_000);
 const words = rest.includes('--no-words')
   ? []
@@ -62,7 +66,7 @@ if (fs.existsSync(out)) {
   }
 }
 const asked = fs
-  .readFileSync(path.join(DATA, 'manifest.jsonl'), 'utf8')
+  .readFileSync(path.join(DATA, manifest), 'utf8')
   .split('\n')
   .filter(Boolean)
   .map((line) => JSON.parse(line))
@@ -82,7 +86,11 @@ for (const each of asked) {
   let text = '';
   let problem;
   try {
-    ({ text } = await session.run(samples, knows ? { vocabulary: words } : {}));
+    ({ text } = await session.run(samples, {
+      ...(knows && { vocabulary: words }),
+      ...(language && { language }),
+      ...(style && { transcriptStyle: style }),
+    }));
   } catch (error) {
     problem = String(error.message ?? error);
     text = error.partialResult?.text ?? '';

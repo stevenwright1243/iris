@@ -31,8 +31,9 @@ def option(name):
 
 sets = option("sets")
 save = option("json")
+manifest = option("manifest") or "manifest.jsonl"
 asked = {}
-for line in open(DATA / "manifest.jsonl", encoding="utf-8"):
+for line in open(DATA / manifest, encoding="utf-8"):
     each = json.loads(line)
     each["ref"] = normal(each["text"])
     if not sets or each["set"] in sets.split(","):
