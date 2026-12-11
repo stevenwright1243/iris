@@ -1,0 +1,18 @@
+{
+  "type": "discordStreams",
+  "state": "inCall",
+  "streams": [
+    {
+      "id": "taco00442",
+      "name": "Taco",
+      "watching": true,
+      "volume": 75
+    },
+    {
+      "id": "wildflower",
+      "name": "Wildflower",
+      "watching": false,
+      "volume": null
+    }
+  ]
+}

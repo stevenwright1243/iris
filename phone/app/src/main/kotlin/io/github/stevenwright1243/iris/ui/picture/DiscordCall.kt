@@ -3,7 +3,6 @@ package io.github.stevenwright1243.iris.ui.picture
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
@@ -136,7 +135,12 @@ private fun PersonRow(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f).padding(end = NAME_GAP),
     )
-    VolumeSlider(person, actions)
+    VolumeSlider(
+        id = person.id,
+        volume = person.volume,
+        label = stringResource(R.string.discord_call_volume_of, person.name),
+        modifier = Modifier.weight(VOLUME_WEIGHT),
+    ) { actions.setDiscordPerson(person.id, volume = it) }
     val muteWords =
         stringResource(
             if (person.muted) R.string.discord_call_unmute_person else R.string.discord_call_mute_person,
@@ -159,21 +163,26 @@ private fun PersonRow(
     }
 }
 
-// The volume, sent when the finger lifts. What the slider shows starts over
-// whenever the PC's volume for them changes, so a refresh mid-drag (the
-// same volume) leaves the finger's alone.
+/**
+ * The volume (0 to 200%) of the person or stream [id], given to [onSet] when
+ * the finger lifts. What the slider shows starts over whenever the PC's
+ * [volume] for them changes, so a refresh mid-drag (the same volume) leaves
+ * the finger's alone.
+ */
 @Composable
-private fun RowScope.VolumeSlider(
-    person: DiscordCallPerson,
-    actions: DiscordMenuActions,
+internal fun VolumeSlider(
+    id: String,
+    volume: Int,
+    label: String,
+    modifier: Modifier = Modifier,
+    onSet: (Int) -> Unit,
 ) {
-    var shown by remember(person.id, person.volume) { mutableFloatStateOf(person.volume.toFloat()) }
-    val label = stringResource(R.string.discord_call_volume_of, person.name)
-    Row(Modifier.weight(VOLUME_WEIGHT), verticalAlignment = Alignment.CenterVertically) {
+    var shown by remember(id, volume) { mutableFloatStateOf(volume.toFloat()) }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Slider(
             value = shown,
             onValueChange = { shown = it },
-            onValueChangeFinished = { actions.setDiscordPerson(person.id, volume = shown.roundToInt()) },
+            onValueChangeFinished = { onSet(shown.roundToInt()) },
             valueRange = 0f..200f,
             modifier = Modifier.weight(1f).semantics { contentDescription = label },
         )

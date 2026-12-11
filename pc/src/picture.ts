@@ -5,6 +5,7 @@
 // server's tests can stand a fake sender in for the real one.
 import type {
   DiscordAction,
+  DiscordStreamsAction,
   PictureAppControl,
   PictureFromPc,
   PictureFromPhone,
@@ -18,6 +19,7 @@ import type {
 } from './contract';
 import {
   DISCORD_ACTIONS,
+  DISCORD_STREAMS_ACTIONS,
   MODIFIERS,
   PICTURE_KEYS,
   QBITTORRENT_ACTIONS,
@@ -45,6 +47,13 @@ const MAX_PRESSES = 200;
 const MAX_NOTCHES = 10;
 // The longest web address or name taken.
 const MAX_TEXT = 2000;
+// The most of Discord's streams watched at once, and the longest name one
+// goes by (Discord's own names are at most 32 characters).
+const MAX_STREAMS = 25;
+const MAX_STREAM_ID = 100;
+
+const isStreamId = (value: unknown): value is string =>
+  typeof value === 'string' && value !== '' && value.length <= MAX_STREAM_ID;
 
 // A number from 0 to 1. (`value is number`: once it says yes, TypeScript
 // lets the value be used as a number.)
@@ -91,6 +100,9 @@ export const isAppControl = (
   message.type === 'discord' ||
   message.type === 'askDiscordCall' ||
   message.type === 'setDiscordPerson' ||
+  message.type === 'askDiscordStreams' ||
+  message.type === 'discordStreamsDo' ||
+  message.type === 'setDiscordStream' ||
   message.type === 'askChromeGpu' ||
   message.type === 'setChromeGpu' ||
   message.type === 'askCrunchyroll' ||
@@ -146,6 +158,8 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     approve,
     volume,
     muted,
+    show,
+    streams,
   } = body as Record<string, unknown>;
   if (type === 'answer' && typeof sdp === 'string') {
     return { type, sdp };
@@ -349,6 +363,29 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
       ...(volume !== undefined && { volume: volume as number }),
       ...(muted !== undefined && { muted: muted as boolean }),
     };
+  }
+  if (type === 'askDiscordStreams') {
+    return show === true ? { type, show: true } : { type };
+  }
+  if (
+    type === 'discordStreamsDo' &&
+    DISCORD_STREAMS_ACTIONS.includes(does as DiscordStreamsAction) &&
+    Array.isArray(streams) &&
+    streams.length <= MAX_STREAMS &&
+    streams.every(isStreamId) &&
+    // Closing none still goes back to the call's page.
+    (streams.length > 0 || does === 'close')
+  ) {
+    return { type, do: does as DiscordStreamsAction, streams };
+  }
+  if (
+    type === 'setDiscordStream' &&
+    isStreamId(id) &&
+    typeof volume === 'number' &&
+    volume >= 0 &&
+    volume <= 200
+  ) {
+    return { type, id, volume };
   }
   return undefined;
 };

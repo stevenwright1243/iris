@@ -465,7 +465,26 @@ export const windowMover = (
   | 'bringVlcForward'
   | 'fileExists'
   | 'quitChrome'
-> => ({
+> & {
+  /** Brings Discord's window to the front on the LG, with focus: maximized there if it's elsewhere. */
+  bringDiscordForward(): Promise<void>;
+} => ({
+  bringDiscordForward: async () => {
+    const hwnd = windowOfProgramNamed(topLevelWindows(), 'Discord.exe')?.hwnd;
+    const monitor = lg();
+    if (hwnd === undefined) {
+      return;
+    }
+    if (isMinimized(hwnd)) {
+      restoreWindow(hwnd);
+      await waitFor(() => !isMinimized(hwnd), 1000);
+    }
+    if (monitor && !onLg(hwnd, monitor)) {
+      await moveWindow(hwnd, monitor, 'whole', true, fullScreenDiscordStream);
+    } else if (foregroundRoot() !== hwnd) {
+      await focusWindow(hwnd);
+    }
+  },
   installedChrome,
   focusedWindowMiddle: () => {
     const front = foregroundRoot();

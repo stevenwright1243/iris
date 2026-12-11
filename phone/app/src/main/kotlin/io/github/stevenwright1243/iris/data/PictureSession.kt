@@ -366,6 +366,54 @@ class PictureSession(
         muted: Boolean?,
     ) = sendControl(PictureSetDiscordPerson(id, volume, muted))
 
+    // The streams in it, the same way.
+    private val mutableDiscordStreams = MutableStateFlow<PictureDiscordStreams?>(null)
+    val discordStreams: StateFlow<PictureDiscordStreams?> = mutableDiscordStreams.asStateFlow()
+
+    override fun askDiscordStreams(show: Boolean) = sendControl(PictureAskDiscordStreams(show))
+
+    // What showed before a stream was watched: the bounds and the view.
+    private var beforeStreams: Pair<View, View>? = null
+
+    /**
+     * Streams watched fill the LG, so the whole of it shows; closing the
+     * last one brings back what showed before.
+     */
+    override fun discordStreams(
+        action: DiscordStreamsAction,
+        ids: List<String>,
+    ) {
+        when (action) {
+            DiscordStreamsAction.Watch -> {
+                // `?:`: only if nothing is kept from an earlier one.
+                beforeStreams = beforeStreams ?: (mutableBounds.value to mutableView.value)
+                mutableBounds.value = View.WHOLE
+                chooseView(View.WHOLE)
+            }
+
+            DiscordStreamsAction.Close -> {
+                val others =
+                    discordStreams.value
+                        ?.streams
+                        .orEmpty()
+                        .any { it.watching && it.id !in ids }
+                if (!others) {
+                    beforeStreams?.let { (bounds, view) ->
+                        mutableBounds.value = bounds
+                        chooseView(view)
+                    }
+                    beforeStreams = null
+                }
+            }
+        }
+        sendControl(PictureDiscordStreamsDo(action, ids))
+    }
+
+    override fun setDiscordStream(
+        id: String,
+        volume: Int,
+    ) = sendControl(PictureSetDiscordStream(id, volume))
+
     override fun askChromeGpu() = sendControl(PictureAskChromeGpu)
 
     override fun setChromeGpu(on: Boolean) = sendControl(PictureSetChromeGpu(on))
@@ -556,6 +604,10 @@ class PictureSession(
 
             is PictureDiscordCall -> {
                 mutableDiscordCall.value = message
+            }
+
+            is PictureDiscordStreams -> {
+                mutableDiscordStreams.value = message
             }
 
             is PictureChromeGpu -> {

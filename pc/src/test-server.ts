@@ -21,6 +21,8 @@ import { nameOf, sameProgram } from './app-windows';
 import type {
   DiscordAction,
   DiscordCall,
+  DiscordStreams,
+  DiscordStreamsAction,
   DiscordInfo,
   OpenProgramInfo,
   PictureFromPc,
@@ -344,6 +346,10 @@ interface Fake {
   discordNotice: string | undefined;
   // Discord's call, as its local API gives it.
   discordCall: DiscordCall;
+  // The streams in it, as Discord's window shows them, and what watching or
+  // closing them says (a notice).
+  discordStreams: DiscordStreams;
+  discordStreamsNotice: string | undefined;
   // Chrome's graphics acceleration (undefined: no settings file), and
   // whether Chrome quits when asked (its processes then end).
   chromeGpu: boolean | undefined;
@@ -402,6 +408,8 @@ export type FakeInput =
   | { explorer: string }
   | { discord: DiscordAction; channel?: string }
   | { discordApprove: true }
+  | { showDiscordCall: true }
+  | { discordStreams: DiscordStreamsAction; ids: string[] }
   | { quitChrome: string }
   | { chromeGpu: boolean }
   | { torrents: 'stop' | 'start'; hashes: string[] }
@@ -479,6 +487,8 @@ const freshFake = (): Fake => ({
   discord: { found: true, muted: false, deafened: false },
   discordNotice: undefined,
   discordCall: { state: 'notInVoice', channel: null, people: [] },
+  discordStreams: { state: 'notInVoice', streams: [] },
+  discordStreamsNotice: undefined,
   chromeGpu: true,
   chromeQuits: true,
   torrents: undefined,
@@ -721,6 +731,36 @@ const windows: WindowsPort = {
       ),
     };
     return fake.discordCall;
+  },
+  // Discord's streams: what's asked is noted, and a change is made to the
+  // fake's.
+  discordStreams: async (show) => {
+    if (show) {
+      fake.input.push({ showDiscordCall: true });
+    }
+    return fake.discordStreams;
+  },
+  discordStreamsDo: async (action, ids) => {
+    fake.input.push({ discordStreams: action, ids });
+    fake.discordStreams = {
+      ...fake.discordStreams,
+      streams: fake.discordStreams.streams.map((stream) => ({
+        ...stream,
+        watching:
+          action === 'watch'
+            ? ids.includes(stream.id)
+            : stream.watching && !ids.includes(stream.id),
+      })),
+    };
+    return fake.discordStreamsNotice;
+  },
+  setDiscordStream: async (id, volume) => {
+    fake.discordStreams = {
+      ...fake.discordStreams,
+      streams: fake.discordStreams.streams.map((stream) =>
+        stream.id === id ? { ...stream, volume } : stream,
+      ),
+    };
   },
   chromeGpu: () => fake.chromeGpu,
   setChromeGpu: (on) => {

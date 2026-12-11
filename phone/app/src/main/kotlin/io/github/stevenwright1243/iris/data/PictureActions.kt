@@ -138,4 +138,19 @@ interface DiscordMenuActions {
         volume: Int? = null,
         muted: Boolean? = null,
     )
+
+    /** Asks for the streams in Discord's call; with [show], Discord opens the call's page first if it shows another. */
+    fun askDiscordStreams(show: Boolean = false)
+
+    /** Watches just the streams [ids], or closes them, back to the call's page. */
+    fun discordStreams(
+        action: DiscordStreamsAction,
+        ids: List<String>,
+    )
+
+    /** Sets a watched stream's volume (Discord's percent). */
+    fun setDiscordStream(
+        id: String,
+        volume: Int,
+    )
 }

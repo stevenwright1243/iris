@@ -56,6 +56,7 @@ import {
 } from './crunchyroll';
 import {
   channelIdOf,
+  discordCallCommand,
   discordCommand,
   discordFullScreenCommand,
   discordLiveCommand,
@@ -68,6 +69,7 @@ import {
   type VoiceChannelSeen,
 } from './discord';
 import { discordApi, type DiscordApi } from './discord-api';
+import { discordStreams } from './discord-streams';
 import {
   browserOf,
   listSessionsCommand,
@@ -221,6 +223,7 @@ const POWERSHELL = path.join(
 // while Windows is busy). Killed at 10 s, it would start cold every time.
 const ANSWER_MS = 10_000;
 const FIRST_ANSWER_MS = 60_000;
+const STREAMS_ANSWER_MS = 60_000;
 
 // Every process, one line of JSON: an array of {i: id, p: parent id,
 // x: program path, c: command line, t: started, in ms since 1970, m: its
@@ -321,7 +324,7 @@ const powerShellSession = () => {
   // Set by `close`: no new PowerShell is started after it.
   let closed = false;
 
-  const askNow = (command: string) =>
+  const askNow = (command: string, answerMs: number) =>
     new Promise<string>((resolve, reject) => {
       if (closed) {
         reject(new Error('The Windows port is closed'));
@@ -330,7 +333,9 @@ const powerShellSession = () => {
       // `??=`: start one only if there's none (`shell` is undefined).
       shell ??= start();
       const current = shell;
-      const limit = current.answered ? ANSWER_MS : FIRST_ANSWER_MS;
+      const limit = current.answered
+        ? answerMs
+        : Math.max(answerMs, FIRST_ANSWER_MS);
       const timer = setTimeout(() => {
         // Stuck: forgotten and ended, so the next command starts afresh.
         if (shell === current) {
@@ -355,18 +360,18 @@ const powerShellSession = () => {
   // A PowerShell that died while asked (perhaps already dying when asked,
   // before Node heard of it) gets one more try, in a fresh one. Only for
   // commands that change nothing, which every command here is.
-  const askOnceMore = (command: string) =>
-    askNow(command).catch((error: Error) => {
+  const askOnceMore = (command: string, answerMs: number) =>
+    askNow(command, answerMs).catch((error: Error) => {
       if (error instanceof EndedError) {
-        return askNow(command);
+        return askNow(command, answerMs);
       }
       throw error;
     });
 
   return {
-    /** Runs `command`; resolves with everything it printed. */
-    ask: (command: string): Promise<string> => {
-      const answer = queue.then(() => askOnceMore(command));
+    /** Runs `command`; resolves with everything it printed. Counts as stuck after `answerMs`. */
+    ask: (command: string, answerMs = ANSWER_MS): Promise<string> => {
+      const answer = queue.then(() => askOnceMore(command, answerMs));
       queue = answer.catch(() => {});
       return answer;
     },
@@ -789,8 +794,8 @@ export const realWindowsPort = ({
   // A third for Discord's buttons, which can take a few seconds (UI
   // Automation over Discord's whole window), and Crunchyroll's menu.
   const uiShell = powerShellSession();
-  const askUi = (command: string, what: string) =>
-    uiShell.ask(command).catch((error: unknown) => {
+  const askUi = (command: string, what: string, answerMs?: number) =>
+    uiShell.ask(command, answerMs).catch((error: unknown) => {
       console.error(`${what} went wrong:`, error);
       return '';
     });
@@ -843,6 +848,26 @@ export const realWindowsPort = ({
     }
     return undefined;
   };
+  const mover = windowMover(lgMonitor, async (hwnd, on) => {
+    const answer = await askUi(
+      discordFullScreenCommand(hwnd, on),
+      `Discord's stream ${on ? 'into' : 'out of'} full screen`,
+    );
+    if (/missing/.test(answer)) {
+      console.error(`Discord's stream's full screen: ${answer.trim()}`);
+    }
+    if (/^stuck\s*$/m.test(answer)) {
+      return 'stuck';
+    }
+    return /^ok\s*$/m.test(answer) ? 'pressed' : 'none';
+  });
+  const streams = discordStreams({
+    // Watching several streams waits for each to start.
+    ask: (call, what) =>
+      askUi(discordCallCommand(call), what, STREAMS_ANSWER_MS),
+    callNames: () => fromDiscordApi((api) => api.callNames()),
+    bringForward: mover.bringDiscordForward,
+  });
   return {
     // explorer.exe is also the taskbar and the desktop, which aren't apps.
     focusedProgram: () => {
@@ -1186,25 +1211,16 @@ export const realWindowsPort = ({
       discordCalls
         ? discordCalls.setPerson(id, change)
         : { state: 'notSetUp', channel: null, people: [] },
+    discordStreams: streams.list,
+    discordStreamsDo: streams.act,
+    setDiscordStream: streams.setVolume,
     // `...`: the Tailscale half's two functions, copied in; T3 Code's; and
     // the picture's mouse and keyboard.
     ...tailscalePort,
     ...t3Code(),
     ...claudeCheck(),
     ...inputPort,
-    ...windowMover(lgMonitor, async (hwnd, on) => {
-      const answer = await askUi(
-        discordFullScreenCommand(hwnd, on),
-        `Discord's stream ${on ? 'into' : 'out of'} full screen`,
-      );
-      if (/missing/.test(answer)) {
-        console.error(`Discord's stream's full screen: ${answer.trim()}`);
-      }
-      if (/^stuck\s*$/m.test(answer)) {
-        return 'stuck';
-      }
-      return /^ok\s*$/m.test(answer) ? 'pressed' : 'none';
-    }),
+    ...mover,
     ...protonVpnPort,
     ...qbittorrentPort,
     vlcOpenFile,

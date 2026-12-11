@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   amplitudeOf,
   callIn,
+  callNamesIn,
   discordApi,
   frameBytes,
   framesIn,
@@ -91,6 +92,24 @@ describe('the call in an answer', () => {
         { id: '2', name: 'Zed', volume: percentOf(50), muted: false },
       ],
     });
+  });
+});
+
+describe("the call's names", () => {
+  it('are by username, as Discord shows them, with which is the user', () => {
+    const channel = {
+      voice_states: [
+        person('1', { username: 'teq', global_name: 'Teq' }),
+        person('2', { username: 'taco00442' }, { nick: 'Taco' }),
+      ],
+    };
+    const { own, names } = callNamesIn(channel, '1');
+    expect(own).toBe('teq');
+    expect([...names]).toEqual([
+      ['teq', 'Teq'],
+      ['taco00442', 'Taco'],
+    ]);
+    expect(callNamesIn(null, '1').names.size).toBe(0);
   });
 });
 

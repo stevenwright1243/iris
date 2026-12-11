@@ -1049,6 +1049,84 @@ data class PictureDiscordCall(
     val people: List<DiscordCallPerson> = emptyList(),
 ) : PictureFromPc
 
+/**
+ * Asks for the streams in Discord's call. With [show] (the menu's Streams
+ * just opened), Discord opens the call's page first if it shows another.
+ */
+@Serializable
+@SerialName("askDiscordStreams")
+data class PictureAskDiscordStreams(
+    val show: Boolean = false,
+) : PictureFromPhone
+
+/** What can be done with Discord's streams. */
+@Serializable
+enum class DiscordStreamsAction {
+    /** Just those streams: one fills the LG, several share the call's page. */
+    @SerialName("watch")
+    Watch,
+
+    /** Stops watching them, back to the call's page. */
+    @SerialName("close")
+    Close,
+}
+
+@Serializable
+@SerialName("discordStreamsDo")
+data class PictureDiscordStreamsDo(
+    @SerialName("do") val what: DiscordStreamsAction,
+    /** Their ids. */
+    val streams: List<String>,
+) : PictureFromPhone
+
+/** Sets a watched stream's [volume] (Discord's percent, 0 to 200). */
+@Serializable
+@SerialName("setDiscordStream")
+data class PictureSetDiscordStream(
+    val id: String,
+    val volume: Int,
+) : PictureFromPhone
+
+/** Where the streams in Discord's call stand. */
+@Serializable
+enum class DiscordStreamsState {
+    @SerialName("inCall")
+    InCall,
+
+    @SerialName("notInVoice")
+    NotInVoice,
+
+    @SerialName("noDiscord")
+    NoDiscord,
+
+    /** Discord's window shows something other than the call. */
+    @SerialName("notShown")
+    NotShown,
+
+    @SerialName("failed")
+    Failed,
+}
+
+/**
+ * A stream in Discord's call; its [volume] (Discord's percent, 0 muted) is
+ * null while it isn't watched, or when it couldn't be read.
+ */
+@Serializable
+data class DiscordStream(
+    val id: String,
+    val name: String,
+    val watching: Boolean = false,
+    val volume: Int? = null,
+)
+
+/** The [streams] in Discord's call (the user's own left out), by name. */
+@Serializable
+@SerialName("discordStreams")
+data class PictureDiscordStreams(
+    val state: DiscordStreamsState = DiscordStreamsState.Failed,
+    val streams: List<DiscordStream> = emptyList(),
+) : PictureFromPc
+
 @Serializable
 @SerialName("askChromeGpu")
 data object PictureAskChromeGpu : PictureFromPhone

@@ -627,6 +627,13 @@ export const appControls = (
     }
   };
 
+  // The streams in Discord's call (discord-streams.ts), as they are now.
+  const sendDiscordStreams = async (show?: boolean) =>
+    toViewer({
+      type: 'discordStreams',
+      ...(await windows.discordStreams(show)),
+    });
+
   // Chrome's graphics acceleration (chrome-gpu.ts): Chrome must be closed
   // while it's changed, so a running Chrome quits as its Exit does (its
   // windows and tabs kept), the setting changes once its processes have
@@ -864,6 +871,31 @@ export const appControls = (
               })),
             }),
           );
+        case 'askDiscordStreams':
+          return run("Reading Discord's streams", () =>
+            sendDiscordStreams(message.show),
+          );
+        case 'discordStreamsDo':
+          return run(`Discord's streams' ${message.do}`, async () => {
+            const notice = await inTurn(
+              `Discord's streams' ${message.do}`,
+              () => windows.discordStreamsDo(message.do, message.streams),
+              "Discord's streams went wrong",
+            );
+            if (notice) {
+              notify(notice);
+            }
+            await sendDiscordStreams();
+          });
+        case 'setDiscordStream':
+          return run("Setting a Discord stream's volume", async () => {
+            await inTurn(
+              "Setting a Discord stream's volume",
+              () => windows.setDiscordStream(message.id, message.volume),
+              undefined,
+            );
+            await sendDiscordStreams();
+          });
         case 'askChromeGpu':
           return sendChromeGpu();
         case 'setChromeGpu':

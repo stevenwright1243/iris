@@ -220,6 +220,7 @@ class PictureViewModel private constructor(
     // Discord's menu, and Chrome's graphics acceleration switch.
     val discordVoice = session.discordVoice
     val discordCall = session.discordCall
+    val discordStreams = session.discordStreams
     val chromeGpu = session.chromeGpu
 
     // Crunchyroll's dubs and subtitles.

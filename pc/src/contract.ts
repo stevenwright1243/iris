@@ -1325,6 +1325,64 @@ export interface PictureDiscordCall extends DiscordCall {
   type: 'discordCall';
 }
 
+/**
+ * Asks for the streams in Discord's call (`discordStreams`). With `show`
+ * (the menu's Streams just opened), Discord opens the call's page first if
+ * it shows another, and the volumes are read afresh.
+ */
+export interface PictureAskDiscordStreams {
+  type: 'askDiscordStreams';
+  show?: boolean;
+}
+
+/** What can be done with Discord's streams. */
+export const DISCORD_STREAMS_ACTIONS = ['watch', 'close'] as const;
+export type DiscordStreamsAction = (typeof DISCORD_STREAMS_ACTIONS)[number];
+
+/**
+ * Watches just `streams` (by their `id`): one fills the LG, several show
+ * together on the call's page; or closes them, back to the call's page.
+ * Answered with `discordStreams`, after a notice if it went wrong.
+ */
+export interface PictureDiscordStreamsDo {
+  type: 'discordStreamsDo';
+  do: DiscordStreamsAction;
+  streams: string[];
+}
+
+/** Sets a watched stream's `volume` (Discord's percent, 0 to 200); answered with `discordStreams`. */
+export interface PictureSetDiscordStream {
+  type: 'setDiscordStream';
+  id: string;
+  volume: number;
+}
+
+/** A stream in Discord's call. */
+export interface DiscordStream {
+  /** The streamer's username, which names it in Discord's window. */
+  id: string;
+  /** Their name as Discord shows it. */
+  name: string;
+  watching: boolean;
+  /** Discord's percent, 0 to 200 (0 muted); null while it isn't watched, or couldn't be read. */
+  volume: number | null;
+}
+
+/**
+ * The streams in Discord's call, by name, the user's own left out:
+ * `inCall`, `notInVoice`, `noDiscord` (Discord isn't running),
+ * `notShown` (its window shows something other than the call) or
+ * `failed`.
+ */
+export interface DiscordStreams {
+  state: 'inCall' | 'notInVoice' | 'noDiscord' | 'notShown' | 'failed';
+  streams: DiscordStream[];
+}
+
+export interface PictureDiscordStreams extends DiscordStreams {
+  type: 'discordStreams';
+}
+
 /** Asks whether Chrome's graphics acceleration is on (`chromeGpu`). */
 export interface PictureAskChromeGpu {
   type: 'askChromeGpu';
@@ -1465,6 +1523,9 @@ export type PictureAppControl =
   | PictureDiscord
   | PictureAskDiscordCall
   | PictureSetDiscordPerson
+  | PictureAskDiscordStreams
+  | PictureDiscordStreamsDo
+  | PictureSetDiscordStream
   | PictureAskChromeGpu
   | PictureSetChromeGpu
   | PictureAskCrunchyroll
@@ -1534,6 +1595,7 @@ export type PictureFromPc =
   | PictureExplorerFolders
   | PictureDiscordVoice
   | PictureDiscordCall
+  | PictureDiscordStreams
   | PictureChromeGpu
   | PictureCrunchyroll
   | PictureQbittorrent

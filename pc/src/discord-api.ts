@@ -36,6 +36,7 @@ import net from 'node:net';
 import { readSaved, writeSaved } from './app-data';
 import type { DiscordCall, DiscordCallPerson, DiscordInfo } from './contract';
 import type { DiscordVoice } from './discord';
+import type { CallNames } from './discord-streams';
 
 const OP_HANDSHAKE = 0;
 const OP_FRAME = 1;
@@ -168,6 +169,27 @@ export const callIn = (channel: unknown, selfId?: string): DiscordCall => {
     .filter((each) => each !== undefined && each.id !== selfId)
     .sort((a, b) => a!.name.localeCompare(b!.name)) as DiscordCallPerson[];
   return { state: 'inCall', channel: text(found.name) ?? null, people };
+};
+
+/**
+ * What the people in GET_SELECTED_VOICE_CHANNEL's answer go by, by their
+ * usernames (which name their streams in Discord's window), and the
+ * username of `selfId`.
+ */
+export const callNamesIn = (channel: unknown, selfId?: string): CallNames => {
+  const states = record(channel)?.voice_states;
+  const found: CallNames = { names: new Map() };
+  for (const state of Array.isArray(states) ? states : []) {
+    const username = text(record(record(state)?.user)?.username);
+    const person = personIn(state);
+    if (username && person) {
+      found.names.set(username, person.name);
+      if (person.id === selfId) {
+        found.own = username;
+      }
+    }
+  }
+  return found;
 };
 
 /** The app's id and secret, and the token once Discord has given one. */
@@ -340,6 +362,8 @@ export interface DiscordApi {
   // The rest answer undefined while Iris isn't signed in to Discord (the
   // caller presses Discord's buttons instead), and reject when Discord
   // says no.
+  /** What the people in the call go by, by their usernames, and the user's own username. */
+  callNames(): Promise<CallNames | undefined>;
   /** Whether the user is muted and deafened. */
   voice(): Promise<DiscordVoice | undefined>;
   /** The same, with the voice channel they're in (`live` always false: the API doesn't say). */
@@ -564,6 +588,10 @@ export const discordApi = ({
 
   return {
     call,
+    callNames: async () => {
+      const open = await signedIn();
+      return open && callNamesIn(await channelNow(open), selfId);
+    },
     voice: async () => {
       const open = await signedIn();
       return open && voiceOf(await open.request('GET_VOICE_SETTINGS', {}));

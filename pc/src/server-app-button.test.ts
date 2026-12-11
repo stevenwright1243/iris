@@ -431,6 +431,53 @@ describe("Discord's menu", () => {
     expect(fake.input).toEqual([{ discordApprove: true }]);
   });
 
+  it("lists the call's streams, watches and closes them, and sets one's volume", async () => {
+    // The example less its `type`, as the port gives it.
+    const { type: _, ...streams } = example('picture-discord-streams.json') as {
+      type: string;
+    } & typeof fake.discordStreams;
+    fake.discordStreams = streams;
+    const viewer = await openViewer();
+    viewer.send({ type: 'askDiscordStreams', show: true });
+    expect(await viewer.next()).toEqual(
+      example('picture-discord-streams.json'),
+    );
+    viewer.send(example('picture-discord-streams-do.json'));
+    const watching = (await viewer.next()) as typeof streams;
+    expect(watching.streams.map((each) => each.watching)).toEqual([true, true]);
+    viewer.send(example('picture-set-discord-stream.json'));
+    const quieter = (await viewer.next()) as typeof streams;
+    expect(quieter.streams[0]).toMatchObject({ name: 'Taco', volume: 60 });
+    // What went wrong is said first.
+    fake.discordStreamsNotice = "That stream isn't in Discord's call any more";
+    viewer.send({
+      type: 'discordStreamsDo',
+      do: 'close',
+      streams: ['taco00442'],
+    });
+    expect(await viewer.next()).toEqual(
+      notice("That stream isn't in Discord's call any more"),
+    );
+    expect(await viewer.next()).toMatchObject({ type: 'discordStreams' });
+    // Nothing to watch, no such action, a volume past 200: ignored.
+    viewer.send({ type: 'discordStreamsDo', do: 'watch', streams: [] });
+    viewer.send({
+      type: 'discordStreamsDo',
+      do: 'mute',
+      streams: ['taco00442'],
+    });
+    viewer.send({ type: 'setDiscordStream', id: 'taco00442', volume: 250 });
+    // Closing none goes back to the call's page.
+    viewer.send({ type: 'discordStreamsDo', do: 'close', streams: [] });
+    expect(await viewer.next()).toMatchObject({ type: 'notice' });
+    expect(fake.input).toEqual([
+      { showDiscordCall: true },
+      { discordStreams: 'watch', ids: ['taco00442', 'wildflower'] },
+      { discordStreams: 'close', ids: ['taco00442'] },
+      { discordStreams: 'close', ids: [] },
+    ]);
+  });
+
   it('keeps the voice channel the PC status sees', async () => {
     fake.discordPanel = { muted: false, deafened: false, voice: GENERAL };
     const live = await openLive();

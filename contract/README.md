@@ -337,6 +337,24 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     asking the user now) or `failed`. With `"approve": true`, Discord asks
     the user first, if it needs to. `picture-set-discord-person.json` sets
     one person's `volume` or `muted` (or both), answered with the call.
+    The streams in the call, which the API knows nothing of, go through
+    Discord's window (`pc/src/discord-streams.ts`):
+    `{"type":"askDiscordStreams"}` is answered with
+    `picture-discord-streams.json`, its `state` one of `inCall` (its
+    `streams` but the user's own, by name: each one's `id`, the streamer's
+    username; their `name` as Discord shows it; whether it's being
+    watched; and its `volume` in Discord's percent, 0 to 200, 0 when muted,
+    null when it isn't watched or couldn't be read), `notInVoice`,
+    `noDiscord`, `notShown` (Discord's window shows something other than
+    the call) or `failed`. With `"show": true` (the menu's Streams just
+    opened), Discord's window first opens the call's page, if it shows
+    another. `picture-discord-streams-do.json` does `watch` (watches just
+    those streams: one fills the LG; several share the call's page, full
+    screen) or `close` (stops watching those, back to the call's page: out
+    of full screen unless others are still watched; with none, only that),
+    in its turn among the clicks, answered with the streams, after a notice
+    if it went wrong. `picture-set-discord-stream.json` sets a watched
+    stream's `volume`, answered with the streams.
   - File Explorer's: folder shortcuts (the PC app's `explorerFolders`
     setting; the Desktop, the videos folder and `C:\AI` until changed).
     `{"type":"askExplorerFolders"}` is answered with

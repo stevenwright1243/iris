@@ -1,0 +1,8 @@
+{
+  "type": "discordStreamsDo",
+  "do": "watch",
+  "streams": [
+    "taco00442",
+    "wildflower"
+  ]
+}

@@ -523,6 +523,48 @@ class PictureSessionTest {
         }
 
     @Test
+    fun `keeps Discord's streams, and shows the whole LG while any is watched`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            connection.toPhone.send(ContractExamples.text("picture-discord-streams.json"))
+            runCurrent()
+            val streams = session.discordStreams.value
+            assertEquals(DiscordStreamsState.InCall, streams?.state)
+            assertEquals(
+                listOf(
+                    DiscordStream("taco00442", "Taco", watching = true, volume = 75),
+                    DiscordStream("wildflower", "Wildflower", watching = false, volume = null),
+                ),
+                streams?.streams,
+            )
+            val quarter = View.quarter(right = true, bottom = false)
+            session.bringQuadrantApp(Quadrant.TopRight)
+            session.discordStreams(DiscordStreamsAction.Watch, listOf("taco00442", "wildflower"))
+            assertTrue(session.view.value.same(View.WHOLE))
+            // One of the two still watched: still the whole LG.
+            session.discordStreams(DiscordStreamsAction.Close, listOf("wildflower"))
+            assertTrue(session.view.value.same(View.WHOLE))
+            session.discordStreams(DiscordStreamsAction.Close, listOf("taco00442"))
+            assertTrue(session.view.value.same(quarter))
+            assertTrue(session.bounds.value.same(quarter))
+            session.setDiscordStream("taco00442", 60)
+            session.askDiscordStreams(show = true)
+            runCurrent()
+            assertEquals(
+                listOf(
+                    example("picture-quadrant-app.json"),
+                    example("picture-discord-streams-do.json"),
+                    """{"type":"discordStreamsDo","do":"close","streams":["wildflower"]}""".asJson(),
+                    """{"type":"discordStreamsDo","do":"close","streams":["taco00442"]}""".asJson(),
+                    example("picture-set-discord-stream.json"),
+                    """{"type":"askDiscordStreams","show":true}""".asJson(),
+                ),
+                connection.sentMessages,
+            )
+        }
+
+    @Test
     fun `keeps Discord's voice state and Chrome's graphics switch, and asks for their changes`() =
         runTest {
             val session = session()

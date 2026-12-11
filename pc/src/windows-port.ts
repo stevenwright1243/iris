@@ -5,6 +5,8 @@ import type {
   DiscordAction,
   DiscordCall,
   DiscordInfo,
+  DiscordStreams,
+  DiscordStreamsAction,
   OpenProgramInfo,
   Quadrant,
   SkipName,
@@ -448,6 +450,23 @@ export interface WindowsPort {
     id: string,
     change: { volume?: number; muted?: boolean },
   ): Promise<DiscordCall>;
+  /**
+   * The streams in Discord's call, from Discord's window
+   * (discord-streams.ts); with `show`, its window opens the call's page
+   * first, if it shows another. Never rejects.
+   */
+  discordStreams(show?: boolean): Promise<DiscordStreams>;
+  /**
+   * Watches just the streams `ids` (one full screen, several together), or
+   * closes them, back to the call's page; what to tell the user, if
+   * anything.
+   */
+  discordStreamsDo(
+    action: DiscordStreamsAction,
+    ids: string[],
+  ): Promise<string | undefined>;
+  /** Sets a watched stream's volume (Discord's percent, 0 to 200). */
+  setDiscordStream(id: string, volume: number): Promise<void>;
   /**
    * Whether Chrome's graphics acceleration is on (chrome-gpu.ts), or
    * undefined when Chrome's settings file isn't there.

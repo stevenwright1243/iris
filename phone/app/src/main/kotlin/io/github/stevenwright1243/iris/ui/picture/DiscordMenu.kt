@@ -24,6 +24,7 @@ import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.DiscordAction
 import io.github.stevenwright1243.iris.data.DiscordMenuActions
 import io.github.stevenwright1243.iris.data.PictureDiscordCall
+import io.github.stevenwright1243.iris.data.PictureDiscordStreams
 import io.github.stevenwright1243.iris.data.PictureDiscordVoice
 
 // Discord's menu on the app button (the user's ask, 2026-12-04): Mute and
@@ -35,13 +36,14 @@ import io.github.stevenwright1243.iris.data.PictureDiscordVoice
 private val SHAPE = RoundedCornerShape(10.dp)
 
 /**
- * Discord's menu; [voice] and [call] are null until the PC app has said.
+ * Discord's menu; [voice], [call] and [streams] are null until the PC app has said.
  * [onDone] closes it after a status or Go Live.
  */
 @Composable
 fun DiscordMenu(
     voice: PictureDiscordVoice?,
     call: PictureDiscordCall?,
+    streams: PictureDiscordStreams?,
     actions: DiscordMenuActions,
     onClose: () -> Unit,
     onDone: () -> Unit,
@@ -86,21 +88,32 @@ fun DiscordMenu(
         Pad(stringResource(R.string.chrome), logo = AppMenu.Chrome) { then(DiscordAction.GoLiveChrome) }
         Pad(stringResource(R.string.vlc), logo = AppMenu.Vlc) { then(DiscordAction.GoLiveVlc) }
     }
-    // The people in the call, folded away at the foot (DiscordCall.kt).
+    // The people in the call and the streams in it, folded away at the foot
+    // (DiscordCall.kt, DiscordStreams.kt).
     DiscordCallSection(call, actions)
+    DiscordStreamsSection(streams, actions)
 }
 
-// One of the menu's buttons, half the row, filled while [lit], with an
-// app's [logo] before its words if given.
+/**
+ * One of the menu's buttons, sharing the row equally, filled while [lit],
+ * with an app's [logo] before its words if given.
+ */
 @Composable
-private fun RowScope.Pad(
+internal fun RowScope.Pad(
     words: String,
     lit: Boolean = false,
+    enabled: Boolean = true,
     logo: AppMenu? = null,
     onClick: () -> Unit,
 ) {
     val colors = if (lit) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()
-    Button(onClick = onClick, colors = colors, shape = SHAPE, modifier = Modifier.weight(1f).height(48.dp)) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        colors = colors,
+        shape = SHAPE,
+        modifier = Modifier.weight(1f).height(48.dp),
+    ) {
         if (logo != null) {
             AppLogo(logo)
             Spacer(Modifier.width(8.dp))

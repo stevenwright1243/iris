@@ -36,6 +36,7 @@
 // window out of that, leaving the stream filling it.
 
 import type { DiscordAction, DiscordInfo } from './contract';
+import { STREAMS_CLASS } from './discord-streams';
 
 // The C# class. `State()` answers "state mute <on|off|unknown> deafen …";
 // `Toggle(name)` presses Mute or Deafen and answers the state; `Status`
@@ -44,23 +45,23 @@ import type { DiscordAction, DiscordInfo } from './contract';
 // without Discord's window, or `missing <name>` for the first button it
 // couldn't find.
 const CLASS = [
-  'using System; using System.Collections.Generic; using System.Diagnostics; using System.Threading; using System.Windows.Automation;',
+  'using System; using System.Collections.Generic; using System.Diagnostics; using System.Runtime.InteropServices; using System.Threading; using System.Windows.Automation;',
   'namespace IrisDiscord { public static class Discord {',
-  'static AutomationElement Window() { foreach (var p in Process.GetProcessesByName("Discord")) { if (p.MainWindowHandle != IntPtr.Zero) return AutomationElement.FromHandle(p.MainWindowHandle); } return null; }',
-  'static AutomationElement Find(AutomationElement root, ControlType type, Func<string, bool> named) {',
+  'internal static AutomationElement Window() { foreach (var p in Process.GetProcessesByName("Discord")) { if (p.MainWindowHandle != IntPtr.Zero) return AutomationElement.FromHandle(p.MainWindowHandle); } return null; }',
+  'internal static AutomationElement Find(AutomationElement root, ControlType type, Func<string, bool> named) {',
   'Condition c = type == null ? Condition.TrueCondition : new PropertyCondition(AutomationElement.ControlTypeProperty, type);',
   // An element can go while it's being read (a popout opening): skipped.
   'AutomationElementCollection all; try { all = root.FindAll(TreeScope.Descendants, c); } catch (ElementNotAvailableException) { return null; }',
   'foreach (AutomationElement e in all) { string n; try { n = e.Current.Name ?? ""; } catch (ElementNotAvailableException) { continue; } if (named(n)) return e; } return null; }',
-  'static AutomationElement Wait(AutomationElement root, ControlType type, Func<string, bool> named) { for (int i = 0; i < 20; i++) { var e = Find(root, type, named); if (e != null) return e; Thread.Sleep(150); } return null; }',
-  'static bool Press(AutomationElement e) { try { return PressNow(e); } catch (ElementNotAvailableException) { return false; } catch (InvalidOperationException) { return false; } }',
+  'internal static AutomationElement Wait(AutomationElement root, ControlType type, Func<string, bool> named) { for (int i = 0; i < 20; i++) { var e = Find(root, type, named); if (e != null) return e; Thread.Sleep(150); } return null; }',
+  'internal static bool Press(AutomationElement e) { try { return PressNow(e); } catch (ElementNotAvailableException) { return false; } catch (InvalidOperationException) { return false; } }',
   'static bool PressNow(AutomationElement e) { object p;',
   'if (e.TryGetCurrentPattern(InvokePattern.Pattern, out p)) { ((InvokePattern)p).Invoke(); return true; }',
   'if (e.TryGetCurrentPattern(TogglePattern.Pattern, out p)) { ((TogglePattern)p).Toggle(); return true; }',
   'if (e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out p)) { ((SelectionItemPattern)p).Select(); return true; }',
   'if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p)) { var x = (ExpandCollapsePattern)p; if (x.Current.ExpandCollapseState != ExpandCollapseState.Expanded) x.Expand(); return true; }',
   'return false; }',
-  'static string Toggled(AutomationElement e) { object p; if (e != null && e.TryGetCurrentPattern(TogglePattern.Pattern, out p)) return ((TogglePattern)p).Current.ToggleState == ToggleState.On ? "on" : "off"; return "unknown"; }',
+  'internal static string Toggled(AutomationElement e) { object p; if (e != null && e.TryGetCurrentPattern(TogglePattern.Pattern, out p)) return ((TogglePattern)p).Current.ToggleState == ToggleState.On ? "on" : "off"; return "unknown"; }',
   'static AutomationElement Voice(AutomationElement w, string name) { return Find(w, ControlType.Button, n => n == name || n == "Un" + name.ToLower()); }',
   'public static string State() { var w = Window(); if (w == null) return "noDiscord"; return "state mute " + Toggled(Voice(w, "Mute")) + " deafen " + Toggled(Voice(w, "Deafen")); }',
   // The voice panel in one walk of the window, the names and types fetched
@@ -134,7 +135,10 @@ const CLASS = [
   // rest of Discord (its status button), and only Esc leaves it.
   'public static string LeaveFullScreen(long hwnd) { AutomationElement w; try { w = AutomationElement.FromHandle(new IntPtr(hwnd)); } catch (ElementNotAvailableException) { return "noStream"; }',
   'var exit = Find(w, ControlType.Button, n => n == "Exit Full Screen"); if (exit != null) return Press(exit) ? "ok" : "noStream";',
-  'return Find(w, ControlType.Button, n => n == "Manage profile and status") == null ? "stuck" : "noStream"; } } }',
+  'return Find(w, ControlType.Button, n => n == "Manage profile and status") == null ? "stuck" : "noStream"; } }',
+  // The streams in the call (discord-streams.ts).
+  STREAMS_CLASS,
+  '}',
 ].join(' ');
 
 // PowerShell's single-quoted text: a quote inside is doubled.
@@ -179,6 +183,9 @@ export const appLinkOf = (link: string) => {
  */
 export const channelIdOf = (link: string) =>
   /^https:\/\/discord\.com\/channels\/\d+\/(\d+)$/.exec(link)?.[1];
+
+/** The PowerShell line that runs `call`, a call on one of the C# classes here or in discord-streams.ts. */
+export const discordCallCommand = (call: string) => `${compile}; ${call}`;
 
 /** The PowerShell line that reads whether the user is streaming (`Live`). */
 export const discordLiveCommand = () =>

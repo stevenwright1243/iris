@@ -349,6 +349,19 @@
     <string name="discord_call_approve">Ask Discord</string>
     <string name="discord_call_approving">Discord is asking on the PC: choose Authorize there.</string>
     <string name="discord_call_failed">Discord\'s call couldn\'t be read. Trying again…</string>
+    <string name="discord_streams">Streams</string>
+    <string name="discord_streams_none">No one in the call is streaming.</string>
+    <string name="discord_streams_not_shown">Discord isn\'t showing the call on the PC.</string>
+    <string name="discord_streams_show_call">Show the call</string>
+    <string name="discord_streams_failed">Discord\'s streams couldn\'t be read. Trying again…</string>
+    <string name="discord_streams_watching">Watching</string>
+    <string name="discord_streams_watch">Watch</string>
+    <plurals name="discord_streams_watch_several">
+        <item quantity="one">Watch %1$d</item>
+        <item quantity="other">Watch %1$d together</item>
+    </plurals>
+    <string name="discord_streams_close">Close</string>
+    <string name="discord_streams_volume_of">%1$s\'s stream\'s volume</string>
     <string name="discord_mute_label">Mute yourself in Discord</string>
     <string name="discord_unmute_label">Unmute yourself in Discord</string>
     <string name="discord_deafen_label">Deafen yourself in Discord</string>
