@@ -185,10 +185,86 @@ describe('reading T3 Code’s threads', () => {
           error: 'API Error: overloaded',
           moreToCome: false,
           subagent: true,
+          startedBy: 't-port',
           link: 'https://app.t3.codes/threads/env-1/t-helper',
         },
       ],
     });
+  });
+
+  it('gives a request only when it’s the user’s to answer, now', async () => {
+    const [port, , helper] = SHELL.threads as Record<string, unknown>[];
+    // Each thread by name, the request it has, and how it stands.
+    const asking = (
+      id: string,
+      thread: object | undefined,
+      request: object,
+      fields: object = {},
+    ) => ({
+      ...thread,
+      id,
+      pendingRuntimeRequest: {
+        id: `request-${id}`,
+        createdAt: '2026-12-11T09:36:59.101Z',
+        blocking: true,
+        ...request,
+      },
+      ...fields,
+    });
+    const working = { status: 'running', activityRunStatus: 'running' };
+    answer.body = {
+      ...SHELL,
+      threads: [
+        asking('approval', port, { kind: 'command' }),
+        asking('signing-in', port, { kind: 'auth_refresh' }),
+        asking(
+          'left-open',
+          port,
+          { kind: 'user_input', blocking: false },
+          {
+            status: 'queued',
+          },
+        ),
+        asking('moved-on', port, { kind: 'user_input', blocking: false }),
+        asking('helper-approval', helper, { kind: 'command' }, working),
+        asking('helper-question', helper, { kind: 'user_input' }, working),
+        asking(
+          'helper-secret',
+          helper,
+          { kind: 'user_input', userOnly: true },
+          working,
+        ),
+        asking(
+          'helper-ended',
+          helper,
+          { kind: 'command' },
+          {
+            activityRunStatus: null,
+          },
+        ),
+      ],
+    };
+    const read = await t3Code().readThreads(t3Folder);
+    if (!read.ok) throw new Error(read.problem);
+    expect(
+      read.threads.filter((thread) => thread.request).map(({ id }) => id),
+    ).toEqual(['approval', 'left-open', 'helper-approval', 'helper-secret']);
+  });
+
+  it('says which threads the user has settled', async () => {
+    answer.body = {
+      ...SHELL,
+      threads: [
+        { ...(SHELL.threads[1] as object), settledOverride: 'settled' },
+        { ...(SHELL.threads[1] as object), settledOverride: null },
+      ],
+    };
+    const read = await t3Code().readThreads(t3Folder);
+    if (!read.ok) throw new Error(read.problem);
+    expect(read.threads.map(({ settled }) => settled)).toEqual([
+      true,
+      undefined,
+    ]);
   });
 
   it('asks for a read-only pass once, and uses it for every read', async () => {

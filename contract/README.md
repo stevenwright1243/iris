@@ -470,9 +470,11 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   then those `working`, each with its `title`, `project` and, when it's
   known, its `link`), and
   the `news`, newest first, at most 20: each thread that, since the watch
-  was turned on, has `finished`, has `failed` (with a `detail`: why, in T3
-  Code's words) or is `waiting` on the user (a question to answer,
-  something to approve), with the thread's `title`, its `project`'s title
+  was turned on, has `finished` or has `failed` (with a `detail`: why, in T3
+  Code's words), or that is `waiting` on the user (a question to answer,
+  something to approve; with a `detail` when it ended its turn on a question
+  in plain words, the question, or when a helper thread of its is what
+  needs the user, which), with the thread's `title`, its `project`'s title
   (`""` if T3 Code names none), when (`at`, an ISO time; `""` if T3 Code
   doesn't say) and, when it's known, a `link` to the thread's own page
   (always `https://`). A piece of news has an `id` no other has, so a phone

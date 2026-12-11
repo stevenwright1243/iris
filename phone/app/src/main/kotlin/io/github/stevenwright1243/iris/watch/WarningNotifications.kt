@@ -137,7 +137,7 @@ fun postThreadNews(
                 ThreadNewsKind.Unknown -> R.string.thread_news_unknown
             },
         )
-    // "Finished · Iris", then why it failed on a line of its own.
+    // "Failed · Iris", then why (or what it waits on) on a line of its own.
     val text =
         listOfNotNull(
             if (news.project.isBlank()) what else "$what · ${news.project}",

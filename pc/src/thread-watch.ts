@@ -1,16 +1,22 @@
 // The thread watch (part of Iris core): while it's on, it reads T3 Code's
 // threads through the Windows port every few seconds and works out what the
 // full state says of them: how many are working, how many wait on the user,
-// and the news (each thread that has finished, failed or begun waiting on
-// the user since the watch was turned on). The phone app turns the news
-// into notifications. Iris core owns the setting and hands it in; this owns
-// only what it has read.
+// and the news (each thread that waits on the user, and each that has
+// finished or failed since the watch was turned on). The phone app turns
+// the news into notifications. Iris core owns the setting and hands it in;
+// this owns only what it has read.
+//
+// A thread waits on the user when T3 Code says so; when a helper it started
+// does (an approval: the user knows the thread, not its helper, and T3
+// Code's own notifications name the thread too); or when it finished on a
+// question in plain words, which T3 Code doesn't tell from any other end.
 import type { ActiveThread, ThreadNews, ThreadWatchInfo } from './contract';
+import { questionAtEnd } from './ending-question';
 import type { T3Thread, ThreadsRead, WindowsPort } from './windows-port';
 
 /** What the thread watch needs from the rest of Iris core. */
 export interface ThreadWatchHelpers {
-  windows: Pick<WindowsPort, 'readThreads'>;
+  windows: Pick<WindowsPort, 'readThreads' | 'threadMessages'>;
   /** Whether the watch is on, and T3 Code's own folder, as the settings say. */
   settings(): { on: boolean; t3Folder: string };
   /** Works out the full state again and tells the listeners if it's new. */
@@ -57,14 +63,18 @@ type Judged =
       detail?: string;
     };
 
-const judge = (thread: T3Thread): Judged => {
+// `helper`: a helper of the thread's that waits on the user, if one does.
+const judge = (thread: T3Thread, helper: T3Thread | undefined): Judged => {
   // Waiting on the user comes first: T3 Code still calls such a thread
-  // running.
-  if (thread.request) {
+  // running (or finished, while its helper works).
+  const request = thread.request ?? helper?.request;
+  if (request) {
     return {
       kind: 'waiting',
-      key: `waiting:${thread.request.id}`,
-      at: thread.request.at,
+      key: `waiting:${request.id}`,
+      at: request.at,
+      ...(!thread.request &&
+        helper && { detail: `Its helper "${helper.title}" needs you.` }),
     };
   }
   if (WORKING.has(thread.status) || thread.moreToCome) {
@@ -97,14 +107,63 @@ const judge = (thread: T3Thread): Judged => {
   return { kind: 'quiet' };
 };
 
+// The threads that count: each the user started, with the helper of its (or
+// of its helpers') that waits on the user, if one does. A helper is
+// otherwise its starter's business (which says when the work is done), and
+// is only here itself when the thread that started it isn't listed.
+const withHelpers = (threads: readonly T3Thread[]) => {
+  const byId = new Map(threads.map((thread) => [thread.id, thread]));
+  // The thread at the top of those that started `helper`.
+  const topOf = (helper: T3Thread) => {
+    let top = helper;
+    // `seen`: a loop of threads that started each other would never end.
+    const seen = new Set<string>();
+    while (top.subagent && top.startedBy && !seen.has(top.id)) {
+      seen.add(top.id);
+      const starter = byId.get(top.startedBy);
+      if (!starter) {
+        break;
+      }
+      top = starter;
+    }
+    return top;
+  };
+  const waitingHelpers = new Map<string, T3Thread>();
+  for (const thread of threads) {
+    if (thread.subagent && thread.request) {
+      waitingHelpers.set(topOf(thread).id, thread);
+    }
+  }
+  return threads
+    .filter((thread) => !thread.subagent || waitingHelpers.has(thread.id))
+    .map((thread) => ({ thread, helper: waitingHelpers.get(thread.id) }));
+};
+
+// How many of a thread's latest messages are read to see what it ended on.
+// The last one is used, less T3 Code's own (`system`: the `/compact` it
+// sends an idle thread by itself).
+const MESSAGES_READ = 3;
+
+// What's known of how a finished thread ended: which end (its news's key),
+// whether its last message has been read yet, and the question that ends
+// it, if one does.
+interface Ending {
+  key: string;
+  read: boolean;
+  question?: string;
+}
+
 export const createThreadWatch = (
   { windows, settings, publish }: ThreadWatchHelpers,
   lookMs: number,
 ): ThreadWatch => {
   // How each thread stood at the first look after the watch was turned on
   // (its key, or `''` if it wasn't news then): only what has changed since
-  // is news. Undefined until that look.
+  // is news, besides threads that were waiting on the user then, which
+  // still are. Undefined until that look.
   let before: Map<string, string> | undefined;
+  // How each newly finished thread ended, by thread id.
+  const endings = new Map<string, Ending>();
   // The news each thread would be at the last look, by thread id: a thread
   // is news only once two looks running say the same, so one that goes
   // straight on to its next turn is never called finished.
@@ -122,26 +181,88 @@ export const createThreadWatch = (
   let closed = false;
   let timer: NodeJS.Timeout | undefined;
 
+  // How the thread that finished with this `key` ended. The first time it's
+  // asked, its last message is read: not waited for, so the look isn't held
+  // up; the next look finds it.
+  const endingOf = (threadId: string, key: string): Ending => {
+    const known = endings.get(threadId);
+    if (known?.key === key) {
+      return known;
+    }
+    const ending: Ending = { key, read: false };
+    endings.set(threadId, ending);
+    const read = async () => {
+      try {
+        const last = (
+          await windows.threadMessages(
+            settings().t3Folder,
+            threadId,
+            MESSAGES_READ,
+          )
+        )?.findLast((message) => message.role !== 'system');
+        if (last?.role === 'assistant') {
+          ending.question = questionAtEnd(last.text);
+        }
+      } catch {
+        // The port promises not to reject; if it does, it's an end like
+        // any other.
+      }
+      ending.read = true;
+    };
+    void read();
+    return ending;
+  };
+
   // Takes in the threads as just read.
   const takeIn = (threads: readonly T3Thread[]) => {
-    // A helper thread is its parent's business: the parent says when the
-    // work is done.
-    const judged = threads
-      .filter((thread) => !thread.subagent)
-      .map((thread) => ({ thread, now: judge(thread) }));
-    const keyOf = (now: Judged) => ('key' in now ? now.key : '');
+    const first = withHelpers(threads).map(({ thread, helper }) => ({
+      thread,
+      now: judge(thread, helper),
+    }));
     // `??=`: set only if it isn't yet (the first look).
     before ??= new Map(
-      judged.map(({ thread, now }) => [thread.id, keyOf(now)]),
+      first.map(({ thread, now }) => [
+        thread.id,
+        'key' in now && now.kind !== 'waiting' ? now.key : '',
+      ]),
     );
+    const stoodBefore = before;
+    // A thread that has finished since waits on the user if it ended on a
+    // question, until it works again or the user settles it.
+    const unread = new Set<string>();
+    const judged = first.map(({ thread, now }) => {
+      if (
+        now.kind !== 'finished' ||
+        thread.settled ||
+        stoodBefore.get(thread.id) === now.key
+      ) {
+        return { thread, now };
+      }
+      const ending = endingOf(thread.id, now.key);
+      if (!ending.read) {
+        unread.add(thread.id);
+      }
+      return ending.question
+        ? {
+            thread,
+            now: {
+              ...now,
+              kind: 'waiting' as const,
+              detail: ending.question,
+            },
+          }
+        : { thread, now };
+    });
     const keys = new Map<string, string>();
     const news: ThreadNews[] = [];
     for (const { thread, now } of judged) {
-      if (!('key' in now) || before.get(thread.id) === now.key) {
+      if (!('key' in now) || stoodBefore.get(thread.id) === now.key) {
         continue;
       }
       keys.set(thread.id, now.key);
-      if (lastKeys.get(thread.id) === now.key) {
+      // Not told before what it ended on has been read, so it isn't called
+      // finished first.
+      if (lastKeys.get(thread.id) === now.key && !unread.has(thread.id)) {
         news.push({
           id: `${thread.id}|${now.key}`,
           threadId: thread.id,
@@ -187,6 +308,7 @@ export const createThreadWatch = (
     if (!on) {
       before = undefined;
       lastKeys = new Map();
+      endings.clear();
       latest = undefined;
       return;
     }

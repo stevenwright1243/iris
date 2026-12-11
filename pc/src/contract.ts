@@ -101,14 +101,15 @@ export interface ShortcutInfo {
 
 /**
  * Why a thread is in the news: its run finished, it failed, or it's waiting
- * on the user (a question to answer, something to approve).
+ * on the user (a question to answer, something to approve, for it or for a
+ * helper it started).
  */
 export type ThreadNewsKind = 'finished' | 'failed' | 'waiting';
 
 /**
- * One piece of thread news: a T3 Code thread that has stopped since the
- * thread watch was turned on, and why. At most one per thread; it goes when
- * the thread works again.
+ * One piece of thread news: a T3 Code thread that waits on the user, or has
+ * finished or failed since the thread watch was turned on. At most one per
+ * thread; it goes when the thread works again.
  */
 export interface ThreadNews {
   /** Tells this piece of news from any other, so a phone app says it once. */
@@ -121,7 +122,10 @@ export interface ThreadNews {
   what: ThreadNewsKind;
   /** When it stopped, as T3 Code says it (an ISO time); `''` if it doesn't. */
   at: string;
-  /** Why it failed, in T3 Code's words (its first line); only when failed. */
+  /**
+   * Failed: why, in T3 Code's words (its first line). Waiting: the question
+   * it ended its turn on, or which helper of its needs the user.
+   */
   detail?: string;
   /** The thread's own page (https), which a phone app opens; none if unknown. */
   link?: string;

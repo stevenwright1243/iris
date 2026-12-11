@@ -213,7 +213,7 @@ data class ThreadNews(
     val what: ThreadNewsKind = ThreadNewsKind.Unknown,
     /** When it stopped (an ISO time); blank if T3 Code doesn't say. */
     val at: String = "",
-    /** Why it failed, in T3 Code's words; only when it failed. */
+    /** Why it failed, or what it waits on the user for; null when there's no more to say. */
     val detail: String? = null,
     /** The thread's own page (https), to open; null if the PC app doesn't know it. */
     val link: String? = null,

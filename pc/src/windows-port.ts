@@ -117,7 +117,11 @@ export interface T3Thread {
   endedAt?: string;
   /** Its last error, in T3 Code's words, if it has one. */
   error?: string;
-  /** What it's waiting on the user for (a question, an approval), if anything. */
+  /**
+   * What it's waiting on the user for (a question, an approval), if
+   * anything. A helper's question isn't one: the thread that started it
+   * answers that.
+   */
   request?: { id: string; at: string };
   /**
    * Whether it will go on by itself: it has background tasks still going,
@@ -126,6 +130,10 @@ export interface T3Thread {
   moreToCome: boolean;
   /** Whether another thread started it as its helper. */
   subagent: boolean;
+  /** The id of the thread that started it, for a helper. */
+  startedBy?: string;
+  /** Whether the user has settled it (put it away); left out if not. */
+  settled?: true;
   /** Its own page in T3 Code's web app (https), when that can be worked out. */
   link?: string;
 }

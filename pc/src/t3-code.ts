@@ -19,8 +19,9 @@
 // before a graceful Stop AI, the user's choice, 2026-12-05) goes the same
 // way, as `message.dispatch` steering the run under way: the command line's
 // `thread send` reaches a busy thread only after its turn. A thread's
-// latest messages, for choosing whom to ask, are read with the command line
-// (`thread show`).
+// latest messages (for choosing whom to ask, and for the thread watch to
+// see whether one that finished ended on a question) are read with the
+// command line (`thread show`).
 //
 // Neither is a documented interface (T3 Code's own apps use them), so an
 // update to T3 Code may change them: whatever goes wrong comes back as a
@@ -173,6 +174,38 @@ const askForPass = (t3Command: string, { scope, ttl, label }: PassKind) =>
     );
   });
 
+// Whether what a thread is asking for (`request`) is for the user to give,
+// now: the rules T3 Code's own notifications go by (read from its server's
+// code, 2026-12-11).
+const isForUser = (
+  thread: Record<string, unknown>,
+  request: Record<string, unknown>,
+  subagent: boolean,
+): boolean => {
+  // The agent's program signing in again by itself.
+  if (request.kind === 'auth_refresh') {
+    return false;
+  }
+  // `blocking` false: its run ended with the question still open (T3 Code
+  // was restarted, say), so it waits on the user unless it's at work again.
+  if (
+    request.blocking === false &&
+    ['preparing', 'starting', 'running'].includes(String(thread.status))
+  ) {
+    return false;
+  }
+  if (!subagent) {
+    return true;
+  }
+  // A helper's question goes to the thread that started it, unless only the
+  // user can answer it (`userOnly`: a password, say); its approvals are the
+  // user's. One left by a helper that's no longer on a run is nobody's.
+  return (
+    (request.kind !== 'user_input' || request.userOnly === true) &&
+    thread.activityRunStatus !== null
+  );
+};
+
 // One thread as T3 Code's server gives it, reduced to what Iris uses;
 // undefined for an entry that isn't a thread this version can read.
 const threadFrom = (
@@ -189,9 +222,13 @@ const threadFrom = (
     return undefined;
   }
   const lineage = isObject(given.lineage) ? given.lineage : {};
-  const request = isObject(given.pendingRuntimeRequest)
-    ? given.pendingRuntimeRequest
-    : undefined;
+  const subagent = lineage.relationshipToParent === 'subagent';
+  const startedBy = textOf(lineage.parentThreadId);
+  const request =
+    isObject(given.pendingRuntimeRequest) &&
+    isForUser(given, given.pendingRuntimeRequest, subagent)
+      ? given.pendingRuntimeRequest
+      : undefined;
   const requestId = request && textOf(request.id);
   const runId = textOf(given.latestRunId);
   const endedAt = textOf(given.latestRunCompletedAt);
@@ -205,18 +242,17 @@ const threadFrom = (
     ...(runId && { runId }),
     ...(endedAt && { endedAt }),
     ...(error && { error }),
-    // A request that doesn't hold the thread up (`blocking` false) isn't
-    // one it waits on.
     ...(request &&
-      requestId &&
-      request.blocking !== false && {
+      requestId && {
         request: { id: requestId, at: textOf(request.createdAt) ?? '' },
       }),
     moreToCome:
       (Array.isArray(given.pendingBackgroundTasks) &&
         given.pendingBackgroundTasks.length > 0) ||
       given.blockedOnThreadWait === true,
-    subagent: lineage.relationshipToParent === 'subagent',
+    subagent,
+    ...(subagent && startedBy && { startedBy }),
+    ...(given.settledOverride === 'settled' && { settled: true as const }),
     ...(environmentId && {
       link: `https://app.t3.codes/threads/${environmentId}/${encodeURIComponent(id)}`,
     }),

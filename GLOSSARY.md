@@ -69,7 +69,7 @@ The PC app reading T3 Code's threads every few seconds, while its switch in the 
 _Avoid_: monitor, service, poller, listener
 
 **Thread news**:
-A thread that, since the thread watch was turned on, has finished, has failed, or is waiting on the user (a question to answer, something to approve). At most one piece per thread, gone when the thread works again; the phone app tells each once, as a notification. A thread the user stopped, and a helper thread another thread started, are never news.
+A thread that has finished or failed since the thread watch was turned on, or is waiting on the user (a question to answer, including one it ended its turn on in plain words; something to approve, including for a helper thread it started). At most one piece per thread, gone when the thread works again; the phone app tells each once, as a notification. A thread the user stopped is never news, and a helper thread is only told of through the thread that started it.
 _Avoid_: event, alert, update
 
 ## The picture

@@ -354,7 +354,8 @@ describe('the thread watch', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(fake.threadReads.length).toBe(reads);
     expect(await threadWatchNow()).toEqual({ on: false });
-    // On again: what was news before isn't news now.
+    // On again: what was news before isn't news now, except the thread
+    // that still waits on the user.
     await send({ type: 'setThreadWatch', on: true });
     await threadLooks(2);
     expect(await threadWatchNow()).toEqual({
@@ -362,9 +363,127 @@ describe('the thread watch', () => {
       working: 2,
       waiting: 1,
       active: exampleActive(),
-      news: [],
+      news: [expect.objectContaining({ threadId: 't-port', what: 'waiting' })],
     });
   });
+
+  it('still tells of a thread waiting on the user when the PC app starts again', async () => {
+    await turnOnWith(LATER);
+    await restart();
+    await threadLooks(2);
+    expect(await threadWatchNow()).toMatchObject({
+      waiting: 1,
+      news: [{ id: 't-port|waiting:request-7', what: 'waiting' }],
+    });
+  });
+
+  it('gives a thread as waiting on the user when a helper of its is', async () => {
+    const request = { id: 'request-9', at: '2026-12-11T09:36:59.101Z' };
+    const parent = aThread('t-parent', {
+      title: 'Integrate Basalt',
+      status: 'completed',
+      runId: 'run-4',
+      endedAt: '2026-12-11T08:54:58.918Z',
+    });
+    // A helper of a helper of the user's thread.
+    const helpers = (asking: Partial<T3Thread>) => [
+      aThread('t-child', { subagent: true, startedBy: 't-parent' }),
+      aThread('t-grandchild', {
+        title: 'Makima film',
+        subagent: true,
+        startedBy: 't-child',
+        ...asking,
+      }),
+    ];
+    await turnOnWith([parent, ...helpers({})]);
+    fake.threads = { ok: true, threads: [parent, ...helpers({ request })] };
+    await threadLooks(2);
+    expect(await threadWatchNow()).toEqual({
+      on: true,
+      working: 0,
+      waiting: 1,
+      active: [listed(parent, 'waiting')],
+      news: [
+        {
+          id: 't-parent|waiting:request-9',
+          threadId: 't-parent',
+          title: 'Integrate Basalt',
+          project: 'Iris',
+          what: 'waiting',
+          at: '2026-12-11T09:36:59.101Z',
+          detail: 'Its helper "Makima film" needs you.',
+          link: 'https://app.t3.codes/threads/env-1/t-parent',
+        },
+      ],
+    });
+    // Answered: the helper's business again.
+    fake.threads = { ok: true, threads: [parent, ...helpers({})] };
+    await threadLooks(2);
+    expect(await threadWatchNow()).toMatchObject({ waiting: 0, news: [] });
+    // With the thread that started it not listed, it's told itself.
+    fake.threads = {
+      ok: true,
+      threads: [
+        aThread('t-lone', { subagent: true, startedBy: 't-gone', request }),
+      ],
+    };
+    await threadLooks(2);
+    expect(await threadWatchNow()).toMatchObject({
+      waiting: 1,
+      news: [{ threadId: 't-lone', what: 'waiting' }],
+    });
+  });
+
+  // `it.each`: the same test once per pair, what a thread's last message
+  // says and the question it's told with (none: it's just finished).
+  it.each([
+    [
+      'All done.\n\nDo you want me to commit it?',
+      'Do you want me to commit it?',
+    ],
+    [
+      'It still lists both. Do you want **those** gone too? Say yes and I will.',
+      'Do you want those gone too?',
+    ],
+    ['Done.\n\n1. Keep the old one?\n2. Or the new?', 'Or the new?'],
+    ['What was wrong?\n\nThe port. It works now.', undefined],
+    ['See [the page](https://example.com/a?b=c) or run `what?`.', undefined],
+    ['Fixed.\n\n```ts\nconst a = b ? c : d; // why?\n```', undefined],
+    ['Say "fix it" and I will.', undefined],
+  ])(
+    'tells a thread that ended on a question from one that finished: %j',
+    async (text, question) => {
+      await turnOnWith([T_A, T_B]);
+      fake.threadMessages['t-a'] = [
+        { role: 'assistant', text },
+        // What T3 Code sends an idle thread by itself.
+        { role: 'system', text: '/compact' },
+      ];
+      const ended = aThread('t-a', {
+        status: 'completed',
+        runId: 'run-5',
+        endedAt: '2026-12-11T09:50:00.000Z',
+      });
+      fake.threads = { ok: true, threads: [ended, T_B] };
+      await threadLooks(2);
+      const told = await threadWatchNow();
+      if (!told.on) throw new Error('the watch is off');
+      expect(told.waiting).toBe(question === undefined ? 0 : 1);
+      // `toEqual` counts a field that's undefined as one that's not there.
+      expect(told.news.map(({ what, detail }) => ({ what, detail }))).toEqual([
+        question === undefined
+          ? { what: 'finished' }
+          : { what: 'waiting', detail: question },
+      ]);
+      // Settled, it no longer waits on the user, whatever it asked.
+      fake.threads = {
+        ok: true,
+        threads: [{ ...ended, settled: true }, T_B],
+      };
+      await threadLooks(2);
+      expect(await threadWatchNow()).toMatchObject({ waiting: 0 });
+    },
+  );
 
   it("refuses a command that doesn't say on or off", async () => {
     const { status } = await send({ type: 'setThreadWatch', on: 'yes' });
