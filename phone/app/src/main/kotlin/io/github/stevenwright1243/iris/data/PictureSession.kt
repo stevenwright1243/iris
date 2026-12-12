@@ -275,17 +275,19 @@ class PictureSession(
         name: String,
     ) {
         sendControl(PictureOpenWebAddress(address, save, name))
-        val chrome =
-            Quadrant.entries.firstOrNull { quadrant ->
-                mutableQuadrantChoices.value
-                    ?.quadrants
-                    ?.get(quadrant)
-                    ?.exe
-                    ?.substringAfterLast('\\')
-                    .equals("chrome.exe", ignoreCase = true)
-            }
-        chrome?.let { bringQuadrantApp(it) }
+        quadrantOf("chrome.exe")?.let { bringQuadrantApp(it) }
     }
+
+    // The quadrant whose app is the program [file] (e.g. `chrome.exe`), if any.
+    private fun quadrantOf(file: String) =
+        Quadrant.entries.firstOrNull { quadrant ->
+            mutableQuadrantChoices.value
+                ?.quadrants
+                ?.get(quadrant)
+                ?.exe
+                ?.substringAfterLast('\\')
+                .equals(file, ignoreCase = true)
+        }
 
     override fun removeWebAddress(id: String) = sendControl(PictureRemoveWebAddress(id))
 
@@ -450,7 +452,22 @@ class PictureSession(
     /** qBittorrent's state, and Proton VPN's (its row tops the menu). */
     override fun askQbittorrent(torrentsOnly: Boolean) = sendControl(PictureAskQbittorrent(torrentsOnly))
 
-    override fun qbittorrent(action: QbittorrentAction) = sendControl(PictureQbittorrentDo(action))
+    /**
+     * A qBittorrent menu button. The latest download's folder also shows
+     * File Explorer's quadrant (the user's ask, 2026-12-12; the picture
+     * stayed on qBittorrent's before), the PC app bringing File Explorer
+     * forward there: its whole quarter, not File Explorer's own closer view,
+     * since a single file is shown selected, often at the bottom of the list.
+     */
+    override fun qbittorrent(action: QbittorrentAction) {
+        sendControl(PictureQbittorrentDo(action))
+        val explorer = quadrantOf("explorer.exe")
+        if (action == QbittorrentAction.OpenLatest && explorer != null) {
+            val quarter = View.quarter(right = explorer.right, bottom = explorer.bottom)
+            mutableBounds.value = quarter
+            chooseView(quarter)
+        }
+    }
 
     // The controls for the LG's apps go whenever the PC app is connected,
     // picture or not: the PC app answers what they did in words.

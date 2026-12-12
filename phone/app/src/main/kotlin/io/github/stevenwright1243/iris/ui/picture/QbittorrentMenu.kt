@@ -140,10 +140,14 @@ fun QbittorrentMenu(
         modifier = Modifier.fillMaxWidth().height(48.dp),
     ) { Text(stringResource(R.string.torrents_resume)) }
     // The folder of the torrent that finished last, in File Explorer's
-    // quadrant on the PC.
+    // quadrant on the PC; the menu closes, the picture going to that
+    // quadrant, as its quadrant button does.
     val latest = state?.latest
     FilledTonalButton(
-        onClick = { actions.qbittorrent(QbittorrentAction.OpenLatest) },
+        onClick = {
+            actions.qbittorrent(QbittorrentAction.OpenLatest)
+            onClose()
+        },
         enabled = running && latest != null,
         shape = SHAPE,
         modifier = Modifier.fillMaxWidth(),

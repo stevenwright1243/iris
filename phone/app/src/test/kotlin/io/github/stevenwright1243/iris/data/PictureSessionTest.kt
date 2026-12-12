@@ -357,6 +357,29 @@ class PictureSessionTest {
         }
 
     @Test
+    fun `the latest download's folder shows File Explorer's whole quarter`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            runCurrent()
+            connection.toPhone.send(
+                """{"type":"quadrantChoices","quadrants":{"bottomLeft":{"name":"explorer","exe":"C:\\Windows\\explorer.exe","open":true}},"programs":[]}""",
+            )
+            runCurrent()
+            session.bringQuadrantApp(Quadrant.TopLeft)
+            session.qbittorrent(QbittorrentAction.Stop)
+            assertTrue(session.view.value.same(View.quarter(right = false, bottom = false)))
+            session.qbittorrent(QbittorrentAction.OpenLatest)
+            runCurrent()
+            assertTrue(session.view.value.same(View.quarter(right = false, bottom = true)))
+            assertTrue(session.bounds.value.same(View.quarter(right = false, bottom = true)))
+            assertEquals(
+                """{"type":"qbittorrentDo","do":"openLatest"}""".asJson(),
+                connection.sentMessages.last(),
+            )
+        }
+
+    @Test
     fun `a quadrant's full-screen app shows the whole LG, unless another quadrant was picked since`() =
         runTest {
             val session = session()
