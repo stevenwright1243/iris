@@ -27,18 +27,21 @@ import kotlin.math.abs
 // The guest page screen on a phone or emulator (`connectedDebugAndroidTest`,
 // not in the checks). A page that sizes itself by the screen's height
 // (`100dvh`, as mobile novels' does) must see the WebView's whole height: on
-// 2026-12-12 it saw almost none, as the WebView had no layout params. And
-// Android 17's local network permission, which the page's picture needs on
-// Wi-Fi.
+// 2026-12-12 it saw almost none, as the WebView had no layout params. A page
+// that asks to be laid out at a set width (`<meta name="viewport"
+// content="width=1080">`, as mobile novels' does) gets it, scaled to fit, as
+// in Chrome. And Android 17's local network permission, which the page's
+// picture needs on Wi-Fi.
 class GuestPageScreenTest {
     @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun thePageSeesTheWholeHeight() {
+    fun thePageGetsItsWidthAndTheWholeHeight() {
         composeTestRule.setContent { GuestPageScreen("Test", TALL_PAGE, localNetwork = ALLOWED) }
-        // Waits for the page to load and for its sizes to match the WebView's
-        // (they change as the bars hide), saying what was seen last if not.
-        val density = composeTestRule.activity.resources.displayMetrics.density
+        // Waits for the page to load and for its sizes to settle (they change
+        // as the bars hide), saying what was seen last if they don't: 1080
+        // wide, as tall as the WebView in the same proportion, and 100dvh
+        // the page's whole height.
         var seen = "no answer from the page"
         val deadline = System.currentTimeMillis() + 15_000
         var matches = false
@@ -46,10 +49,11 @@ class GuestPageScreenTest {
             val answer = askPage(MEASURE)
             val webView = composeTestRule.runOnUiThread { findWebView(composeTestRule.activity.window.decorView) }
             if (answer != null && answer != "null" && webView != null) {
-                val sizes = JSONArray(answer)
-                val viewHeight = composeTestRule.runOnUiThread { webView.height } / density
-                seen = "WebView $viewHeight, innerHeight ${sizes.getDouble(0)}, 100dvh ${sizes.getDouble(1)}"
-                matches = abs(sizes.getDouble(0) - viewHeight) < 2 && abs(sizes.getDouble(1) - viewHeight) < 2
+                val (width, height, dvh) = JSONArray(answer).let { a -> List(3) { a.getDouble(it) } }
+                val (viewWidth, viewHeight) = composeTestRule.runOnUiThread { webView.width to webView.height }
+                val expectedHeight = width * viewHeight / viewWidth
+                seen = "WebView ${viewWidth}x$viewHeight px; page ${width}x$height, 100dvh $dvh"
+                matches = abs(width - PAGE_WIDTH) < 2 && abs(height - expectedHeight) < 4 && abs(dvh - height) < 2
             }
             if (!matches) Thread.sleep(200)
         }
@@ -138,11 +142,17 @@ private const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 
 private val ALLOWED = LocalNetworkAccess(LocalNetwork.Allowed) {}
 
+// The width mobile novels' page asks for.
+private const val PAGE_WIDTH = 1080.0
+
 private val TALL_PAGE =
     "data:text/html," +
-        Uri.encode("<!doctype html><body style=\"margin:0\"><div id=\"d\" style=\"height:100dvh\"></div></body>")
+        Uri.encode(
+            "<!doctype html><meta name=\"viewport\" content=\"width=1080, user-scalable=no\">" +
+                "<body style=\"margin:0\"><div id=\"d\" style=\"height:100dvh\"></div></body>",
+        )
 
 // The answer comes back as JSON: an array, or null before the page loads.
 private const val MEASURE =
     "document.getElementById('d') ? " +
-        "[innerHeight, document.getElementById('d').getBoundingClientRect().height] : null"
+        "[innerWidth, innerHeight, document.getElementById('d').getBoundingClientRect().height] : null"

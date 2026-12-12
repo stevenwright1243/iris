@@ -295,8 +295,8 @@ private class PageEvents(
 )
 
 // The WebView, set up for the page and loading it. JavaScript and the page's
-// own storage are on (the page is an app); a muted video may play without a
-// tap. `@SuppressLint`: lint warns about JavaScript in a WebView, which is
+// own storage are on (the page is an app); a video or sound may play without
+// a tap. `@SuppressLint`: lint warns about JavaScript in a WebView, which is
 // a risk for pages from anywhere; this one shows only the address the user
 // gave, and links to anywhere else open in the browser.
 @SuppressLint("SetJavaScriptEnabled")
@@ -316,6 +316,13 @@ private fun pageView(
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.mediaPlaybackRequiresUserGesture = false
+        // The page's `<meta name="viewport">` honoured as Chrome does it:
+        // mobile novels' asks to be laid out 1080 CSS px wide and scaled to
+        // fit (its sizes were tuned that way); a WebView ignores the tag
+        // without these two. A page with no tag is laid out 980 px wide, as
+        // in Chrome. Zoom stays off (`builtInZoomControls`, false by default).
+        settings.useWideViewPort = true
+        settings.loadWithOverviewMode = true
         webViewClient = PageClient(home, events)
         webChromeClient = PageChromeClient()
         loadUrl(address)

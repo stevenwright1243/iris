@@ -44,8 +44,9 @@ android {
         // 1.0.4 (132): and the navigation bar.
         // 1.0.5 (133): the guest page sees the screen's whole height.
         // 1.0.6 (134): and asks for Android 17's local network permission.
-        versionCode = 134
-        versionName = "1.0.6"
+        // 1.0.7 (135): and honours the page's viewport tag (1080 wide).
+        versionCode = 135
+        versionName = "1.0.7"
         // Only the phone's kind of processor: WebRTC's native library is
         // about 12 MB for each kind, and the phone (an S24+) is 64-bit Arm.
         ndk { abiFilters += "arm64-v8a" }
