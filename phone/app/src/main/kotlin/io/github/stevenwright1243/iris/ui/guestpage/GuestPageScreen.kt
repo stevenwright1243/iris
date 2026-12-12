@@ -52,7 +52,7 @@ import kotlinx.coroutines.delay
 // video plays without a tap, and it opens from Iris's own row.
 //
 // The page is loaded from the project's web address as is; it must name the
-// PC by its Tailscale name (`hyte`, or the full `…ts.net` one), as Iris may
+// PC by its full Tailscale name (`hyte.<tailnet>.ts.net`), as Iris may
 // speak plain http only to those (network_security_config.xml), and as the
 // page's own server checks the name. Until the page answers (the project
 // still starting), the screen says so and tries again every few seconds.
