@@ -52,6 +52,17 @@ fun cancelsEcho(
 ): Boolean = playing && mode == AudioManager.MODE_NORMAL && outputs.any { it !in HEADPHONES }
 
 /**
+ * Whether to mute the user in a phone call while they dictate, so the other
+ * end doesn't hear it (as Discord is, on the PC): only in a cellular call
+ * ([mode]), and not if they've muted themselves ([muted]), which then stays
+ * as they left it.
+ */
+fun mutesCall(
+    mode: Int,
+    muted: Boolean,
+): Boolean = mode == AudioManager.MODE_IN_CALL && !muted
+
+/**
  * The phone's mic, for dictation. Recorded from Iris's accessibility
  * service, which Android lets use the mic with another app in front (it's
  * bound by the system); as voice recognition, the kind Android lets a
@@ -112,7 +123,9 @@ class PhoneSpeechSource(
                     .setPrivacySensitive(false)
                     .build()
             val effects = mutableListOf<AudioEffect>()
+            var callMuted = false
             try {
+                callMuted = muteCall()
                 if (cancelling) setEffects(recorder, effects)
                 if (recorder.state != AudioRecord.STATE_INITIALIZED) throw IOException("The mic wouldn't open.")
                 recorder.startRecording()
@@ -131,8 +144,23 @@ class PhoneSpeechSource(
                 effects.forEach { it.release() }
                 if (recorder.state == AudioRecord.STATE_INITIALIZED) recorder.stop()
                 recorder.release()
+                if (callMuted) {
+                    audio.isMicrophoneMute = false
+                    PhoneLog.say("dictation", "call unmuted")
+                }
             }
         }
+
+    // Mutes a phone call for the dictation (the dialer shows it muted);
+    // whether it did. Android's one switch for that is the whole phone's mic,
+    // which some phones may silence the dictation with too: then it hears
+    // nothing, and says so (NoSound).
+    private fun muteCall(): Boolean {
+        if (!mutesCall(audio.mode, audio.isMicrophoneMute)) return false
+        audio.isMicrophoneMute = true
+        PhoneLog.say("dictation", "call muted: ${audio.isMicrophoneMute}")
+        return true
+    }
 
     // What the phone does to a call's speech: its echo cancelling on, and
     // its noise removal off, which the speech engine hears worse for. (Each

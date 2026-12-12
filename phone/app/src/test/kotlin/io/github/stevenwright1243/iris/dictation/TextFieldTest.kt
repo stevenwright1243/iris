@@ -62,4 +62,12 @@ class TextFieldTest {
         assertFalse(cancelsEcho(playing = true, AudioManager.MODE_NORMAL, headphones))
         assertFalse(cancelsEcho(playing = true, AudioManager.MODE_IN_COMMUNICATION, speaker))
     }
+
+    @Test
+    fun `mutes a phone call while dictating, unless the user muted it`() {
+        assertTrue(mutesCall(AudioManager.MODE_IN_CALL, muted = false))
+        assertFalse(mutesCall(AudioManager.MODE_IN_CALL, muted = true))
+        assertFalse(mutesCall(AudioManager.MODE_NORMAL, muted = false))
+        assertFalse(mutesCall(AudioManager.MODE_IN_COMMUNICATION, muted = false))
+    }
 }
