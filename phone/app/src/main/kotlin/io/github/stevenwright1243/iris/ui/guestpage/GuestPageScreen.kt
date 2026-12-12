@@ -13,13 +13,21 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +49,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import io.github.stevenwright1243.iris.R
 import kotlinx.coroutines.delay
 
@@ -78,6 +89,16 @@ fun GuestPageScreen(
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
     }
+    // The phone's status bar is hidden while the page shows, so the page has
+    // the whole screen (the user's ask). A swipe down from the top shows it
+    // for a moment; it's back for good when this screen goes.
+    val window = LocalActivity.current?.window
+    DisposableEffect(window) {
+        val bars = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars?.hide(WindowInsetsCompat.Type.statusBars())
+        onDispose { bars?.show(WindowInsetsCompat.Type.statusBars()) }
+    }
     // What the screen shows over the page while it isn't showing: null once
     // the page has loaded; otherwise "opening", or why it didn't load.
     var cover by remember { mutableStateOf<Cover?>(Cover.Opening) }
@@ -105,7 +126,10 @@ fun GuestPageScreen(
         }
     }
 
-    Box(modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
+    // Kept clear of the bars still showing and the keyboard, and of the
+    // camera's cutout only at the sides (turned sideways): at the top, with
+    // the status bar gone, the page goes up to the screen's edge.
+    Box(modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(pageInsets)) {
         // `key`: everything inside is made afresh when `renderer` changes.
         key(renderer) {
             AndroidView(
@@ -135,6 +159,12 @@ fun GuestPageScreen(
         cover?.let { CoverView(name, it, slow) }
     }
 }
+
+private val pageInsets: WindowInsets
+    @Composable get() =
+        WindowInsets.systemBars
+            .union(WindowInsets.ime)
+            .union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
 
 /** What covers the page while it isn't showing. */
 private sealed interface Cover {
