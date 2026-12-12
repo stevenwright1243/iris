@@ -844,6 +844,9 @@ const windows: WindowsPort = {
   },
   vlcTitle: () => fake.vlcTitle,
   vlcOpenFile: async () => fake.vlcFile,
+  // The stall watcher isn't run by the test server (main.ts starts it).
+  vlcPlayback: async () => undefined,
+  reopenVlcAt: async () => false,
   mediaSessions: async () => fake.mediaSessions,
   discordPanel: async () => {
     fake.pcLooks++;

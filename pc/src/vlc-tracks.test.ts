@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openFileName, trackLists, volumeIn } from './vlc-tracks';
+import { openFileName, playbackIn, trackLists, volumeIn } from './vlc-tracks';
 
 // VLC 3.0's answer to `status`, `atrack` and `strack`, as Hermit Purple saw it.
 const ANSWER = [
@@ -21,6 +21,29 @@ const ANSWER = [
 ];
 
 describe("VLC's answers", () => {
+  it('say whether it plays, how far in and what (as VLC 3.0.23 answered, 2026-12-12)', () => {
+    expect(
+      playbackIn([
+        '1',
+        '5939',
+        'status change: ( new input: file:///D:/Torrents/300%202006.mkv )',
+        'status change: ( audio volume: 128 )',
+        'status change: ( play state: 3 )',
+        'status: returned 0 (no error)',
+      ]),
+    ).toEqual({
+      playing: true,
+      seconds: 5939,
+      address: 'file:///D:/Torrents/300%202006.mkv',
+    });
+    // Stopped: not playing, and no file.
+    expect(playbackIn(['0', '0', 'status: returned 0 (no error)'])).toEqual({
+      playing: false,
+      seconds: 0,
+      address: undefined,
+    });
+  });
+
   it('give the audio and subtitle tracks, the one playing marked', () => {
     const [audio, subtitles] = trackLists(ANSWER);
     expect(audio).toEqual([

@@ -555,6 +555,15 @@ export interface WindowsPort {
   /** VLC's window title ("<video> - VLC media player"), or undefined with none open. */
   vlcTitle(): string | undefined;
   /**
+   * What VLC is playing: its file and how far in (whole seconds); 'paused'
+   * while it's paused or stopped; undefined with no VLC or nothing open (vlc.ts).
+   */
+  vlcPlayback(): Promise<
+    { file: string; seconds: number } | 'paused' | undefined
+  >;
+  /** Closes VLC (forced if it won't quit) and opens `file` in a new one at `seconds`; answers whether it started. */
+  reopenVlcAt(file: string, seconds: number): Promise<boolean>;
+  /**
    * The file VLC has open, asked over its rc interface: undefined when VLC
    * isn't answering or has no file open (a stream), `paused` while paused
    * (it won't say then, and isn't unpaused for this).

@@ -19,6 +19,7 @@ import { PICTURE_SWITCHES, realPictureSender } from './picture-sender';
 import { realWindowsPort } from './real-windows-port';
 import { LG_PUT_BACK_MS, startServer } from './server';
 import { VIDEOS_FOLDER } from './video-library';
+import { watchVlcStalls } from './vlc-stall';
 import { watchVlcVideos } from './vlc-watch';
 import { settingsWindowCalls } from './settings-window-calls';
 import { keepTaskbarAutoHiding } from './taskbar-watch';
@@ -220,6 +221,11 @@ app.whenReady().then(() => {
       console.error(`A watched video wasn't saved: ${answer.error.message}`);
     }
   });
+  // VLC's stalls: a video whose clock stands still while playing is
+  // reopened at that second (vlc-stall.ts).
+  const stopWatchingVlcStalls = watchVlcStalls(windows, (line) =>
+    console.log(line),
+  );
 
   // The LG's taskbar kept auto-hiding through screen changes.
   const stopWatchingTaskbar = keepTaskbarAutoHiding(
@@ -246,6 +252,7 @@ app.whenReady().then(() => {
     // Not waited for: Electron doesn't wait here, and the process ending
     // closes whatever's left.
     stopWatchingVlc();
+    stopWatchingVlcStalls();
     stopWatchingTaskbar();
     dictation.close();
     hush.close();

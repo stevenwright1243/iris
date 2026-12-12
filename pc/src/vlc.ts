@@ -19,6 +19,7 @@ import type { PictureVlc, SkipName, VlcButtonName } from './contract';
 import {
   openFileAddress,
   openFileName,
+  playbackIn,
   trackLists,
   volumeIn,
 } from './vlc-tracks';
@@ -214,6 +215,49 @@ export const vlcOpenFile = async (): Promise<string | 'paused' | undefined> => {
   } catch {
     return undefined;
   }
+};
+
+/**
+ * What VLC is playing and how far in, for the stall watcher (vlc-stall.ts);
+ * 'paused' while paused (it refuses then) or stopped.
+ */
+export const vlcPlayback = async (): Promise<
+  { file: string; seconds: number } | 'paused' | undefined
+> => {
+  const answer = await withVlc((ask) =>
+    ask(['is_playing', 'get_time', 'status']),
+  );
+  if (answer === 'noVlc') {
+    return undefined;
+  }
+  if (refused(answer)) {
+    return 'paused';
+  }
+  const { playing, seconds, address } = playbackIn(answer);
+  if (!playing) {
+    return 'paused';
+  }
+  if (seconds === undefined || !address?.startsWith('file:')) {
+    return undefined;
+  }
+  try {
+    return { file: fileURLToPath(address), seconds };
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Closes VLC, forced if it won't quit (a stalled one ignores Quit), and opens
+ * `file` in a new one at `seconds` (VLC's own --start-time). Answers whether
+ * it started.
+ */
+export const reopenVlcAt = async (file: string, seconds: number) => {
+  await closeAllVlc();
+  return startDetached(VLC, [
+    `--start-time=${Math.max(0, Math.trunc(seconds))}`,
+    file,
+  ]);
 };
 
 /**

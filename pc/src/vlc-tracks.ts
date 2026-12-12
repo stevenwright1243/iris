@@ -64,6 +64,24 @@ export const openFileAddress = (lines: string[]) =>
     .filter((found) => found !== undefined)
     .at(-1);
 
+/**
+ * A reply to `is_playing`, `get_time` and `status`: whether VLC is playing
+ * (the first bare number, 1 or 0), how far in (the second, in seconds), and
+ * the open file's address. Lines VLC sends unasked ("status change: …")
+ * aren't bare numbers, so they don't get in the way.
+ */
+export const playbackIn = (lines: string[]) => {
+  const numbers = lines
+    .map((line) => line.trim())
+    .filter((line) => /^\d+$/.test(line))
+    .map(Number);
+  return {
+    playing: numbers[0] === 1,
+    seconds: numbers[1],
+    address: openFileAddress(lines),
+  };
+};
+
 /** The open file's name, from its address, or undefined. */
 export const openFileName = (lines: string[]) => {
   const address = openFileAddress(lines);
