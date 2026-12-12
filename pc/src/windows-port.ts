@@ -393,6 +393,12 @@ export interface WindowsPort {
    * whether it went.
    */
   openInExplorer(folder: string): Promise<boolean>;
+  /**
+   * Opens a file's folder the same way, with the file selected and in view
+   * (a new window shows it selected too); resolves whether the folder
+   * opened.
+   */
+  showInExplorer(file: string): Promise<boolean>;
   /** Whether a folder is there. */
   folderExists(folder: string): boolean;
   /**

@@ -43,6 +43,7 @@ import {
   folderIn,
   keyboardFocusCommand,
   openInExplorerCommand,
+  showInExplorerCommand,
   waitForTextBoxCommand,
 } from './explorer-folder';
 import { pressesForSkip, pressesWith } from './keys';
@@ -938,6 +939,24 @@ export const realWindowsPort = ({
       return startDetached(
         path.join(process.env.SystemRoot ?? 'C:\\Windows', 'explorer.exe'),
         [folder],
+      );
+    },
+    showInExplorer: async (file) => {
+      const hwnd = explorerInFocus();
+      if (hwnd !== undefined) {
+        const answer = await askMedia(
+          showInExplorerCommand(hwnd, file),
+          'Showing a file in File Explorer',
+        );
+        if (/^ok/m.test(answer)) {
+          return true;
+        }
+        console.error(`File Explorer didn't show ${file}: ${answer.trim()}`);
+      }
+      // `/select,` then the file: File Explorer's own way to show one.
+      return startDetached(
+        path.join(process.env.SystemRoot ?? 'C:\\Windows', 'explorer.exe'),
+        ['/select,', file],
       );
     },
     folderExists: isFolder,

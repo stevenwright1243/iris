@@ -408,6 +408,7 @@ export type FakeInput =
   | { vlcForward: true }
   | { place: Quadrant; exe: string }
   | { explorer: string }
+  | { explorerShow: string }
   | { discord: DiscordAction; channel?: string }
   | { discordApprove: true }
   | { showDiscordCall: true }
@@ -687,6 +688,10 @@ const windows: WindowsPort = {
   explorerFolder: async () => fake.explorerFolder,
   openInExplorer: async (folder) => {
     fake.input.push({ explorer: folder });
+    return true;
+  },
+  showInExplorer: async (file) => {
+    fake.input.push({ explorerShow: file });
     return true;
   },
   folderExists: (folder) => !fake.missingFiles.includes(folder),

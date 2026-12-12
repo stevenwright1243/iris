@@ -404,8 +404,8 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     `pause` (the same, the PC app keeping which and when in its
     `qbittorrentPaused` setting), `resume` (only those Pause stopped in the
     last 24 hours and still stopped; the note then cleared), `openLatest`
-    (the latest download's own folder, or for one file the folder it's in,
-    opened in File Explorer's quadrant's window when it has one, else a new
+    (the latest download's own folder, or for one file the folder it's in
+    with the file selected, opened in File Explorer's quadrant's window when it has one, else a new
     window; never a folder the phone names) or `quit` (qBittorrent quits
     for real, through the Web UI's shutdown, else its windows asked to
     close; a notice once its processes have gone, or that they haven't

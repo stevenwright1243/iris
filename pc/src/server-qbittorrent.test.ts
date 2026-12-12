@@ -224,7 +224,7 @@ describe("qBittorrent's menu", () => {
     ]);
   });
 
-  it("opens a single file's own folder", async () => {
+  it("opens a single file's own folder, with the file selected", async () => {
     await withQbittorrent();
     fake.missingFiles = ['D:\\Torrents\\Spirited Away (2001)'];
     fake.programs = [CHROME, { exe: EXPLORER, name: 'explorer', title: 'x' }];
@@ -232,7 +232,7 @@ describe("qBittorrent's menu", () => {
     viewer.send({ type: 'qbittorrentDo', do: 'openLatest' });
     expect(await inputRecords(2)).toEqual([
       { place: 'bottomLeft', exe: EXPLORER },
-      { explorer: 'D:\\Torrents' },
+      { explorerShow: 'D:\\Torrents\\Spirited Away (2001)' },
     ]);
   });
 

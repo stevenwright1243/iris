@@ -1,5 +1,6 @@
 // File Explorer's menu on the Picture page: the folder the File Explorer
-// window in focus shows, and opening a folder in it. Windows lists every
+// window in focus shows, and opening a folder in it (or a file's folder,
+// with the file selected). Windows lists every
 // File Explorer window (each tab, since Windows 11 has tabs) through the
 // Shell's COM object, Shell.Application; a tab is matched to its window by
 // the window's handle, and the tab in front by its ShellTabWindowClass
@@ -9,6 +10,7 @@
 // session (Add-Type), on one line since the session takes one line a
 // command; it runs on PowerShell's own thread, which is single-threaded, as
 // the Shell's COM objects want.
+import path from 'node:path';
 
 // Only the COM methods it calls are written out; `GetWindow` is the first
 // method of IShellBrowser (from IOleWindow), so the rest can be left off.
@@ -32,6 +34,15 @@ const TABS = [
   'return null; }',
   'public static string Folder(long hwnd) { object tab = Front(hwnd); if (tab == null) return "none"; try { return "path " + (string)Get(Get(Get(Get(tab, "Document"), "Folder"), "Self"), "Path"); } catch (Exception e) { return "error " + e.Message; } }',
   'public static string Open(long hwnd, string path) { object tab = Front(hwnd); if (tab == null) return "none"; try { Call(tab, "Navigate2", path); return "ok"; } catch (Exception e) { return "error " + e.Message; } }',
+  // Whether a tab shows `folder` yet (false while it's still on its way).
+  'static bool Shows(object tab, string folder) { try { return string.Equals((string)Get(Get(Get(Get(tab, "Document"), "Folder"), "Self"), "Path"), folder, StringComparison.OrdinalIgnoreCase); } catch { return false; } }',
+  // `folder` with its file `name` selected (alone), in view and focused
+  // (SelectItem's flags 1, 4, 8 and 16): the folder is waited for up to 3 s,
+  // then the selection is tried until it takes, up to 2 s more, since the
+  // folder's files are listed a moment after it opens.
+  'public static string Show(long hwnd, string folder, string name) { object tab = Front(hwnd); if (tab == null) return "none"; try { if (!Shows(tab, folder)) Call(tab, "Navigate2", folder);',
+  'for (int waited = 0; !Shows(tab, folder); waited += 50) { if (waited >= 3000) return "error the folder never opened"; System.Threading.Thread.Sleep(50); }',
+  'for (int waited = 0; ; waited += 50) { try { object view = Get(tab, "Document"); object item = Call(Get(view, "Folder"), "ParseName", name); if (item != null) { Call(view, "SelectItem", item, 29); if ((int)Get(Call(view, "SelectedItems"), "Count") > 0) return "ok"; } } catch {} if (waited >= 2000) return "ok unselected"; System.Threading.Thread.Sleep(50); } } catch (Exception e) { return "error " + e.Message; } }',
   // The files selected, one `file <path>` line each, in the Shell's order
   // (the focused one first; folders left out).
   'public static string Selected(long hwnd) { object tab = Front(hwnd); if (tab == null) return "none"; try { object items = Call(Get(tab, "Document"), "SelectedItems"); int count = (int)Get(items, "Count"); var lines = new System.Text.StringBuilder("selected\\n");',
@@ -59,6 +70,15 @@ export const explorerFolderCommand = (hwnd: number) =>
  */
 export const openInExplorerCommand = (hwnd: number, folder: string) =>
   `${compile}; [IrisExplorer.Tabs]::Open(${Math.trunc(hwnd)}, ${quoted(folder)})`;
+
+/**
+ * The PowerShell line that opens `file`'s folder in the File Explorer window
+ * `hwnd`'s tab in front, with the file selected, in view: answers `ok`, `ok
+ * unselected` (the folder opened, the file wasn't found in it in time),
+ * `none` with no such window, or `error <why>`.
+ */
+export const showInExplorerCommand = (hwnd: number, file: string) =>
+  `${compile}; [IrisExplorer.Tabs]::Show(${Math.trunc(hwnd)}, ${quoted(path.win32.dirname(file))}, ${quoted(path.win32.basename(file))})`;
 
 /**
  * The PowerShell line that lists the files selected in the File Explorer

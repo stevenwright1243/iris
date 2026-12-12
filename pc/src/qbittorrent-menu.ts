@@ -221,9 +221,11 @@ export const qbittorrentMenu = (
     });
 
   // The folder of the torrent that finished downloading last (its own
-  // folder; for a single file, the folder it's in), opened in File
-  // Explorer's quadrant's window when File Explorer has a quadrant (else
-  // in a new window). Only ever a folder qBittorrent names.
+  // folder; for a single file, the folder it's in, with the file selected:
+  // that folder is often D:\Torrents, which File Explorer already shows, so
+  // without the selection nothing seemed to happen, 2026-12-12), opened in
+  // File Explorer's quadrant's window when File Explorer has a quadrant
+  // (else in a new window). Only ever a folder qBittorrent names.
   const openLatest = () =>
     withTorrents(async (torrents) => {
       const latest = latestDone(torrents);
@@ -231,9 +233,10 @@ export const qbittorrentMenu = (
         notify('No torrent has finished downloading yet');
         return;
       }
-      const folder = windows.folderExists(latest.contentPath)
-        ? latest.contentPath
-        : path.win32.dirname(latest.contentPath);
+      const single = !windows.folderExists(latest.contentPath);
+      const folder = single
+        ? path.win32.dirname(latest.contentPath)
+        : latest.contentPath;
       if (!windows.folderExists(folder)) {
         notify(`${latest.name}'s folder isn't there any more`);
         return;
@@ -247,7 +250,10 @@ export const qbittorrentMenu = (
       }
       const opened = await inTurn(
         `Opening ${folder}`,
-        () => windows.openInExplorer(folder),
+        () =>
+          single
+            ? windows.showInExplorer(latest.contentPath)
+            : windows.openInExplorer(folder),
         false,
       );
       if (!opened) {
