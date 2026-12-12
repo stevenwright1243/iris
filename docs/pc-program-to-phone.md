@@ -1,6 +1,6 @@
 # Bringing a PC program to the phone: how mobile novels did it
 
-Mobile novels is a program on the PC: it shows a visual novel in a tall, phone-shaped window (the portrait) and reads the game's text off the screen. This note is the story of how it moved onto the phone, written down (the user's ask, 2026-12-12) as the way to do it again for another program. The decisions themselves are in [ADR 0005](adr/0005-mobile-novels-is-a-guest-page.md) and in mobile novels' own `getting-started.md` (Status) and `docs/phone.md`.
+Mobile novels is a program on the PC: it shows a visual novel in a tall, phone-shaped window (the portrait) and reads the game's text off the screen. This note is the story of how it moved onto the phone, written down (the user's ask, 2026-12-12) as the way to do it again for another program. **Read it before making another PC program a guest page** (a window of its own inside Iris): everything that went wrong the first time is here, with how it was found. The decisions themselves are in [ADR 0005](adr/0005-mobile-novels-is-a-guest-page.md) and in mobile novels' own `getting-started.md` (Status) and `docs/phone.md`.
 
 ## The big picture
 
@@ -57,6 +57,30 @@ The first tries from the phone sat on "Opening Mobile novels…". Two things wer
 - **Windows Firewall.** The program runs its own copy of Electron, not Iris's, and Iris starts it hidden, so Windows never showed its "allow access?" alert and dropped the phone's connections without a word. The fix was a rule for that program's `electron.exe` on its port, from Tailscale's addresses, on both the Private and Public profiles (Private alone still got dropped). Found with Windows' own tools: `pktmon` showed the phone's connections arriving and being dropped, and `netsh wfp show netevents` named the filter dropping them.
 - **The PC's name.** The address Iris opens uses the PC's full Tailscale name (`hyte.<tailnet>.ts.net`), the same one the phone uses to reach Iris, rather than the short `hyte`.
 
+## What it took in Iris on the phone (2026-12-12)
+
+Once the page reached the phone, three things went wrong that only happened inside Iris: the page worked in the phone's Chrome all along. Each is fixed in Iris's guest page screen for every guest page, so a new program gets the fixes for free, but they're the first suspects if something like them comes back.
+
+- **No word while it hung** (phone app 1.0.2). A connection the firewall drops gets no answer, and the WebView waits minutes before calling it an error, so the screen just said "Opening…". After 10 s it now says the PC hasn't answered and points at the firewall.
+- **The page squashed into a strip** (1.0.5). The WebView was added without saying how big it is, so Android made it "as big as its content", and the page's idea of the screen's height (CSS `100vh`, `100dvh`) came out as 0. Mobile novels' Menus sheet, sized by that height, was a few pixels tall. The WebView now fills its space; `GuestPageScreenTest` (run on the emulator) checks the page sees the WebView's whole height.
+- **No picture on Wi-Fi** (1.0.6). Android 17 blocks an app from devices on the phone's own Wi-Fi unless the user allows **Nearby devices** (`ACCESS_LOCAL_NETWORK`), and a WebView has its app's answer. The page's live video (WebRTC) also tries the PC's Wi-Fi address, and with that refused it got no picture at all. It worked on 5G (where the PC isn't on the local network) and in Chrome (which has the permission). Iris now asks for it when a guest page opens; refused, the page says what that costs. The user allows it once per phone. Found by the mobile novels thread over adb: `adb shell appops get io.github.stevenwright1243.iris` showed `ACCESS_LOCAL_NETWORK` rejected moments before.
+
+And two asked for by the user: the phone's status bar and navigation bar are hidden while a guest page shows (1.0.3, 1.0.4; a swipe from the edge brings them back for a moment).
+
+## When something goes wrong: symptoms and causes
+
+The rule that found every one of these: **if it works in the phone's Chrome but not in Iris, the difference is Iris** (the WebView hosting it), not the page. Compare the two before changing the page, which must stay the same in Chrome.
+
+| What the user sees                                               | Likely cause                                                                                   | Where to look                                                                               |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| "Opening…", then "No answer from the PC yet"                     | Windows Firewall dropping the program (no rule, or Private only), or the program isn't running | `pktmon`, `netsh wfp show netevents`; [ADR 0005](adr/0005-mobile-novels-is-a-guest-page.md) |
+| "It answered 403"                                                | The program's page server doesn't let in this name or this phone                               | The program's server; the web address must use the PC's full Tailscale name                 |
+| The page's layout is wrong only inside Iris (squashed, cut off)  | How the WebView is sized or where the bars and insets are                                      | `GuestPageScreen.kt`, `GuestPageScreenTest` on the emulator                                 |
+| Works on mobile data and in Chrome, but not on Wi-Fi inside Iris | Nearby devices not allowed (Android 17's local network permission)                             | Settings › Apps › Iris › Permissions › Nearby devices; `appops get` as above                |
+| Works in Chrome, fails inside Iris in any other way              | Something else the WebView doesn't give a page that Chrome does (a permission, a setting)      | Compare the two; Android's docs for WebView                                                 |
+
+Trying a fix: run `GuestPageScreenTest` on the emulator (`medium_phone`, Android 17), never on the USB device `cm01_se` (the TRYX screen in the PC case, not a phone), and never by driving the user's real running app. Then a new APK by Taildrop for the user to try.
+
 ## Still to come
 
 Mobile novels' stages, each tried on the phone: 1c sound; reading the game's text moved from the portrait window to a hidden window on the PC (stage 2); the `window.vn` calls written down as a contract; then Apollo's parts taken out. Later, the portable version: a zip a friend can run, on the PC alone or with their phone. The picture inside Iris may one day come from Iris's own picture helper instead.
@@ -67,4 +91,5 @@ Mobile novels' stages, each tried on the phone: 1c sound; reading the game's tex
 2. Keep what only the PC can do (capturing a window, reading the screen) on the PC; send text as text and only pictures as video.
 3. Add it to Iris as a project with a start command, its web address (the PC's full Tailscale name) and `guestPage: true`: no new Iris code is needed.
 4. Add a firewall rule for the program's own executable on its port (Tailscale's addresses, Private and Public), since Iris starts it hidden and Windows won't ask.
-5. Try it first in the phone's Chrome, then from Iris's row.
+5. Try it first in the phone's Chrome, then from Iris's row, on the Wi-Fi and on mobile data: the two take different routes. The first time any guest page opens, Iris asks for Nearby devices; the answer is Allow.
+6. If it fails only inside Iris, go through the table above before changing the program's page.
