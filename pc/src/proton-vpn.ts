@@ -17,10 +17,9 @@
 // this (as after Exit); the user's is at the default, which only blocks
 // while connected. The user found Proton VPN running has no effect on
 // Tailscale and the phone's connection.
-import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import { windowOfProgramNamed } from './app-windows';
-import { startDetached } from './vlc';
+import { runCommand as run, startDetached } from './vlc';
 import { topLevelWindows } from './win32';
 import { moveToOtherMonitor } from './window-mover';
 import type { WindowsPort } from './windows-port';
@@ -30,14 +29,6 @@ const CLIENT = 'ProtonVPN.Client.exe';
 const SERVICE = 'ProtonVPN Service';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// Runs a Windows command, answering what it printed ('' if it failed).
-const run = (command: string, args: string[]) =>
-  new Promise<string>((resolve) => {
-    execFile(command, args, { windowsHide: true }, (error, stdout) =>
-      resolve(error ? '' : stdout),
-    );
-  });
 
 // Whether the app is running, from Windows' `tasklist` (its window may only
 // be in the tray). With no match, tasklist prints a line starting "INFO:".

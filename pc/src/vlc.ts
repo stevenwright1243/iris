@@ -11,7 +11,7 @@
 //   or opens a video;
 // - while the video is paused, it refuses nearly everything ("Press pause
 //   to continue." or "Type 'pause' to continue."), `status` included.
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -132,6 +132,69 @@ export const startDetached = (exe: string, args: string[] = []) =>
     });
     program.unref();
   });
+
+/** Runs a Windows command, answering what it printed ('' if it failed). */
+export const runCommand = (command: string, args: string[]) =>
+  new Promise<string>((resolve) => {
+    execFile(command, args, { windowsHide: true }, (error, stdout) =>
+      resolve(error ? '' : stdout),
+    );
+  });
+
+/**
+ * How many copies of VLC `tasklist`'s CSV lines list (one line each, the
+ * name first, in quotes; with none, a line starting "INFO:").
+ */
+export const vlcCopiesIn = (tasklist: string) =>
+  tasklist
+    .split(/\r?\n/)
+    .filter((line) => line.toLowerCase().startsWith('"vlc.exe"')).length;
+
+const vlcCopies = async () =>
+  vlcCopiesIn(
+    await runCommand('tasklist', [
+      '/FI',
+      'IMAGENAME eq vlc.exe',
+      '/FO',
+      'CSV',
+      '/NH',
+    ]),
+  );
+
+/**
+ * Closes every copy of VLC: asked first (`taskkill` without /F, which VLC
+ * takes as its window's Close, so it remembers where each video was), then
+ * ended after 5 s if one is still there.
+ */
+const closeAllVlc = async () => {
+  await runCommand('taskkill', ['/IM', 'vlc.exe']);
+  for (let waited = 0; waited < 5000; waited += 250) {
+    if ((await vlcCopies()) === 0) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  await runCommand('taskkill', ['/IM', 'vlc.exe', '/F']);
+};
+
+/**
+ * Plays videos through Iris: in the one VLC open, through `play`; or, with
+ * none or more than one open, in a VLC started for them, the others closed
+ * first. Two copies both listen on the rc port, and only the older one
+ * answers, so Iris's buttons would work the wrong one (the user's ask,
+ * 2026-12-12: a second VLC stays possible, opened another way).
+ */
+const playThroughIris = async (
+  files: string[],
+  play: (ask: Ask) => Promise<void>,
+) => {
+  if ((await vlcCopies()) > 1) {
+    await closeAllVlc();
+    return startDetached(VLC, files);
+  }
+  const answer = await withVlc(play);
+  return answer === 'noVlc' ? startDetached(VLC, files) : true;
+};
 
 /** The file VLC has open, for the watch history (see the Windows port). */
 export const vlcOpenFile = async (): Promise<string | 'paused' | undefined> => {
@@ -314,34 +377,32 @@ export const skipInVlc = async (skip: SkipName) => {
 /**
  * Plays the first of some videos in VLC with the rest queued after it, in
  * place of VLC's playlist (`clear`, `add`, then `enqueue` each), so VLC's
- * Next video goes through them; or starts VLC with them all. Answers
- * whether VLC took them.
+ * Next video goes through them; or starts VLC with them all (see
+ * `playThroughIris`). Answers whether VLC took them.
  */
 export const playVideosInVlc = async (files: string[]) => {
   const [first, ...rest] = files.map((file) => pathToFileURL(file).href);
   if (first === undefined) {
     return false;
   }
-  const answer = await withVlc(async (ask) => {
+  return playThroughIris(files, async (ask) => {
     await askPlaying(
       ask,
       ['clear', `add ${first}`, ...rest.map((each) => `enqueue ${each}`)],
       { paused: false },
     );
   });
-  return answer === 'noVlc' ? startDetached(VLC, files) : true;
 };
 
 /**
  * Plays a file in VLC (the watch history's tap): added to VLC's playlist
  * and played (unpausing first if VLC refuses), or VLC started with it if
- * it isn't answering.
+ * it isn't answering (see `playThroughIris`).
  */
 export const playInVlc = async (file: string) => {
   const address = pathToFileURL(file).href;
-  const answer = await withVlc(async (ask) => {
+  return playThroughIris([file], async (ask) => {
     // Unpaused first if need be; the new video plays either way.
     await askPlaying(ask, [`add ${address}`], { paused: false });
   });
-  return answer === 'noVlc' ? startDetached(VLC, [file]) : true;
 };
