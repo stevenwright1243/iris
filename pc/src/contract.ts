@@ -28,6 +28,11 @@ export interface ProjectInfo {
   order: number;
   /** The page it serves (http or https), for the Open button; none if not given. */
   webAddress?: string;
+  /**
+   * A guest page (ADR 0005): shown on the phone as a row of its own, its
+   * Open showing `webAddress` inside Iris. Only when true.
+   */
+  guestPage?: true;
   state: ProjectState;
   /** Why the last start didn't work, in words for the user; only when failed. */
   failure?: string;

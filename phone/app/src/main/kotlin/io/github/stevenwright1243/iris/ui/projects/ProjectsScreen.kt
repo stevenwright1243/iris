@@ -71,6 +71,7 @@ fun ProjectsScreen(
     onEditProject: (projectId: String) -> Unit,
     modifier: Modifier = Modifier,
     onOpenPicture: () -> Unit = {},
+    onOpenGuestPage: (name: String, address: String) -> Unit = { _, _ -> },
 ) {
     // `by` reads the state's current value; the screen redraws when it
     // changes, and stops collecting (closing the connection) while the app
@@ -91,6 +92,7 @@ fun ProjectsScreen(
         onStart = viewModel::start,
         onStop = viewModel::stop,
         onOpenPicture = onOpenPicture,
+        onOpenGuestPage = onOpenGuestPage,
         onOpenWebPage = viewModel::openWebPage,
         onEditProject = onEditProject,
         onMessageShown = viewModel::messageShown,
@@ -114,6 +116,7 @@ internal fun ProjectsScreen(
     onStart: (projectId: String) -> Unit = {},
     onStop: (projectId: String) -> Unit = {},
     onOpenPicture: () -> Unit = {},
+    onOpenGuestPage: (name: String, address: String) -> Unit = { _, _ -> },
     onOpenWebPage: (address: String) -> Unit = {},
     onEditProject: (projectId: String) -> Unit = {},
     onMessageShown: () -> Unit = {},
@@ -225,6 +228,7 @@ internal fun ProjectsScreen(
                     onEditProject,
                     onOpenSettings,
                     onOpenPicture,
+                    onOpenGuestPage,
                     onDismissThread,
                     onSettleThread,
                 )
@@ -233,7 +237,7 @@ internal fun ProjectsScreen(
     }
 }
 
-// The list of projects, under T3 Code's and Hermit Purple's rows; while the PC is out
+// The list of projects, under T3 Code's, Hermit Purple's and the guest pages' rows; while the PC is out
 // of reach, the last one known, greyed, under a banner saying since when.
 @Composable
 private fun ProjectList(
@@ -245,6 +249,7 @@ private fun ProjectList(
     onEditProject: (projectId: String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenPicture: () -> Unit,
+    onOpenGuestPage: (name: String, address: String) -> Unit,
     onDismissThread: (key: String) -> Unit,
     onSettleThread: (ThreadItem) -> Unit,
 ) {
@@ -285,7 +290,19 @@ private fun ProjectList(
                     Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
                 )
             }
-            if (state.projects.isEmpty()) {
+            // Then the guest pages' (ADR 0005: mobile novels), each a
+            // project on a row of its own, its page opening inside Iris.
+            items(state.guests, key = { "guest-${it.id}" }) { guest ->
+                GuestPageBanner(
+                    guest,
+                    connected,
+                    onOpenGuestPage,
+                    onStart,
+                    onStop,
+                    Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                )
+            }
+            if (state.projects.isEmpty() && state.guests.isEmpty()) {
                 item(key = "none") { Message(Modifier.fillMaxWidth(), stringResource(R.string.no_projects)) }
             }
             items(state.projects, key = { it.id }) { project ->
@@ -335,7 +352,7 @@ private fun timeOf(millis: Long): String = DateFormat.getTimeFormat(LocalContext
 // while running), Start otherwise (tappable only when stopped or failed);
 // a small spinner in its place from the tap until the result shows.
 @Composable
-private fun ProjectButton(
+internal fun ProjectButton(
     project: ProjectRow,
     onStart: (projectId: String) -> Unit,
     onStop: (projectId: String) -> Unit,

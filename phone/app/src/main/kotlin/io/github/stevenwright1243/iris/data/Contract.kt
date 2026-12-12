@@ -335,6 +335,11 @@ data class Project(
     val failure: String? = null,
     /** The page it serves (http or https), for the Open button; null if it has none. */
     val webAddress: String? = null,
+    /**
+     * A guest page (ADR 0005, mobile novels): shown as a row of its own,
+     * its Open showing [webAddress] inside Iris rather than in the browser.
+     */
+    val guestPage: Boolean = false,
 )
 
 /** Whether a project is running on the PC, however it was started. */

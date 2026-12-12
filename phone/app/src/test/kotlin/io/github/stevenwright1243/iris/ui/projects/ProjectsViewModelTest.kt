@@ -97,6 +97,25 @@ class ProjectsViewModelTest {
         }
 
     @Test
+    fun `puts a guest page on a row of its own, out of the list, with its page while running`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            val state = ContractExamples.message("full-state-guest-page.json") as FullState
+            link.state.value = PcLinkState.Connected(state)
+            val shown = viewModel.uiState.value as ProjectsUiState.Projects
+            assertEquals(listOf("Hermit Purple"), shown.projects.map { it.name })
+            assertEquals(listOf("mobile novels"), shown.guests.map { it.name })
+            assertEquals("http://hyte:4880/", shown.guests.single().webAddress)
+            assertEquals(true, shown.guests.single().canStop)
+            // Out of reach: still its own row, with nothing to tap or open.
+            link.state.value = PcLinkState.Unreachable("timed out", 0L)
+            val offline = viewModel.uiState.value as ProjectsUiState.Projects
+            assertEquals(listOf("mobile novels"), offline.guests.map { it.name })
+            assertEquals(null, offline.guests.single().webAddress)
+            assertEquals(false, offline.guests.single().canStop)
+        }
+
+    @Test
     fun `follows each new full state`() =
         runTest {
             val viewModel = watchedViewModel()

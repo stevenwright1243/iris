@@ -63,6 +63,17 @@
     <string name="virtual_mic_off">Virtual mic off</string>
     <string name="hermit_purple_offline">Opens once the PC is back in reach</string>
     <string name="hermit_purple_open">Open Hermit Purple</string>
+    <!-- A guest page's row (ADR 0005: mobile novels); %1$s is the project's name. -->
+    <string name="guest_page_offline">The PC is out of reach</string>
+    <string name="guest_page_tap_to_open">Running · tap to open</string>
+    <string name="guest_page_no_address">Running · no web address in its settings</string>
+    <string name="guest_page_open">Open %1$s</string>
+    <string name="guest_page_stop_title">Stop %1$s?</string>
+    <string name="guest_page_stop_text">Its windows on the PC are asked to close, and after about 5 seconds it\'s ended. Anything unsaved there is lost: a Save question on the PC can\'t be answered from here.</string>
+    <!-- The guest page's screen, while its page isn't showing. -->
+    <string name="guest_page_opening">Opening %1$s…</string>
+    <string name="guest_page_waiting">Waiting for %1$s\'s page. Trying again every few seconds.</string>
+    <string name="guest_page_refused">It answered %1$d.</string>
     <string name="t3_threads_show">Show the threads</string>
     <string name="t3_threads_hide">Hide the threads</string>
     <string name="t3_no_threads">No threads working, waiting or finished lately.</string>

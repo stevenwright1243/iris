@@ -34,7 +34,9 @@ written by its PC app.
 - \`settings.json\`: the PC app's settings, re-read whenever it's saved:
   - \`projects\`: the user's projects, each with an \`id\` (any text, unique),
     a \`name\`, its \`folder\`, the \`command\` that starts it, and its
-    \`order\` in the list (lowest first). An entry the app can't use (one of
+    \`order\` in the list (lowest first); optionally the \`webAddress\` of the
+    page it serves, and \`guestPage: true\` for one whose page the phone shows
+    inside Iris, on a row of its own (mobile novels). An entry the app can't use (one of
     those missing, or an id an earlier entry has) is left as it is and not
     shown; the PC app's log says which and why.
   - \`allowedPhone\`: the one device let in, as Tailscale names it: its

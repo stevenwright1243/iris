@@ -184,6 +184,50 @@ describe('a project’s web address', () => {
   });
 });
 
+describe('a guest page (ADR 0005)', () => {
+  const guestPageOf = async (id: string) =>
+    (
+      (await stateNow()).projects.find((project) => project.id === id) as {
+        guestPage?: boolean;
+      }
+    ).guestPage;
+
+  it('is sent to the phone when the file says `true`, and kept by an edit', async () => {
+    writeSettings({
+      allowedPhone: PHONE,
+      projects: [
+        PROJECTS[0],
+        {
+          ...PROJECTS[1],
+          command: 'npm run start:phone',
+          webAddress: 'http://hyte:4880/',
+          guestPage: true,
+        },
+      ],
+    });
+    await restart();
+    expect((await stateNow()).projects).toEqual(
+      (example('full-state-guest-page.json') as State).projects,
+    );
+    await send({
+      type: 'editProject',
+      projectId: 'p-mobile-novels',
+      command: 'npm run start:phone',
+    });
+    expect(await guestPageOf('p-mobile-novels')).toBe(true);
+    expect(savedProjects()[1]).toHaveProperty('guestPage', true);
+  });
+
+  it('isn’t, for anything but `true`', async () => {
+    writeSettings({
+      allowedPhone: PHONE,
+      projects: [{ ...PROJECTS[1], guestPage: 'yes' }],
+    });
+    await restart();
+    expect(await guestPageOf('p-mobile-novels')).toBeUndefined();
+  });
+});
+
 describe('reordering the projects', () => {
   it('sets the list’s order, which survives the PC app starting again', async () => {
     const { status, body } = await send(example('reorder-projects.json'));

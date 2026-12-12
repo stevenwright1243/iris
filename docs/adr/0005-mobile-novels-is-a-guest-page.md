@@ -12,6 +12,16 @@ Mobile novels stays its own app and repo, and knows nothing about Iris. Iris hos
 ## Consequences
 
 - Novel features are built in mobile novels. Iris's part is the host screen and its link to the PC app's page, nothing about novels.
-- Mobile novels writes its `window.vn` messages down as a contract before Iris shows the page, so a change there can't silently break the Iris screen.
+- Mobile novels writes its `window.vn` messages down as a contract before Iris's picture helper ever speaks to the page, so a change there can't silently break Iris. Hosting the page needs none: Iris never speaks `window.vn` (brought forward on 2026-12-12, below, so the user could try the page from the phone alone).
 - The picture may later come from Iris's Rust picture helper when shown in Iris (taught to capture one window); the portable version keeps sending its own from Electron.
 - The portable version (the PC alone, or its page over Wi-Fi or Tailscale) is mobile novels' own work, later; it doesn't involve Iris.
+
+## How Iris hosts it (2026-12-12)
+
+The host screen was brought forward so the user could try the phone page from the phone alone, before the picture and sound reach it. The user chose a row of its own on the main screen with live state, Start/Stop and Open, Open showing the page inside Iris (not a row opening Chrome, nor a plain project in the list). How it's put together, with mobile novels' portable version in mind:
+
+- **It's a project underneath.** Mobile novels is an ordinary entry in the PC app's `projects` (folder `C:\AI\projects\mobile novels`, command `npm run start:phone`, web address `http://hyte:4880/`), so Start, Stop, the running state and failures are the projects' own, unchanged. One setting, `guestPage: true`, set by hand in `settings.json` (an edit from the phone or the settings window keeps it), makes it a **guest page**: the full state carries it, and the phone app takes it out of the plain list.
+- **The row** (`ui/projects/GuestPageBanner.kt`) is a `BannerRow` like T3 Code's and Hermit Purple's, under Hermit Purple's: the project's name, its state, Start or Stop, and a tap opens the page while it's running. Stop asks first, since the PC's mobile novels windows are asked to close and then ended after about 5 s: an unsaved edit waiting on mobile novels' Save dialog is lost. Its look (a web-page icon on teal) says nothing about novels, so another guest page would get the same row.
+- **The screen** (`ui/guestpage/GuestPageScreen.kt`) is a WebView on the project's web address, with JavaScript, the page's storage and muted autoplay on, and the screen kept awake while it shows. Until the page answers (Electron Forge still starting) it says so and tries again every 3 s; links to other sites open in the browser. The address names the PC as `hyte`, which both Iris's plain-http rule (`network_security_config.xml`) and mobile novels' own Host check accept.
+- **Iris adds nothing to the page**: no JavaScript bridge, no novel features. Whatever the page needs is built in mobile novels and must work the same in Chrome; if it ever wants something only a host can give, it feature-detects it. So the portable version is unaffected by any of this.
+- **Not a plugin system** (ADR 0004's seam-with-one-adapter point): a flag on a project and one generic screen. A second guest page would need nothing new.

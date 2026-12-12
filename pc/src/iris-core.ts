@@ -362,13 +362,14 @@ const stateOf = (
   protocolVersion: PROTOCOL_VERSION,
   projects: settings.projects
     .toSorted((a, b) => a.order - b.order)
-    .map(({ id, name, folder, command, order, webAddress }) => ({
+    .map(({ id, name, folder, command, order, webAddress, guestPage }) => ({
       id,
       name,
       folder,
       command,
       order,
       ...(webAddress !== undefined && { webAddress }),
+      ...(guestPage && { guestPage }),
       ...(statuses.get(id) ?? { state: 'stopped' }),
     })),
   projectFolders: settings.projectFolders,

@@ -480,6 +480,10 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   missing, so `artemis` has only a `problem`.
 - `full-state-every-state.json`: a full state with a project in each state,
   and shortcuts busy, unknown, and with a failed and a good outcome.
+- `full-state-guest-page.json`: a full state with a guest page (ADR 0005):
+  a project with `guestPage` (only when true, set by hand in the PC app's
+  settings), which the phone app shows as a row of its own, opening its
+  `webAddress` inside Iris rather than in the browser.
 - `full-state-warning.json`: a full state with a switch that's on and
   warning (with the app that goes with it), and one that can warn but is
   off, so has no warning.

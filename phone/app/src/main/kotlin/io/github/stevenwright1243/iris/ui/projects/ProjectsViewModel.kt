@@ -346,8 +346,11 @@ class ProjectsViewModel(
             }
 
             is PcLinkState.Connected -> {
+                // `partition`: the guest pages' rows, then the rest.
+                val (guests, projects) = rowsOf(link.state, pending, live = true).partition { it.guestPage }
                 ProjectsUiState.Projects(
-                    rowsOf(link.state, pending, live = true),
+                    projects,
+                    guests = guests,
                     shortcuts = tilesOf(link.state, pendingShortcuts, icons, look.shortcutOrder, live = true),
                     threads = threadsOf(link.state.threadWatch, look.dismissed),
                     hermitPurple = hermitPurpleOf(link.state, icons),
@@ -367,8 +370,10 @@ class ProjectsViewModel(
             // yet, just why. (`?.let`: only when there is one.)
             is PcLinkState.Unreachable -> {
                 lastKnown?.let {
+                    val (guests, projects) = rowsOf(it, pending, live = false).partition { row -> row.guestPage }
                     ProjectsUiState.Projects(
-                        rowsOf(it, pending, live = false),
+                        projects,
+                        guests = guests,
                         offlineSince = link.since,
                         shortcuts = tilesOf(it, pendingShortcuts, icons, look.shortcutOrder, live = false),
                         threads = threadsOf(it.threadWatch, look.dismissed),
@@ -403,6 +408,7 @@ class ProjectsViewModel(
                     it.webAddress?.takeIf { address ->
                         live && it.state == ProjectState.Running && isWebAddress(address)
                     },
+                guestPage = it.guestPage,
             )
         }
 
@@ -555,6 +561,8 @@ data class ProjectRow(
     val pending: Boolean = false,
     /** The page its Open button opens; null when there's no button (no address, or not running). */
     val webAddress: String? = null,
+    /** A guest page (ADR 0005): a row of its own, its page opening inside Iris. */
+    val guestPage: Boolean = false,
 )
 
 /**
@@ -632,7 +640,10 @@ sealed interface ProjectsUiState {
     data object NeedsPcAddress : ProjectsUiState
 
     data class Projects(
+        /** The plain project list (no guest pages). */
         val projects: List<ProjectRow>,
+        /** The guest pages (ADR 0005: mobile novels), each a row of its own under Hermit Purple's. */
+        val guests: List<ProjectRow> = emptyList(),
         /**
          * When the PC went out of reach (milliseconds since 1970), while it
          * is: the list is the last one known, shown greyed. Null while

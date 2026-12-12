@@ -1,0 +1,35 @@
+{
+  "type": "fullState",
+  "protocolVersion": 1,
+  "projects": [
+    {
+      "id": "p-mobile-novels",
+      "name": "mobile novels",
+      "folder": "C:\\AI\\mobile-novels",
+      "command": "npm run start:phone",
+      "order": 0,
+      "webAddress": "http://hyte:4880/",
+      "guestPage": true,
+      "state": "running"
+    },
+    {
+      "id": "p-hermit-purple",
+      "name": "Hermit Purple",
+      "folder": "C:\\AI\\hermit-purple",
+      "command": "npm run dev",
+      "order": 1,
+      "state": "stopped"
+    }
+  ],
+  "projectFolders": ["C:\\Iris-test\\projects"],
+  "artemis": {
+    "hostUuid": "6F9E3C1A-2B4D-4E8F-9A0B-1C2D3E4F5A6B",
+    "desktopUuid": "D35C70D0-1A2B-4C3D-8E9F-0A1B2C3D4E5F"
+  },
+  "shortcuts": [
+    { "id": "autopilot", "name": "Autopilot", "kind": "switch", "state": "on" },
+    { "id": "basalt", "name": "Basalt", "kind": "app", "state": "off" },
+    { "id": "vram", "name": "Dump VRAM", "kind": "action", "state": "off" }
+  ],
+  "threadWatch": { "on": false }
+}

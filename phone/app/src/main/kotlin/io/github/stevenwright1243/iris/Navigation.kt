@@ -27,6 +27,7 @@ import io.github.stevenwright1243.iris.ui.addproject.AddProjectScreen
 import io.github.stevenwright1243.iris.ui.addproject.AddProjectViewModel
 import io.github.stevenwright1243.iris.ui.editproject.EditProjectScreen
 import io.github.stevenwright1243.iris.ui.editproject.EditProjectViewModel
+import io.github.stevenwright1243.iris.ui.guestpage.GuestPageScreen
 import io.github.stevenwright1243.iris.ui.picture.FloatingPlayer
 import io.github.stevenwright1243.iris.ui.picture.PictureScreen
 import io.github.stevenwright1243.iris.ui.picture.PictureViewModel
@@ -104,6 +105,7 @@ fun MainNavigation() {
                                 },
                             onOpenSettings = { backStack.add(Settings) },
                             onOpenPicture = openPicture,
+                            onOpenGuestPage = { name, address -> backStack.add(GuestPage(name, address)) },
                             onEditProject = { projectId -> backStack.add(EditProject(projectId)) },
                         )
                     }
@@ -139,6 +141,8 @@ fun MainNavigation() {
                             onBack = { backStack.removeLastOrNull() },
                         )
                     }
+                    // Back (the system's) leaves it, as there's no bar.
+                    entry<GuestPage> { key -> GuestPageScreen(key.name, key.address) }
                     entry<AddProject> {
                         AddProjectScreen(
                             viewModel = viewModel { AddProjectViewModel(app.pcLink, app.foldStore) },

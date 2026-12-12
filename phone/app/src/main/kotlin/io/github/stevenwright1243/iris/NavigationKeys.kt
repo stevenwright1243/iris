@@ -13,6 +13,12 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object Picture : NavKey
 
+// A guest page's screen (ADR 0005), showing [address] for the project [name].
+@Serializable data class GuestPage(
+    val name: String,
+    val address: String,
+) : NavKey
+
 @Serializable data class EditProject(
     val projectId: String,
 ) : NavKey

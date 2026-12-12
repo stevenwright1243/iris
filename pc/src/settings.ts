@@ -40,6 +40,12 @@ export interface Project {
   order: number;
   /** The page it serves, for the phone's Open button; none if not given. */
   webAddress?: string;
+  /**
+   * A guest page (ADR 0005, mobile novels): the phone shows the project as
+   * a row of its own and opens its page inside Iris rather than in Chrome.
+   * Set by hand in settings.json; only when true.
+   */
+  guestPage?: true;
 }
 
 /**
@@ -326,8 +332,8 @@ const readProject = (saved: unknown, index: number): Project | string => {
   if (!isObject(saved)) {
     return 'not a project';
   }
-  // Pulls the six fields out of the entry into variables of the same names.
-  const { id, name, folder, command, order, webAddress } = saved;
+  // Pulls the seven fields out of the entry into variables of the same names.
+  const { id, name, folder, command, order, webAddress, guestPage } = saved;
   if (!isText(id)) return 'no id';
   if (!isText(name)) return 'no name';
   if (!isText(folder)) return 'no folder';
@@ -340,6 +346,8 @@ const readProject = (saved: unknown, index: number): Project | string => {
     order: Number.isFinite(order) ? (order as number) : index,
     // Only a web page's address, so the phone never opens anything else.
     ...(isWebAddress(webAddress) && { webAddress }),
+    // `as const`: the value is the literal `true`, as the type says.
+    ...(guestPage === true && { guestPage: true as const }),
   };
 };
 

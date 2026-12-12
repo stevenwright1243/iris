@@ -22,6 +22,10 @@ _Avoid_: server, streamer
 One of the user's own programs that Iris can start and stop: a folder and the command that starts it (e.g. mobile novels and its `npm start`).
 _Avoid_: app (on its own), repo, job, task
 
+**Guest page**:
+A project whose web page the phone app shows inside Iris, on a row of its own on the main screen, rather than opening it in the browser (`guestPage: true` in its settings; mobile novels' phone page, [ADR 0005](docs/adr/0005-mobile-novels-is-a-guest-page.md)). Iris only hosts it: the page is the other app's, and works the same in Chrome.
+_Avoid_: plugin, embedded app
+
 **Project folder**:
 A folder the PC app looks in (one level down) for projects to add, e.g. `C:\AI`. Removing one only stops it looking there.
 _Avoid_: workspace, root, search path
