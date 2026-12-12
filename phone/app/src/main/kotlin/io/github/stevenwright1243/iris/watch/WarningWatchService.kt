@@ -92,7 +92,12 @@ class WarningWatchService : Service() {
                 0
             },
         )
-        if (watching == null) watching = scope.launch { watch() }
+        if (watching == null) {
+            watching = scope.launch { watch() }
+            // Marked as running, so an update to Iris starts it again
+            // (WatchAfterUpdate.kt).
+            (application as IrisApp).markWatchRunning(true)
+        }
         // Not started again by Android if it's ever stopped to save memory:
         // the next time Iris sees something to watch, it starts it.
         return START_NOT_STICKY
@@ -170,6 +175,9 @@ class WarningWatchService : Service() {
         // later. Thread news stays: a thread that finished has still
         // finished.
         for (id in told) takeBackWarning(this, id)
+        // Stopped on purpose, so not started again after an update. (An
+        // update ends the process without coming here, so the mark stays.)
+        (application as IrisApp).markWatchRunning(false)
         super.onDestroy()
     }
 }

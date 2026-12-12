@@ -30,6 +30,7 @@ import io.github.stevenwright1243.iris.data.sendPhoneLog
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
 import io.github.stevenwright1243.iris.watch.AndroidWarningWatch
 import io.github.stevenwright1243.iris.watch.WarningWatch
+import io.github.stevenwright1243.iris.watch.saveWatchRunning
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -78,6 +79,15 @@ class IrisApp : Application() {
      */
     fun saveToldThreadNews(told: Set<String>) {
         appScope.launch { threadNotices.saveTold(told) }
+    }
+
+    /**
+     * Keeps whether the background watch is [running], so an update to Iris
+     * starts it again (watch/WatchAfterUpdate.kt). Saved here, as above, so
+     * the save outlives the watch.
+     */
+    fun markWatchRunning(running: Boolean) {
+        appScope.launch { saveWatchRunning(this@IrisApp, running) }
     }
 }
 

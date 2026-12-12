@@ -65,6 +65,16 @@
             android:name=".watch.WarningWatchService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+        <!-- Starts the background watch again after Iris is updated, if it
+             was running (watch/WatchAfterUpdate.kt). Android sends this
+             broadcast only to the app that was updated. -->
+        <receiver
+            android:name=".watch.WatchAfterUpdate"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <service
             android:name=".picture.PhoneMicService"
             android:exported="false"
