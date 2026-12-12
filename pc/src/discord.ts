@@ -14,9 +14,17 @@
 // "Mute" and "Deafen" (toggle buttons), "Manage profile and status" (opens
 // the profile popout), its "Your Status: <status>" (opens "Status
 // Actions": "Online", and "Idle", "Do Not Disturb …" and "Invisible …",
-// each opening durations down to "Forever"). Go Live's names ("Share Your
-// Screen", the picker's "Applications", "Go Live") are from Discord's help
-// pages, not yet seen on this PC (it needs a voice channel joined).
+// each opening durations down to "Forever").
+//
+// Go Live, tried on this PC (2026-12-11, with the user's leave, live for
+// half a minute): the voice panel's share button has no name, only a
+// hidden text "Share Your Screen" right after it (as have Turn On Camera's
+// and Start An Activity's). It opens a picker with tabs "Applications",
+// "Entire Screen" and "Devices", a button for each window named by its
+// title ("… - Google Chrome", "VLC media player"), and no close button
+// (Esc closes it, but only with Discord in front). Pressing a window's
+// button goes live at once (no "Go Live" button any more); the voice panel
+// then has "Stop Streaming".
 //
 // Seen in a voice channel on this PC (2026-12-04, joined for a moment with
 // the user's leave, muted and deafened): the panel's button "Voice Details
@@ -25,8 +33,7 @@
 // "Turn On Camera", "Start An Activity"). The Mute and Deafen buttons keep
 // those names whatever their state (their toggle state says it). The
 // status shows as a text right after "Manage profile and status" ("Idle",
-// "Online"). What the panel says while streaming wasn't seen (going live
-// wasn't tried).
+// "Online").
 //
 // Seen while watching someone's stream (2026-12-09): the call's tiles are
 // buttons, "Call tile, stream, <username>" and "Call tile, <username>", and
@@ -103,11 +110,27 @@ const CLASS = [
   'var item = Wait(w, ControlType.MenuItem, n => n.StartsWith(which)); if (item == null) { Close(profile); return "missing " + which; } Press(item);',
   'if (which != "Online") { var forever = Wait(w, ControlType.MenuItem, n => n == "Forever"); if (forever == null) { Close(profile); return "missing Forever"; } Press(forever); }',
   'Thread.Sleep(300); Close(profile); return "ok"; }',
-  'public static string GoLive(string marker) { var w = Window(); if (w == null) return "noDiscord";',
-  'var share = Find(w, ControlType.Button, n => n.IndexOf("Share Your Screen", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("Share Screen", StringComparison.OrdinalIgnoreCase) >= 0); if (share == null) return "notInVoice"; Press(share);',
+  // The voice panel's share button, in one walk of the window, and whether
+  // the user is already streaming. The button was once named "Share Your
+  // Screen"; Discord now leaves it nameless, its label a text right after it.
+  'static AutomationElement ShareButton(AutomationElement w, out bool live) { live = false;',
+  'var cache = new CacheRequest(); cache.Add(AutomationElement.NameProperty); cache.Add(AutomationElement.ControlTypeProperty);',
+  'AutomationElementCollection all; try { using (cache.Activate()) { all = w.FindAll(TreeScope.Descendants, Condition.TrueCondition); } } catch (ElementNotAvailableException) { return null; }',
+  'AutomationElement named = null, before = null, labelled = null;',
+  'foreach (AutomationElement e in all) { string n = e.Cached.Name ?? ""; var t = e.Cached.ControlType;',
+  'if (t == ControlType.Button) { if (n.StartsWith("Stop Streaming") || n.StartsWith("Stop Sharing")) live = true; else if (n.IndexOf("Share Your Screen", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("Share Screen", StringComparison.OrdinalIgnoreCase) >= 0) named = e; else before = e; }',
+  'else if (t == ControlType.Text && n == "Share Your Screen" && labelled == null) labelled = before; }',
+  'return named ?? labelled; }',
+  // Whether a window whose title has `marker` in it is open: Discord's
+  // picker has no close button, so it isn't opened for nothing.
+  'static bool Open(string marker) { foreach (var p in Process.GetProcesses()) { try { if (p.MainWindowHandle != IntPtr.Zero && (p.MainWindowTitle ?? "").IndexOf(marker, StringComparison.OrdinalIgnoreCase) >= 0) return true; } catch (InvalidOperationException) {} } return false; }',
+  'public static string GoLive(string marker) { if (!Open(marker)) return "noWindow"; var w = Window(); if (w == null) return "noDiscord";',
+  'bool live; var share = ShareButton(w, out live); if (live) return "alreadyLive"; if (share == null) return "notInVoice"; if (!Press(share)) return "missing Share Your Screen";',
   'var apps = Wait(w, null, n => n.StartsWith("Applications")); if (apps != null) Press(apps);',
-  'var tile = Wait(w, null, n => n.IndexOf(marker, StringComparison.OrdinalIgnoreCase) >= 0 && !n.EndsWith(" - Discord")); if (tile == null || !Press(tile)) return "missing " + marker;',
-  'var go = Wait(w, ControlType.Button, n => n == "Go Live"); if (go == null) return "missing Go Live"; Press(go); return "ok"; }',
+  'var tile = Wait(w, ControlType.Button, n => n.IndexOf(marker, StringComparison.OrdinalIgnoreCase) >= 0 && !n.EndsWith(" - Discord")); if (tile == null || !Press(tile)) return "missing " + marker;',
+  // Picking the window goes live at once now; Discord once asked for Go Live too.
+  'for (int i = 0; i < 20; i++) { var b = Find(w, ControlType.Button, n => n == "Go Live" || n.StartsWith("Stop Streaming")); if (b != null) { string n = ""; try { n = b.Current.Name ?? ""; } catch (ElementNotAvailableException) {} if (n == "Go Live" && !Press(b)) return "missing Go Live"; return "ok"; } Thread.Sleep(150); }',
+  'return "missing Go Live"; }',
   // Full-screens the stream being watched in the window `hwnd`: `noStream`
   // without one. Streams the user hasn't started watching have a "Watch
   // Stream" inside their tile, and their own has their own name (a text
@@ -214,7 +237,7 @@ export const discordFullScreenCommand = (hwnd: number, on: boolean) =>
 /**
  * Discord's voice panel, from the class's `Panel` answer: undefined
  * without Discord's window. Whether it's live is from the name of the
- * button that stops a stream ("Stop Streaming"), not yet seen on this PC.
+ * button that stops a stream ("Stop Streaming").
  */
 export const panelIn = (answer: string): DiscordInfo | undefined => {
   const voice = voiceIn(answer);
@@ -300,6 +323,12 @@ export const discordNotice = (action: DiscordAction, answer: string) => {
     return action === 'disconnect'
       ? "Discord isn't in a voice channel"
       : 'Join a voice channel in Discord first';
+  }
+  if (/noWindow/.test(answer)) {
+    return `${action === 'goLiveVlc' ? 'VLC' : 'Chrome'} isn't open`;
+  }
+  if (/alreadyLive/.test(answer)) {
+    return 'Already live on Discord: stop that stream first';
   }
   if (/missing channel/.test(answer)) {
     return "Discord didn't open the channel";
