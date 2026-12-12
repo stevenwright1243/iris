@@ -313,8 +313,9 @@ interface Fake {
   explorerWindows: number;
   // The Chrome installed, if any.
   installedChrome: string | undefined;
-  // Whether Proton VPN is running.
+  // Whether Proton VPN is running, and whether it won't disconnect (so isn't quit).
   protonRunning: boolean;
+  protonStuck: boolean;
   // Files that aren't there (any other is).
   missingFiles: string[];
   // What VLC says of itself.
@@ -476,6 +477,7 @@ const freshFake = (): Fake => ({
   explorerWindows: 2,
   installedChrome: CHROME.exe,
   protonRunning: false,
+  protonStuck: false,
   missingFiles: [],
   vlc: { state: 'noVlc' },
   playPauseNotice: undefined,
@@ -834,7 +836,11 @@ const windows: WindowsPort = {
   },
   quitProtonVpn: async () => {
     fake.input.push({ proton: 'quit' });
+    if (fake.protonStuck) {
+      return false;
+    }
     fake.protonRunning = false;
+    return true;
   },
   vlcTitle: () => fake.vlcTitle,
   vlcOpenFile: async () => fake.vlcFile,

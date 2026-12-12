@@ -150,6 +150,23 @@ describe('Proton VPN', () => {
     expect(await viewer.next()).toEqual(example('picture-proton-vpn.json'));
     expect(fake.input).toEqual([{ proton: 'start' }, { proton: 'quit' }]);
   });
+
+  it("leaves it running, and says so, when it won't disconnect", async () => {
+    fake.protonRunning = true;
+    fake.protonStuck = true;
+    const viewer = await openViewer();
+    viewer.send({ type: 'protonVpnDo', do: 'quit' });
+    expect(await viewer.next()).toEqual({
+      type: 'notice',
+      message:
+        "Proton VPN wouldn't disconnect, so it's left running: disconnect it in its window, then quit",
+    });
+    expect(await viewer.next()).toEqual({
+      type: 'protonVpn',
+      installed: true,
+      running: true,
+    });
+  });
 });
 
 describe('the watch history', () => {

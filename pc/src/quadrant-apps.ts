@@ -811,9 +811,13 @@ export const appControls = (
         }
         case 'protonVpnDo':
           return run(`Proton VPN's ${message.do}`, async () => {
-            await (message.do === 'start'
-              ? windows.startProtonVpn()
-              : windows.quitProtonVpn());
+            if (message.do === 'start') {
+              await windows.startProtonVpn();
+            } else if (!(await windows.quitProtonVpn())) {
+              notify(
+                "Proton VPN wouldn't disconnect, so it's left running: disconnect it in its window, then quit",
+              );
+            }
             await sendProtonVpn();
           });
         case 'playWatched':

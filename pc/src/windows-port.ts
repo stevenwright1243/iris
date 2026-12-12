@@ -546,8 +546,12 @@ export interface WindowsPort {
    * screen), held there a few seconds against it moving itself back.
    */
   startProtonVpn(): Promise<void>;
-  /** Quits Proton VPN as its tray menu's Exit does: the app ended, its service stopped (disconnecting). */
-  quitProtonVpn(): Promise<void>;
+  /**
+   * Quits Proton VPN: disconnected normally first, then the app ended and its
+   * service stopped. Answers false, quitting nothing, when it wouldn't
+   * disconnect (quitting it while connected can break the PC's internet).
+   */
+  quitProtonVpn(): Promise<boolean>;
   /** VLC's window title ("<video> - VLC media player"), or undefined with none open. */
   vlcTitle(): string | undefined;
   /**

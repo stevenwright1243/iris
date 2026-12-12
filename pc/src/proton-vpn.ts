@@ -10,14 +10,20 @@
 // win-app source, 2026-11-18; it has no command-line switch for it): Exit
 // disconnects and stops "ProtonVPN Service", whose stopping disconnects
 // too. Closing its window only hides it to the tray, and ending the app
-// alone would leave the service, and the VPN, connected. So the app is
-// ended outright, then the service is stopped. The installer lets ordinary
-// users stop that service, so the PC app needn't run as admin. With
-// Proton's advanced kill switch on, the internet would stay blocked after
-// this (as after Exit); the user's is at the default, which only blocks
-// while connected. The user found Proton VPN running has no effect on
-// Tailscale and the phone's connection.
+// alone would leave the service, and the VPN, connected. But quitting it
+// while still connected can break the PC's internet badly (the user's
+// warning, 2026-12-12), so it's disconnected first, by its window's own
+// Disconnect button (through UI Automation), and only once it is are the
+// app ended and the service stopped. With no button to press, or still
+// connected after 15 s, nothing is quit. The installer lets ordinary users
+// stop that service, so the PC app needn't run as admin. With Proton's
+// advanced kill switch on, the internet would stay blocked after this (as
+// after Exit); the user's is at the default, which only blocks while
+// connected. Proton VPN running leaves the phone's connection to the PC
+// app alone, but its kill switch blocks the PC's own connections to the
+// phone, Taildrop's included (2026-12-12).
 import fs from 'node:fs';
+import { networkInterfaces } from 'node:os';
 import { windowOfProgramNamed } from './app-windows';
 import { runCommand as run, startDetached } from './vlc';
 import { topLevelWindows } from './win32';
@@ -62,6 +68,26 @@ const waitFor = async (done: () => Promise<boolean>, ms: number) => {
   }
 };
 
+// Whether it's connected: Windows lists its "ProtonVPN" adapter only then
+// (Node lists only adapters that are up).
+const connected = () =>
+  Object.keys(networkInterfaces()).some((name) => /proton/i.test(name));
+
+// Presses Disconnect in its window, through UI Automation (its WinUI
+// window names the button), printing "pressed" or "no button".
+const PRESS_DISCONNECT = [
+  'Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes',
+  '$auto = [System.Windows.Automation.AutomationElement]',
+  '$scope = [System.Windows.Automation.TreeScope]',
+  '$byId = New-Object System.Windows.Automation.PropertyCondition($auto::AutomationIdProperty, "ConnectionCardDisconnectButton")',
+  'foreach ($p in Get-Process ProtonVPN.Client -ErrorAction SilentlyContinue) {',
+  '$byProcess = New-Object System.Windows.Automation.PropertyCondition($auto::ProcessIdProperty, $p.Id)',
+  'foreach ($w in $auto::RootElement.FindAll($scope::Children, $byProcess)) {',
+  '$b = $w.FindFirst($scope::Descendants, $byId)',
+  'if ($b) { $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); "pressed"; exit } } }',
+  '"no button"',
+].join('\n');
+
 // Its window, or undefined while it has none (starting, or only in the tray).
 const clientWindow = () =>
   windowOfProgramNamed(topLevelWindows(), CLIENT)?.hwnd;
@@ -91,11 +117,27 @@ export const protonVpnPort: Pick<
       await moveToOtherMonitor(hwnd);
     }
   },
-  // The app first, or it would see its service stop and might start it again.
+  // Disconnected first; then the app, or it would see its service stop and
+  // might start it again.
   quitProtonVpn: async () => {
+    if (connected()) {
+      await run('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        PRESS_DISCONNECT,
+      ]);
+      await waitFor(async () => !connected(), 15_000);
+      if (connected()) {
+        return false;
+      }
+      // A moment for its service to finish tidying up after it.
+      await sleep(2000);
+    }
     await run('taskkill', ['/IM', CLIENT, '/F', '/T']);
     await waitFor(async () => !(await clientRunning()), 3000);
     await run('sc.exe', ['stop', SERVICE]);
     await waitFor(async () => !(await serviceRunning()), 10_000);
+    return true;
   },
 };
