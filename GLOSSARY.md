@@ -23,7 +23,7 @@ One of the user's own programs that Iris can start and stop: a folder and the co
 _Avoid_: app (on its own), repo, job, task
 
 **Guest page**:
-A project whose web page the phone app shows inside Iris, on a row of its own on the main screen, rather than opening it in the browser (`guestPage: true` in its settings; mobile novels' phone page, [ADR 0005](docs/adr/0005-mobile-novels-is-a-guest-page.md)). Iris only hosts it: the page is the other app's, and works the same in Chrome.
+A project whose web page the phone app shows inside Iris, on a row of its own on the main screen, rather than opening it in the browser (`guestPage: true` in its settings; mobile novels' phone page, [ADR 0005](docs/adr/0005-mobile-novels-is-a-guest-page.md)). Iris only hosts it: the page is the other app's, and works the same in Chrome. How a PC program gets there: [docs/pc-program-to-phone.md](docs/pc-program-to-phone.md).
 _Avoid_: plugin, embedded app
 
 **Project folder**:
