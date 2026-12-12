@@ -17,8 +17,10 @@
 // picked by hand.
 //
 // Seen on this PC (2026-12-12): as the opening starts, the player shows a
-// button "Skip Intro" (Invoke) for a few seconds, then hides it again (it
-// leaves the tree), whether or not the mouse is over the player.
+// button "Skip Intro" (Invoke) for a few seconds, and as the ending starts,
+// "Skip Credits"; each jumps past it. Once faded out, the button often stays
+// in the tree, invisible, even into the next episode, where pressing it does
+// nothing (tried), so a press there answers `ok` with nothing skipped.
 
 import type { CrunchyrollTrack } from './contract';
 
@@ -76,7 +78,7 @@ const CLASS = [
   'object p; if (b == null || !b.TryGetCurrentPattern(InvokePattern.Pattern, out p)) return "noNext"; ((InvokePattern)p).Invoke(); return "ok"; }',
   'catch (ElementNotAvailableException) { return "noNext"; } catch (InvalidOperationException) { return "noNext"; } }',
   // Presses the player's skip prompt while it shows: `ok`, or `noSkip`
-  // without one. "Skip Intro" seen on this PC; Recap and Credits are guessed.
+  // without one. "Skip Intro" and "Skip Credits" seen on this PC; "Skip Recap" guessed.
   'public static string Skip(long hwnd) { try {',
   'foreach (AutomationElement b in AutomationElement.FromHandle(new IntPtr(hwnd)).FindAll(TreeScope.Descendants, Type(ControlType.Button))) { string n = b.Current.Name ?? "";',
   'if (n != "Skip Intro" && n != "Skip Recap" && n != "Skip Credits") continue; object p; if (b.TryGetCurrentPattern(InvokePattern.Pattern, out p)) { ((InvokePattern)p).Invoke(); return "ok"; } }',
