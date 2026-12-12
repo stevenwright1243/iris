@@ -26,6 +26,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -35,7 +36,8 @@ import io.github.stevenwright1243.iris.data.PictureKeyName
 
 /**
  * The typing row: a box that types into the program with keyboard focus on
- * the PC, with Backspace and Enter beside it. [text] is the box's text since
+ * the PC, with Backspace and Enter beside it (which also puts the phone's
+ * keyboard away). [text] is the box's text since
  * the last tap or Enter (the page starts it afresh then, so the keyboard's
  * corrections never reach back into old text); each change goes to
  * [onTyped] as what to send, and the new text to [onTextChange]. [trailing]
@@ -60,6 +62,7 @@ fun TypingRow(
     // brings the keyboard back. (`isImeVisible`: whether the keyboard shows,
     // from the window's insets; its API is still marked experimental.)
     val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val keyboardUp = WindowInsets.isImeVisible
     var keyboardWasUp by remember { mutableStateOf(false) }
     LaunchedEffect(keyboardUp) {
@@ -103,7 +106,16 @@ fun TypingRow(
         ) {
             Icon(painterResource(R.drawable.ic_backspace), stringResource(R.string.picture_backspace))
         }
-        FilledTonalIconButton(onClick = enter, modifier = Modifier.focusProperties { canFocus = false }) {
+        // Enter here puts the keyboard away too (the user's ask, 2026-12-12),
+        // letting go of the box; the keyboard's own Send leaves it up.
+        FilledTonalIconButton(
+            onClick = {
+                enter()
+                keyboard?.hide()
+                focusManager.clearFocus()
+            },
+            modifier = Modifier.focusProperties { canFocus = false },
+        ) {
             Icon(painterResource(R.drawable.ic_keyboard_return), stringResource(R.string.picture_enter))
         }
         trailing()
