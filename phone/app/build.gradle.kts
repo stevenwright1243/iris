@@ -41,8 +41,9 @@ android {
         // 1.0.0 with no icon, so the user asked for a fresh one.)
         // 1.0.2 (130): the guest page says when the PC hasn't answered.
         // 1.0.3 (131): the guest page hides the status bar.
-        versionCode = 131
-        versionName = "1.0.3"
+        // 1.0.4 (132): and the navigation bar.
+        versionCode = 132
+        versionName = "1.0.4"
         // Only the phone's kind of processor: WebRTC's native library is
         // about 12 MB for each kind, and the phone (an S24+) is 64-bit Arm.
         ndk { abiFilters += "arm64-v8a" }

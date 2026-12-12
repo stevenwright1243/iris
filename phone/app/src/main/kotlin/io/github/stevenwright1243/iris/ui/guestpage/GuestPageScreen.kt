@@ -89,15 +89,16 @@ fun GuestPageScreen(
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
     }
-    // The phone's status bar is hidden while the page shows, so the page has
-    // the whole screen (the user's ask). A swipe down from the top shows it
-    // for a moment; it's back for good when this screen goes.
+    // The phone's status bar and navigation bar are hidden while the page
+    // shows, so the page has the whole screen (the user's ask). A swipe in
+    // from the top or bottom edge shows them for a moment (and Back still
+    // works); they're back for good when this screen goes.
     val window = LocalActivity.current?.window
     DisposableEffect(window) {
         val bars = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
         bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        bars?.hide(WindowInsetsCompat.Type.statusBars())
-        onDispose { bars?.show(WindowInsetsCompat.Type.statusBars()) }
+        bars?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { bars?.show(WindowInsetsCompat.Type.systemBars()) }
     }
     // What the screen shows over the page while it isn't showing: null once
     // the page has loaded; otherwise "opening", or why it didn't load.
@@ -126,9 +127,9 @@ fun GuestPageScreen(
         }
     }
 
-    // Kept clear of the bars still showing and the keyboard, and of the
-    // camera's cutout only at the sides (turned sideways): at the top, with
-    // the status bar gone, the page goes up to the screen's edge.
+    // Kept clear of the keyboard, of the bars only if they show anyway, and
+    // of the camera's cutout only at the sides (turned sideways): with the
+    // bars gone, the page goes to the screen's top and bottom edges.
     Box(modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(pageInsets)) {
         // `key`: everything inside is made afresh when `renderer` changes.
         key(renderer) {
