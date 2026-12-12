@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -543,6 +544,9 @@ fun PictureScreen(
                     }
                 }
                 if (mediaShown && strip != null) {
+                    // The call's volumes, shown and hidden by the media
+                    // buttons' people button; hidden again with them.
+                    var callShown by remember { mutableStateOf(false) }
                     // At the strip's foot. (The box only places them: touches
                     // go through it to the layer under it.)
                     Box(
@@ -559,10 +563,30 @@ fun PictureScreen(
                                     else -> vlcLanguages(vlc, viewModel)
                                 },
                             voice = discordVoice,
+                            callShown = callShown,
+                            onCallShown = { callShown = it },
                             keys = viewModel,
                             discord = viewModel,
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
+                    }
+                    if (callShown) {
+                        // Under the media buttons, down to the screen's foot
+                        // at most (it scrolls past that). This box, too,
+                        // only places it.
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .navigationBarsPadding()
+                                .padding(
+                                    top = strip.endInclusive + PAGE_GAP,
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    bottom = 16.dp,
+                                ),
+                        ) {
+                            DiscordCallPanel(discordCall, viewModel, Modifier.fillMaxWidth())
+                        }
                     }
                 }
             }

@@ -5,11 +5,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +74,32 @@ fun DiscordCallSection(
             }
         }
         DiscordCallTable(call, actions)
+    }
+}
+
+/**
+ * The same table on a card of its own, under theater's media buttons (the
+ * user's ask, 2026-12-12: their people button shows and hides it), asked
+ * again every few seconds while it shows. It scrolls if the call outgrows
+ * the room, and takes its own touches, so a tap on it doesn't leave theater.
+ */
+@Composable
+fun DiscordCallPanel(
+    call: PictureDiscordCall?,
+    actions: DiscordMenuActions,
+    modifier: Modifier = Modifier,
+) {
+    LaunchedEffect(Unit) {
+        while (true) {
+            actions.askDiscordCall()
+            delay(REFRESH_MS)
+        }
+    }
+    // A Surface swallows the touches that miss its controls.
+    Surface(modifier, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
+            DiscordCallTable(call, actions)
+        }
     }
 }
 

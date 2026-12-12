@@ -36,6 +36,7 @@ private const val SHOWS_AFTER_MS = 300
  * A media button with a second use: a tap does [onClick] ([label]); held
  * down for a second it does [onHold] ([holdLabel]) instead, with a buzz,
  * the button filling from the left meanwhile. Let go before then, it's a tap.
+ * Filled, as [IconKey] is, while [lit].
  */
 @Composable
 fun HoldKey(
@@ -43,6 +44,7 @@ fun HoldKey(
     label: String,
     holdLabel: String,
     modifier: Modifier = Modifier,
+    lit: Boolean = false,
     onHold: () -> Unit,
     onClick: () -> Unit,
 ) {
@@ -65,13 +67,17 @@ fun HoldKey(
             }
         }
     val colors = MaterialTheme.colorScheme
+    // Lit, a filled button's colours (IconKey's), the hold filling in a paler shade.
+    val back = if (lit) colors.primary else colors.secondaryContainer
+    val front = if (lit) colors.onPrimary else colors.onSecondaryContainer
+    val fill = if (lit) colors.onPrimary.copy(alpha = 0.3f) else colors.primary.copy(alpha = 0.6f)
     CompositionLocalProvider(LocalViewConfiguration provides slow) {
         Box(
             modifier
                 .height(KEY_HEIGHT)
                 .clip(KEY_SHAPE)
-                .background(colors.secondaryContainer)
-                .drawBehind { drawRect(colors.primary, size = Size(size.width * filled, size.height), alpha = 0.6f) }
+                .background(back)
+                .drawBehind { drawRect(fill, size = Size(size.width * filled, size.height)) }
                 .combinedClickable(
                     interactionSource = presses,
                     indication = ripple(),
@@ -82,7 +88,7 @@ fun HoldKey(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, label, tint = colors.onSecondaryContainer)
+            Icon(icon, label, tint = front)
         }
     }
 }

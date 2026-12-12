@@ -22,27 +22,43 @@ private const val DISCORD_EVERY_MS = 5000L
 /**
  * Theater's media buttons: the keys bar's and, with room for it ([languages]
  * given; the user's ask, 2026-12-10), a row over them with subtitles and dub
- * on the left (Crunchyroll's or VLC's: see [watchedIn]), and Discord's mute
- * and deafen on the right. The row shows whatever app has focus on the PC
- * (the user's ask, 2026-12-12).
+ * on the left (Crunchyroll's or VLC's: see [watchedIn]), and on the right
+ * Discord's mute (held: deafen) and a button that shows or hides the call's
+ * volumes under these ([callShown], [onCallShown]; the user's ask,
+ * 2026-12-12, in place of a deafen button). The row shows whatever app has
+ * focus on the PC (the user's ask, 2026-12-12).
  */
 @Composable
 fun TheaterControls(
     languages: Languages?,
     voice: PictureDiscordVoice?,
+    callShown: Boolean,
+    onCallShown: (Boolean) -> Unit,
     keys: KeysBarActions,
     discord: DiscordMenuActions,
     modifier: Modifier = Modifier,
 ) = Column(modifier, verticalArrangement = Arrangement.spacedBy(PAGE_GAP)) {
-    if (languages != null) WatchingRow(languages, voice, discord)
+    if (languages != null) WatchingRow(languages, voice, callShown, onCallShown, discord)
     KeyRow { MediaKeys(keys) }
 }
+
+/** How Discord's mute button looks: deafened shows over muted (deafening mutes too). */
+internal enum class DiscordMicLook { Open, Muted, Deafened }
+
+internal fun discordMicLook(voice: PictureDiscordVoice?) =
+    when {
+        voice?.deafened == true -> DiscordMicLook.Deafened
+        voice?.muted == true -> DiscordMicLook.Muted
+        else -> DiscordMicLook.Open
+    }
 
 // The row over the media buttons, each the size of one of theirs.
 @Composable
 private fun WatchingRow(
     languages: Languages,
     voice: PictureDiscordVoice?,
+    callShown: Boolean,
+    onCallShown: (Boolean) -> Unit,
     discord: DiscordMenuActions,
 ) {
     LaunchedEffect(Unit) {
@@ -60,19 +76,26 @@ private fun WatchingRow(
         }
         // Two keys' room, as two spaces, so these line up with the six under them.
         repeat(2) { Spacer(Modifier.weight(1f)) }
-        val muted = voice?.muted == true
-        val deafened = voice?.deafened == true
-        IconKey(
-            if (muted) MediaIcons.MicOff else ZoomPadIcons.Mic,
-            stringResource(if (muted) R.string.discord_unmute_label else R.string.discord_mute_label),
+        val look = discordMicLook(voice)
+        HoldKey(
+            when (look) {
+                DiscordMicLook.Open -> ZoomPadIcons.Mic
+                DiscordMicLook.Muted -> MediaIcons.MicOff
+                DiscordMicLook.Deafened -> MediaIcons.HeadphonesOff
+            },
+            stringResource(if (voice?.muted == true) R.string.discord_unmute_label else R.string.discord_mute_label),
+            stringResource(
+                if (look == DiscordMicLook.Deafened) R.string.discord_undeafen_label else R.string.discord_deafen_label,
+            ),
             Modifier.weight(1f),
-            lit = muted,
+            lit = look != DiscordMicLook.Open,
+            onHold = { discord.discord(DiscordAction.Deafen) },
         ) { discord.discord(DiscordAction.Mute) }
         IconKey(
-            if (deafened) MediaIcons.HeadphonesOff else MediaIcons.Headphones,
-            stringResource(if (deafened) R.string.discord_undeafen_label else R.string.discord_deafen_label),
+            MediaIcons.People,
+            stringResource(if (callShown) R.string.discord_call_hide_label else R.string.discord_call_show_label),
             Modifier.weight(1f),
-            lit = deafened,
-        ) { discord.discord(DiscordAction.Deafen) }
+            lit = callShown,
+        ) { onCallShown(!callShown) }
     }
 }

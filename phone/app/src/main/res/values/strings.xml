@@ -368,6 +368,8 @@
     <string name="discord_unmute_label">Unmute yourself in Discord</string>
     <string name="discord_deafen_label">Deafen yourself in Discord</string>
     <string name="discord_undeafen_label">Undeafen yourself in Discord</string>
+    <string name="discord_call_show_label">Show the volumes of the people in the call</string>
+    <string name="discord_call_hide_label">Hide the volumes of the people in the call</string>
     <string name="dub">Dub</string>
     <string name="language_playing">Playing</string>
     <string name="crunchyroll">Crunchyroll</string>
