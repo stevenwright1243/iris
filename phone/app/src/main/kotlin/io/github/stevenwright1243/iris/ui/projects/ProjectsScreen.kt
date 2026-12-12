@@ -1,6 +1,7 @@
 package io.github.stevenwright1243.iris.ui.projects
 
 import android.text.format.DateFormat
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +25,8 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -37,13 +40,17 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -61,7 +68,6 @@ import java.util.Date
 fun ProjectsScreen(
     viewModel: ProjectsViewModel,
     onOpenSettings: () -> Unit,
-    onAddProject: () -> Unit,
     onEditProject: (projectId: String) -> Unit,
     modifier: Modifier = Modifier,
     onOpenPicture: () -> Unit = {},
@@ -86,7 +92,6 @@ fun ProjectsScreen(
         onStop = viewModel::stop,
         onOpenPicture = onOpenPicture,
         onOpenWebPage = viewModel::openWebPage,
-        onAddProject = onAddProject,
         onEditProject = onEditProject,
         onMessageShown = viewModel::messageShown,
         onDismissThread = viewModel::dismissThread,
@@ -110,7 +115,6 @@ internal fun ProjectsScreen(
     onStop: (projectId: String) -> Unit = {},
     onOpenPicture: () -> Unit = {},
     onOpenWebPage: (address: String) -> Unit = {},
-    onAddProject: () -> Unit = {},
     onEditProject: (projectId: String) -> Unit = {},
     onMessageShown: () -> Unit = {},
     onDismissThread: (key: String) -> Unit = {},
@@ -130,6 +134,9 @@ internal fun ProjectsScreen(
     }
     // The list, live from the PC app (not the last one known, while out of reach).
     val connected = state is ProjectsUiState.Projects && state.offlineSince == null
+    // The Resources panel under the header: open or closed, kept across
+    // rotations (`rememberSaveable`).
+    var resourcesOpen by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbars) },
@@ -152,19 +159,36 @@ internal fun ProjectsScreen(
                 }
             }
         },
+        // The header: Iris's icon and what the PC holds in use (tapped, the
+        // panel opens under it), and the gear for Settings. Projects are
+        // added on the PC, by hand (the user's call, 2026-12-12), so there's
+        // no Add.
         topBar = {
-            TopAppBar(
-                // How T3 Code's threads stand is in its row at the top of
-                // the list.
-                title = { Text(stringResource(R.string.app_name)) },
-                actions = {
-                    // Adding needs the PC app, so only while connected.
-                    if (connected) {
-                        TextButton(onClick = onAddProject) { Text(stringResource(R.string.add)) }
+            val card = (state as? ProjectsUiState.Projects)?.ai
+            // Greyed with the list while the PC is out of reach.
+            val look = Modifier.alpha(if (state is ProjectsUiState.Projects && !connected) 0.5f else 1f)
+            Column {
+                TopAppBar(
+                    title = {
+                        ResourcesHeader(card, resourcesOpen, onToggle = { resourcesOpen = !resourcesOpen }, look)
+                    },
+                    actions = {
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(
+                                painterResource(R.drawable.ic_settings),
+                                contentDescription = stringResource(R.string.settings),
+                            )
+                        }
+                    },
+                )
+                // `card != null`: it closes if the PC stops saying.
+                AnimatedVisibility(visible = resourcesOpen && card != null) {
+                    // `?.let`: the last card stays while it slides shut.
+                    card?.let {
+                        ResourcesPanel(it, onCloseApp, look.padding(start = 12.dp, end = 12.dp, bottom = 4.dp))
                     }
-                    TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.settings)) }
-                },
-            )
+                }
+            }
         },
     ) { innerPadding ->
         val inner = Modifier.padding(innerPadding).fillMaxSize()
@@ -203,14 +227,13 @@ internal fun ProjectsScreen(
                     onOpenPicture,
                     onDismissThread,
                     onSettleThread,
-                    onCloseApp,
                 )
             }
         }
     }
 }
 
-// The list of projects, under the AI's, T3 Code's and Hermit Purple's rows; while the PC is out
+// The list of projects, under T3 Code's and Hermit Purple's rows; while the PC is out
 // of reach, the last one known, greyed, under a banner saying since when.
 @Composable
 private fun ProjectList(
@@ -224,7 +247,6 @@ private fun ProjectList(
     onOpenPicture: () -> Unit,
     onDismissThread: (key: String) -> Unit,
     onSettleThread: (ThreadItem) -> Unit,
-    onCloseApp: (appId: String) -> Unit,
 ) {
     Column(modifier) {
         state.offlineSince?.let { since ->
@@ -240,14 +262,8 @@ private fun ProjectList(
         val list = Modifier.weight(1f).alpha(if (state.offlineSince == null) 1f else 0.5f)
         val connected = state.offlineSince == null
         LazyColumn(list, contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp)) {
-            // The AI row first (the user's ask, 2026-12-05), while the PC
-            // app reads the AI stack. (`?.let`: only when there is one.)
-            state.ai?.let { card ->
-                item(key = "ai") {
-                    AiBanner(card, onCloseApp, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                }
-            }
-            // Then T3 Code's row.
+            // T3 Code's row first (what the PC holds in use is in the
+            // header). (`?.let`: only when there is one.)
             state.threads?.let { card ->
                 item(key = "t3") {
                     ThreadsBanner(

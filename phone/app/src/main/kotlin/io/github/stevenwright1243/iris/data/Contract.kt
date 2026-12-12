@@ -102,7 +102,7 @@ data class HeavyApp(
     val gpuMiB: Long? = null,
 )
 
-/** What the PC holds in use (the Resources row). */
+/** What the PC holds in use (the main screen's header and Resources panel). */
 @Serializable
 data class Resources(
     /** The graphics card's memory; null if the PC can't say. */

@@ -138,6 +138,10 @@ for name, scale in DENSITIES.items():
     for shape, file in (("square", "ic_launcher"), ("circle", "ic_launcher_round")):
         icon = on_canvas(DISC, legacy, LEGACY_DISC, PHONE_BACKGROUND)
         save(masked(icon, shape), f"{folder}/{file}.webp", lossless=True)
+# The icon again, for the app's own header (Compose can't draw the adaptive
+# mipmap): the square one, at the biggest size.
+header = on_canvas(DISC, round(48 * 4), LEGACY_DISC, PHONE_BACKGROUND)
+save(masked(header, "square"), f"{RES}/drawable-nodpi/iris_icon.webp", lossless=True)
 
 colour_file = ROOT / RES / "values/ic_launcher_background.xml"
 colour_file.write_text(

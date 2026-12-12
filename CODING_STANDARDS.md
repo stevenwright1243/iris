@@ -26,7 +26,7 @@ Judgement calls for reviewing a change to Iris; the linters (oxlint, oxfmt, ktli
 - Code that closes or ends a process works from a listing (id and creation time) and checks the creation time at the moment it acts, on the open process: Windows reuses process ids.
 - Nothing ends or closes the PC app itself or the processes above it.
 - A stop reaches only the project's own processes: those the running rules match, the tree Iris started, and what's below them.
-- The one way to close anything else is the Resources row's Close app, on the user's press (the user's choice, 2026-12-05): it reaches the processes of the one program named, never a part of Windows (anything under its folder), a process Windows names no program for, or Iris. Asking its windows to close and ending it by force are two presses, never one.
+- The one way to close anything else is the Resources panel's Close app (under the phone's header), on the user's press (the user's choice, 2026-12-05): it reaches the processes of the one program named, never a part of Windows (anything under its folder), a process Windows names no program for, or Iris. Asking its windows to close and ending it by force are two presses, never one.
 
 ## What the user sees
 

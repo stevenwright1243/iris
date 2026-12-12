@@ -30,7 +30,6 @@
     <string name="shortcut_move">Move</string>
     <string name="shortcut_move_earlier">Move earlier</string>
     <string name="shortcut_move_later">Move later</string>
-    <string name="ai_title">Resources</string>
     <string name="ai_open">Show what\'s using the PC</string>
     <string name="ai_close">Hide what\'s using the PC</string>
     <string name="ai_close_app">Close app</string>

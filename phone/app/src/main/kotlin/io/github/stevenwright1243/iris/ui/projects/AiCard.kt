@@ -6,7 +6,8 @@ import io.github.stevenwright1243.iris.data.Resources
 import java.util.Locale
 import kotlin.math.roundToInt
 
-// What the Resources row says (once the AI row), worked out from what the PC
+// What the main screen's header and its Resources panel say (once the
+// Resources row, and before that the AI row), worked out from what the PC
 // app reads (the user's asks, 2026-12-05): the PC's memory and processor in
 // use, each engine running and what it holds, a warning when two engines
 // hold the graphics card at once (what makes renders slow), and the
@@ -23,7 +24,7 @@ data class AppLine(
     val pressed: Boolean,
 )
 
-/** The Resources row's words and bars. */
+/** The header's Resources words, and its panel's bars. */
 data class AiCard(
     /** "GPU 28/32 GB · RAM 80/94 GB · CPU 35%". */
     val use: String,

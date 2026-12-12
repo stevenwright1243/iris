@@ -104,7 +104,6 @@ fun MainNavigation() {
                                 },
                             onOpenSettings = { backStack.add(Settings) },
                             onOpenPicture = openPicture,
-                            onAddProject = { backStack.add(AddProject) },
                             onEditProject = { projectId -> backStack.add(EditProject(projectId)) },
                         )
                     }
