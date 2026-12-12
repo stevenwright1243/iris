@@ -244,6 +244,7 @@
     <string name="media_play_pause">Play or pause the app in focus</string>
     <string name="media_restart">Back to the start, in the app in focus</string>
     <string name="media_next">The next video, in the app in focus</string>
+    <string name="media_skip_intro">Skip the intro, or VLC\'s next chapter</string>
     <string name="media_back_5">5 seconds back, in the app in focus</string>
     <string name="media_forward_5">5 seconds forward, in the app in focus</string>
     <string name="media_volume_up">The PC\'s volume up</string>

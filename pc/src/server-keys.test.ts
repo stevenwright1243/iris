@@ -117,18 +117,30 @@ describe('the media buttons', () => {
     });
   });
 
-  it('skip back, forward, to the start and to the next video in the app in focus, in turn', async () => {
+  it('skip back, forward, to the start, to the next video and past the intro in the app in focus, in turn', async () => {
     const viewer = await openViewer();
     viewer.send({ type: 'shortcut', shortcut: 'back5' });
     viewer.send({ type: 'shortcut', shortcut: 'forward5' });
     viewer.send({ type: 'shortcut', shortcut: 'restart' });
     viewer.send({ type: 'shortcut', shortcut: 'nextMedia' });
-    expect(await inputRecords(4)).toEqual([
+    viewer.send({ type: 'shortcut', shortcut: 'skipIntro' });
+    expect(await inputRecords(5)).toEqual([
       { skip: 'back5' },
       { skip: 'forward5' },
       { skip: 'restart' },
       { skip: 'nextMedia' },
+      { skip: 'skipIntro' },
     ]);
+  });
+
+  it("say when there's no intro to skip", async () => {
+    fake.skipNotice = "Crunchyroll isn't offering to skip right now";
+    const viewer = await openViewer();
+    viewer.send({ type: 'shortcut', shortcut: 'skipIntro' });
+    expect(await viewer.next()).toEqual({
+      type: 'notice',
+      message: "Crunchyroll isn't offering to skip right now",
+    });
   });
 
   it("say when VLC isn't answering a skip button", async () => {

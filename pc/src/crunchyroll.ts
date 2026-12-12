@@ -15,6 +15,10 @@
 // for a moment, which brings the player's controls up on the PC's screen.
 // Crunchyroll saves what's picked as the account's preference, as when it's
 // picked by hand.
+//
+// Seen on this PC (2026-12-12): as the opening starts, the player shows a
+// button "Skip Intro" (Invoke) for a few seconds, then hides it again (it
+// leaves the tree), whether or not the mouse is over the player.
 
 import type { CrunchyrollTrack } from './contract';
 
@@ -71,6 +75,13 @@ const CLASS = [
   'var b = AutomationElement.FromHandle(new IntPtr(hwnd)).FindFirst(TreeScope.Descendants, new AndCondition(Type(ControlType.Button), new PropertyCondition(AutomationElement.NameProperty, "Next Episode")));',
   'object p; if (b == null || !b.TryGetCurrentPattern(InvokePattern.Pattern, out p)) return "noNext"; ((InvokePattern)p).Invoke(); return "ok"; }',
   'catch (ElementNotAvailableException) { return "noNext"; } catch (InvalidOperationException) { return "noNext"; } }',
+  // Presses the player's skip prompt while it shows: `ok`, or `noSkip`
+  // without one. "Skip Intro" seen on this PC; Recap and Credits are guessed.
+  'public static string Skip(long hwnd) { try {',
+  'foreach (AutomationElement b in AutomationElement.FromHandle(new IntPtr(hwnd)).FindAll(TreeScope.Descendants, Type(ControlType.Button))) { string n = b.Current.Name ?? "";',
+  'if (n != "Skip Intro" && n != "Skip Recap" && n != "Skip Credits") continue; object p; if (b.TryGetCurrentPattern(InvokePattern.Pattern, out p)) { ((InvokePattern)p).Invoke(); return "ok"; } }',
+  'return "noSkip"; }',
+  'catch (ElementNotAvailableException) { return "noSkip"; } catch (InvalidOperationException) { return "noSkip"; } }',
   'public static string Tracks(long hwnd, string kind, string name) {',
   'try { return Work(AutomationElement.FromHandle(new IntPtr(hwnd)), kind, Encoding.UTF8.GetString(Convert.FromBase64String(name))); }',
   'catch (ElementNotAvailableException) { return "noPlayer"; } catch (InvalidOperationException e) { return "error " + e.Message; } } } }',
@@ -100,6 +111,14 @@ export const crunchyrollCommand = (
  */
 export const crunchyrollNextCommand = (hwnd: number) =>
   `${compile}; [IrisCrunchyroll.Player]::Next(${Math.trunc(hwnd)})`;
+
+/**
+ * The PowerShell line that presses the skip prompt ("Skip Intro") in the
+ * Crunchyroll player in Chrome's window `hwnd`, which shows for a few
+ * seconds as the opening starts: answers `ok`, or `noSkip` without it.
+ */
+export const crunchyrollSkipCommand = (hwnd: number) =>
+  `${compile}; [IrisCrunchyroll.Player]::Skip(${Math.trunc(hwnd)})`;
 
 /** The dubs and subtitles in the class's answer; undefined without a player. */
 export const crunchyrollTracksIn = (

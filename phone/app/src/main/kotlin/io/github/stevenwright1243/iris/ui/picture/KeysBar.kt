@@ -133,6 +133,8 @@ fun KeysBar(
  * play/pause, 5 seconds back or forward (the user's ask, 2026-12-09), and
  * held for 3 seconds, back to the start or on to the next video (the user's
  * ask, 2026-12-10): VLC by its remote control, Chrome by YouTube's keys.
+ * Play/pause held skips the intro (the user's ask, 2026-12-12): VLC's next
+ * chapter, or Crunchyroll's own Skip Intro while it shows.
  */
 @Composable
 fun RowScope.MediaKeys(actions: KeysBarActions) {
@@ -143,9 +145,13 @@ fun RowScope.MediaKeys(actions: KeysBarActions) {
         Modifier.weight(1f),
         onHold = { actions.pressShortcut(ShortcutName.Restart) },
     ) { actions.pressShortcut(ShortcutName.Back5) }
-    IconKey(MediaIcons.PlayPause, stringResource(R.string.media_play_pause)) {
-        actions.pressShortcut(ShortcutName.PlayPause)
-    }
+    HoldKey(
+        MediaIcons.PlayPause,
+        stringResource(R.string.media_play_pause),
+        stringResource(R.string.media_skip_intro),
+        Modifier.weight(1f),
+        onHold = { actions.pressShortcut(ShortcutName.SkipIntro) },
+    ) { actions.pressShortcut(ShortcutName.PlayPause) }
     HoldKey(
         MediaIcons.Forward5,
         stringResource(R.string.media_forward_5),

@@ -734,13 +734,16 @@ export const SHORTCUTS = [
   'forward5',
   'restart',
   'nextMedia',
+  // Play/pause held: past the intro, by Crunchyroll's own skip button, or
+  // VLC's next chapter.
+  'skipIntro',
 ] as const;
 export type ShortcutName = (typeof SHORTCUTS)[number];
 
 /** The skip buttons among the shortcuts. */
 export type SkipName = Extract<
   ShortcutName,
-  'back5' | 'forward5' | 'restart' | 'nextMedia'
+  'back5' | 'forward5' | 'restart' | 'nextMedia' | 'skipIntro'
 >;
 
 /** A shortcut, with the sticky modifiers that are on. */

@@ -329,6 +329,10 @@ enum class ShortcutName {
 
     @SerialName("nextMedia")
     NextMedia,
+
+    /** Play/pause held: past the intro (Crunchyroll's Skip Intro, VLC's next chapter). */
+    @SerialName("skipIntro")
+    SkipIntro,
 }
 
 /** The zoom pad's middle button: where is the window in focus? */

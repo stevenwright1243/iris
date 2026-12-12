@@ -51,6 +51,7 @@ import { localStateFile, readGpuSetting, writeGpuSetting } from './chrome-gpu';
 import {
   crunchyrollCommand,
   crunchyrollNextCommand,
+  crunchyrollSkipCommand,
   crunchyrollTracksIn,
   isCrunchyroll,
 } from './crunchyroll';
@@ -1113,9 +1114,26 @@ export const realWindowsPort = ({
           return undefined;
         }
       }
+      const front = foregroundRoot();
+      // Past the intro: Crunchyroll's own skip prompt, while it shows (VLC's
+      // next chapter is above); there's no key for it anywhere else.
+      if (skip === 'skipIntro') {
+        if (
+          program.toLowerCase() !== 'chrome' ||
+          !isCrunchyroll(windowTitle(front))
+        ) {
+          return 'Skipping the intro works in VLC and Crunchyroll';
+        }
+        const answer = await askUi(
+          crunchyrollSkipCommand(front),
+          "Crunchyroll's Skip Intro",
+        );
+        return /^ok\s*$/m.test(answer)
+          ? undefined
+          : "Crunchyroll isn't offering to skip right now";
+      }
       // Crunchyroll's next episode, by its player's own button, which works
       // wherever the page's focus is.
-      const front = foregroundRoot();
       if (
         skip === 'nextMedia' &&
         program.toLowerCase() === 'chrome' &&

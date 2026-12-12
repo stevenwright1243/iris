@@ -144,7 +144,9 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     Left, Right, Home and Shift+N, but `restart` through its media session
     if it can, and `nextMedia` by Crunchyroll's own Next Episode button or,
     outside a web browser, its media session, with a notice if there's
-    nothing next),
+    nothing next), `skipIntro` (play/pause held, for the app in focus
+    only: VLC's next chapter, Crunchyroll's own Skip Intro while it shows;
+    otherwise a notice),
     `taskManager` (Ctrl+Shift+Esc), `screenshot` (Win+Shift+S); and two the
     PC app does itself: `showLgDesktop` (the programs' windows on the LG
     minimized; the next time, those brought back) and `closeExplorer`

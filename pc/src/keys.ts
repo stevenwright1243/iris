@@ -90,7 +90,10 @@ export const fullScreenKeyOf = (program: string | undefined) =>
 
 // The skip buttons' keys for any app but VLC: YouTube's (and most web video
 // players'): Left and Right jump 5 seconds, Home goes to the start.
-const SKIP_KEYS: Record<Exclude<SkipName, 'nextMedia'>, ExtendedKeyName> = {
+const SKIP_KEYS: Record<
+  Exclude<SkipName, 'nextMedia' | 'skipIntro'>,
+  ExtendedKeyName
+> = {
   back5: 'left',
   forward5: 'right',
   restart: 'home',
@@ -98,9 +101,12 @@ const SKIP_KEYS: Record<Exclude<SkipName, 'nextMedia'>, ExtendedKeyName> = {
 
 /**
  * The presses for a skip button in an app other than VLC; the next video's
- * are Shift+N, YouTube's key and Crunchyroll's.
+ * are Shift+N, YouTube's key and Crunchyroll's. Skipping the intro has no
+ * key: it's Crunchyroll's button or VLC's next chapter.
  */
-export const pressesForSkip = (skip: SkipName): KeyPress[] =>
+export const pressesForSkip = (
+  skip: Exclude<SkipName, 'skipIntro'>,
+): KeyPress[] =>
   skip === 'nextMedia'
     ? pressesWith(['shift'], 0x4e)
     : pressesFor(SKIP_KEYS[skip]);
@@ -291,6 +297,7 @@ const SHORTCUTS: Record<
     | 'forward5'
     | 'restart'
     | 'nextMedia'
+    | 'skipIntro'
   >,
   { modifiers: ModifierName[]; code: number }
 > = {

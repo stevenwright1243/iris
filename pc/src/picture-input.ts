@@ -380,7 +380,8 @@ export const pictureInputs = (
             shortcut === 'back5' ||
             shortcut === 'forward5' ||
             shortcut === 'restart' ||
-            shortcut === 'nextMedia'
+            shortcut === 'nextMedia' ||
+            shortcut === 'skipIntro'
           ) {
             // In its turn too, for the same reason.
             enqueue(`Skipping (${shortcut})`, async () => {
