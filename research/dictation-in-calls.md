@@ -64,3 +64,9 @@ A throwaway app, "Mic Probe" (`io.github.stevenwright1243.micprobe`, built in a 
 | 3 voice keyboard (same app as the 2) | cellular         | on                    | allowed  |
 
 So a voice keyboard inside Pie (the HeliBoard hookup) would work in calls, as long as Pie's accessibility service is on. Sent to the S24 by Taildrop for the same tests in a real call, muted and unmuted.
+
+## 6. Muting the call while dictating (2026-12-12, a trial)
+
+The user's ask: in a phone call, mute them while they dictate, as Discord is on the PC. A non-dialer app has one switch for it, `AudioManager.setMicrophoneMute` (needs only `MODIFY_AUDIO_SETTINGS`; AudioService on AOSP main checks nothing else). Telecom takes the change as the call's own mute (`MUTE_EXTERNALLY_CHANGED`, so the dialer shows Muted), except in an emergency call, which it unmutes. The other routes are closed: `InCallService.setMuted` needs the default dialer, a system app or a paired watch's app (`MANAGE_ONGOING_CALLS`); the CALL_COMPANION role is gone; Samsung's call notification has no Mute button.
+
+The risk: Qualcomm's reference audio HAL blanks every input stream while the mic is muted (`audio_hw.c`, `in_read`), not only the call's, so the dictation may hear silence too. Samsung's HAL is closed, and no report either way was found. Iris 0.97.0 (branch `try/call-mute`) mutes in `MODE_IN_CALL` only, unless the user muted already, and unmutes when the recording ends. Test on the S24: call voicemail on speaker, dictate, play it back. If Iris says it heard no sound, the HAL silences it too.
