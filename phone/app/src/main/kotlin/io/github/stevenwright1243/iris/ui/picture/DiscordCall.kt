@@ -97,16 +97,20 @@ fun DiscordCallPanel(
     }
     // A Surface swallows the touches that miss its controls.
     Surface(modifier, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        // No headings over the columns here (the user's ask, 2026-12-12).
         Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
-            DiscordCallTable(call, actions)
+            DiscordCallTable(call, actions, headings = false)
         }
     }
 }
 
+// The call's table: what the PC app says of it, then a row per person, under
+// their columns' [headings] if asked for.
 @Composable
 private fun DiscordCallTable(
     call: PictureDiscordCall?,
     actions: DiscordMenuActions,
+    headings: Boolean = true,
 ) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     val says =
         when (call?.state) {
@@ -128,11 +132,12 @@ private fun DiscordCallTable(
         }
     }
     if (call?.state != DiscordCallState.InCall || call.people.isEmpty()) return@Column
-    // The headings, over their columns.
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Heading(stringResource(R.string.discord_call_name), Modifier.weight(1f).padding(end = NAME_GAP))
-        Heading(stringResource(R.string.discord_call_volume), Modifier.weight(VOLUME_WEIGHT))
-        Heading(stringResource(R.string.discord_call_mute), Modifier.width(MUTE_WIDTH), TextAlign.Center)
+    if (headings) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Heading(stringResource(R.string.discord_call_name), Modifier.weight(1f).padding(end = NAME_GAP))
+            Heading(stringResource(R.string.discord_call_volume), Modifier.weight(VOLUME_WEIGHT))
+            Heading(stringResource(R.string.discord_call_mute), Modifier.width(MUTE_WIDTH), TextAlign.Center)
+        }
     }
     for (person in call.people) {
         PersonRow(person, actions)

@@ -23,7 +23,7 @@ private const val DISCORD_EVERY_MS = 5000L
  * Theater's media buttons: the keys bar's and, with room for it ([languages]
  * given; the user's ask, 2026-12-10), a row over them with subtitles and dub
  * on the left (Crunchyroll's or VLC's: see [watchedIn]), and on the right
- * Discord's mute (held: deafen) and a button that shows or hides the call's
+ * Discord's mute (held: deafen; tapped while deafened: undeafen) and a button that shows or hides the call's
  * volumes under these ([callShown], [onCallShown]; the user's ask,
  * 2026-12-12, in place of a deafen button). The row shows whatever app has
  * focus on the PC (the user's ask, 2026-12-12).
@@ -77,20 +77,26 @@ private fun WatchingRow(
         // Two keys' room, as two spaces, so these line up with the six under them.
         repeat(2) { Spacer(Modifier.weight(1f)) }
         val look = discordMicLook(voice)
+        val deafened = look == DiscordMicLook.Deafened
+        // While deafened a tap undeafens too (the user's ask, 2026-12-12).
+        val tapLabel =
+            when (look) {
+                DiscordMicLook.Open -> R.string.discord_mute_label
+                DiscordMicLook.Muted -> R.string.discord_unmute_label
+                DiscordMicLook.Deafened -> R.string.discord_undeafen_label
+            }
         HoldKey(
             when (look) {
                 DiscordMicLook.Open -> ZoomPadIcons.Mic
                 DiscordMicLook.Muted -> MediaIcons.MicOff
                 DiscordMicLook.Deafened -> MediaIcons.HeadphonesOff
             },
-            stringResource(if (voice?.muted == true) R.string.discord_unmute_label else R.string.discord_mute_label),
-            stringResource(
-                if (look == DiscordMicLook.Deafened) R.string.discord_undeafen_label else R.string.discord_deafen_label,
-            ),
+            stringResource(tapLabel),
+            stringResource(if (deafened) R.string.discord_undeafen_label else R.string.discord_deafen_label),
             Modifier.weight(1f),
             lit = look != DiscordMicLook.Open,
             onHold = { discord.discord(DiscordAction.Deafen) },
-        ) { discord.discord(DiscordAction.Mute) }
+        ) { discord.discord(if (deafened) DiscordAction.Deafen else DiscordAction.Mute) }
         IconKey(
             MediaIcons.People,
             stringResource(if (callShown) R.string.discord_call_hide_label else R.string.discord_call_show_label),
