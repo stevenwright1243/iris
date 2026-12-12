@@ -37,8 +37,10 @@ android {
         // (101, 0.79.0, was the neon bars, taken back.)
         // 1.0.0 (128) marks mobile novels' page joining Iris as a guest page
         // (ADR 0005; the user's choice, 2026-12-12).
-        versionCode = 128
-        versionName = "1.0.0"
+        // (1.0.1, 129: the same, sent again; the phone's file manager showed
+        // 1.0.0 with no icon, so the user asked for a fresh one.)
+        versionCode = 129
+        versionName = "1.0.1"
         // Only the phone's kind of processor: WebRTC's native library is
         // about 12 MB for each kind, and the phone (an S24+) is 64-bit Arm.
         ndk { abiFilters += "arm64-v8a" }
