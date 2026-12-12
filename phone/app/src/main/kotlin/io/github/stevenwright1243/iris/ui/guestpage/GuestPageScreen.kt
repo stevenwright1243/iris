@@ -60,6 +60,11 @@ import kotlinx.coroutines.delay
 // How long between tries while the page doesn't answer.
 private const val RETRY_MILLIS = 3_000L
 
+// How long the page may take to load before the screen says the PC hasn't
+// answered. A connection the PC's firewall drops gets no answer at all, and
+// WebView waits minutes before calling it an error.
+private const val SLOW_MILLIS = 10_000L
+
 @Composable
 fun GuestPageScreen(
     name: String,
@@ -87,6 +92,16 @@ fun GuestPageScreen(
         if (failures > 0) {
             delay(RETRY_MILLIS)
             webView?.loadUrl(address)
+        }
+    }
+    // Whether the page has been opening for longer than SLOW_MILLIS. Starts
+    // again each time the cover changes, so it counts only the current wait.
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(cover) {
+        slow = false
+        if (cover == Cover.Opening) {
+            delay(SLOW_MILLIS)
+            slow = true
         }
     }
 
@@ -117,7 +132,7 @@ fun GuestPageScreen(
                 onRelease = { it.destroy() },
             )
         }
-        cover?.let { CoverView(name, it) }
+        cover?.let { CoverView(name, it, slow) }
     }
 }
 
@@ -137,6 +152,7 @@ private sealed interface Cover {
 private fun CoverView(
     name: String,
     cover: Cover,
+    slow: Boolean,
 ) {
     Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
         Column(
@@ -148,7 +164,10 @@ private fun CoverView(
             val lines =
                 when (cover) {
                     Cover.Opening -> {
-                        listOf(stringResource(R.string.guest_page_opening, name))
+                        listOfNotNull(
+                            stringResource(R.string.guest_page_opening, name),
+                            if (slow) stringResource(R.string.guest_page_slow) else null,
+                        )
                     }
 
                     is Cover.Waiting -> {

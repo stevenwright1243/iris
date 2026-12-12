@@ -39,8 +39,9 @@ android {
         // (ADR 0005; the user's choice, 2026-12-12).
         // (1.0.1, 129: the same, sent again; the phone's file manager showed
         // 1.0.0 with no icon, so the user asked for a fresh one.)
-        versionCode = 129
-        versionName = "1.0.1"
+        // 1.0.2 (130): the guest page says when the PC hasn't answered.
+        versionCode = 130
+        versionName = "1.0.2"
         // Only the phone's kind of processor: WebRTC's native library is
         // about 12 MB for each kind, and the phone (an S24+) is 64-bit Arm.
         ndk { abiFilters += "arm64-v8a" }

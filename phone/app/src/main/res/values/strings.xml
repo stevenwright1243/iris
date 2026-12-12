@@ -72,6 +72,7 @@
     <string name="guest_page_stop_text">Its windows on the PC are asked to close, and after about 5 seconds it\'s ended. Anything unsaved there is lost: a Save question on the PC can\'t be answered from here.</string>
     <!-- The guest page's screen, while its page isn't showing. -->
     <string name="guest_page_opening">Opening %1$s…</string>
+    <string name="guest_page_slow">No answer from the PC yet. If this goes on, Windows Firewall may be blocking the page (ADR 0005 in Iris\'s docs).</string>
     <string name="guest_page_waiting">Waiting for %1$s\'s page. Trying again every few seconds.</string>
     <string name="guest_page_refused">It answered %1$d.</string>
     <string name="t3_threads_show">Show the threads</string>
