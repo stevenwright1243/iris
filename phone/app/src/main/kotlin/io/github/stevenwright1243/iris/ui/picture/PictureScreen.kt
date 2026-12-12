@@ -368,6 +368,7 @@ fun PictureScreen(
                         touch,
                         dragMode,
                         floats = theater,
+                        floatButtons = rememberFloatButtons(viewModel),
                         shape = shape,
                         onShape = { shape = it },
                         size = if (inTheater) DpSize(width, height) else null,
@@ -655,6 +656,8 @@ private fun PictureView(
     touch: PictureTouchActions,
     dragMode: Boolean = false,
     floats: Boolean = false,
+    // Iris's own buttons in the floating window.
+    floatButtons: List<FloatButton> = emptyList(),
     shape: Float,
     onShape: (Float) -> Unit,
     // Theater's size for it when the window is too short for its own place
@@ -670,7 +673,7 @@ private fun PictureView(
             .then(if (size != null) Modifier.size(size) else Modifier.fillMaxWidth().aspectRatio(shape))
             .background(Color.Black)
             // Leaving the app floats it, while it shows (theater mode).
-            .floatsWhenLeft(enabled = floats && state is PictureState.Showing, shape = shape),
+            .floatsWhenLeft(enabled = floats && state is PictureState.Showing, shape = shape, buttons = floatButtons),
         contentAlignment = Alignment.Center,
     ) {
         AndroidView(

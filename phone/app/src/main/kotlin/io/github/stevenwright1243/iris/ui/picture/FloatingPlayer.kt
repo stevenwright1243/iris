@@ -99,8 +99,11 @@ fun FloatingPlayer(
                 .clip(RoundedCornerShape(12.dp))
                 .background(Color.Black)
                 // Floats when the user leaves the app, as the page does in theater.
-                .floatsWhenLeft(enabled = state is PictureState.Showing, shape = shape)
-                .pointerInput(roomX, roomY) {
+                .floatsWhenLeft(
+                    enabled = state is PictureState.Showing,
+                    shape = shape,
+                    buttons = rememberFloatButtons(viewModel),
+                ).pointerInput(roomX, roomY) {
                     detectDragGestures { change, by ->
                         change.consume()
                         val from = at ?: Offset(roomX, roomY)
