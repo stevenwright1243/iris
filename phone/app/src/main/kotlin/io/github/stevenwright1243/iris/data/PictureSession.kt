@@ -372,6 +372,15 @@ class PictureSession(
 
     override fun askDiscordStreams(show: Boolean) = sendControl(PictureAskDiscordStreams(show))
 
+    // The voice channels of the last servers joined, as the PC app last said
+    // (null until it has).
+    private val mutableDiscordServers = MutableStateFlow<PictureDiscordServers?>(null)
+    val discordServers: StateFlow<PictureDiscordServers?> = mutableDiscordServers.asStateFlow()
+
+    override fun askDiscordServers() = sendControl(PictureAskDiscordServers)
+
+    override fun joinDiscordServer(link: String) = sendControl(PictureDiscordJoin(link))
+
     // What showed before a stream was watched: the bounds and the view.
     private var beforeStreams: Pair<View, View>? = null
 
@@ -608,6 +617,10 @@ class PictureSession(
 
             is PictureDiscordStreams -> {
                 mutableDiscordStreams.value = message
+            }
+
+            is PictureDiscordServers -> {
+                mutableDiscordServers.value = message
             }
 
             is PictureChromeGpu -> {

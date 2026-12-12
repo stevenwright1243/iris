@@ -357,6 +357,16 @@ size, and the viewer's clicks and keys travel over the WebSocket.
     in its turn among the clicks, answered with the streams, after a notice
     if it went wrong. `picture-set-discord-stream.json` sets a watched
     stream's `volume`, answered with the streams.
+    The menu's "Join a server": `picture-ask-discord-servers.json` is
+    answered with `picture-discord-servers.json`, the voice channels of the
+    last 5 servers joined (`servers`, newest first, one per server, each
+    its `channel`, `server` and `link`; empty before any; calls aren't in
+    it; the PC app keeps them in its `discordRecentVoice` setting, from
+    the same sightings as `discordLastVoice`). `picture-discord-join.json`
+    joins one as `reconnect` does, in its turn among the clicks: its `link`
+    is looked up in that saved list (one that isn't there gets the notice
+    "Iris doesn't know that voice channel"), and the answer is `servers`
+    again.
   - File Explorer's: folder shortcuts (the PC app's `explorerFolders`
     setting; the Desktop, the videos folder and `C:\AI` until changed).
     `{"type":"askExplorerFolders"}` is answered with

@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -560,6 +561,30 @@ class PictureSessionTest {
                     example("picture-set-discord-stream.json"),
                     """{"type":"askDiscordStreams","show":true}""".asJson(),
                 ),
+                connection.sentMessages,
+            )
+        }
+
+    @Test
+    fun `keeps the servers' voice channels the PC lists, and asks and joins by their link`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            assertNull(session.discordServers.value)
+            connection.toPhone.send(ContractExamples.text("picture-discord-servers.json"))
+            runCurrent()
+            assertEquals(
+                listOf(
+                    DiscordServerChannel("General", "serfer", "https://discord.com/channels/1/2"),
+                    DiscordServerChannel("Games", "Friends", "https://discord.com/channels/3/4"),
+                ),
+                session.discordServers.value?.servers,
+            )
+            session.askDiscordServers()
+            session.joinDiscordServer("https://discord.com/channels/1/2")
+            runCurrent()
+            assertEquals(
+                listOf(example("picture-ask-discord-servers.json"), example("picture-discord-join.json")),
                 connection.sentMessages,
             )
         }

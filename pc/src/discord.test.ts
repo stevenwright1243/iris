@@ -1,7 +1,60 @@
 // What the user is told after Discord's menu's actions (discord.ts), from
 // the answers its C# class gives.
 import { describe, expect, it } from 'vitest';
-import { discordCommand, discordNotice } from './discord';
+import {
+  discordCommand,
+  discordNotice,
+  withRecentVoice,
+  type VoiceChannelSeen,
+} from './discord';
+
+const seen = (server: number, channel: number, name = 'General') => ({
+  channel: name,
+  server: `server ${server}`,
+  link: `https://discord.com/channels/${server}/${channel}`,
+});
+
+describe('the recent server channels', () => {
+  it('puts the newest first', () => {
+    expect(withRecentVoice([seen(1, 10)], seen(2, 20))).toEqual([
+      seen(2, 20),
+      seen(1, 10),
+    ]);
+  });
+
+  it("keeps one channel a server: a newer one replaces the server's earlier", () => {
+    expect(
+      withRecentVoice([seen(2, 20), seen(1, 10)], seen(1, 11, 'Games')),
+    ).toEqual([seen(1, 11, 'Games'), seen(2, 20)]);
+  });
+
+  it('moves a channel seen again to the front', () => {
+    expect(withRecentVoice([seen(2, 20), seen(1, 10)], seen(1, 10))).toEqual([
+      seen(1, 10),
+      seen(2, 20),
+    ]);
+  });
+
+  it('keeps at most 5', () => {
+    const six = [1, 2, 3, 4, 5].map((n) => seen(n, n));
+    expect(withRecentVoice(six, seen(6, 6)).map((each) => each.server)).toEqual(
+      ['server 6', 'server 1', 'server 2', 'server 3', 'server 4'],
+    );
+  });
+
+  it("leaves a call's out", () => {
+    const list: VoiceChannelSeen[] = [seen(1, 10)];
+    const call = {
+      channel: 'Mum',
+      server: '',
+      link: 'https://discord.com/channels/@me/55',
+    };
+    expect(withRecentVoice(list, call)).toEqual([seen(1, 10)]);
+    expect(withRecentVoice(list, { ...call, link: '-' })).toEqual([
+      seen(1, 10),
+    ]);
+  });
+});
 
 describe('Go Live', () => {
   it('says it went live', () => {

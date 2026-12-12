@@ -134,6 +134,7 @@ fun PictureScreen(
     val discordVoice by viewModel.discordVoice.collectAsStateWithLifecycle()
     val discordCall by viewModel.discordCall.collectAsStateWithLifecycle()
     val discordStreams by viewModel.discordStreams.collectAsStateWithLifecycle()
+    val discordServers by viewModel.discordServers.collectAsStateWithLifecycle()
     val chromeGpu by viewModel.chromeGpu.collectAsStateWithLifecycle()
     val crunchyroll by viewModel.crunchyroll.collectAsStateWithLifecycle()
     val qbittorrent by viewModel.qbittorrent.collectAsStateWithLifecycle()
@@ -466,6 +467,7 @@ fun PictureScreen(
                                     voice = discordVoice,
                                     call = discordCall,
                                     streams = discordStreams,
+                                    servers = discordServers,
                                     actions = viewModel,
                                     onClose = closeMenu,
                                     onDone = closeMenu,

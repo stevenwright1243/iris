@@ -147,6 +147,7 @@ export const appControls = (
       | 'explorerFolders'
       | 'setExplorerFolders'
       | 'lastVoiceChannel'
+      | 'recentVoiceChannels'
       | 'rememberVoiceChannel'
       | 'qbittorrentPaused'
       | 'setQbittorrentPaused'
@@ -592,8 +593,12 @@ export const appControls = (
     toViewer({ type: 'discordVoice', ...voice });
   // Reconnect joins the voice channel Discord was last seen in; Disconnect
   // first notes the one it's in, so Reconnect can come back to it.
-  const discord = async (action: DiscordAction) => {
-    const last = core.lastVoiceChannel();
+  // `last` is the channel Reconnect joins: the one last seen, or (the menu's
+  // "Join a server") one of the saved server channels.
+  const discord = async (
+    action: DiscordAction,
+    last = core.lastVoiceChannel(),
+  ) => {
     if (action === 'reconnect' && !last) {
       notify("Iris hasn't seen Discord in a voice channel yet");
       return;
@@ -625,6 +630,23 @@ export const appControls = (
     if (voice) {
       sendDiscordVoice(voice);
     }
+  };
+
+  // The menu's "Join a server": the voice channels of the last servers
+  // joined, and joining one. The link is looked up in that saved list, never
+  // used as the phone sent it.
+  const sendDiscordServers = () =>
+    toViewer({ type: 'discordServers', servers: core.recentVoiceChannels() });
+  const joinDiscordServer = async (link: string) => {
+    const channel = core
+      .recentVoiceChannels()
+      .find((each) => each.link === link);
+    if (channel) {
+      await discord('reconnect', channel);
+    } else {
+      notify("Iris doesn't know that voice channel");
+    }
+    sendDiscordServers();
   };
 
   // The streams in Discord's call (discord-streams.ts), as they are now.
@@ -852,6 +874,14 @@ export const appControls = (
           );
         case 'discord':
           return run(`Discord's ${message.do}`, () => discord(message.do));
+        case 'askDiscordServers':
+          return run("Reading Discord's servers", async () =>
+            sendDiscordServers(),
+          );
+        case 'discordJoin':
+          return run(`Joining a Discord server's voice channel`, () =>
+            joinDiscordServer(message.link),
+          );
         // Discord's call, through its local API (discord-api.ts): not a
         // click, so it doesn't wait its turn.
         case 'askDiscordCall':

@@ -103,6 +103,8 @@ export const isAppControl = (
   message.type === 'askDiscordStreams' ||
   message.type === 'discordStreamsDo' ||
   message.type === 'setDiscordStream' ||
+  message.type === 'askDiscordServers' ||
+  message.type === 'discordJoin' ||
   message.type === 'askChromeGpu' ||
   message.type === 'setChromeGpu' ||
   message.type === 'askCrunchyroll' ||
@@ -160,6 +162,7 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     muted,
     show,
     streams,
+    link,
   } = body as Record<string, unknown>;
   if (type === 'answer' && typeof sdp === 'string') {
     return { type, sdp };
@@ -282,10 +285,21 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     type === 'askExplorerFolders' ||
     type === 'playExplorerSelection' ||
     type === 'askDiscord' ||
+    type === 'askDiscordServers' ||
     type === 'askChromeGpu' ||
     type === 'askCrunchyroll'
   ) {
     return { type };
+  }
+  // Only looked up in the saved list, so any text up to a web address's
+  // length will do here.
+  if (
+    type === 'discordJoin' &&
+    typeof link === 'string' &&
+    link !== '' &&
+    link.length <= MAX_TEXT
+  ) {
+    return { type, link };
   }
   if (type === 'askQbittorrent') {
     return torrentsOnly === true ? { type, torrentsOnly: true } : { type };

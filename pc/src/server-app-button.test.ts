@@ -401,6 +401,94 @@ describe("Discord's menu", () => {
     ]);
   });
 
+  describe("the menu's Join a server", () => {
+    const SERVERS = (
+      example('picture-discord-servers.json') as {
+        servers: { channel: string; server: string; link: string }[];
+      }
+    ).servers;
+
+    it('lists the saved server channels, empty before any', async () => {
+      const viewer = await openViewer();
+      viewer.send(example('picture-ask-discord-servers.json'));
+      expect(await viewer.next()).toEqual({
+        type: 'discordServers',
+        servers: [],
+      });
+    });
+
+    it('joins a listed one as Reconnect does, then lists them again', async () => {
+      writeSettings({ allowedPhone: PHONE, discordRecentVoice: SERVERS });
+      await restart();
+      const viewer = await openViewer();
+      viewer.send(example('picture-ask-discord-servers.json'));
+      expect(await viewer.next()).toEqual(
+        example('picture-discord-servers.json'),
+      );
+      viewer.send(example('picture-discord-join.json'));
+      expect(await viewer.next()).toEqual(notice('Joining General (serfer)'));
+      expect(await viewer.next()).toEqual(
+        example('picture-discord-servers.json'),
+      );
+      expect(fake.input).toEqual([
+        { discord: 'reconnect', channel: 'https://discord.com/channels/1/2' },
+      ]);
+    });
+
+    it("won't join a link that isn't in the saved list", async () => {
+      writeSettings({ allowedPhone: PHONE, discordRecentVoice: SERVERS });
+      await restart();
+      const viewer = await openViewer();
+      viewer.send({
+        type: 'discordJoin',
+        link: 'https://discord.com/channels/9/9',
+      });
+      expect(await viewer.next()).toEqual(
+        notice("Iris doesn't know that voice channel"),
+      );
+      expect((await viewer.next()) as unknown).toMatchObject({
+        type: 'discordServers',
+      });
+      expect(fake.input).toEqual([]);
+      // Not even a link of the right shape without text: ignored.
+      viewer.send({ type: 'discordJoin', link: 3 });
+      viewer.send({ type: 'discordJoin' });
+      viewer.send({ type: 'askDiscordServers' });
+      expect(await viewer.next()).toMatchObject({ type: 'discordServers' });
+    });
+
+    it("keeps the channel Disconnect leaves, not a call's, in the list", async () => {
+      fake.discordPanel = { muted: false, deafened: false, voice: GENERAL };
+      const viewer = await openViewer();
+      // The notice says Disconnect is done (it waits its turn; asking doesn't).
+      fake.discordNotice = 'Left the voice channel';
+      viewer.send({ type: 'discord', do: 'disconnect' });
+      expect(await viewer.next()).toEqual(notice('Left the voice channel'));
+      viewer.send({ type: 'askDiscordServers' });
+      expect(await viewer.next()).toEqual({
+        type: 'discordServers',
+        servers: [{ channel: 'General', server: 'serfer', link: GENERAL.link }],
+      });
+      // A call (`@me` where a server's id is) isn't kept.
+      fake.discordPanel = {
+        muted: false,
+        deafened: false,
+        voice: {
+          channel: 'Mum',
+          server: '',
+          live: false,
+          link: 'https://discord.com/channels/@me/55',
+        },
+      };
+      viewer.send({ type: 'discord', do: 'disconnect' });
+      expect(await viewer.next()).toEqual(notice('Left the voice channel'));
+      viewer.send({ type: 'askDiscordServers' });
+      expect(((await viewer.next()) as { servers: unknown[] }).servers).toEqual(
+        [{ channel: 'General', server: 'serfer', link: GENERAL.link }],
+      );
+    });
+  });
+
   it("reads the call's people, and sets one's volume and mute", async () => {
     // The example less its `type`, as the port gives it.
     const { type: _, ...call } = example('picture-discord-call.json') as {

@@ -1131,6 +1131,33 @@ data class PictureDiscordStreams(
     val streams: List<DiscordStream> = emptyList(),
 ) : PictureFromPc
 
+/** Asks for the voice channels of the servers the user joined most recently. */
+@Serializable
+@SerialName("askDiscordServers")
+data object PictureAskDiscordServers : PictureFromPhone
+
+/** Joins one of those voice channels, by its [link] as listed (the PC app knows no other). */
+@Serializable
+@SerialName("discordJoin")
+data class PictureDiscordJoin(
+    val link: String,
+) : PictureFromPhone
+
+/** A server's voice channel the user joined: its [channel]'s name, the [server]'s and its web address. */
+@Serializable
+data class DiscordServerChannel(
+    val channel: String,
+    val server: String = "",
+    val link: String,
+)
+
+/** The voice channels of the last servers joined, one per server, newest first. */
+@Serializable
+@SerialName("discordServers")
+data class PictureDiscordServers(
+    val servers: List<DiscordServerChannel> = emptyList(),
+) : PictureFromPc
+
 @Serializable
 @SerialName("askChromeGpu")
 data object PictureAskChromeGpu : PictureFromPhone

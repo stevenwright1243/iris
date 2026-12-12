@@ -185,6 +185,11 @@ export interface Settings {
   // The voice channel Discord was last seen in (by the PC status, or as
   // Disconnect left it), which Reconnect joins; undefined before any.
   discordLastVoice?: VoiceChannelSeen;
+  // The voice channels of servers Discord was seen in, one per server,
+  // newest first (at most 5; calls aren't kept), which the Discord menu's
+  // "Join a server" lists; undefined before any (then started from
+  // `discordLastVoice`).
+  discordRecentVoice?: VoiceChannelSeen[];
   // The torrents qBittorrent's menu's Pause stopped, each by its hash with
   // when (an ISO time), for its Resume; undefined before any.
   qbittorrentPaused?: PausedTorrent[];
@@ -522,6 +527,7 @@ const known = (saved: Saved): Settings => ({
     isText(entry) ? entry : undefined,
   ),
   discordLastVoice: readVoiceChannel(saved.discordLastVoice),
+  discordRecentVoice: readList(saved.discordRecentVoice, readVoiceChannel),
   qbittorrentPaused: readList(saved.qbittorrentPaused, readPaused),
   dictationWords: readList(saved.dictationWords, (entry) =>
     isText(entry) ? entry : undefined,
@@ -550,6 +556,7 @@ const knownToWrite = (saved: Saved): Partial<Settings> => {
   delete settings.webAddresses;
   delete settings.watchHistory;
   delete settings.explorerFolders;
+  delete settings.discordRecentVoice;
   delete settings.qbittorrentPaused;
   delete settings.dictationWords;
   // Nor T3 Code's folder unless the file names one: its default is in the
@@ -806,6 +813,11 @@ export const settingAllowedPhone =
 export const settingLastVoice =
   (channel: VoiceChannelSeen): Change =>
   (saved) => ({ saved: { ...saved, discordLastVoice: channel } });
+
+/** The change that keeps the recent server voice channels (the whole list). */
+export const settingRecentVoice =
+  (channels: VoiceChannelSeen[]): Change =>
+  (saved) => ({ saved: { ...saved, discordRecentVoice: channels } });
 
 /** The change that keeps the torrents Pause stopped (the whole list). */
 export const settingQbittorrentPaused =

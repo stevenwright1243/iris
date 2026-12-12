@@ -1,29 +1,40 @@
 package io.github.stevenwright1243.iris.ui.picture
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.DiscordAction
 import io.github.stevenwright1243.iris.data.DiscordMenuActions
 import io.github.stevenwright1243.iris.data.PictureDiscordCall
+import io.github.stevenwright1243.iris.data.PictureDiscordServers
 import io.github.stevenwright1243.iris.data.PictureDiscordStreams
 import io.github.stevenwright1243.iris.data.PictureDiscordVoice
 
@@ -36,7 +47,7 @@ import io.github.stevenwright1243.iris.data.PictureDiscordVoice
 private val SHAPE = RoundedCornerShape(10.dp)
 
 /**
- * Discord's menu; [voice], [call] and [streams] are null until the PC app has said.
+ * Discord's menu; [voice], [call], [streams] and [servers] are null until the PC app has said.
  * [onDone] closes it after a status or Go Live.
  */
 @Composable
@@ -44,12 +55,16 @@ fun DiscordMenu(
     voice: PictureDiscordVoice?,
     call: PictureDiscordCall?,
     streams: PictureDiscordStreams?,
+    servers: PictureDiscordServers?,
     actions: DiscordMenuActions,
     onClose: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) = Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    LaunchedEffect(Unit) { actions.askDiscord() }
+    LaunchedEffect(Unit) {
+        actions.askDiscord()
+        actions.askDiscordServers()
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         MenuTitle(AppMenu.Discord, stringResource(R.string.discord), Modifier.weight(1f))
         OutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) }
@@ -74,6 +89,8 @@ fun DiscordMenu(
         Pad(stringResource(R.string.discord_reconnect)) { then(DiscordAction.Reconnect) }
         Pad(stringResource(R.string.discord_disconnect)) { then(DiscordAction.Disconnect) }
     }
+    // Or into one of the voice channels of the servers joined last.
+    JoinServerMenu(servers, actions, onDone)
     Text(stringResource(R.string.discord_status), style = MaterialTheme.typography.titleMedium)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pad(stringResource(R.string.discord_online)) { then(DiscordAction.Online) }
@@ -92,6 +109,53 @@ fun DiscordMenu(
     // (DiscordCall.kt, DiscordStreams.kt).
     DiscordCallSection(call, actions)
     DiscordStreamsSection(streams, actions)
+}
+
+/**
+ * A full-width button that lists the voice channels of the [servers] joined
+ * last ("channel · server"); a tap on one joins it and calls [onDone], as
+ * Reconnect does. While there are none, its list says so.
+ */
+@Composable
+private fun JoinServerMenu(
+    servers: PictureDiscordServers?,
+    actions: DiscordMenuActions,
+    onDone: () -> Unit,
+) = Box {
+    var open by remember { mutableStateOf(false) }
+    FilledTonalButton(
+        onClick = { open = true },
+        shape = SHAPE,
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+    ) {
+        Text(stringResource(R.string.discord_join_server), maxLines = 1)
+    }
+    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        val joined = servers?.servers.orEmpty()
+        if (joined.isEmpty()) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.discord_no_servers)) },
+                onClick = {},
+                enabled = false,
+            )
+        }
+        for (each in joined) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        if (each.server.isEmpty()) each.channel else "${each.channel} · ${each.server}",
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                onClick = {
+                    open = false
+                    actions.joinDiscordServer(each.link)
+                    onDone()
+                },
+            )
+        }
+    }
 }
 
 /**

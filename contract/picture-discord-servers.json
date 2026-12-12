@@ -1,0 +1,15 @@
+{
+  "type": "discordServers",
+  "servers": [
+    {
+      "channel": "General",
+      "server": "serfer",
+      "link": "https://discord.com/channels/1/2"
+    },
+    {
+      "channel": "Games",
+      "server": "Friends",
+      "link": "https://discord.com/channels/3/4"
+    }
+  ]
+}

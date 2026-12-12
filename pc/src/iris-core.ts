@@ -39,7 +39,11 @@ import { runningApps } from './heavy-apps';
 import { createProcessList } from './process-list';
 import type { StopAiTimings } from './stop-ai';
 import { createShortcuts } from './shortcuts';
-import type { VoiceChannelSeen } from './discord';
+import {
+  sameVoiceChannel,
+  withRecentVoice,
+  type VoiceChannelSeen,
+} from './discord';
 import { createPcStatus } from './pc-status';
 import { createThreadWatch } from './thread-watch';
 import { readHandOff } from './artemis-hand-off';
@@ -67,6 +71,7 @@ import {
   settingPick,
   settingQuadrantApp,
   settingLastVoice,
+  settingRecentVoice,
   settingQbittorrentPaused,
   settingThreadWatch,
   showingFolder,
@@ -212,6 +217,8 @@ export interface IrisCore {
   recordWatched(video: WatchedVideo): Answer;
   /** The voice channel Discord was last seen in, which Reconnect joins; undefined before any. */
   lastVoiceChannel(): VoiceChannelSeen | undefined;
+  /** The voice channels of the last 5 servers Discord was seen in, newest first (calls left out). */
+  recentVoiceChannels(): VoiceChannelSeen[];
   /** Keeps `channel` as the voice channel Discord was last seen in. */
   rememberVoiceChannel(channel: VoiceChannelSeen): void;
   /** File Explorer's menu's folder shortcuts, in order. */
@@ -538,22 +545,41 @@ export const createIrisCore = (
     },
     pcStatusMs,
   );
-  // Keeps the voice channel Discord was seen in, for Reconnect: saved only
-  // when it's another than the one kept.
+  // The server channels for "Join a server", newest first: the saved list,
+  // or while there is none yet, the last voice channel if it's a server's.
+  const recentVoiceChannels = (): VoiceChannelSeen[] => {
+    const last = settings.discordLastVoice;
+    return (
+      settings.discordRecentVoice ?? (last ? withRecentVoice([], last) : [])
+    );
+  };
+  // Keeps the voice channel Discord was seen in, for Reconnect, and in the
+  // list of server channels, each saved only when it changes.
   const rememberVoiceChannel = (channel: VoiceChannelSeen) => {
-    const kept = settings.discordLastVoice;
-    if (
-      kept?.link === channel.link &&
-      kept.channel === channel.channel &&
-      kept.server === channel.server
-    ) {
-      return;
-    }
-    const answer = save(settingLastVoice(channel));
-    if (!answer.ok) {
-      console.error(
-        `Discord's voice channel wasn't kept: ${answer.error.message}`,
-      );
+    // Read before the saves below, which change what it starts from.
+    const recent = recentVoiceChannels();
+    const recentNow = withRecentVoice(recent, channel);
+    const listChanged =
+      recentNow.length !== recent.length ||
+      recentNow.some((each, at) => !sameVoiceChannel(each, recent[at]));
+    const changes = [
+      ...(sameVoiceChannel(settings.discordLastVoice, channel)
+        ? []
+        : [settingLastVoice(channel)]),
+      // Also saved while the list is only derived from the last channel,
+      // which this call is about to replace.
+      ...(listChanged ||
+      (settings.discordRecentVoice === undefined && recent.length > 0)
+        ? [settingRecentVoice(recentNow)]
+        : []),
+    ];
+    for (const change of changes) {
+      const answer = save(change);
+      if (!answer.ok) {
+        console.error(
+          `Discord's voice channel wasn't kept: ${answer.error.message}`,
+        );
+      }
     }
   };
   const fullStateNow = () => {
@@ -962,6 +988,7 @@ export const createIrisCore = (
     setExplorerFolders: (folders) =>
       save(settingPick('explorerFolders', folders)),
     lastVoiceChannel: () => settings.discordLastVoice,
+    recentVoiceChannels,
     rememberVoiceChannel,
     setDictationWords: (words) => {
       const whole = words.map((word) => word.trim()).filter((word) => word);

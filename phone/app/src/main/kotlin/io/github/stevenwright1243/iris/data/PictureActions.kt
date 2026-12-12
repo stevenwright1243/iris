@@ -153,4 +153,10 @@ interface DiscordMenuActions {
         id: String,
         volume: Int,
     )
+
+    /** Asks for the voice channels of the servers joined most recently. */
+    fun askDiscordServers()
+
+    /** Joins one of them, by the link the PC app listed. */
+    fun joinDiscordServer(link: String)
 }

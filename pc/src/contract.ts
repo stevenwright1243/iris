@@ -1386,6 +1386,40 @@ export interface PictureDiscordStreams extends DiscordStreams {
   type: 'discordStreams';
 }
 
+/**
+ * Asks for the voice channels of the servers the user joined most recently
+ * (`discordServers`).
+ */
+export interface PictureAskDiscordServers {
+  type: 'askDiscordServers';
+}
+
+/**
+ * Joins one of those voice channels, as Reconnect does; `link` must be one
+ * `discordServers` listed (any other gets a notice). Answered with
+ * `discordServers` again.
+ */
+export interface PictureDiscordJoin {
+  type: 'discordJoin';
+  link: string;
+}
+
+/** A server's voice channel the user joined: its name, the server's and its web address. */
+export interface DiscordServerChannel {
+  channel: string;
+  server: string;
+  link: string;
+}
+
+/**
+ * The voice channels of the last 5 servers joined, one per server, newest
+ * first (empty before any; calls aren't kept).
+ */
+export interface PictureDiscordServers {
+  type: 'discordServers';
+  servers: DiscordServerChannel[];
+}
+
 /** Asks whether Chrome's graphics acceleration is on (`chromeGpu`). */
 export interface PictureAskChromeGpu {
   type: 'askChromeGpu';
@@ -1529,6 +1563,8 @@ export type PictureAppControl =
   | PictureAskDiscordStreams
   | PictureDiscordStreamsDo
   | PictureSetDiscordStream
+  | PictureAskDiscordServers
+  | PictureDiscordJoin
   | PictureAskChromeGpu
   | PictureSetChromeGpu
   | PictureAskCrunchyroll
@@ -1599,6 +1635,7 @@ export type PictureFromPc =
   | PictureDiscordVoice
   | PictureDiscordCall
   | PictureDiscordStreams
+  | PictureDiscordServers
   | PictureChromeGpu
   | PictureCrunchyroll
   | PictureQbittorrent

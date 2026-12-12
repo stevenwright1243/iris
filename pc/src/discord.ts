@@ -200,6 +200,40 @@ export const appLinkOf = (link: string) => {
   return ids ? `discord://-/channels/${ids[1]}/${ids[2]}` : undefined;
 };
 
+// The server's id in a channel's web address; undefined for anything else
+// (a call's, with `@me`).
+const serverIdOf = (link: string) =>
+  /^https:\/\/discord\.com\/channels\/(\d+)\/\d+$/.exec(link)?.[1];
+
+/** The most server voice channels kept for the menu's "Join a server". */
+export const MAX_RECENT_VOICE = 5;
+
+/** Whether two sightings are the same channel, by name, server and link. */
+export const sameVoiceChannel = (
+  a: VoiceChannelSeen | undefined,
+  b: VoiceChannelSeen | undefined,
+) =>
+  a?.link === b?.link && a?.channel === b?.channel && a?.server === b?.server;
+
+/**
+ * `recent` (newest first) with `channel` put first: one entry per server (an
+ * earlier channel of the same server goes), at most 5. A call's link (it has
+ * `@me` where a server's id is) is left out: `recent` comes back unchanged.
+ */
+export const withRecentVoice = (
+  recent: VoiceChannelSeen[],
+  channel: VoiceChannelSeen,
+): VoiceChannelSeen[] => {
+  const server = serverIdOf(channel.link);
+  if (server === undefined) {
+    return recent;
+  }
+  return [
+    channel,
+    ...recent.filter((each) => serverIdOf(each.link) !== server),
+  ].slice(0, MAX_RECENT_VOICE);
+};
+
 /**
  * A channel's id, from its web address (for Discord's local API); undefined
  * for anything else.

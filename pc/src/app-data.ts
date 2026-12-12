@@ -102,6 +102,9 @@ written by its PC app.
     C:\\AI until first changed).
   - \`discordLastVoice\`: the voice channel Discord was last seen in, which
     Discord's menu's Reconnect joins.
+  - \`discordRecentVoice\`: the voice channels of the last 5 servers Discord
+    was seen in (one per server, newest first, each its \`channel\`,
+    \`server\` and \`link\`), which Discord's menu's "Join a server" lists.
   - \`qbittorrentPaused\`: the torrents qBittorrent's menu's Pause stopped,
     each its \`hash\` and when (\`pausedAt\`), so Resume starts again only
     those, and only within 24 hours. Recorded by the PC app; Resume clears

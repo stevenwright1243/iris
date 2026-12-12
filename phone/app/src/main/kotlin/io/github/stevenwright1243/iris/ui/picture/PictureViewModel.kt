@@ -221,6 +221,7 @@ class PictureViewModel private constructor(
     val discordVoice = session.discordVoice
     val discordCall = session.discordCall
     val discordStreams = session.discordStreams
+    val discordServers = session.discordServers
     val chromeGpu = session.chromeGpu
 
     // Crunchyroll's dubs and subtitles.
