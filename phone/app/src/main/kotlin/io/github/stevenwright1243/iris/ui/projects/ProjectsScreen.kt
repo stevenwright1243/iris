@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -266,7 +267,15 @@ private fun ProjectList(
         // The rest of the height (`weight`); half see-through while offline.
         val list = Modifier.weight(1f).alpha(if (state.offlineSince == null) 1f else 0.5f)
         val connected = state.offlineSince == null
-        LazyColumn(list, contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp)) {
+        // Back to the top when a T3 Code notification's tap asks for its
+        // dropdown (OpenThreads.kt), so T3 Code's row is in sight. One
+        // lasting collector, not an effect keyed on the ask: T3 Code's row
+        // answers the ask at once, which would cancel a keyed effect's scroll.
+        val listState = rememberLazyListState()
+        LaunchedEffect(listState) {
+            OpenThreads.asked.collect { asked -> if (asked) listState.animateScrollToItem(0) }
+        }
+        LazyColumn(list, listState, contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp)) {
             // T3 Code's row first (what the PC holds in use is in the
             // header). (`?.let`: only when there is one.)
             state.threads?.let { card ->

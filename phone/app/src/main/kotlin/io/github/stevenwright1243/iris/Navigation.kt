@@ -32,6 +32,7 @@ import io.github.stevenwright1243.iris.ui.picture.FloatingPlayer
 import io.github.stevenwright1243.iris.ui.picture.PictureScreen
 import io.github.stevenwright1243.iris.ui.picture.PictureViewModel
 import io.github.stevenwright1243.iris.ui.picture.rememberIsInPictureInPicture
+import io.github.stevenwright1243.iris.ui.projects.OpenThreads
 import io.github.stevenwright1243.iris.ui.projects.ProjectsScreen
 import io.github.stevenwright1243.iris.ui.projects.ProjectsViewModel
 import io.github.stevenwright1243.iris.ui.settings.SettingsScreen
@@ -66,6 +67,14 @@ fun MainNavigation() {
     val openPicture: () -> Unit = {
         pictureUsed = true
         backStack.add(Picture)
+    }
+    // A T3 Code notification's tap: back to the projects screen, whose T3
+    // row then opens its dropdown (OpenThreads.kt).
+    val threadsAsked by OpenThreads.asked.collectAsStateWithLifecycle()
+    LaunchedEffect(threadsAsked) {
+        if (threadsAsked) {
+            while (backStack.size > 1) backStack.removeLastOrNull()
+        }
     }
 
     Box(Modifier.fillMaxSize()) {

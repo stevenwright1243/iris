@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.ui.theme.IrisTheme
 
@@ -44,7 +46,8 @@ import io.github.stevenwright1243.iris.ui.theme.IrisTheme
 // stand ("1 working · 1 waiting on you"), and, tapped, a dropdown of the
 // threads, each of which opens in T3 Code's app and can be swiped right to
 // take it off the list. While the thread watch is off, a tap opens
-// Settings, where its switch is.
+// Settings, where its switch is. A T3 Code notification's tap opens the
+// dropdown too (OpenThreads.kt).
 @Composable
 internal fun ThreadsBanner(
     card: ThreadsCard,
@@ -58,6 +61,16 @@ internal fun ThreadsBanner(
     // Open or not, kept across rotations (`rememberSaveable`); closed at
     // first, but for previews.
     var open by rememberSaveable { mutableStateOf(initiallyOpen) }
+    val off = card.look == ThreadsCardLook.Off
+    // A T3 Code notification's tap opens the dropdown (OpenThreads.kt); with
+    // the watch off there's none, and the ask is let go all the same.
+    val asked by OpenThreads.asked.collectAsStateWithLifecycle()
+    LaunchedEffect(asked) {
+        if (asked) {
+            if (!off) open = true
+            OpenThreads.opened()
+        }
+    }
     // The thread long-pressed, by its key, whose Settle waits for a yes;
     // null when none does. (`?.let`: the dialog only while one does, and
     // only while it's still listed.)
@@ -68,7 +81,6 @@ internal fun ThreadsBanner(
             if (settle) onSettleThread(thread)
         }
     }
-    val off = card.look == ThreadsCardLook.Off
     val logo = painterResource(R.drawable.t3_logo)
     BannerRow(
         icon = logo,
