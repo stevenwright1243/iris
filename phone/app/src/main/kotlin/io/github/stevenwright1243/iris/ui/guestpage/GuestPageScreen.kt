@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -240,6 +241,11 @@ private fun pageView(
 ): WebView {
     val home = address.toUri()
     return WebView(context).apply {
+        // Fills its space, and says so: without layout params a view is
+        // added as "wrap content", and then WebView sizes the page's screen
+        // height (`100vh`, `100dvh`) to the page's content, which came out
+        // as 0 for mobile novels' page (squashed to a strip, 2026-12-12).
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setBackgroundColor(android.graphics.Color.BLACK)
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
