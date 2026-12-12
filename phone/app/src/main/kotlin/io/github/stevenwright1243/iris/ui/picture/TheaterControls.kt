@@ -20,10 +20,11 @@ import kotlinx.coroutines.delay
 private const val DISCORD_EVERY_MS = 5000L
 
 /**
- * Theater's media buttons: the keys bar's and, while Crunchyroll or VLC has
- * focus on the PC ([languages] given; the user's ask, 2026-12-10), a row
- * over them with subtitles and dub on the left, and Discord's mute and
- * deafen on the right.
+ * Theater's media buttons: the keys bar's and, with room for it ([languages]
+ * given; the user's ask, 2026-12-10), a row over them with subtitles and dub
+ * on the left (Crunchyroll's or VLC's: see [watchedIn]), and Discord's mute
+ * and deafen on the right. The row shows whatever app has focus on the PC
+ * (the user's ask, 2026-12-12).
  */
 @Composable
 fun TheaterControls(

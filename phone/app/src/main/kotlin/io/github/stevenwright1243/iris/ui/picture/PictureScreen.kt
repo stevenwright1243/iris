@@ -125,6 +125,11 @@ fun PictureScreen(
     // the button shows: the app in focus on the PC.
     var appMenu by rememberSaveable { mutableStateOf<AppMenu?>(null) }
     val focusedApp by viewModel.focusedApp.collectAsStateWithLifecycle()
+    // Crunchyroll or VLC, whichever had focus last: theater's subtitles and
+    // dub change it while anything else has focus.
+    var lastWatched by rememberSaveable { mutableStateOf<Watched?>(null) }
+    val watched = watchedIn(focusedApp, lastWatched)
+    LaunchedEffect(watched) { lastWatched = watched }
     val explorerFolders by viewModel.explorerFolders.collectAsStateWithLifecycle()
     val discordVoice by viewModel.discordVoice.collectAsStateWithLifecycle()
     val discordCall by viewModel.discordCall.collectAsStateWithLifecycle()
@@ -542,14 +547,13 @@ fun PictureScreen(
                         contentAlignment = Alignment.BottomCenter,
                     ) {
                         TheaterControls(
-                            // For what's being watched; none for anything
-                            // else, or without room for a second row.
+                            // For what's being watched, whatever has focus;
+                            // none without room for a second row.
                             languages =
                                 when {
                                     strip.endInclusive - strip.start < KEY_HEIGHT * 2 + PAGE_GAP * 3 -> null
-                                    focusedApp.isCrunchyroll -> crunchyrollLanguages(crunchyroll, viewModel)
-                                    appMenuFor(focusedApp.name) == AppMenu.Vlc -> vlcLanguages(vlc, viewModel)
-                                    else -> null
+                                    watched == Watched.Crunchyroll -> crunchyrollLanguages(crunchyroll, viewModel)
+                                    else -> vlcLanguages(vlc, viewModel)
                                 },
                             voice = discordVoice,
                             keys = viewModel,

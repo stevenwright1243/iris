@@ -25,8 +25,28 @@ import io.github.stevenwright1243.iris.data.VlcPanelActions
 import io.github.stevenwright1243.iris.data.VlcStateName
 
 // Changing the subtitles and the dub of what's playing on the PC (the user's
-// ask, 2026-12-10), in Crunchyroll (in Chrome) or VLC, whichever has focus:
-// the buttons in theater's media buttons and, for Crunchyroll, Chrome's menu.
+// ask, 2026-12-10), in Crunchyroll (in Chrome) or VLC, whichever has focus,
+// or had it last: the buttons in theater's media buttons and, for
+// Crunchyroll, Chrome's menu.
+
+/** The two apps whose subtitles and dub Iris changes. */
+enum class Watched { Crunchyroll, Vlc }
+
+/**
+ * Which app's subtitles and dub theater's buttons change: the one in focus
+ * on the PC ([focused]) if it's Crunchyroll or VLC, else the [last] of them
+ * that was (Crunchyroll before either has been), since the buttons show
+ * whatever has focus (the user's ask, 2026-12-12).
+ */
+fun watchedIn(
+    focused: PictureFocusedApp,
+    last: Watched?,
+): Watched =
+    when {
+        focused.isCrunchyroll -> Watched.Crunchyroll
+        appMenuFor(focused.name) == AppMenu.Vlc -> Watched.Vlc
+        else -> last ?: Watched.Crunchyroll
+    }
 
 /**
  * A dub or subtitles there are: its [name], whether it's the one [playing],
