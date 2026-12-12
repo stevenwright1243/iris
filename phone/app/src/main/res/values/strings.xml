@@ -75,6 +75,9 @@
     <string name="guest_page_slow">No answer from the PC yet. If this goes on, Windows Firewall may be blocking the page (ADR 0005 in Iris\'s docs).</string>
     <string name="guest_page_waiting">Waiting for %1$s\'s page. Trying again every few seconds.</string>
     <string name="guest_page_refused">It answered %1$d.</string>
+    <string name="guest_page_local_network">Without “Nearby devices”, %1$s\'s picture can\'t reach you on Wi-Fi (on mobile data it can). Allow sends you to Iris\'s settings if Android won\'t ask again: there, Permissions › Nearby devices.</string>
+    <string name="guest_page_local_network_allow">Allow</string>
+    <string name="guest_page_local_network_not_now">Not now</string>
     <string name="t3_threads_show">Show the threads</string>
     <string name="t3_threads_hide">Hide the threads</string>
     <string name="t3_no_threads">No threads working, waiting or finished lately.</string>

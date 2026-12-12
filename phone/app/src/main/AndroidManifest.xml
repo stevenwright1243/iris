@@ -18,6 +18,11 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Android 17's local network permission ("Nearby devices"), asked for
+         when a guest page opens (ui/guestpage/LocalNetworkAccess.kt): without
+         it, mobile novels' picture can't come over the phone's Wi-Fi. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
     <!-- The zoom pad's mic button (picture/PhoneMicService.kt): the phone's
          mic sent to the PC, in call mode (setting the call's device takes
          MODIFY_AUDIO_SETTINGS), by a foreground service of type microphone

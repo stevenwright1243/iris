@@ -1,39 +1,110 @@
 package io.github.stevenwright1243.iris.ui.guestpage
 
+import android.content.pm.PackageManager
+import android.content.pm.PermissionInfo
 import android.net.Uri
+import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 // The guest page screen on a phone or emulator (`connectedDebugAndroidTest`,
 // not in the checks). A page that sizes itself by the screen's height
 // (`100dvh`, as mobile novels' does) must see the WebView's whole height: on
-// 2026-12-12 it saw almost none, as the WebView had no layout params.
+// 2026-12-12 it saw almost none, as the WebView had no layout params. And
+// Android 17's local network permission, which the page's picture needs on
+// Wi-Fi.
 class GuestPageScreenTest {
     @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
     fun thePageSeesTheWholeHeight() {
-        composeTestRule.setContent { GuestPageScreen("Test", TALL_PAGE) }
-        // Waits for the page to load and report a height.
-        lateinit var sizes: JSONArray
-        composeTestRule.waitUntil(timeoutMillis = 15_000) {
-            val answer = askPage(MEASURE)
-            answer != null && answer != "null" && JSONArray(answer).also { sizes = it }.getDouble(0) > 0
-        }
-        val webView = composeTestRule.runOnUiThread { findWebView(composeTestRule.activity.window.decorView) }
+        composeTestRule.setContent { GuestPageScreen("Test", TALL_PAGE, localNetwork = ALLOWED) }
+        // Waits for the page to load and for its sizes to match the WebView's
+        // (they change as the bars hide), saying what was seen last if not.
         val density = composeTestRule.activity.resources.displayMetrics.density
-        val viewHeight = webView!!.height / density
-        assertEquals("innerHeight", viewHeight.toDouble(), sizes.getDouble(0), 2.0)
-        assertEquals("100dvh", viewHeight.toDouble(), sizes.getDouble(1), 2.0)
+        var seen = "no answer from the page"
+        val deadline = System.currentTimeMillis() + 15_000
+        var matches = false
+        while (!matches && System.currentTimeMillis() < deadline) {
+            val answer = askPage(MEASURE)
+            val webView = composeTestRule.runOnUiThread { findWebView(composeTestRule.activity.window.decorView) }
+            if (answer != null && answer != "null" && webView != null) {
+                val sizes = JSONArray(answer)
+                val viewHeight = composeTestRule.runOnUiThread { webView.height } / density
+                seen = "WebView $viewHeight, innerHeight ${sizes.getDouble(0)}, 100dvh ${sizes.getDouble(1)}"
+                matches = abs(sizes.getDouble(0) - viewHeight) < 2 && abs(sizes.getDouble(1) - viewHeight) < 2
+            }
+            if (!matches) Thread.sleep(200)
+        }
+        assertTrue(seen, matches)
+    }
+
+    // Android 17's local network permission: Iris asks for it, and Android
+    // knows it as one it asks the user (a runtime permission), by that name.
+    @Test
+    fun irisAsksForTheLocalNetwork() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+        assertTrue(info.requestedPermissions.orEmpty().contains(LOCAL_NETWORK))
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN)
+        val permission = context.packageManager.getPermissionInfo(LOCAL_NETWORK, 0)
+        assertEquals(PermissionInfo.PROTECTION_DANGEROUS, permission.protection)
+    }
+
+    // Refused: the page still loads (it works on mobile data), with a
+    // message saying what's missing; Allow asks again, Not now hides it.
+    @Test
+    fun aRefusalIsSaid() {
+        var asked = false
+        composeTestRule.setContent {
+            GuestPageScreen("Test", TALL_PAGE, localNetwork = LocalNetworkAccess(LocalNetwork.Refused) { asked = true })
+        }
+        composeTestRule.onNodeWithText("Nearby devices", substring = true).assertIsDisplayed()
+        composeTestRule.waitUntil(timeoutMillis = 15_000) { askPage(MEASURE).let { it != null && it != "null" } }
+        composeTestRule.onNodeWithText("Allow").performClick()
+        assertTrue(asked)
+        composeTestRule.onNodeWithText("Not now").performClick()
+        composeTestRule.onNodeWithText("Nearby devices", substring = true).assertDoesNotExist()
+    }
+
+    // The real thing, on a phone or emulator with Android 17 where Iris
+    // hasn't got the permission: Android asks as the screen opens, and a no
+    // (Back, here) brings up the message.
+    @Test
+    fun androidAsksAndANoIsSaid() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN)
+        assumeTrue(context.checkSelfPermission(LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED)
+        // Android's one-time "Viewing full screen" notice (the bars hide)
+        // would take the Back instead: marked as seen.
+        instrumentation.uiAutomation
+            .executeShellCommand("settings put secure immersive_mode_confirmations confirmed")
+            .close()
+        composeTestRule.setContent { GuestPageScreen("Test", TALL_PAGE) }
+        // Time for Android's question to show, then Back.
+        Thread.sleep(3_000)
+        instrumentation.uiAutomation.executeShellCommand("input keyevent KEYCODE_BACK").close()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Nearby devices", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     // Runs `script` in the page and returns its answer (JSON), or null.
@@ -62,6 +133,10 @@ class GuestPageScreenTest {
             else -> null
         }
 }
+
+private const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
+
+private val ALLOWED = LocalNetworkAccess(LocalNetwork.Allowed) {}
 
 private val TALL_PAGE =
     "data:text/html," +

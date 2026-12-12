@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
@@ -31,7 +32,9 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -82,6 +85,9 @@ fun GuestPageScreen(
     name: String,
     address: String,
     modifier: Modifier = Modifier,
+    // Android 17's local network permission (LocalNetworkAccess.kt); tests
+    // pass a fixed answer.
+    localNetwork: LocalNetworkAccess = rememberLocalNetworkAccess(),
 ) {
     // The screen stays on while the page shows (`keepScreenOn` on Iris's
     // own view; taken off again when this screen goes).
@@ -117,12 +123,39 @@ fun GuestPageScreen(
             webView?.loadUrl(address)
         }
     }
+    // The page first loads once Android's question about the local network
+    // is answered, either way (on mobile data the page works without it);
+    // asked again later (Allow), the page stays.
+    var answered by remember { mutableStateOf(false) }
+    LaunchedEffect(localNetwork.state) {
+        if (localNetwork.state != LocalNetwork.Asking) answered = true
+    }
+    // Allowed after a no: the page loads again, as its picture's connection
+    // (WebRTC) can't recover from the sends it had refused.
+    var wasRefused by remember { mutableStateOf(false) }
+    LaunchedEffect(localNetwork.state) {
+        when (localNetwork.state) {
+            LocalNetwork.Refused -> {
+                wasRefused = true
+            }
+
+            LocalNetwork.Allowed -> {
+                if (wasRefused) webView?.reload()
+                wasRefused = false
+            }
+
+            LocalNetwork.Asking -> {}
+        }
+    }
+    // Whether "Not now" hid the message about the local network.
+    var notNow by remember { mutableStateOf(false) }
     // Whether the page has been opening for longer than SLOW_MILLIS. Starts
-    // again each time the cover changes, so it counts only the current wait.
+    // again each time the cover changes, so it counts only the current wait
+    // (not the time Android's question shows).
     var slow by remember { mutableStateOf(false) }
-    LaunchedEffect(cover) {
+    LaunchedEffect(cover, answered) {
         slow = false
-        if (cover == Cover.Opening) {
+        if (cover == Cover.Opening && answered) {
             delay(SLOW_MILLIS)
             slow = true
         }
@@ -133,32 +166,65 @@ fun GuestPageScreen(
     // bars gone, the page goes to the screen's top and bottom edges.
     Box(modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(pageInsets)) {
         // `key`: everything inside is made afresh when `renderer` changes.
-        key(renderer) {
-            AndroidView(
-                factory = { context ->
-                    pageView(
-                        context,
-                        address,
-                        PageEvents(
-                            onLoaded = { cover = null },
-                            onFailed = { why ->
-                                cover = why
-                                failures++
-                            },
-                            onRendererGone = {
-                                cover = Cover.Opening
-                                renderer++
-                            },
-                        ),
-                    ).also { webView = it }
-                },
-                modifier = Modifier.fillMaxSize(),
-                // The WebView is ended when it leaves the screen, so the
-                // page's connection to the PC closes with it.
-                onRelease = { it.destroy() },
-            )
+        if (answered) {
+            key(renderer) {
+                AndroidView(
+                    factory = { context ->
+                        pageView(
+                            context,
+                            address,
+                            PageEvents(
+                                onLoaded = { cover = null },
+                                onFailed = { why ->
+                                    cover = why
+                                    failures++
+                                },
+                                onRendererGone = {
+                                    cover = Cover.Opening
+                                    renderer++
+                                },
+                            ),
+                        ).also { webView = it }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    // The WebView is ended when it leaves the screen, so the
+                    // page's connection to the PC closes with it.
+                    onRelease = { it.destroy() },
+                )
+            }
         }
         cover?.let { CoverView(name, it, slow) }
+        if (localNetwork.state == LocalNetwork.Refused && !notNow) {
+            LocalNetworkRefused(name, onAllow = localNetwork.ask, onNotNow = { notNow = true })
+        }
+    }
+}
+
+// Said over the page when the local network permission was refused, with
+// what it costs; "Allow" asks again (or opens Iris's settings), "Not now"
+// hides it until the page is opened again.
+@Composable
+private fun LocalNetworkRefused(
+    name: String,
+    onAllow: () -> Unit,
+    onNotNow: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Column(Modifier.padding(start = 20.dp, top = 16.dp, end = 12.dp, bottom = 8.dp)) {
+                Text(
+                    stringResource(R.string.guest_page_local_network, name),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Row(Modifier.align(Alignment.End)) {
+                    TextButton(onClick = onNotNow) { Text(stringResource(R.string.guest_page_local_network_not_now)) }
+                    TextButton(onClick = onAllow) { Text(stringResource(R.string.guest_page_local_network_allow)) }
+                }
+            }
+        }
     }
 }
 
