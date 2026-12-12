@@ -1130,7 +1130,7 @@ export const realWindowsPort = ({
         );
         return /^ok\s*$/m.test(answer)
           ? undefined
-          : "Crunchyroll isn't offering to skip right now";
+          : 'Not in the opening or credits';
       }
       // Crunchyroll's next episode, by its player's own button, which works
       // wherever the page's focus is.

@@ -18,9 +18,13 @@
 //
 // Seen on this PC (2026-12-12): as the opening starts, the player shows a
 // button "Skip Intro" (Invoke) for a few seconds, and as the ending starts,
-// "Skip Credits"; each jumps past it. Once faded out, the button often stays
-// in the tree, invisible, even into the next episode, where pressing it does
-// nothing (tried), so a press there answers `ok` with nothing skipped.
+// "Skip Credits"; each jumps past it. Faded out, the button stays in the
+// tree, and pressing it still skips while in the opening (tried: paused
+// mid-opening, it jumped to the opening's exact end). A leftover one can
+// stay after, even into the next episode, where pressing it does nothing
+// (tried), so whether the time jumped says if it skipped. The player's time
+// is the name of a group, "1:09 elapsed 23:40 total", there while the
+// controls are hidden too.
 
 import type { CrunchyrollTrack } from './contract';
 
@@ -77,11 +81,21 @@ const CLASS = [
   'var b = AutomationElement.FromHandle(new IntPtr(hwnd)).FindFirst(TreeScope.Descendants, new AndCondition(Type(ControlType.Button), new PropertyCondition(AutomationElement.NameProperty, "Next Episode")));',
   'object p; if (b == null || !b.TryGetCurrentPattern(InvokePattern.Pattern, out p)) return "noNext"; ((InvokePattern)p).Invoke(); return "ok"; }',
   'catch (ElementNotAvailableException) { return "noNext"; } catch (InvalidOperationException) { return "noNext"; } }',
-  // Presses the player's skip prompt while it shows: `ok`, or `noSkip`
-  // without one. "Skip Intro" and "Skip Credits" seen on this PC; "Skip Recap" guessed.
-  'public static string Skip(long hwnd) { try {',
-  'foreach (AutomationElement b in AutomationElement.FromHandle(new IntPtr(hwnd)).FindAll(TreeScope.Descendants, Type(ControlType.Button))) { string n = b.Current.Name ?? "";',
-  'if (n != "Skip Intro" && n != "Skip Recap" && n != "Skip Credits") continue; object p; if (b.TryGetCurrentPattern(InvokePattern.Pattern, out p)) { ((InvokePattern)p).Invoke(); return "ok"; } }',
+  // Where the player is, in seconds, from its "1:09 elapsed 23:40 total";
+  // -1 if it can't be read (no player, or the next episode loading).
+  'static int Elapsed(AutomationElement w) { try { foreach (AutomationElement g in w.FindAll(TreeScope.Descendants, Type(ControlType.Group))) { string n = g.Current.Name ?? ""; int at = n.IndexOf(" elapsed"); if (at <= 0 || n.IndexOf(" ") < at) continue;',
+  "int s = 0; foreach (string part in n.Substring(0, at).Split(':')) { int v; if (!int.TryParse(part, out v)) { s = -1; break; } s = s * 60 + v; } if (s >= 0) return s; } } catch (ElementNotAvailableException) {} return -1; }",
+  // Presses the player's skip button: "Skip Intro" and "Skip Credits" seen
+  // on this PC, "Skip Recap" guessed. It's in the page all through the
+  // opening or credits, faded out or not, and skips then; a leftover one
+  // elsewhere does nothing. So `ok` only if the time then jumped (past the
+  // opening, or on to the next episode), else `noSkip`.
+  'public static string Skip(long hwnd) { try { var w = AutomationElement.FromHandle(new IntPtr(hwnd)); AutomationElement skip = null;',
+  'foreach (AutomationElement b in w.FindAll(TreeScope.Descendants, Type(ControlType.Button))) { string n = b.Current.Name ?? ""; if (n == "Skip Intro" || n == "Skip Recap" || n == "Skip Credits") { skip = b; break; } }',
+  'object p; if (skip == null || !skip.TryGetCurrentPattern(InvokePattern.Pattern, out p)) return "noSkip";',
+  'int before = Elapsed(w); ((InvokePattern)p).Invoke(); if (before < 0) return "ok";',
+  // Playing on adds a second a second, so a skip is more than a few.
+  'for (int i = 0; i < 12; i++) { Thread.Sleep(150); int now = Elapsed(w); if (now < 0 || Math.Abs(now - before) > 3) return "ok"; }',
   'return "noSkip"; }',
   'catch (ElementNotAvailableException) { return "noSkip"; } catch (InvalidOperationException) { return "noSkip"; } }',
   'public static string Tracks(long hwnd, string kind, string name) {',
@@ -115,9 +129,10 @@ export const crunchyrollNextCommand = (hwnd: number) =>
   `${compile}; [IrisCrunchyroll.Player]::Next(${Math.trunc(hwnd)})`;
 
 /**
- * The PowerShell line that presses the skip prompt ("Skip Intro") in the
- * Crunchyroll player in Chrome's window `hwnd`, which shows for a few
- * seconds as the opening starts: answers `ok`, or `noSkip` without it.
+ * The PowerShell line that skips the opening or the credits in the
+ * Crunchyroll player in Chrome's window `hwnd`, by its own skip button,
+ * shown or not: answers `ok` if the player's time then jumped, else
+ * `noSkip` (not in the opening or credits).
  */
 export const crunchyrollSkipCommand = (hwnd: number) =>
   `${compile}; [IrisCrunchyroll.Player]::Skip(${Math.trunc(hwnd)})`;

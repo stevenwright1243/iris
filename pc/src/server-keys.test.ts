@@ -134,12 +134,12 @@ describe('the media buttons', () => {
   });
 
   it("say when there's no intro to skip", async () => {
-    fake.skipNotice = "Crunchyroll isn't offering to skip right now";
+    fake.skipNotice = 'Not in the opening or credits';
     const viewer = await openViewer();
     viewer.send({ type: 'shortcut', shortcut: 'skipIntro' });
     expect(await viewer.next()).toEqual({
       type: 'notice',
-      message: "Crunchyroll isn't offering to skip right now",
+      message: 'Not in the opening or credits',
     });
   });
 
