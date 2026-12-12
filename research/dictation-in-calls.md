@@ -6,7 +6,7 @@ Date: 2026-12-11. For Pie (`pie/`, the standalone dictation app) and the user's 
 
 1. **During a cellular call, Android silences every ordinary app's mic, keyboards included.** Only one non-privileged path is let through: **an accessibility service recording with the `VOICE_RECOGNITION` source** while its process is "on top" (bound and the screen awake). This is how Pie already records (`PhoneMic.kt`), so Pie's design is the right one for calls.
 2. **A keyboard (IME) gets no exception in a cellular call**, only in RTT (real-time text) calls. So building dictation into a HeliBoard fork would _not_ work during calls, unless the same app is also an accessibility service (the rule goes by the app's uid).
-3. **Tried on the emulator (Android 17, fake cellular call):** Gboard's mic records (not silenced) with no call. In a call, Gboard refuses up front with "Microphone already in use" and never starts recording. Samsung's voice input says "can't use voice input while on a call" (user report, S21). HeliBoard's own mic key only switches to one of those, so it inherits their refusal.
+3. **Tried on the emulator (Android 17, fake cellular call):** Gboard's mic records (not silenced) with no call. In a call, Gboard refuses up front with "Microphone already in use" and never starts recording. Samsung's voice input says "can't use voice input while on a call" (user report, S21). HeliBoard's own mic key only switches to one of those, so it inherits their refusal. A throwaway probe app (section 5) confirmed the rule itself: in the call, an ordinary app screen and a voice keyboard were **silenced**; with the probe's accessibility service on, both its accessibility button and its voice keyboard were **allowed**.
 4. **Untested and only the S24 can answer:** whether Samsung's audio hardware actually passes the mic to an accessibility service during a cellular call, whether muting the call silences it too, and whether the screen going off at the ear (proximity sensor) ends the "on top" state.
 5. **HeliBoard: keep it as its own, unmodified app.** Its mic key switches to whatever installed keyboard declares a voice mode. Pie can declare one (a voice-mode keyboard that records in Pie's own process, so the accessibility rule still covers it) and get HeliBoard's mic key without a fork. A fork means GPL-3, NDK 28, about one upstream release a month to merge, and a stalled precedent (WhisperBoard).
 
@@ -50,3 +50,17 @@ Set up 2026-12-11: Android Emulator 37.3, AVD `medium_phone` on the Android 17 G
 - `settings put secure show_ime_with_hard_keyboard 1` shows the on-screen keyboard (the AVD pretends a hardware keyboard is attached).
 
 What it can't show: Samsung's audio hardware and One UI's own rules. The S24 is the final test.
+
+## 5. The probe app (2026-12-12)
+
+A throwaway app, "Mic Probe" (`io.github.stevenwright1243.micprobe`, built in a session scratchpad, not kept in the repo). It records 4 s the way Pie does (`VOICE_RECOGNITION`, `setPrivacySensitive(false)`) from three places: its own screen (test 1), an accessibility service's on-screen Probe button (test 2), and a voice-mode keyboard (test 3, what HeliBoard's mic key opens). Each result records the call state, whether the accessibility service is on, and Android's own verdict (`AudioRecordingConfiguration.isClientSilenced`). The emulator's mic was the PC's (`-allow-host-audio`), which picked up little: -77 dB, the same in every allowed run.
+
+| Test, on the emulator                | Call             | Accessibility service | Result   |
+| ------------------------------------ | ---------------- | --------------------- | -------- |
+| 1 app screen                         | none             | off                   | allowed  |
+| 1 app screen                         | cellular (`gsm`) | off                   | SILENCED |
+| 3 voice keyboard                     | cellular         | off                   | SILENCED |
+| 2 accessibility button               | cellular         | on                    | allowed  |
+| 3 voice keyboard (same app as the 2) | cellular         | on                    | allowed  |
+
+So a voice keyboard inside Pie (the HeliBoard hookup) would work in calls, as long as Pie's accessibility service is on. Sent to the S24 by Taildrop for the same tests in a real call, muted and unmuted.
