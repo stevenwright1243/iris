@@ -4,6 +4,8 @@ import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.net.Uri
 import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.os.Process
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -58,6 +60,23 @@ class GuestPageScreenTest {
             if (!matches) Thread.sleep(200)
         }
         assertTrue(seen, matches)
+    }
+
+    // The page can be inspected from the PC's Chrome: with WebView debugging
+    // on, Iris's process opens the socket `chrome://inspect` finds it by.
+    @Test
+    fun thePageCanBeInspected() {
+        composeTestRule.setContent { GuestPageScreen("Test", TALL_PAGE, localNetwork = ALLOWED) }
+        composeTestRule.waitUntil(timeoutMillis = 15_000) { askPage(MEASURE).let { it != null && it != "null" } }
+        val socket = "@webview_devtools_remote_${Process.myPid()}"
+        // The shell can read the list of sockets; Iris itself can't.
+        val sockets =
+            InstrumentationRegistry
+                .getInstrumentation()
+                .uiAutomation
+                .executeShellCommand("cat /proc/net/unix")
+                .let { ParcelFileDescriptor.AutoCloseInputStream(it).bufferedReader().readText() }
+        assertTrue("$socket not open", sockets.lines().any { it.endsWith(" $socket") })
     }
 
     // Android 17's local network permission: Iris asks for it, and Android

@@ -306,6 +306,14 @@ private fun pageView(
     events: PageEvents,
 ): WebView {
     val home = address.toUri()
+    // The page can be inspected from the PC's Chrome (`chrome://inspect`:
+    // its console, errors, network and WebRTC's stats) while the phone is
+    // connected by adb, which needs the phone's own Wireless or USB debugging
+    // on. Asked for by mobile novels after the long Wi-Fi picture hunt, when
+    // none of that could be seen (2026-12-12). Every build, not only debug
+    // ones (those don't turn it on by themselves): Iris is the user's own app.
+    // It's for all of Iris's WebViews, as Android has one switch for them.
+    WebView.setWebContentsDebuggingEnabled(true)
     return WebView(context).apply {
         // Fills its space, and says so: without layout params a view is
         // added as "wrap content", and then WebView sizes the page's screen

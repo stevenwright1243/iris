@@ -81,6 +81,8 @@ The rule that found every one of these: **if it works in the phone's Chrome but 
 | Works on mobile data and in Chrome, but not on Wi-Fi inside Iris | Nearby devices not allowed (Android 17's local network permission)                             | Settings › Apps › Iris › Permissions › Nearby devices; `appops get` as above                |
 | Works in Chrome, fails inside Iris in any other way              | Something else the WebView doesn't give a page that Chrome does (a permission, a setting)      | Compare the two; Android's docs for WebView                                                 |
 
+Seeing inside the page on the phone: since phone app 1.0.8, with the phone connected by adb (its Wireless debugging on, paired with the PC), the PC's Chrome shows the page at `chrome://inspect`: its console, errors, network, and WebRTC's `getStats` from the console. The Wi-Fi picture hunt took hours partly because none of that could be seen. Turn Wireless debugging off again after.
+
 Trying a fix: run `GuestPageScreenTest` on the emulator (`medium_phone`, Android 17), never on the USB device `cm01_se` (the TRYX screen in the PC case, not a phone), and never by driving the user's real running app. Then a new APK by Taildrop for the user to try.
 
 ## Still to come
