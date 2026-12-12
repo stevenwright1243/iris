@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -224,6 +225,46 @@ fun postWarning(
     // Checked above; the linter wants the permission's own exception handled too.
     try {
         manager.notify(shortcut.id, WARNING_ID, notification)
+    } catch (_: SecurityException) {
+        // Notifications turned off meanwhile.
+    }
+}
+
+/** The warning that dictation's button is gone, under this id. */
+private const val DICTATION_OFF_ID = 4
+
+/**
+ * Warns that dictation's button is gone because Iris's accessibility service
+ * isn't running (after an update, the user's ask, 2026-12-12: Android had
+ * stopped it and the button vanished unseen). A tap opens Android's
+ * accessibility settings, where Iris is switched on again.
+ */
+fun warnDictationServiceOff(context: Context) {
+    val manager = NotificationManagerCompat.from(context)
+    if (!manager.areNotificationsEnabled()) return
+    makeChannels(context)
+    val tap =
+        PendingIntent.getActivity(
+            context,
+            DICTATION_OFF_ID,
+            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    val words = context.getString(R.string.dictation_service_off_warning)
+    val notification =
+        NotificationCompat
+            .Builder(context, WARNINGS_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.dictation_service_off_title))
+            .setContentText(words)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(words))
+            .setContentIntent(tap)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+    try {
+        manager.notify(DICTATION_OFF_ID, notification)
     } catch (_: SecurityException) {
         // Notifications turned off meanwhile.
     }

@@ -8,10 +8,12 @@ import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import io.github.stevenwright1243.iris.data.settings
+import io.github.stevenwright1243.iris.picture.ScreenWindows
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 // The background watch, started again after Iris is updated (the user's ask,
 // 2026-12-12). Installing a new version ends Iris's process, the watch with
@@ -19,7 +21,7 @@ import kotlinx.coroutines.launch
 // news would go untold meanwhile. So the watch keeps a mark of whether it's
 // running (set when it starts, cleared when it stops itself), and Android's
 // "this app was just updated" broadcast starts it again when the mark says
-// it was running.
+// it was running. The same broadcast checks dictation's button came back.
 
 // The mark, in the app's settings file: true while the watch runs; false
 // once it stopped itself; missing from versions before it was kept.
@@ -31,6 +33,25 @@ internal suspend fun saveWatchRunning(
     running: Boolean,
 ) {
     context.settings.edit { it[runningKey] = running }
+}
+
+// Dictation's switch, as DataStoreDictationSettingStore keeps it.
+private val dictationKey = booleanPreferencesKey("dictation")
+
+// How long the accessibility service gets to come back after an update
+// before dictation counts as gone (inside the 10 s Android gives `goAsync`).
+private const val SERVICE_WAIT_MS = 8_000L
+
+/**
+ * With dictation on, warns if Iris's accessibility service (its button's
+ * home, picture/CoverWatchService.kt) hasn't come back since the update: on
+ * 2026-12-12 Android stopped it on an update and the button vanished
+ * unseen. The service runs in this process, so ScreenWindows says.
+ */
+private suspend fun warnIfDictationGone(app: Context) {
+    if (app.settings.data.first()[dictationKey] != true) return
+    val back = withTimeoutOrNull(SERVICE_WAIT_MS) { ScreenWindows.on.first { it } }
+    if (back == null) warnDictationServiceOff(app)
 }
 
 /**
@@ -60,6 +81,7 @@ class WatchAfterUpdate : BroadcastReceiver() {
                         ContextCompat.startForegroundService(app, Intent(app, WarningWatchService::class.java))
                     }
                 }
+                warnIfDictationGone(app)
             } finally {
                 done.finish()
             }

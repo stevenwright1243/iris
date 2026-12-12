@@ -157,6 +157,8 @@
     <string name="dictation_switch">Speak instead of typing</string>
     <string name="dictation_help">A mic button by the keyboard, in any app. Tap it, speak, then tap ✓; or hold it while you speak. The PC turns it into text. Drag the button to move it, or down onto the keyboard to put it away until the keyboard next opens.</string>
     <string name="dictation_service_off">It needs Iris\'s accessibility service, switched on in Android\'s settings.</string>
+    <string name="dictation_service_off_title">Dictation\'s button is gone</string>
+    <string name="dictation_service_off_warning">Iris\'s accessibility service isn\'t running since Iris was updated. Tap to switch Iris on again in Android\'s accessibility settings.</string>
     <string name="dictation_mic_refused">Iris needs the mic permission for dictation. Allow it in Android\'s settings for Iris, then turn this on again.</string>
     <string name="dictation_ignore_playing">Ignore what the phone is playing</string>
     <string name="dictation_ignore_playing_help">With music or a video out loud, the phone takes its own sound out of what the mic hears. If dictation mishears you more with this on, turn it off.</string>
