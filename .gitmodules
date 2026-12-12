@@ -1,0 +1,4 @@
+[submodule "pie/native/transcribe.cpp"]
+	path = pie/native/transcribe.cpp
+	url = https://github.com/handy-computer/transcribe.cpp
+	shallow = true

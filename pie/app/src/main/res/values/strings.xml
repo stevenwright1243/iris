@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pie</string>
+
+    <!-- The floating button (dictation/DictationBubble.kt). -->
+    <string name="dictate">Dictate</string>
+    <string name="dictation_drop">Drop it</string>
+    <string name="dictation_done">Done speaking</string>
+    <string name="dictation_again">Try again</string>
+    <string name="dictation_no_mic">Couldn\'t use the mic. Does Pie have the mic permission?</string>
+    <string name="dictation_no_sound">Android kept the mic silent</string>
+    <string name="dictation_no_words">No words heard</string>
+    <string name="dictation_copied">Copied: long-press to paste it</string>
+
+    <!-- The accessibility service (PieService.kt). -->
+    <string name="pie_service_label">Pie dictation</string>
+    <string name="pie_service_description">Shows a mic button by the keyboard and types what you say into the text field you\'re in, when dictation is on in Pie. Your speech is turned into text on this phone and goes nowhere. Pie looks only at where the keyboard is, what kind of field it is, and the text just before the cursor, to put yours in properly.</string>
+
+    <!-- The screen (MainActivity). -->
+    <string name="model_heading">Speech model</string>
+    <string name="model_help">The model turns your speech into text, on this phone. It\'s downloaded once, over the internet, and kept here.</string>
+    <string name="model_nano">Nano, 335 MB: faster, lighter</string>
+    <string name="model_nano_q8">Nano Q8, 528 MB: Nano in more detail, and maybe faster on a phone</string>
+    <string name="model_full">Full, 1.4 GB: most accurate in noise</string>
+    <string name="speed_heading">Speed test</string>
+    <string name="speed_help">Hears 16 seconds of recorded speech with the model picked above, and says how long it took. The first time also loads the model.</string>
+    <string name="speed_run">Time it</string>
+    <string name="speed_running">Listening…</string>
+    <string name="speed_result">Loaded in %1$.1f s. %2$.1f s of speech heard in %3$.2f s, with %4$d threads.</string>
+    <string name="speed_failed">Failed: %1$s</string>
+    <string name="model_not_there">Not downloaded</string>
+    <string name="model_downloading">Downloading: %1$d%%</string>
+    <string name="model_checking">Checking the download…</string>
+    <string name="model_ready">Ready</string>
+    <string name="model_failed">Failed: %1$s</string>
+    <string name="model_download">Download</string>
+    <string name="model_stop">Stop</string>
+    <string name="model_delete">Delete</string>
+
+    <string name="dictation_heading">Dictation</string>
+    <string name="dictation_switch">Speak instead of typing</string>
+    <string name="dictation_help">A mic button by the keyboard, in any app. Tap it, speak, then tap ✓; or hold it while you speak. Drag the button to move it, or down onto the keyboard to put it away until the keyboard next opens.</string>
+    <string name="dictation_service_off">It needs Pie\'s accessibility service, switched on in Android\'s settings.</string>
+    <string name="dictation_open_service">Open accessibility settings</string>
+    <string name="dictation_mic_refused">Pie needs the mic permission for dictation. Allow it in Android\'s settings for Pie, then turn this on again.</string>
+    <string name="dictation_ignore_playing">Ignore what the phone is playing</string>
+    <string name="dictation_ignore_playing_help">With music or a video out loud, the phone takes its own sound out of what the mic hears. If dictation mishears you more with this on, turn it off.</string>
+    <string name="dictation_words">Words to get right</string>
+    <string name="dictation_words_help">Names and jargon, one a line, each as you write it.</string>
+    <string name="save">Save</string>
+    <string name="dictation_style">Style</string>
+    <string name="style_formal">Formal</string>
+    <string name="style_formal_means">Caps + punctuation</string>
+    <string name="style_formal_example">Hey, are you free for lunch tomorrow? Let’s do 12 if that works for you.</string>
+    <string name="style_casual">Casual</string>
+    <string name="style_casual_means">Caps + less punctuation</string>
+    <string name="style_casual_example">Hey are you free for lunch tomorrow? Let’s do 12 if that works for you</string>
+    <string name="style_very_casual">Very casual</string>
+    <string name="style_very_casual_means">No caps + no punctuation</string>
+    <string name="style_very_casual_example">hey are you free for lunch tomorrow? let’s do 12 if that works for you</string>
+
+    <string name="iris_note_heading">If you have Iris too</string>
+    <string name="iris_note">Iris has a dictation button of its own. Turn Iris\'s dictation off in its Settings, so there aren\'t two mic buttons.</string>
+</resources>

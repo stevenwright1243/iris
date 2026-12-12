@@ -1,0 +1,33 @@
+# Pie's checks (pie/, the dictation app that hears on the phone). Runs only
+# when something under pie/ or voice-sense/ (whose numbers and example its
+# tests read), or this file, changes.
+name: Check Pie
+
+on:
+  push:
+    paths: ['pie/**', 'voice-sense/**', '.github/workflows/check-pie.yml']
+  pull_request:
+    paths: ['pie/**', 'voice-sense/**', '.github/workflows/check-pie.yml']
+
+jobs:
+  pie:
+    # Linux: GitHub's Linux runners come with the Android SDK; Gradle fetches
+    # the NDK and CMake versions app/build.gradle.kts names if they're missing.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pie
+    steps:
+      # The speech engine's source is a submodule (pie/native/transcribe.cpp).
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      # No signing key here, so the build uses the standard debug key.
+      - run: ./gradlew --console=plain lintDebug ktlintCheck testDebugUnitTest assembleDebug

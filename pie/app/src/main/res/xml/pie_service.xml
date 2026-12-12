@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pie's accessibility service (PieService.kt): only the windows' changes,
+     and the windows themselves (which takes canRetrieveWindowContent), to
+     see where the keyboard is; nothing spoken or read out. And typing into
+     the field in use (flagInputMethodEditor; Android 13 and later). -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowsChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagInputMethodEditor"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/pie_service_description"
+    android:notificationTimeout="50" />

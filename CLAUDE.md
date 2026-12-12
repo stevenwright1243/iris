@@ -40,9 +40,13 @@ Kotlin + Jetpack Compose (Material 3), one module (`:app`), made with Google's A
 
 Signing: the app's own key is `Documents\Keys\Iris\iris-phone.jks`, with its passwords in `keystore.properties` beside it (both outside the repo; not backed up, by the user's choice, since losing them only means reinstalling the phone app). Without that file (GitHub's runners) builds use the standard debug key, which can't update the app on the phone.
 
+## Pie, dictation on the phone alone: `pie/`
+
+A separate phone app (its own APK, `io.github.stevenwright1243.pie`): Iris's dictation, cloned, with the speech heard on the phone by transcribe.cpp (a submodule, `pie/native/transcribe.cpp`; `git submodule update --init` in a fresh checkout or worktree), built by the NDK. Its [README](pie/README.md) says how it's put together. Run in `pie/`, as for `phone/`: `./gradlew assembleDebug`; checks `./gradlew lintDebug`, `./gradlew ktlintCheck`, `./gradlew testDebugUnitTest` (`ktlintFormat` on its own first). A change to it means a new APK on the user's phone by Taildrop, as for Iris (`app/build/outputs/apk/debug/pie-<version>-debug.apk`).
+
 ## Git workflow
 
-Follows the user's git workflow in ~/.claude/CLAUDE.md. A worktree (e.g. a trial branch's) needs `pc\node_modules` as a junction to the main checkout's and a copy of `phone\local.properties`; through the junction it runs the same `electron.exe`, firewall rules and all. The checks are the PC app's three (and the `tools/` lint), the picture helper's two and the phone app's three above; three Check workflows run them on GitHub, each only when its own folders change: `.github/workflows/check-pc.yml` (on Windows; `pc/`, `contract/`, `tools/`), `check-helper.yml` (on Windows; `picture-helper/`) and `check-phone.yml` (on Linux). Nobody waits on them: before each commit, look at the latest run of each (`gh run list -L 4`) and fix a red one first.
+Follows the user's git workflow in ~/.claude/CLAUDE.md. A worktree (e.g. a trial branch's) needs `pc\node_modules` as a junction to the main checkout's and a copy of `phone\local.properties`; through the junction it runs the same `electron.exe`, firewall rules and all. The checks are the PC app's three (and the `tools/` lint), the picture helper's two, the phone app's three and Pie's three above; four Check workflows run them on GitHub, each only when its own folders change: `.github/workflows/check-pc.yml` (on Windows; `pc/`, `contract/`, `tools/`), `check-helper.yml` (on Windows; `picture-helper/`), `check-phone.yml` and `check-pie.yml` (on Linux). Nobody waits on them: before each commit, look at the latest run of each (`gh run list -L 5`) and fix a red one first.
 
 ## Reviews
 

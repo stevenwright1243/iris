@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pie's icon: a pie with a slice lifted out, in the middle 66 dp of the
+     108 dp square that an adaptive icon keeps clear of its edges. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,54L54,28A26,26 0 1 1 28,54Z" />
+    <path
+        android:fillColor="#FFFFC857"
+        android:pathData="M50,50L50,24A26,26 0 0 0 24,50Z" />
+</vector>
