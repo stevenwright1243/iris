@@ -33,8 +33,8 @@ import kotlinx.coroutines.delay
 // menu's qBittorrent button (qBittorrent then fills Chrome's quadrant for
 // now) or the app button while qBittorrent has focus: Proton VPN's row
 // first, then the torrents' Stop, Pause and Resume, and the latest
-// download's folder. Chrome's logo brings Chrome back; Close quits
-// qBittorrent for real.
+// download's folder. Chrome's logo brings Chrome back; Close closes the
+// menu, leaving qBittorrent showing, and Quit quits it for real.
 
 private val SHAPE = RoundedCornerShape(10.dp)
 
@@ -65,7 +65,8 @@ private fun DownloadRow(torrent: DownloadingTorrent) =
 
 /**
  * qBittorrent's menu; [state] and [protonVpn] are null until the PC app
- * has said. [onChrome] switches to Chrome's menu, [onClose] closes this one.
+ * has said. [onChrome] switches to Chrome's menu, [onClose] closes this one
+ * (after Quit too).
  */
 @Composable
 fun QbittorrentMenu(
@@ -93,11 +94,14 @@ fun QbittorrentMenu(
             actions.qbittorrent(QbittorrentAction.BackToChrome)
             onChrome()
         }
-        // Close quits qBittorrent itself (the user's ask), then the menu.
+        // Close puts only the menu away, qBittorrent staying in Chrome's
+        // quadrant; Quit quits qBittorrent itself, then the menu (the user's
+        // ask, 2026-12-12; Close quit it before).
+        OutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) }
         OutlinedButton(onClick = {
             actions.qbittorrent(QbittorrentAction.Quit)
             onClose()
-        }) { Text(stringResource(R.string.close)) }
+        }) { Text(stringResource(R.string.quit)) }
     }
     ProtonVpnRow(protonVpn, panelActions)
     Text(
