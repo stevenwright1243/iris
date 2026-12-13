@@ -164,7 +164,7 @@
     <!-- Dictation: its part of Settings, and its floating button (dictation/). -->
     <string name="dictation_heading">Dictation</string>
     <string name="dictation_switch">Speak instead of typing</string>
-    <string name="dictation_help">A mic button by the keyboard, in any app. Tap it, speak, then tap ✓; or hold it a second to pause what\'s playing while you speak. The PC turns it into text. Drag the button to move it, or down onto the keyboard to put it away until the keyboard next opens.</string>
+    <string name="dictation_help">A mic button by the keyboard, in any app. Tap it, speak, then tap ✓; or hold it a moment to pause what\'s playing while you speak. The PC turns it into text. Drag the button to move it, or down onto the keyboard to put it away until the keyboard next opens.</string>
     <string name="dictation_service_off">It needs Iris\'s accessibility service, switched on in Android\'s settings.</string>
     <string name="dictation_service_off_title">Dictation\'s button is gone</string>
     <string name="dictation_service_off_warning">Iris\'s accessibility service isn\'t running since Iris was updated. Tap to switch Iris on again in Android\'s accessibility settings.</string>

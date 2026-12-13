@@ -23,8 +23,9 @@ import kotlin.math.hypot
 /** The button's height, and its width while idle, in dp. */
 const val BUBBLE_DP = 52
 
-// Held this long without moving, it listens with what's playing paused.
-private const val HOLD_MS = 1000L
+// Held this long without moving, it listens with what's playing paused
+// (a fifth of a second: the user's choice, 2026-12-13, down from a second).
+private const val HOLD_MS = 200L
 
 private const val BACK = 0xF02B2540.toInt()
 private const val EDGE = 0xFF6A5A9C.toInt()
@@ -36,7 +37,7 @@ interface BubbleTouches {
     /** Tapped while idle. */
     fun tapped()
 
-    /** Held a second while idle: listens as for a tap, with what the phone's playing paused. */
+    /** Held a moment ([HOLD_MS]) while idle: listens as for a tap, with what the phone's playing paused. */
     fun held()
 
     /** Its ✓, its ✕, and its "try again". */

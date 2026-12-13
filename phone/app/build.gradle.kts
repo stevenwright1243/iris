@@ -55,8 +55,9 @@ android {
         // 1.0.15 (143): T3's row has a plus that opens T3 Code's start page.
         // 1.0.16 (144): the watching notification has a New thread button.
         // 1.0.17 (145): both open T3 Code's app (t3code://new), not Chrome.
-        versionCode = 145
-        versionName = "1.0.17"
+        // 1.0.18 (146): the dictation button's hold is 0.2 s, not a second.
+        versionCode = 146
+        versionName = "1.0.18"
         // Only the phone's kind of processor: WebRTC's native library is
         // about 12 MB for each kind, and the phone (an S24+) is 64-bit Arm.
         ndk { abiFilters += "arm64-v8a" }
