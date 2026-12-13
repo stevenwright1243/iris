@@ -72,10 +72,9 @@ import {
 } from './discord';
 import { discordApi, type DiscordApi } from './discord-api';
 import { discordStreams } from './discord-streams';
+import { mediaControl } from './media-control';
 import {
-  browserOf,
   listSessionsCommand,
-  playPauseWay,
   restartCommand,
   sessionsIn,
   skipNextCommand,
@@ -1059,129 +1058,73 @@ export const realWindowsPort = ({
         "Waiting for File Explorer's search box",
       );
     },
-    appVolume: async (what) => {
-      const program = programInFront()
-        ?.split('\\')
-        .pop()
-        ?.replace(/\.exe$/i, '');
-      if (!program) {
-        return 'Nothing is in focus to change the volume of';
-      }
-      const answer = await mediaShell
-        .ask(appVolumeCommand(program, what))
-        .catch((error: unknown) => {
-          console.error("An app's volume couldn't be changed:", error);
-          return '';
-        });
-      if (answer.includes('error ')) {
-        console.error(`An app's volume couldn't be changed: ${answer.trim()}`);
-      }
-      return volumeNotice(program, answer);
-    },
-    playPause: async () => {
-      const program = programInFront()
-        ?.split('\\')
-        .pop()
-        ?.replace(/\.exe$/i, '');
-      if (!program) {
-        return 'Nothing is in focus to play or pause';
-      }
-      if (playPauseWay(program) === 'vlcRemote') {
-        // VLC's rc `pause`, which toggles (the VLC panel's play/pause).
-        const answer = await withVlc((ask) => ask(['pause']));
-        return answer === 'noVlc'
-          ? "VLC isn't answering (its remote control may be off)"
-          : undefined;
-      }
-      const answer = await mediaShell
-        .ask(togglePlayPauseCommand(program))
-        .catch((error: unknown) => {
-          console.error("Windows' media sessions couldn't be asked:", error);
-          return '';
-        });
-      if (/done|refused/.test(answer)) {
-        return undefined;
-      }
-      // Chrome registers a media session only while a page has media; with
-      // none, YouTube's own play/pause key.
-      if (program.toLowerCase() === 'chrome') {
-        warnIfBlocked('K', pressVirtualKey(0x4b, 1));
-        return undefined;
-      }
-      return `${program} has nothing to play or pause`;
-    },
-    skip: async (skip) => {
-      const program = programInFront()
-        ?.split('\\')
-        .pop()
-        ?.replace(/\.exe$/i, '');
-      if (!program) {
-        return 'Nothing is in focus to skip in';
-      }
-      if (playPauseWay(program) === 'vlcRemote') {
-        return (await skipInVlc(skip))
-          ? undefined
-          : "VLC isn't answering (its remote control may be off)";
-      }
-      // Back to the start through the app's media session if it can: it
-      // works wherever its focus is, and on Crunchyroll, which has no Home
-      // key (tried, 2026-12-10).
-      if (skip === 'restart') {
-        const answer = await askMedia(
-          restartCommand(program),
-          'Going back to the start',
-        );
-        if (answer.includes('done')) {
-          return undefined;
+    // The keys bar's media buttons: the rule is media-control.ts's, the
+    // Windows calls these.
+    ...mediaControl({
+      programInFront: () =>
+        programInFront()
+          ?.split('\\')
+          .pop()
+          ?.replace(/\.exe$/i, ''),
+      windowInFront: foregroundRoot,
+      titleOf: windowTitle,
+      // VLC's rc `pause`, which toggles (the VLC panel's play/pause).
+      vlcPause: async () =>
+        (await withVlc((ask) => ask(['pause']))) !== 'noVlc',
+      vlcSkip: skipInVlc,
+      sessionPlayPause: async (program) => {
+        const answer = await mediaShell
+          .ask(togglePlayPauseCommand(program))
+          .catch((error: unknown) => {
+            console.error("Windows' media sessions couldn't be asked:", error);
+            return '';
+          });
+        return /done|refused/.test(answer);
+      },
+      sessionRestart: async (program) =>
+        (
+          await askMedia(restartCommand(program), 'Going back to the start')
+        ).includes('done'),
+      sessionNext: async (program) =>
+        (
+          await askMedia(skipNextCommand(program), 'Skipping to what is next')
+        ).includes('done'),
+      crunchyrollSkipIntro: async (front) =>
+        /^ok\s*$/m.test(
+          await askUi(
+            crunchyrollSkipCommand(front),
+            "Crunchyroll's Skip Intro",
+          ),
+        ),
+      crunchyrollNext: async (front) =>
+        /^ok\s*$/m.test(
+          await askUi(
+            crunchyrollNextCommand(front),
+            "Crunchyroll's next episode",
+          ),
+        ),
+      pressPlayerKey: (what) => {
+        if (what === 'playPause') {
+          warnIfBlocked('K', pressVirtualKey(0x4b, 1));
+        } else {
+          warnIfBlocked(what, sendKeyPresses(pressesForSkip(what)));
         }
-      }
-      const front = foregroundRoot();
-      // Past the intro: Crunchyroll's own skip prompt, while it shows (VLC's
-      // next chapter is above); there's no key for it anywhere else.
-      if (skip === 'skipIntro') {
-        if (
-          program.toLowerCase() !== 'chrome' ||
-          !isCrunchyroll(windowTitle(front))
-        ) {
-          return 'Skipping the intro works in VLC and Crunchyroll';
+      },
+      appVolume: async (program, what) => {
+        const answer = await mediaShell
+          .ask(appVolumeCommand(program, what))
+          .catch((error: unknown) => {
+            console.error("An app's volume couldn't be changed:", error);
+            return '';
+          });
+        if (answer.includes('error ')) {
+          console.error(
+            `An app's volume couldn't be changed: ${answer.trim()}`,
+          );
         }
-        const answer = await askUi(
-          crunchyrollSkipCommand(front),
-          "Crunchyroll's Skip Intro",
-        );
-        return /^ok\s*$/m.test(answer)
-          ? undefined
-          : 'Not in the opening or credits';
-      }
-      // Crunchyroll's next episode, by its player's own button, which works
-      // wherever the page's focus is.
-      if (
-        skip === 'nextMedia' &&
-        program.toLowerCase() === 'chrome' &&
-        isCrunchyroll(windowTitle(front))
-      ) {
-        const answer = await askUi(
-          crunchyrollNextCommand(front),
-          "Crunchyroll's next episode",
-        );
-        return /^ok\s*$/m.test(answer)
-          ? undefined
-          : 'Crunchyroll has no next episode here';
-      }
-      // What's next, in an app that isn't a web browser: through its media
-      // session, since Shift+N is for web pages' players.
-      if (skip === 'nextMedia' && !browserOf(program)) {
-        const answer = await askMedia(
-          skipNextCommand(program),
-          'Skipping to what is next',
-        );
-        return answer.includes('done')
-          ? undefined
-          : `${program} has nothing to skip to`;
-      }
-      warnIfBlocked(skip, sendKeyPresses(pressesForSkip(skip)));
-      return undefined;
-    },
+        return volumeNotice(program, answer);
+      },
+    }),
     listProcesses: async (): Promise<ProcessInfo[]> => {
       const listed = JSON.parse(
         await powerShell.ask(LIST_PROCESSES),
