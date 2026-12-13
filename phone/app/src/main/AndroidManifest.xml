@@ -80,6 +80,10 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- The Settle button on a T3 Code thread's notification. -->
+        <receiver
+            android:name=".watch.SettleFromNotification"
+            android:exported="false" />
         <service
             android:name=".picture.PhoneMicService"
             android:exported="false"

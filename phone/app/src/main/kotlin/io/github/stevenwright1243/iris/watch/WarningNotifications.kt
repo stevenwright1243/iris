@@ -195,9 +195,64 @@ fun postThreadNews(
             .setPriority(if (silent) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
             .setSilent(silent)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .build()
+            .apply {
+                // A thread that finished or failed can be settled from here;
+                // T3 Code won't settle one waiting on the user.
+                if (news.what == ThreadNewsKind.Finished || news.what == ThreadNewsKind.Failed) {
+                    addAction(R.drawable.ic_check, context.getString(R.string.t3_settle), settle(context, news))
+                }
+            }.build()
     try {
         manager.notify(news.threadId, THREAD_ID, notification)
+    } catch (_: SecurityException) {
+        // Notifications turned off meanwhile.
+    }
+}
+
+// The Settle button's tap: SettleFromNotification, told which thread. Each
+// thread's its own (`threadId.hashCode()`), so it never settles another.
+private fun settle(
+    context: Context,
+    news: ThreadNews,
+): PendingIntent =
+    PendingIntent.getBroadcast(
+        context,
+        news.threadId.hashCode(),
+        Intent(context, SettleFromNotification::class.java)
+            .putExtra(SettleFromNotification.EXTRA_THREAD, news.threadId)
+            .putExtra(SettleFromNotification.EXTRA_NEWS, news.id)
+            .putExtra(SettleFromNotification.EXTRA_TITLE, news.title),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+/**
+ * Says, in place of the thread's notification, that it wasn't settled, and
+ * why ([why]); quietly. Tapped, it opens Iris with T3 Code's dropdown open.
+ */
+fun sayNotSettled(
+    context: Context,
+    threadId: String,
+    title: String,
+    why: String,
+) {
+    val manager = NotificationManagerCompat.from(context)
+    if (!manager.areNotificationsEnabled()) return
+    val text = context.getString(R.string.thread_not_settled, why)
+    val notification =
+        NotificationCompat
+            .Builder(context, THREADS_SILENT_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(openThreads(context))
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+    try {
+        manager.notify(threadId, THREAD_ID, notification)
     } catch (_: SecurityException) {
         // Notifications turned off meanwhile.
     }

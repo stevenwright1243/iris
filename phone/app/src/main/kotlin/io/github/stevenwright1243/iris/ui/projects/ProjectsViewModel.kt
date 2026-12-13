@@ -532,7 +532,7 @@ class ProjectsViewModel(
         what: ActiveThreadKind,
     ) = "$threadId/${what.name.lowercase()}"
 
-    private fun newsKey(newsId: String) = "news/$newsId"
+    private fun newsKey(newsId: String) = threadNewsKey(newsId)
 
     // The shortcut grid's tiles, in the PC app's order, less those the
     // Picture page shows (Voice). While not [live], none can be tapped.
@@ -662,6 +662,13 @@ data class ThreadItem(
 )
 
 enum class ThreadItemKind { Waiting, Working, Finished, Failed }
+
+/**
+ * What a thread that stopped is kept by once swiped away from T3 Code's
+ * row, or settled from its notification: its news's id, so it comes back
+ * if it stops again.
+ */
+fun threadNewsKey(newsId: String) = "news/$newsId"
 
 // The ways an ISO time may be written: with thousandths of a second, as the
 // PC app's are ("2026-12-03T10:56:51.646Z"), or without.
