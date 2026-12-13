@@ -23,8 +23,8 @@ import kotlin.math.hypot
 /** The button's height, and its width while idle, in dp. */
 const val BUBBLE_DP = 52
 
-// Held this long without moving, it listens until let go.
-private const val HOLD_MS = 300L
+// Held this long without moving, it listens with what's playing paused.
+private const val HOLD_MS = 1000L
 
 private const val BACK = 0xF02B2540.toInt()
 private const val EDGE = 0xFF6A5A9C.toInt()
@@ -36,10 +36,8 @@ interface BubbleTouches {
     /** Tapped while idle. */
     fun tapped()
 
-    /** Held, and (below) let go again. */
+    /** Held a second while idle: listens as for a tap, with what the phone's playing paused. */
     fun held()
-
-    fun letGo()
 
     /** Its ✓, its ✕, and its "try again". */
     fun done()
@@ -134,11 +132,11 @@ class DictationBubble(
 
     /** Shows [state]. */
     fun show(state: DictationState) {
-        val tapped = state is DictationState.Listening && !state.held
+        val listening = state == DictationState.Listening
         mic.shown(state == DictationState.Idle)
-        drop.shown(tapped || state is DictationState.Failed)
-        levels.shown(state is DictationState.Listening)
-        done.shown(tapped)
+        drop.shown(listening || state is DictationState.Failed)
+        levels.shown(listening)
+        done.shown(listening)
         working.shown(state == DictationState.Working)
         again.shown(state is DictationState.Failed)
         val text =
@@ -208,9 +206,16 @@ class DictationBubble(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 removeCallbacks(startHold)
                 when {
-                    holding -> touches.letGo()
-                    dragging -> touches.dragEnded(event.rawX, event.rawY)
-                    event.actionMasked == MotionEvent.ACTION_UP -> performClick()
+                    // Already listening: letting go changes nothing.
+                    holding -> {}
+
+                    dragging -> {
+                        touches.dragEnded(event.rawX, event.rawY)
+                    }
+
+                    event.actionMasked == MotionEvent.ACTION_UP -> {
+                        performClick()
+                    }
                 }
                 holding = false
                 dragging = false

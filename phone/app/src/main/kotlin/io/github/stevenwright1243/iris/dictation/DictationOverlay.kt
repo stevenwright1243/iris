@@ -54,7 +54,12 @@ class DictationOverlay(
     // (`@Volatile`: the mic reads it on another thread.)
     @Volatile
     private var ignorePlaying = true
-    private val mic = PhoneSpeechSource(service) { ignorePlaying }
+
+    // Pauses what's playing for a dictation begun by holding the button.
+    private val media = MediaPause(service)
+
+    // (Once paused, there's nothing playing to leave out.)
+    private val mic = PhoneSpeechSource(service) { ignorePlaying && !media.paused }
 
     // For the bars: read at the first dictation (`by lazy`), and the user's
     // usual loudness, kept from one dictation to the next.
@@ -119,9 +124,14 @@ class DictationOverlay(
         scope.launch {
             dictation.state.collect {
                 PhoneLog.say("dictation", it.toString())
+                // (Also here: a mic that fails at once may go on and off
+                // before `micOn` below is looked at.)
+                if (!dictation.micOn.value) media.resume()
                 refresh()
             }
         }
+        // Playing again as soon as the mic is off: just after ✓, or ✕.
+        scope.launch { dictation.micOn.collect { if (!it) media.resume() } }
         scope.launch { dictation.loudness.collect { bubble?.loudness(it) } }
     }
 
@@ -164,6 +174,7 @@ class DictationOverlay(
     /** The service is going. */
     fun close() {
         dictation.cancel()
+        media.resume()
         takeDown()
         scope.cancel()
     }
@@ -248,11 +259,12 @@ class DictationOverlay(
 
     private val touches =
         object : BubbleTouches {
-            override fun tapped() = dictation.start(held = false)
+            override fun tapped() = dictation.start()
 
-            override fun held() = dictation.start(held = true)
-
-            override fun letGo() = dictation.finish()
+            override fun held() {
+                media.pause()
+                dictation.start()
+            }
 
             override fun done() = dictation.finish()
 

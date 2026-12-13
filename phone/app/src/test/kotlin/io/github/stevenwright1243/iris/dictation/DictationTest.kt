@@ -12,6 +12,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import kotlin.coroutines.EmptyCoroutineContext
@@ -68,14 +70,14 @@ class DictationTest {
     fun `moves the bars while it listens, and dictates without them if need be`() =
         runTest {
             val dictation = dictation()
-            dictation.start(held = false)
+            dictation.start()
             runCurrent()
             assertEquals(0.5f, dictation.loudness.value, 0f)
             dictation.cancel()
             runCurrent()
             assertEquals(0f, dictation.loudness.value, 0f)
             earFails = true
-            dictation.start(held = false)
+            dictation.start()
             runCurrent()
             dictation.finish()
             advanceTimeBy(1000)
@@ -86,12 +88,16 @@ class DictationTest {
     fun `sends what's said and puts the PC's text in`() =
         runTest {
             val dictation = dictation()
-            dictation.start(held = true)
-            assertEquals(DictationState.Listening(held = true), dictation.state.value)
+            dictation.start()
+            assertEquals(DictationState.Listening, dictation.state.value)
+            assertTrue(dictation.micOn.value)
             runCurrent()
             dictation.finish()
             assertEquals(DictationState.Working, dictation.state.value)
+            // The mic stays on a moment, for a last word.
+            assertTrue(dictation.micOn.value)
             advanceTimeBy(1000)
+            assertFalse(dictation.micOn.value)
             assertEquals(DictationState.Idle, dictation.state.value)
             assertEquals(listOf(32_000), sent)
             assertEquals(listOf(text), putIn)
@@ -101,10 +107,11 @@ class DictationTest {
     fun `a dropped dictation puts nothing in`() =
         runTest {
             val dictation = dictation()
-            dictation.start(held = false)
+            dictation.start()
             runCurrent()
             dictation.cancel()
             assertEquals(DictationState.Idle, dictation.state.value)
+            assertFalse(dictation.micOn.value)
             dictation.finish()
             advanceTimeBy(10_000)
             assertEquals(emptyList<DictationText>(), putIn)
@@ -115,7 +122,7 @@ class DictationTest {
         runTest {
             answers.add(0, null)
             val dictation = dictation()
-            dictation.start(held = false)
+            dictation.start()
             runCurrent()
             dictation.finish()
             advanceTimeBy(1000)
@@ -129,7 +136,7 @@ class DictationTest {
             answers.add(0, null)
             answers.add(0, null)
             val dictation = dictation()
-            dictation.start(held = false)
+            dictation.start()
             runCurrent()
             dictation.finish()
             advanceTimeBy(60_000)
@@ -145,7 +152,7 @@ class DictationTest {
         runTest {
             answers[0] = ContractExamples.text("dictation-failed.json")
             val dictation = dictation()
-            dictation.start(held = false)
+            dictation.start()
             runCurrent()
             dictation.finish()
             advanceTimeBy(1000)
@@ -160,7 +167,7 @@ class DictationTest {
         runTest {
             fieldTakes = false
             val dictation = dictation()
-            dictation.start(held = false)
+            dictation.start()
             runCurrent()
             dictation.finish()
             advanceTimeBy(1000)
@@ -174,12 +181,12 @@ class DictationTest {
         runTest {
             val dictation = dictation()
             micFails = true
-            dictation.start(held = false)
+            dictation.start()
             runCurrent()
             assertEquals(DictationState.Says(DictationSays.NoMic), dictation.state.value)
             micFails = false
             spoken = listOf(ByteArray(32_000))
-            dictation.start(held = false)
+            dictation.start()
             runCurrent()
             dictation.finish()
             advanceTimeBy(1000)
@@ -192,7 +199,7 @@ class DictationTest {
         runTest {
             spoken = listOf(sound(3200))
             val dictation = dictation()
-            dictation.start(held = true)
+            dictation.start()
             runCurrent()
             dictation.finish()
             advanceTimeBy(1000)
@@ -204,7 +211,7 @@ class DictationTest {
     fun `ends by itself after five minutes`() =
         runTest {
             val dictation = dictation()
-            dictation.start(held = false)
+            dictation.start()
             advanceTimeBy(5 * 60_000L + 2000)
             assertEquals(listOf(text), putIn)
             advanceUntilIdle()

@@ -78,10 +78,8 @@ enum class DictationSays {
 sealed interface DictationState {
     data object Idle : DictationState
 
-    /** Recording; [held]: until the user's finger leaves the button. */
-    data class Listening(
-        val held: Boolean,
-    ) : DictationState
+    /** Recording, until the user taps ✓ or ✕. */
+    data object Listening : DictationState
 
     /** Waiting on the PC's text. */
     data object Working : DictationState
@@ -120,6 +118,11 @@ class Dictation(
     /** How loud the user is just now, 0 to 1, for them ([VoiceLevel]); 0 while they don't speak. */
     val loudness: StateFlow<Float> = loudnessNow.asStateFlow()
 
+    private val micOnNow = MutableStateFlow(false)
+
+    /** Whether the mic is on: from [start] until a moment after [finish], or [cancel]. */
+    val micOn: StateFlow<Boolean> = micOnNow.asStateFlow()
+
     // What the user has said: all of it, to send again if need be, and the
     // same on its way to the PC.
     private class Speech {
@@ -151,12 +154,13 @@ class Dictation(
     private var after: Job? = null
 
     /** Starts listening; nothing if it's already busy. */
-    fun start(held: Boolean) {
-        if (stateNow.value is DictationState.Listening || stateNow.value == DictationState.Working) return
+    fun start() {
+        if (stateNow.value == DictationState.Listening || stateNow.value == DictationState.Working) return
         cancel()
         val said = Speech()
         speech = said
-        stateNow.value = DictationState.Listening(held)
+        stateNow.value = DictationState.Listening
+        micOnNow.value = true
         recording =
             scope.launch {
                 try {
@@ -226,6 +230,7 @@ class Dictation(
             scope.launch {
                 delay(LINGER_MS)
                 recording?.cancelAndJoin()
+                micOnNow.value = false
                 barsMoving?.cancel()
                 said.live.close()
                 val bytes = said.pieces.sumOf { it.size }
@@ -274,6 +279,7 @@ class Dictation(
         sending?.cancel()
         limit?.cancel()
         speech = null
+        micOnNow.value = false
         loudnessNow.value = 0f
     }
 
