@@ -8,7 +8,7 @@ The user's ask (2026-12-10): something like the Wispr Flow app inside Iris. Tap 
 
 **On the phone:** a round mic button floats by the keyboard whenever one is up over a text field (never for passwords, numbers or phone numbers).
 
-- Tap it, speak, tap ✓ (✕ drops it). Or hold it a fifth of a second (it buzzes): the same, with what the phone's playing paused until ✓ or ✕ (the user's ask, 2026-12-12, a second at first, 0.2 s from 2026-12-13; it replaced push-to-talk). To drag the button, move the finger at once: still for 0.2 s, it's a hold. Paused by the media keys, as a headset's button does: Android 17 ignores volume changes and audio focus from an app with no screen showing, which the accessibility service is (`MediaPause.kt`).
+- Tap it, speak, tap ✓ (✕ drops it). Or hold it 0.3 s (it buzzes): the same, with what the phone's playing paused until ✓ or ✕ (the user's ask, 2026-12-12, a second at first, 0.3 s from 2026-12-13; it replaced push-to-talk). To drag the button, move the finger at once: still for 0.3 s, it's a hold. Paused by the media keys, as a headset's button does: Android 17 ignores volume changes and audio focus from an app with no screen showing, which the accessibility service is (`MediaPause.kt`).
 - Drag it anywhere; it stays at that edge and height. Dragged down onto the keyboard, it's gone until the keyboard next opens.
 - The text goes in where the cursor is. If the app won't take it, it's on the clipboard, and the button says so.
 - If the PC can't be reached, the speech is kept: tap to try again.

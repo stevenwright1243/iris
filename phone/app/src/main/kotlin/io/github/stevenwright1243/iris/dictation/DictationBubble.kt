@@ -24,8 +24,9 @@ import kotlin.math.hypot
 const val BUBBLE_DP = 52
 
 // Held this long without moving, it listens with what's playing paused
-// (a fifth of a second: the user's choice, 2026-12-13, down from a second).
-private const val HOLD_MS = 200L
+// (0.3 s, the user's choice, 2026-12-13: down from a second; 0.2 s was
+// near a slow tap, 0.05-0.15 s, and Android's own touch-and-hold is 0.4 s).
+private const val HOLD_MS = 300L
 
 private const val BACK = 0xF02B2540.toInt()
 private const val EDGE = 0xFF6A5A9C.toInt()
