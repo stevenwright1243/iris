@@ -148,9 +148,6 @@ export interface AllowedPhone {
 }
 
 export interface Settings {
-  // The host's config folder, where the PC app reads what "Open Artemis"
-  // needs. Vibepollo keeps Apollo's folder.
-  hostConfigFolder: string;
   // The projects, in no particular order in the file (`order` sorts them).
   projects: Project[];
   // The phone; until one is set, every device is refused.
@@ -296,7 +293,6 @@ const readQuadrantApps = (saved: unknown): QuadrantApps | undefined => {
 
 // What a setting is when nothing (or nothing usable) has been saved.
 export const DEFAULTS: Settings = {
-  hostConfigFolder: 'C:\\Program Files\\Apollo\\config',
   projectFolders: [],
   hiddenFolders: [],
   shortcuts: [],
@@ -500,9 +496,6 @@ const readShortcuts = (saved: unknown) => {
 // its default, and the rest keep their saved values. One broken project
 // costs only that project.
 const known = (saved: Saved): Settings => ({
-  hostConfigFolder: isText(saved.hostConfigFolder)
-    ? saved.hostConfigFolder
-    : DEFAULTS.hostConfigFolder,
   projects: readProjects(saved.projects).projects,
   allowedPhone:
     isObject(saved.allowedPhone) &&

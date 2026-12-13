@@ -118,55 +118,6 @@ export const shortcutsIn = (folder: string) => [
   },
 ];
 
-// The host's config folder as Apollo keeps it, with made-up values: the
-// state file's secrets (which must never reach the phone) and the apps file,
-// whose Desktop entry comes second so the right one has to be picked.
-export const HOST_SECRETS = [
-  'made-up-user',
-  'made-up-salt',
-  'made-up-password-hash',
-  'made-up-phone',
-  'made-up-certificate',
-];
-export const HOST_FILES = {
-  'sunshine_state.json': {
-    username: 'made-up-user',
-    salt: 'made-up-salt',
-    password: 'made-up-password-hash',
-    root: {
-      named_devices: [{ name: 'made-up-phone', cert: 'made-up-certificate' }],
-      uniqueid: '6F9E3C1A-2B4D-4E8F-9A0B-1C2D3E4F5A6B',
-    },
-  },
-  'apps.json': {
-    env: {},
-    version: 2,
-    apps: [
-      {
-        name: 'Steam Big Picture',
-        uuid: 'A1B2C3D4-0000-4000-8000-5E5E5E5E5E5E',
-        detached: ['steam://open/bigpicture'],
-      },
-      {
-        name: 'Desktop',
-        uuid: 'D35C70D0-1A2B-4C3D-8E9F-0A1B2C3D4E5F',
-        'image-path': 'desktop.png',
-      },
-    ],
-  },
-};
-
-// Writes one of the host's files (as JSON, or as given if text) into this
-// test's host config folder.
-export const writeHostFile = (
-  name: keyof typeof HOST_FILES,
-  content: object | string,
-) =>
-  fs.writeFileSync(
-    path.join(fake.hostFolder, name),
-    typeof content === 'string' ? content : JSON.stringify(content, null, 2),
-  );
-
 // A process running on the PC, with only the fields a test cares about.
 let nextId = 1000;
 export const aProcess = (fields: Partial<ProcessInfo>): ProcessInfo => ({
@@ -209,10 +160,6 @@ export interface Start {
 interface Fake {
   // The temporary data folder of this test's PC app.
   folder: string;
-  // The host's config folder (inside the data folder, so deleted with it),
-  // which the settings point at unless a test says otherwise: never the
-  // PC's real one.
-  hostFolder: string;
   // Who Tailscale says is calling.
   caller: TailnetDevice | undefined;
   // The PC's Tailscale address; undefined while Tailscale is down.
@@ -428,7 +375,6 @@ export type FakeInput =
 // fields onto `fake` before each test.
 const freshFake = (): Fake => ({
   folder: '',
-  hostFolder: '',
   caller: PHONE,
   address: '127.0.0.1',
   devices: [
@@ -1080,15 +1026,13 @@ export const STARTING_FOLDERS = ['C:\\Users\\me\\Desktop', 'D:\\Torrents'];
 // has, so nothing ever looks in a real folder unless a test says so.
 export const PROJECT_FOLDERS = ['C:\\Iris-test\\projects'];
 
-// Writes the settings file. It points at the test's own host config folder,
-// with the examples' project folders, unless `settings` names others
-// (`...settings` comes second, so wins).
+// Writes the settings file, with the examples' project folders unless
+// `settings` names others (`...settings` comes second, so wins).
 export const writeSettings = (settings: object) =>
   fs.writeFileSync(
     path.join(fake.folder, 'settings.json'),
     JSON.stringify(
       {
-        hostConfigFolder: fake.hostFolder,
         projectFolders: PROJECT_FOLDERS,
         ...settings,
       },
@@ -1105,12 +1049,8 @@ export const useServerHarness = () => {
       path.join(os.homedir(), 'Documents'),
       process.env,
     );
-    const hostFolder = path.join(folder, 'host-config');
-    Object.assign(fake, { ...freshFake(), folder, hostFolder });
+    Object.assign(fake, { ...freshFake(), folder });
     prepareFolder(folder);
-    fs.mkdirSync(hostFolder);
-    writeHostFile('sunshine_state.json', HOST_FILES['sunshine_state.json']);
-    writeHostFile('apps.json', HOST_FILES['apps.json']);
     fs.writeFileSync(path.join(folder, 'autopilot.on'), '');
     writeSettings({
       allowedPhone: PHONE,

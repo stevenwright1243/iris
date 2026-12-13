@@ -13,7 +13,7 @@ The half of Iris on the Android phone, a native app.
 _Avoid_: client, companion, remote, mobile app
 
 **Host**:
-The streaming program on the PC (Apollo, moving to Vibepollo) that sends the PC's picture to Artemis on the phone. Not part of Iris.
+The streaming program Iris once relied on (Apollo, sending the PC's picture to Artemis on the phone). Not part of Iris; uninstalled on 2026-12-13, since the PC app sends the **Picture** itself. Only history uses the word now.
 _Avoid_: server, streamer
 
 ## Projects

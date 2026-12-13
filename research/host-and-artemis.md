@@ -1,5 +1,7 @@
 # The host (Apollo → Vibepollo) and opening Artemis from the phone app
 
+> **History.** Apollo was uninstalled on 2026-12-13 and Iris no longer uses a host or Artemis: the PC app sends the picture itself ([ADR 0002](../docs/adr/0002-the-pc-app-sends-the-picture.md)). Nothing below is a current instruction.
+
 Researched 2026-12-01 by an Opus research searcher. Sources: the GitHub repos (releases, source at named tags, advisories, issues) through `gh`, Reddit r/MoonlightStreaming through the `reddit-research` tool, and read-only checks on this PC. Evidence, not verdicts: the parent session decides.
 
 ## Summary

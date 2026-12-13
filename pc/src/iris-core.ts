@@ -47,7 +47,6 @@ import {
 } from './discord';
 import { createPcStatus } from './pc-status';
 import { createThreadWatch } from './thread-watch';
-import { readHandOff } from './artemis-hand-off';
 import { listFolder, type ListingAnswer } from './folder-browser';
 import { createLaunches, type Status } from './launches';
 import { findCandidates } from './project-finder';
@@ -355,9 +354,7 @@ const logName = (projectId: string) => {
 const shortcutLogName = (shortcutId: string) =>
   `logs\\shortcut-${shortcutId.replace(/[^\w.-]/g, '_')}.log`;
 
-// The full state, worked out afresh. What Open Artemis needs is read from the
-// host's files each time (two small files, at most every couple of seconds),
-// so installing or setting up the host shows without restarting Iris.
+// The full state, worked out afresh.
 const stateOf = (
   settings: Settings,
   statuses: ReadonlyMap<string, Status>,
@@ -379,7 +376,6 @@ const stateOf = (
       ...(statuses.get(id) ?? { state: 'stopped' }),
     })),
   projectFolders: settings.projectFolders,
-  artemis: readHandOff(settings.hostConfigFolder),
   shortcuts,
   threadWatch,
 });

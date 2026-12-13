@@ -50,6 +50,7 @@ The switch to Vibepollo: **tried and rolled back (2026-12-03); Apollo 0.4.6 is t
 - **Kept in `Documents\Keys\Apollo`:** Apollo's config from before (`config-backup-2026-12-03`), Vibepollo's (`vibepollo-config-…`), its `sunshine.conf` before the layout change, and both installers (checksums matched GitHub's).
 - **Found:** the LG left the desktop during the install (Windows put back the "LG off" arrangement the LG switch saves, when the paused session's virtual display went); the LG switch's own command turned it back on. An agent can't approve Windows' administrator prompt, so each install or host setting change needs the user's click.
 - **Still unpatched:** Apollo 0.4.6's CVE-2026-32253 and the September advisories (see Key decisions); exposure stays limited to the tailnet.
+- **Closed (2026-12-13):** Apollo uninstalled (its `ApolloService` and SudoVDA display with it), and Iris's leftover Open Artemis hand-off taken out (the `hostConfigFolder` setting, the full state's `artemis`, phone app 1.0.20).
 
 ## Item 6: Thread watch
 

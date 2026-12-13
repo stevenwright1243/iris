@@ -32,8 +32,6 @@ data class FullState(
     val projects: List<Project>,
     /** Where the PC app looks for projects to add. */
     val projectFolders: List<String> = emptyList(),
-    /** What Open Artemis needs; null from an older PC app, which doesn't send it. */
-    val artemis: ArtemisHandOff? = null,
     /** The shortcut buttons, in the PC app's order; none from an older PC app. */
     val shortcuts: List<Shortcut> = emptyList(),
     /** The PC app's watch on T3 Code's threads; off from an older PC app, which doesn't send it. */
@@ -313,19 +311,6 @@ enum class ShortcutState {
 data class ShortcutOutcome(
     val ok: Boolean,
     val text: String,
-)
-
-/**
- * What Open Artemis needs, read by the PC app from the host's config folder:
- * the host's id and its Desktop entry's, which the `art://launch` link takes.
- * When the PC app couldn't read them, both are null and [problem] says why, in
- * words for the user.
- */
-@Serializable
-data class ArtemisHandOff(
-    val hostUuid: String? = null,
-    val desktopUuid: String? = null,
-    val problem: String? = null,
 )
 
 /** One of the user's projects on the PC. */

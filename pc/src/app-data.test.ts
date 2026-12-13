@@ -20,7 +20,6 @@ beforeEach(() => {
 // written only when they change, and T3 Code's folder, which is written
 // only if the file names one.
 const WRITTEN_DEFAULTS = {
-  hostConfigFolder: DEFAULTS.hostConfigFolder,
   allowedPhone: DEFAULTS.allowedPhone,
   port: DEFAULTS.port,
   threadWatch: false,
@@ -75,26 +74,24 @@ describe('settings', () => {
   });
 
   it('come back as saved', () => {
-    saveSettings(folder, { hostConfigFolder: 'D:\\Vibepollo\\config' });
-    expect(readSettings(folder).hostConfigFolder).toBe('D:\\Vibepollo\\config');
+    saveSettings(folder, { t3Folder: 'D:\\T3\\.t3' });
+    expect(readSettings(folder).t3Folder).toBe('D:\\T3\\.t3');
   });
 
   it('keep settings this version doesn’t know, for a newer one', () => {
     writeRaw('{ "theme": "dark", "wakeVia": { "router": "flint" } }');
-    saveSettings(folder, { hostConfigFolder: 'D:\\config' });
+    saveSettings(folder, { t3Folder: 'D:\\.t3' });
     expect(readRaw()).toEqual({
       ...WRITTEN_DEFAULTS,
       theme: 'dark',
       wakeVia: { router: 'flint' },
-      hostConfigFolder: 'D:\\config',
+      t3Folder: 'D:\\.t3',
     });
   });
 
   it('use the default for a value of the wrong kind, keeping the rest', () => {
-    writeRaw('{ "hostConfigFolder": 7, "port": "4870", "theme": [] }');
-    expect(readSettings(folder).hostConfigFolder).toBe(
-      DEFAULTS.hostConfigFolder,
-    );
+    writeRaw('{ "dictationStyle": 7, "port": "4870", "theme": [] }');
+    expect(readSettings(folder).dictationStyle).toBe(DEFAULTS.dictationStyle);
     expect(readSettings(folder).port).toBe(DEFAULTS.port);
     saveSettings(folder, {});
     expect(readRaw()).toEqual({ ...WRITTEN_DEFAULTS, theme: [] });
@@ -160,12 +157,12 @@ describe('settings', () => {
   });
 
   it('read a file that starts with a byte order mark (Notepad, PowerShell)', () => {
-    writeRaw('\uFEFF{ "hostConfigFolder": "D:\\\\config" }');
-    expect(readSettings(folder).hostConfigFolder).toBe('D:\\config');
+    writeRaw('\uFEFF{ "t3Folder": "D:\\\\.t3" }');
+    expect(readSettings(folder).t3Folder).toBe('D:\\.t3');
   });
 
   it('move an unreadable file aside, with the date, instead of writing over it', () => {
-    writeRaw('{ "hostConfigFolder": "D:');
+    writeRaw('{ "t3Folder": "D:');
     expect(readSettings(folder)).toEqual(DEFAULTS);
     const aside = fs
       .readdirSync(folder)
@@ -173,7 +170,7 @@ describe('settings', () => {
     expect(aside).toHaveLength(1);
     expect(aside[0]).toMatch(/^settings\.json\.broken-\d{4}-\d{2}-\d{2}T/);
     expect(fs.readFileSync(path.join(folder, aside[0]!), 'utf8')).toBe(
-      '{ "hostConfigFolder": "D:',
+      '{ "t3Folder": "D:',
     );
     expect(fs.existsSync(settingsFile())).toBe(false);
   });
@@ -187,7 +184,7 @@ describe('settings', () => {
   });
 
   it('leave no temporary file behind after saving', () => {
-    saveSettings(folder, { hostConfigFolder: 'D:\\config' });
+    saveSettings(folder, { t3Folder: 'D:\\.t3' });
     expect(fs.readdirSync(folder).sort()).toEqual([
       'ABOUT.md',
       'settings.json',

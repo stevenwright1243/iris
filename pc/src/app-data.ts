@@ -45,8 +45,6 @@ written by its PC app.
     set, every device is refused.
   - \`port\`: the port the PC app listens on, on the PC's Tailscale address
     (4870 unless set).
-  - \`hostConfigFolder\`: the host's config folder (where the PC app reads
-    what the phone's "Open Artemis" needs).
   - \`projectFolders\`: the folders the PC app looks in (one level down)
     when the phone asks what projects it could add. Removing one only stops
     it looking there; nothing in it is touched.

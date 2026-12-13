@@ -425,11 +425,9 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   `stopped`, `starting` (from Start until it's seen running), `failed` (with
   a `failure` saying why, in words for the user) or `stopping` (from Stop
   until it's gone). A phone app shows a state it doesn't know as unknown.
-  `artemis` is what Open Artemis needs, read from the host's config folder
-  (the PC app's `hostConfigFolder` setting): the host's id (`hostUuid`, the
-  `uniqueid` in `sunshine_state.json`) and its Desktop entry's id
-  (`desktopUuid`, from `apps.json`), which the `art://launch` link takes; or,
-  when they can't be read, a `problem` saying why, in words for the user.
+  (Until 2026-12-13 it also had `artemis`, the hand-off for Open Artemis;
+  Apollo and Artemis are gone, and a phone app ignores it from an older PC
+  app.)
   `projectFolders` are where the PC app looks for projects to add. A
   project's `webAddress`, only when it has one, is the page it serves
   (always `http://` or `https://`), which the phone app's Open button opens
@@ -477,8 +475,6 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   names it by and a `name` (its program's, or its engine's); Chrome's with
   `oneTab` (see `one-tab.json`). Parts of Windows, and Iris itself, are
   never listed.
-- `full-state-no-host.json`: a full state whose host config folder is
-  missing, so `artemis` has only a `problem`.
 - `full-state-every-state.json`: a full state with a project in each state,
   and shortcuts busy, unknown, and with a failed and a good outcome.
 - `full-state-guest-page.json`: a full state with a guest page (ADR 0005):

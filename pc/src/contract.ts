@@ -39,16 +39,6 @@ export interface ProjectInfo {
 }
 
 /**
- * What Open Artemis needs, read from the host's config folder: the host's id
- * and its Desktop entry's id, which the `art://launch` link takes; or, when
- * they can't be read, why not, in words for the user. (`|`: one or the
- * other.)
- */
-export type ArtemisHandOff =
-  | { hostUuid: string; desktopUuid: string }
-  | { problem: string };
-
-/**
  * What a shortcut is: a switch (on and off), an app (opened and closed,
  * running however it was started) or an action (one command, no state).
  */
@@ -208,7 +198,6 @@ export interface FullState {
   projects: ProjectInfo[];
   /** Where the project finder looks for projects (scan). */
   projectFolders: string[];
-  artemis: ArtemisHandOff;
   /** The shortcuts, in the order of the settings file. */
   shortcuts: ShortcutInfo[];
   /** The PC app's watch on T3 Code's threads. */

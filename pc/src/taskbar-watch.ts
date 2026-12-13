@@ -1,6 +1,6 @@
 // Keeps the LG's taskbar auto-hiding (the user's ask, 2026-12-04). After a
-// screen change (Iris switching the LG between 5K2K and 4K, Apollo adding
-// its phone-sized screen for Artemis), Explorer can lose track of which
+// screen change (Iris switching the LG between 5K2K and 4K), Explorer can
+// lose track of which
 // monitor its taskbar is on: it had the LG's taskbar filed under the HP's
 // bottom edge, said "only one toolbar can automatically hide" and stopped
 // hiding it. Windows' own setting still said auto-hide. So once the screens
