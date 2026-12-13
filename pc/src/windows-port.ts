@@ -12,7 +12,7 @@ import type {
   SkipName,
   VlcButtonName,
 } from './contract';
-import type { CrunchyrollTracks } from './crunchyroll';
+import type { CrunchyrollTracks } from './apps/crunchyroll/crunchyroll';
 import type { DiscordVoice, VoiceChannelSeen } from './discord';
 import type { KeyPress } from './keys';
 import type { VlcState } from './vlc';

@@ -4,8 +4,8 @@
 // changes with each video, "<the video's name> - VLC media player". On a
 // change, VLC is asked over its rc interface which file it has open. While
 // VLC is paused it won't say, so it's asked again 5 seconds later.
-import type { WatchedVideo } from './contract';
-import type { WindowsPort } from './windows-port';
+import type { WatchedVideo } from '../../contract';
+import type { WindowsPort } from '../../windows-port';
 
 const SUFFIX = ' - VLC media player';
 const EVERY_MS = 5000;

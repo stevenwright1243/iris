@@ -45,17 +45,21 @@ import {
   openInExplorerCommand,
   showInExplorerCommand,
   waitForTextBoxCommand,
-} from './explorer-folder';
+} from './apps/explorer/explorer-folder';
 import { pressesForSkip, pressesWith } from './keys';
 import { appVolumeCommand, volumeNotice } from './app-volume';
-import { localStateFile, readGpuSetting, writeGpuSetting } from './chrome-gpu';
+import {
+  localStateFile,
+  readGpuSetting,
+  writeGpuSetting,
+} from './apps/chrome/chrome-gpu';
 import {
   crunchyrollCommand,
   crunchyrollNextCommand,
   crunchyrollSkipCommand,
   crunchyrollTracksIn,
   isCrunchyroll,
-} from './crunchyroll';
+} from './apps/crunchyroll/crunchyroll';
 import {
   channelIdOf,
   discordCallCommand,
@@ -70,8 +74,8 @@ import {
   voiceIn,
   type VoiceChannelSeen,
 } from './discord';
-import { discordApi, type DiscordApi } from './discord-api';
-import { discordStreams } from './discord-streams';
+import { discordApi, type DiscordApi } from './apps/discord/discord-api';
+import { discordStreams } from './apps/discord/discord-streams';
 import { mediaControl } from './media-control';
 import {
   listSessionsCommand,
@@ -80,8 +84,8 @@ import {
   skipNextCommand,
   togglePlayPauseCommand,
 } from './media-session';
-import { protonVpnPort } from './proton-vpn';
-import { qbittorrentPort } from './qbittorrent';
+import { protonVpnPort } from './apps/proton-vpn/proton-vpn';
+import { qbittorrentPort } from './apps/qbittorrent/qbittorrent';
 import {
   playInVlc,
   playVideosInVlc,

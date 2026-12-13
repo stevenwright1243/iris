@@ -24,11 +24,11 @@
 // phone, Taildrop's included (2026-12-12).
 import fs from 'node:fs';
 import { networkInterfaces } from 'node:os';
-import { windowOfProgramNamed } from './app-windows';
-import { runCommand as run, startDetached } from './vlc';
-import { topLevelWindows } from './win32';
-import { moveToOtherMonitor } from './window-mover';
-import type { WindowsPort } from './windows-port';
+import { windowOfProgramNamed } from '../../app-windows';
+import { runCommand as run, startDetached } from '../../vlc';
+import { topLevelWindows } from '../../win32';
+import { moveToOtherMonitor } from '../../window-mover';
+import type { WindowsPort } from '../../windows-port';
 
 const LAUNCHER = 'C:\\Program Files\\Proton\\VPN\\ProtonVPN.Launcher.exe';
 const CLIENT = 'ProtonVPN.Client.exe';

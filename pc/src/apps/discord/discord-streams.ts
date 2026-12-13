@@ -26,7 +26,7 @@
 // also leaves full screen, before Discord sees it. While it's open, nothing
 // else in Discord's window is in UI Automation's tree.
 
-import type { DiscordStreams, DiscordStreamsAction } from './contract';
+import type { DiscordStreams, DiscordStreamsAction } from '../../contract';
 
 // The C#, beside discord.ts' class, whose helpers (Window, Find, Wait,
 // Press) it uses. `List` answers "streams" ("streams partial" when the page

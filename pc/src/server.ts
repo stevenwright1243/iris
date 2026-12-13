@@ -40,7 +40,7 @@ import { watchFocusedApp } from './focused-app';
 import { nameOf } from './app-windows';
 import type { PhoneMic } from './phone-mic';
 import { appendPhoneLog, phoneLogIn } from './phone-log';
-import { videoLibrary } from './video-library';
+import { videoLibrary } from './apps/vlc/video-library';
 import { VLC } from './vlc';
 import type { PixelRect, TailnetDevice, WindowsPort } from './windows-port';
 

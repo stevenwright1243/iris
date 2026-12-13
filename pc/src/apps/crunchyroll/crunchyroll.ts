@@ -26,7 +26,7 @@
 // is the name of a group, "1:09 elapsed 23:40 total", there while the
 // controls are hidden too.
 
-import type { CrunchyrollTrack } from './contract';
+import type { CrunchyrollTrack } from '../../contract';
 
 /** Crunchyroll's dubs (`audio`) and subtitles, as its player's menu lists them. */
 export interface CrunchyrollTracks {

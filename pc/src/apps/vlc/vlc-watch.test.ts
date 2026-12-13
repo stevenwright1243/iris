@@ -1,6 +1,6 @@
 // The watch history's recorder, with VLC stood in for.
 import { describe, expect, it } from 'vitest';
-import type { WatchedVideo } from './contract';
+import type { WatchedVideo } from '../../contract';
 import { watchVlcVideos } from './vlc-watch';
 
 // Waits for the recorder's next few looks (every 5 ms here).

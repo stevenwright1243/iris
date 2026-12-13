@@ -15,8 +15,8 @@
 // few seconds after it's set. OneTab's own page is titled "OneTab", so a
 // Chrome window showing it is "OneTab - Google Chrome".
 
-import type { ModifierName } from './contract';
-import { pressesWith, type KeyPress } from './keys';
+import type { ModifierName } from '../../contract';
+import { pressesWith, type KeyPress } from '../../keys';
 
 /** OneTab's id in the Chrome Web Store (its folder under the profile's Extensions). */
 export const ONETAB_ID = 'chphlpgkkbolifaimnlloiipkdnihall';

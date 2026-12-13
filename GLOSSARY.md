@@ -94,6 +94,10 @@ _Avoid_: region, crop
 Hermit Purple's two 3×3 grids of buttons under the picture: on the right a D-pad moving the view by half of what's shown, with the zoom level in the middle (a tap shows the whole LG); on the left zoom in and out and the buttons that act on the PC.
 _Avoid_: controls (on their own), toolbar
 
+**App menu**:
+The menu Hermit Purple's app button opens for the app in focus on the PC: Chrome's (web addresses, its graphics switch), File Explorer's (folders), VLC's (its panel, the library, what was watched), Discord's (its call, people and streams) and qBittorrent's. In the PC app it is one module per app (`pc/src/apps/<app>/`), which reads that app's messages and acts on them; an app with no menu shows its icon greyed out.
+_Avoid_: panel (on its own; the VLC panel is VLC's app menu), plugin
+
 **Viewer**:
 The one phone app showing the picture now. A newer one takes over, and the older stays off.
 _Avoid_: client, peer, watcher

@@ -18,9 +18,9 @@ import { realSpeechEngine } from './real-speech-engine';
 import { PICTURE_SWITCHES, realPictureSender } from './picture-sender';
 import { realWindowsPort } from './real-windows-port';
 import { LG_PUT_BACK_MS, startServer } from './server';
-import { VIDEOS_FOLDER } from './video-library';
-import { watchVlcStalls } from './vlc-stall';
-import { watchVlcVideos } from './vlc-watch';
+import { VIDEOS_FOLDER } from './apps/vlc/video-library';
+import { watchVlcStalls } from './apps/vlc/vlc-stall';
+import { watchVlcVideos } from './apps/vlc/vlc-watch';
 import { settingsWindowCalls } from './settings-window-calls';
 import { keepTaskbarAutoHiding } from './taskbar-watch';
 import {

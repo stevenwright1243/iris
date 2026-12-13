@@ -33,9 +33,13 @@
 // 150% is 141.25 (100% to 200% adds up to 6 dB, as the library has it).
 import { randomUUID } from 'node:crypto';
 import net from 'node:net';
-import { readSaved, writeSaved } from './app-data';
-import type { DiscordCall, DiscordCallPerson, DiscordInfo } from './contract';
-import type { DiscordVoice } from './discord';
+import { readSaved, writeSaved } from '../../app-data';
+import type {
+  DiscordCall,
+  DiscordCallPerson,
+  DiscordInfo,
+} from '../../contract';
+import type { DiscordVoice } from '../../discord';
 import type { CallNames } from './discord-streams';
 
 const OP_HANDSHAKE = 0;

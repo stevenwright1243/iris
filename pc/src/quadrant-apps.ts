@@ -7,42 +7,44 @@
 // and keys (picture-input.ts); waiting for a started app's window doesn't,
 // so taps go on meanwhile. What the user should know comes back to the
 // viewer as notices, in Hermit Purple's words.
-import { randomUUID } from 'node:crypto';
-import path from 'node:path';
+//
+// This file also makes the app menus (apps/) and hands each its messages.
 import { nameOf, sameProgram } from './app-windows';
-import { folderName, folderPath, inWatchOrder } from './explorer-folder';
-import { pressesWith, type KeyPress } from './keys';
-import type { VideoLibrary } from './video-library';
-import type { VlcState } from './vlc';
-import { webAddress } from './web-address';
-import type { DiscordVoice } from './discord';
+import {
+  sleep,
+  type AppMenu,
+  type AppMenuContext,
+  type Brought,
+  type Readers,
+} from './apps/app-menu';
+import { chromeMenu, chromeReaders } from './apps/chrome/chrome-menu';
+import {
+  crunchyrollMenu,
+  crunchyrollReaders,
+} from './apps/crunchyroll/crunchyroll-menu';
+import { discordMenu, discordReaders } from './apps/discord/discord-menu';
+import { explorerMenu, explorerReaders } from './apps/explorer/explorer-menu';
+import {
+  protonVpnMenu,
+  protonVpnReaders,
+} from './apps/proton-vpn/proton-vpn-menu';
+import {
+  qbittorrentMenu,
+  qbittorrentReaders,
+} from './apps/qbittorrent/qbittorrent-menu';
+import type { VideoLibrary } from './apps/vlc/video-library';
+import { vlcMenu, vlcReaders } from './apps/vlc/vlc-menu';
 import {
   QUADRANTS,
-  type DiscordAction,
   type PictureAppControl,
   type PictureFromPc,
   type Quadrant,
   type QuadrantChoices,
-  type VlcButtonName,
 } from './contract';
 import type { IrisCore } from './iris-core';
 import type { PictureInputs } from './picture-input';
-import { qbittorrentMenu } from './qbittorrent-menu';
 import type { QuadrantApp } from './settings';
 import type { Fill, WindowMove, WindowsPort } from './windows-port';
-
-/** How bringing a quadrant's app forward went, with the app's name. */
-type Brought =
-  | { outcome: 'noApp' | 'alreadyStarting' }
-  | {
-      outcome:
-        | WindowMove
-        | 'keptFullScreen'
-        | 'notStarted'
-        | 'didntOpen'
-        | 'failed';
-      name: string;
-    };
 
 export interface AppControlsOptions {
   /** How long a started app has to open its window (tests make it short). */
@@ -64,6 +66,42 @@ export interface AppControls {
   take(message: PictureAppControl): void;
 }
 
+// The quadrant buttons' own messages: the quadrants and the panel that picks
+// their apps. Each app's messages are in its own menu (apps/).
+export type QuadrantMessage = Extract<
+  PictureAppControl,
+  {
+    type:
+      | 'quadrantApp'
+      | 'focusLgFront'
+      | 'askFocusedWindow'
+      | 'askLgFullScreen'
+      | 'fill'
+      | 'placeAll'
+      | 'askQuadrantChoices'
+      | 'setQuadrantApp';
+  }
+>;
+
+const isQuadrant = (value: unknown): value is Quadrant =>
+  QUADRANTS.includes(value as Quadrant);
+
+export const quadrantReaders: Readers<QuadrantMessage> = {
+  quadrantApp: ({ quadrant }) =>
+    isQuadrant(quadrant) ? { type: 'quadrantApp', quadrant } : undefined,
+  focusLgFront: () => ({ type: 'focusLgFront' }),
+  askFocusedWindow: () => ({ type: 'askFocusedWindow' }),
+  askLgFullScreen: () => ({ type: 'askLgFullScreen' }),
+  fill: () => ({ type: 'fill' }),
+  placeAll: () => ({ type: 'placeAll' }),
+  askQuadrantChoices: () => ({ type: 'askQuadrantChoices' }),
+  setQuadrantApp: ({ quadrant, exe }) =>
+    isQuadrant(quadrant) &&
+    (exe === null || (typeof exe === 'string' && exe !== ''))
+      ? { type: 'setQuadrantApp', quadrant, exe }
+      : undefined,
+};
+
 // How long a started app has to open its window, and how often to look for
 // it (listing the windows takes about 2 ms).
 const START_MS = 20_000;
@@ -74,22 +112,6 @@ const SETTLE_MS = 500;
 
 // How long a full-screen app is looked for as the phone app opens.
 const FULL_SCREEN_MS = 2000;
-
-// How long Chrome has to quit (it saves its windows and tabs first).
-const CHROME_QUIT_MS = 15_000;
-
-// How many of the last watched videos' folders File Explorer's menu shows.
-const RECENT_FOLDERS = 5;
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// VLC's Open shortcuts: Open File (Ctrl+O), Open Multiple Files
-// (Ctrl+Shift+O) and the Open dialog's Enqueue (Alt+E).
-const VLC_KEYS: Partial<Record<VlcButtonName, KeyPress[]>> = {
-  openFile: pressesWith(['ctrl'], 0x4f),
-  openFiles: pressesWith(['ctrl', 'shift'], 0x4f),
-  enqueue: pressesWith(['alt'], 0x45),
-};
 
 // Said for a window left full screen: F11 didn't take it out, and only the
 // app can leave full screen, from its own key.
@@ -125,98 +147,27 @@ const noticeFor = (brought: Brought): string | undefined => {
   }
 };
 
-export const appControls = (
+// The quadrant buttons' menu: what it does with its messages, and what the
+// quadrant panel shows besides the choices (the other menus' contents).
+const quadrantMenu = (
+  { windows, inTurn, toViewer, notify, run, bringApp }: AppMenuContext,
   {
-    windows,
-    inTurn,
     core,
-    toViewer,
-    library,
+    panel,
+    lookMs,
+    fullScreenMs,
   }: {
-    library: VideoLibrary;
-    windows: WindowsPort;
-    inTurn: PictureInputs['inTurn'];
-    core: Pick<
-      IrisCore,
-      | 'quadrantApps'
-      | 'setQuadrantApp'
-      | 'webAddresses'
-      | 'addWebAddress'
-      | 'removeWebAddress'
-      | 'watchHistory'
-      | 'explorerFolders'
-      | 'setExplorerFolders'
-      | 'lastVoiceChannel'
-      | 'recentVoiceChannels'
-      | 'rememberVoiceChannel'
-      | 'qbittorrentPaused'
-      | 'setQbittorrentPaused'
-    >;
-    toViewer: (message: PictureFromPc) => void;
+    core: Pick<IrisCore, 'quadrantApps' | 'setQuadrantApp'>;
+    /** What the panel opens with besides the choices. */
+    panel: {
+      sendWebAddresses: () => void;
+      sendWatchHistory: () => void;
+      sendProtonVpn: () => Promise<void>;
+    };
+    lookMs: number;
+    fullScreenMs: number;
   },
-  {
-    startMs = START_MS,
-    lookMs = LOOK_MS,
-    settleMs = SETTLE_MS,
-    fullScreenMs = FULL_SCREEN_MS,
-    chromeQuitMs = CHROME_QUIT_MS,
-    qbittorrentQuitMs,
-  }: AppControlsOptions = {},
-): AppControls => {
-  const notify = (message: string) => toViewer({ type: 'notice', message });
-
-  // The programs being started now, so a second tap meanwhile doesn't
-  // start another copy.
-  const starting = new Set<string>();
-
-  // Starts an app and waits for its window (outside the queue); answers
-  // whether it opened one, or why not.
-  const startAndWait = async (exe: string) => {
-    const key = exe.toLowerCase();
-    starting.add(key);
-    try {
-      if (!(await windows.startProgram(exe))) {
-        return 'notStarted';
-      }
-      for (let waited = 0; !windows.hasWindow(exe); waited += lookMs) {
-        if (waited >= startMs) {
-          return 'didntOpen';
-        }
-        await sleep(lookMs);
-      }
-      await sleep(settleMs);
-      return windows.hasWindow(exe) ? 'opened' : 'didntOpen';
-    } finally {
-      starting.delete(key);
-    }
-  };
-
-  // Brings an app forward into a quadrant: started first if it has no
-  // window. `keepFullScreen`: one full screen on the LG stays so.
-  const bringApp = async (
-    { name, exe }: QuadrantApp,
-    quadrant: Quadrant,
-    keepFullScreen: boolean,
-  ): Promise<Brought> => {
-    if (starting.has(exe.toLowerCase())) {
-      return { outcome: 'alreadyStarting' };
-    }
-    if (!windows.hasWindow(exe)) {
-      notify(`Starting ${name}…`);
-      const started = await startAndWait(exe);
-      if (started !== 'opened') {
-        return { outcome: started, name };
-      }
-    }
-    // `<...>`: what it gives, either the move or the fallback.
-    const outcome = await inTurn<WindowMove | 'keptFullScreen' | 'failed'>(
-      `Bringing ${name} forward`,
-      () => windows.placeApp(exe, quadrant, keepFullScreen),
-      'failed',
-    );
-    return { outcome, name };
-  };
-
+): AppMenu<QuadrantMessage> => {
   // Brings a quadrant's app forward.
   const bring = async (
     quadrant: Quadrant,
@@ -356,400 +307,6 @@ export const appControls = (
     toViewer(choices());
   };
 
-  const sendWebAddresses = () =>
-    toViewer({ type: 'webAddresses', addresses: core.webAddresses() });
-  const sendWatchHistory = () =>
-    toViewer({ type: 'watchHistory', videos: core.watchHistory() });
-  const sendProtonVpn = async () =>
-    toViewer({ type: 'protonVpn', ...(await windows.protonVpn()) });
-
-  // The Chrome that's a quadrant's app, or else the one installed.
-  const chromeExe = () =>
-    Object.values(core.quadrantApps()).find(
-      (app) => app && nameOf(app.exe).toLowerCase() === 'chrome',
-    )?.exe ?? windows.installedChrome();
-
-  // Opens what was typed in Chrome as a new tab (saved first if asked): the
-  // Chrome that's a quadrant's app, or else the one installed. Chrome given
-  // an address on its command line opens it as a new tab in its open
-  // window, or starts with it. The phone app then brings Chrome's quadrant
-  // forward, if it has one.
-  const openWebAddress = async (typed: string, save: boolean, name: string) => {
-    // What reaches Chrome's command line is only ever a plain web address.
-    const url = webAddress(typed);
-    if (!url) {
-      notify("That isn't a web address");
-      return;
-    }
-    if (save) {
-      const answer = core.addWebAddress({
-        id: randomUUID(),
-        name: name.trim() || url,
-        url,
-      });
-      if (!answer.ok) {
-        toViewer(answer.error);
-      }
-      sendWebAddresses();
-    }
-    const chrome = chromeExe();
-    if (!chrome) {
-      notify("Chrome isn't installed");
-    } else if (!(await windows.startProgram(chrome, [url]))) {
-      notify("Chrome couldn't be started");
-    }
-  };
-
-  // Plays a video from the watch history again: only one in it, so the
-  // phone can't ask for just any file to be opened.
-  const playWatched = async (file: string) => {
-    const video = core
-      .watchHistory()
-      .find((each) => each.file.toLowerCase() === file.toLowerCase());
-    if (!video) {
-      return;
-    }
-    if (!windows.fileExists(video.file)) {
-      notify(`${video.name} isn't there any more`);
-    } else if (!(await windows.playInVlc(video.file))) {
-      notify("VLC couldn't be started");
-    }
-  };
-
-  const sendVlc = (state: VlcState) => toViewer({ type: 'vlc', ...state });
-
-  // A VLC panel button. The Open ones are VLC's keyboard shortcuts in its
-  // own window, brought forward first (started if need be), in their turn
-  // among the clicks and keys; Enqueue is the Open dialog's, so it goes to
-  // whatever has focus. The rest go through VLC's rc interface.
-  const vlcButton = async (button: VlcButtonName) => {
-    const keys = VLC_KEYS[button];
-    if (keys) {
-      await inTurn(
-        `VLC's ${button}`,
-        async () => {
-          if (button === 'enqueue' || (await windows.bringVlcForward())) {
-            windows.sendKeys(keys);
-          }
-        },
-        undefined,
-      );
-      sendVlc(await windows.vlcState());
-      return;
-    }
-    const answer = await windows.vlcButton(button);
-    if (answer && 'volume' in answer && !('state' in answer)) {
-      toViewer({ type: 'vlcVolume', volume: answer.volume });
-    } else if (answer) {
-      sendVlc(answer as VlcState);
-    }
-  };
-
-  const sendLibrary = async () =>
-    toViewer({
-      type: 'videoLibrary',
-      folder: library.folder,
-      ...(await library.library(core.watchHistory())),
-    });
-
-  // Plays a video from the library with the rest of its folder queued; the
-  // phone app asks VLC again a moment later, for the new video's tracks.
-  const playFromLibrary = async (file: string) => {
-    const files = await library.toPlay(file);
-    if (!files) {
-      notify("That video isn't there any more");
-    } else if (!(await windows.playVideosInVlc(files))) {
-      notify("VLC couldn't be started");
-    } else {
-      const queued = files.length - 1;
-      notify(
-        queued === 0
-          ? 'Playing in VLC'
-          : `Playing in VLC, ${queued} more queued`,
-      );
-    }
-  };
-
-  // File Explorer's menu: its folder shortcuts, and the folders of the
-  // videos last watched (the user's ask, 2026-12-04: three episodes of one
-  // series and two films are three folders), each video's own folder.
-  const sameFolder = (one: string, other: string) =>
-    one.toLowerCase() === other.toLowerCase();
-  const recentFolders = () => {
-    const recent: string[] = [];
-    for (const { file } of core.watchHistory()) {
-      const folder = path.win32.dirname(file);
-      if (
-        recent.length < RECENT_FOLDERS &&
-        !recent.some((each) => sameFolder(each, folder)) &&
-        windows.folderExists(folder)
-      ) {
-        recent.push(folder);
-      }
-    }
-    return recent;
-  };
-  const sendExplorerFolders = () =>
-    toViewer({
-      type: 'explorerFolders',
-      folders: core.explorerFolders(),
-      recent: recentFolders(),
-    });
-  const saveFolders = (folders: string[]) => {
-    const answer = core.setExplorerFolders(folders);
-    if (!answer.ok) {
-      toViewer(answer.error);
-    }
-    sendExplorerFolders();
-  };
-
-  // Adds a folder shortcut: one picked on the phone (it must be there), or
-  // the folder the File Explorer window in focus shows, in its turn after
-  // any tap before.
-  const addExplorerFolder = async (picked: string | undefined) => {
-    let folder: string | undefined;
-    if (picked === undefined) {
-      folder = await inTurn(
-        "Reading File Explorer's folder",
-        () => windows.explorerFolder(),
-        undefined,
-      );
-      if (!folder) {
-        notify('No File Explorer window in focus shows a folder');
-        return;
-      }
-    } else {
-      folder = folderPath(picked);
-      if (!folder || !windows.folderExists(folder)) {
-        notify("That folder isn't there");
-        return;
-      }
-    }
-    const added = folder;
-    const folders = core.explorerFolders();
-    const saved = folders.find((each) => sameFolder(each, added));
-    if (saved) {
-      notify(`${folderName(saved)} is already there`);
-      sendExplorerFolders();
-      return;
-    }
-    saveFolders([...folders, added]);
-    notify(`${folderName(added)} added`);
-  };
-
-  // Opens a folder shortcut (only one the menu shows, so the phone can't ask
-  // for just any folder) in the File Explorer window in focus, in its turn.
-  const openExplorerFolder = async (asked: string) => {
-    const folder = [...core.explorerFolders(), ...recentFolders()].find(
-      (each) => sameFolder(each, asked),
-    );
-    if (!folder) {
-      return;
-    }
-    if (!windows.folderExists(folder)) {
-      notify(`${folderName(folder)} isn't there any more`);
-      return;
-    }
-    const opened = await inTurn(
-      `Opening ${folder}`,
-      () => windows.openInExplorer(folder),
-      false,
-    );
-    if (!opened) {
-      notify(`File Explorer couldn't open ${folderName(folder)}`);
-    }
-  };
-
-  // File Explorer's Play selected in VLC (the user's ask, 2026-12-04): the
-  // files selected there, read in their turn after any tap before, played
-  // in watch order, by name (the first now, the rest queued, as the video
-  // library's are).
-  const playExplorerSelection = async () => {
-    const selected = await inTurn(
-      "Reading File Explorer's selection",
-      () => windows.explorerSelection(),
-      undefined,
-    );
-    const files = selected && inWatchOrder(selected);
-    if (!files) {
-      notify('No File Explorer window is in focus');
-    } else if (files.length === 0) {
-      notify('Select some videos in File Explorer first');
-    } else if (!(await windows.playVideosInVlc(files))) {
-      notify("VLC couldn't be started");
-    } else {
-      const queued = files.length - 1;
-      notify(
-        queued === 0
-          ? 'Playing in VLC'
-          : `Playing in VLC, ${queued} more queued`,
-      );
-    }
-  };
-
-  // Discord's menu (discord.ts): Mute and Deafen answer the voice state,
-  // the rest a notice. Each waits its turn among the clicks and keys.
-  const sendDiscordVoice = (voice: DiscordVoice) =>
-    toViewer({ type: 'discordVoice', ...voice });
-  // Reconnect joins the voice channel Discord was last seen in; Disconnect
-  // first notes the one it's in, so Reconnect can come back to it.
-  // `last` is the channel Reconnect joins: the one last seen, or (the menu's
-  // "Join a server") one of the saved server channels.
-  const discord = async (
-    action: DiscordAction,
-    last = core.lastVoiceChannel(),
-  ) => {
-    if (action === 'reconnect' && !last) {
-      notify("Iris hasn't seen Discord in a voice channel yet");
-      return;
-    }
-    const { notice, voice } = await inTurn(
-      `Discord's ${action}`,
-      async () => {
-        if (action === 'disconnect') {
-          const now = (await windows.discordPanel())?.voice;
-          if (now?.link) {
-            core.rememberVoiceChannel({
-              channel: now.channel,
-              server: now.server,
-              link: now.link,
-            });
-          }
-        }
-        return windows.discord(action, last);
-      },
-      { notice: `Discord's ${action} went wrong` },
-    );
-    if (notice) {
-      notify(notice);
-    } else if (action === 'reconnect' && last) {
-      notify(
-        `Joining ${last.channel}${last.server ? ` (${last.server})` : ''}`,
-      );
-    }
-    if (voice) {
-      sendDiscordVoice(voice);
-    }
-  };
-
-  // The menu's "Join a server": the voice channels of the last servers
-  // joined, and joining one. The link is looked up in that saved list, never
-  // used as the phone sent it.
-  const sendDiscordServers = () =>
-    toViewer({ type: 'discordServers', servers: core.recentVoiceChannels() });
-  const joinDiscordServer = async (link: string) => {
-    const channel = core
-      .recentVoiceChannels()
-      .find((each) => each.link === link);
-    if (channel) {
-      await discord('reconnect', channel);
-    } else {
-      notify("Iris doesn't know that voice channel");
-    }
-    sendDiscordServers();
-  };
-
-  // The streams in Discord's call (discord-streams.ts), as they are now.
-  const sendDiscordStreams = async (show?: boolean) =>
-    toViewer({
-      type: 'discordStreams',
-      ...(await windows.discordStreams(show)),
-    });
-
-  // Chrome's graphics acceleration (chrome-gpu.ts): Chrome must be closed
-  // while it's changed, so a running Chrome quits as its Exit does (its
-  // windows and tabs kept), the setting changes once its processes have
-  // all gone, and it starts again with them. If it won't go (a background
-  // app keeping it running), nothing is changed.
-  const sendChromeGpu = () =>
-    toViewer({ type: 'chromeGpu', on: windows.chromeGpu() ?? null });
-  const chromeRunning = async (exe: string) =>
-    (await windows.listProcesses()).some(
-      ({ path: running }) => running?.toLowerCase() === exe.toLowerCase(),
-    );
-  const setChromeGpu = async (on: boolean) => {
-    const chrome = chromeExe();
-    const now = windows.chromeGpu();
-    if (!chrome || now === undefined) {
-      notify("Chrome's settings weren't found");
-      return;
-    }
-    if (now === on) {
-      sendChromeGpu();
-      return;
-    }
-    const wasRunning = await chromeRunning(chrome);
-    if (wasRunning) {
-      notify('Restarting Chrome…');
-      await inTurn('Quitting Chrome', () => windows.quitChrome(chrome), false);
-      for (let waited = 0; await chromeRunning(chrome); waited += lookMs) {
-        if (waited >= chromeQuitMs) {
-          notify(
-            "Chrome didn't quit (something may keep it running in the background), so nothing was changed",
-          );
-          return;
-        }
-        await sleep(lookMs);
-      }
-    }
-    const saved = windows.setChromeGpu(on);
-    if (
-      wasRunning &&
-      !(await windows.startProgram(chrome, ['--restore-last-session']))
-    ) {
-      notify("Chrome couldn't be started again");
-    } else if (!saved) {
-      notify("Chrome's setting couldn't be saved");
-    } else {
-      notify(`Chrome's graphics acceleration ${on ? 'on' : 'off'}`);
-    }
-    sendChromeGpu();
-  };
-
-  // Crunchyroll's dubs and subtitles (crunchyroll.ts), one picked first if
-  // given. Not a click, so it doesn't wait its turn among them.
-  const crunchyroll = async (pick?: {
-    kind: 'audio' | 'subtitles';
-    name: string;
-  }) => {
-    const tracks = await windows.crunchyroll(pick);
-    if (
-      tracks &&
-      pick &&
-      !tracks[pick.kind].some(
-        ({ name, playing }) => playing && name === pick.name,
-      )
-    ) {
-      notify(`Crunchyroll didn't change to ${pick.name}`);
-    }
-    toViewer({
-      type: 'crunchyroll',
-      state: tracks ? 'open' : 'noPlayer',
-      audio: tracks?.audio ?? [],
-      subtitles: tracks?.subtitles ?? [],
-    });
-  };
-
-  // qBittorrent's menu (qbittorrent-menu.ts).
-  const torrents = qbittorrentMenu(
-    {
-      windows,
-      core,
-      inTurn,
-      toViewer,
-      bringApp: async (app, quadrant) =>
-        noticeFor(await bringApp(app, quadrant, false)),
-      sendProtonVpn,
-    },
-    { quitMs: qbittorrentQuitMs, lookMs },
-  );
-
-  // Logged rather than lost: nothing waits on these.
-  const run = (what: string, action: () => Promise<void>) =>
-    void action().catch((error: unknown) =>
-      console.error(`${what} went wrong:`, error),
-    );
-
   return {
     take: (message) => {
       switch (message.type) {
@@ -795,167 +352,180 @@ export const appControls = (
           // The panel's contents; Proton VPN's once looked up (it runs two
           // commands).
           toViewer(choices());
-          sendWebAddresses();
-          sendWatchHistory();
-          return run("Looking up Proton VPN's state", sendProtonVpn);
-        case 'openWebAddress':
-          return run('Opening a web address', () =>
-            openWebAddress(message.address, message.save, message.name),
-          );
-        case 'removeWebAddress': {
-          const answer = core.removeWebAddress(message.id);
-          if (!answer.ok) {
-            toViewer(answer.error);
-          }
-          return sendWebAddresses();
-        }
-        case 'protonVpnDo':
-          return run(`Proton VPN's ${message.do}`, async () => {
-            if (message.do === 'start') {
-              await windows.startProtonVpn();
-            } else if (!(await windows.quitProtonVpn())) {
-              notify(
-                "Proton VPN wouldn't disconnect, so it's left running: disconnect it in its window, then quit",
-              );
-            }
-            await sendProtonVpn();
-          });
-        case 'playWatched':
-          return run('Playing a watched video', () =>
-            playWatched(message.file),
-          );
-        case 'askVlc':
-          // VLC's menu also lists the watch history.
-          sendWatchHistory();
-          return run('Asking VLC', async () =>
-            sendVlc(await windows.vlcState()),
-          );
-        case 'vlcButton':
-          return run(`VLC's ${message.button}`, () =>
-            vlcButton(message.button),
-          );
-        case 'vlcTrack':
-          return run("Picking VLC's track", async () =>
-            sendVlc(await windows.vlcTrack(message.kind, message.id)),
-          );
-        case 'askLibrary':
-          return run('Reading the video library', sendLibrary);
-        case 'askTitle':
-          return run("Reading a title's videos", async () => {
-            const videos = await library.titleVideos(
-              message.path,
-              core.watchHistory(),
-            );
-            if (videos) {
-              toViewer({ type: 'titleVideos', path: message.path, videos });
-            }
-          });
-        case 'playFromLibrary':
-          return run('Playing from the library', () =>
-            playFromLibrary(message.file),
-          );
+          panel.sendWebAddresses();
+          panel.sendWatchHistory();
+          return run("Looking up Proton VPN's state", panel.sendProtonVpn);
         case 'setQuadrantApp':
           return pick(message.quadrant, message.exe);
-        case 'askExplorerFolders':
-          return sendExplorerFolders();
-        case 'addExplorerFolder':
-          return run('Adding a folder shortcut', () =>
-            addExplorerFolder(message.folder),
-          );
-        case 'removeExplorerFolder':
-          return saveFolders(
-            core
-              .explorerFolders()
-              .filter((each) => !sameFolder(each, message.folder)),
-          );
-        case 'openExplorerFolder':
-          return run('Opening a folder shortcut', () =>
-            openExplorerFolder(message.folder),
-          );
-        case 'askDiscord':
-          return run("Reading Discord's state", async () =>
-            sendDiscordVoice(await windows.discordVoice()),
-          );
-        case 'discord':
-          return run(`Discord's ${message.do}`, () => discord(message.do));
-        case 'askDiscordServers':
-          return run("Reading Discord's servers", async () =>
-            sendDiscordServers(),
-          );
-        case 'discordJoin':
-          return run(`Joining a Discord server's voice channel`, () =>
-            joinDiscordServer(message.link),
-          );
-        // Discord's call, through its local API (discord-api.ts): not a
-        // click, so it doesn't wait its turn.
-        case 'askDiscordCall':
-          return run("Reading Discord's call", async () =>
-            toViewer({
-              type: 'discordCall',
-              ...(await windows.discordCall(message.approve === true)),
-            }),
-          );
-        case 'setDiscordPerson':
-          return run("Setting a volume in Discord's call", async () =>
-            toViewer({
-              type: 'discordCall',
-              ...(await windows.setDiscordPerson(message.id, {
-                volume: message.volume,
-                muted: message.muted,
-              })),
-            }),
-          );
-        case 'askDiscordStreams':
-          return run("Reading Discord's streams", () =>
-            sendDiscordStreams(message.show),
-          );
-        case 'discordStreamsDo':
-          return run(`Discord's streams' ${message.do}`, async () => {
-            const notice = await inTurn(
-              `Discord's streams' ${message.do}`,
-              () => windows.discordStreamsDo(message.do, message.streams),
-              "Discord's streams went wrong",
-            );
-            if (notice) {
-              notify(notice);
-            }
-            await sendDiscordStreams();
-          });
-        case 'setDiscordStream':
-          return run("Setting a Discord stream's volume", async () => {
-            await inTurn(
-              "Setting a Discord stream's volume",
-              () => windows.setDiscordStream(message.id, message.volume),
-              undefined,
-            );
-            await sendDiscordStreams();
-          });
-        case 'askChromeGpu':
-          return sendChromeGpu();
-        case 'setChromeGpu':
-          return run("Switching Chrome's graphics acceleration", () =>
-            setChromeGpu(message.on),
-          );
-        case 'askCrunchyroll':
-          return run("Reading Crunchyroll's languages", () => crunchyroll());
-        case 'crunchyrollTrack':
-          return run("Changing Crunchyroll's language", () =>
-            crunchyroll({ kind: message.kind, name: message.name }),
-          );
-        case 'playExplorerSelection':
-          return run(
-            "Playing File Explorer's selection",
-            playExplorerSelection,
-          );
-        case 'askQbittorrent':
-          return run("Reading qBittorrent's state", () =>
-            torrents.ask(message.torrentsOnly === true),
-          );
-        case 'qbittorrentDo':
-          return run(`qBittorrent's ${message.do}`, () =>
-            torrents.do(message.do),
-          );
       }
     },
+  };
+};
+
+export const appControls = (
+  {
+    windows,
+    inTurn,
+    core,
+    toViewer,
+    library,
+  }: {
+    library: VideoLibrary;
+    windows: WindowsPort;
+    inTurn: PictureInputs['inTurn'];
+    core: Pick<
+      IrisCore,
+      | 'quadrantApps'
+      | 'setQuadrantApp'
+      | 'webAddresses'
+      | 'addWebAddress'
+      | 'removeWebAddress'
+      | 'watchHistory'
+      | 'explorerFolders'
+      | 'setExplorerFolders'
+      | 'lastVoiceChannel'
+      | 'recentVoiceChannels'
+      | 'rememberVoiceChannel'
+      | 'qbittorrentPaused'
+      | 'setQbittorrentPaused'
+    >;
+    toViewer: (message: PictureFromPc) => void;
+  },
+  {
+    startMs = START_MS,
+    lookMs = LOOK_MS,
+    settleMs = SETTLE_MS,
+    fullScreenMs = FULL_SCREEN_MS,
+    chromeQuitMs,
+    qbittorrentQuitMs,
+  }: AppControlsOptions = {},
+): AppControls => {
+  const notify = (message: string) => toViewer({ type: 'notice', message });
+
+  // Logged rather than lost: nothing waits on these.
+  const run = (what: string, action: () => Promise<void>) =>
+    void action().catch((error: unknown) =>
+      console.error(`${what} went wrong:`, error),
+    );
+
+  // The programs being started now, so a second tap meanwhile doesn't
+  // start another copy.
+  const starting = new Set<string>();
+
+  // Starts an app and waits for its window (outside the queue); answers
+  // whether it opened one, or why not.
+  const startAndWait = async (exe: string) => {
+    const key = exe.toLowerCase();
+    starting.add(key);
+    try {
+      if (!(await windows.startProgram(exe))) {
+        return 'notStarted';
+      }
+      for (let waited = 0; !windows.hasWindow(exe); waited += lookMs) {
+        if (waited >= startMs) {
+          return 'didntOpen';
+        }
+        await sleep(lookMs);
+      }
+      await sleep(settleMs);
+      return windows.hasWindow(exe) ? 'opened' : 'didntOpen';
+    } finally {
+      starting.delete(key);
+    }
+  };
+
+  // Brings an app forward into a quadrant: started first if it has no
+  // window. `keepFullScreen`: one full screen on the LG stays so.
+  const bringApp = async (
+    { name, exe }: QuadrantApp,
+    quadrant: Quadrant,
+    keepFullScreen: boolean,
+  ): Promise<Brought> => {
+    if (starting.has(exe.toLowerCase())) {
+      return { outcome: 'alreadyStarting' };
+    }
+    if (!windows.hasWindow(exe)) {
+      notify(`Starting ${name}…`);
+      const started = await startAndWait(exe);
+      if (started !== 'opened') {
+        return { outcome: started, name };
+      }
+    }
+    // `<...>`: what it gives, either the move or the fallback.
+    const outcome = await inTurn<WindowMove | 'keptFullScreen' | 'failed'>(
+      `Bringing ${name} forward`,
+      () => windows.placeApp(exe, quadrant, keepFullScreen),
+      'failed',
+    );
+    return { outcome, name };
+  };
+
+  const context: AppMenuContext = {
+    windows,
+    inTurn,
+    toViewer,
+    notify,
+    run,
+    bringApp,
+  };
+
+  const chrome = chromeMenu(
+    context,
+    { core },
+    { quitMs: chromeQuitMs, lookMs },
+  );
+  const vlc = vlcMenu(context, { core, library });
+  const protonVpn = protonVpnMenu(context);
+
+  // Each app menu's messages by type, from the keys of its readers: a
+  // message goes to the menu whose reader reads it.
+  const menus = new Map<string, (message: PictureAppControl) => void>();
+  const add = <M extends PictureAppControl>(
+    readers: Readers<M>,
+    menu: AppMenu<M>,
+  ) => {
+    for (const type of Object.keys(readers)) {
+      // `as`: the type has a reader here, so the message is one of `M`.
+      menus.set(type, (message) => menu.take(message as M));
+    }
+  };
+  add(
+    quadrantReaders,
+    quadrantMenu(context, {
+      core,
+      panel: {
+        sendWebAddresses: chrome.sendWebAddresses,
+        sendWatchHistory: vlc.sendWatchHistory,
+        sendProtonVpn: protonVpn.sendProtonVpn,
+      },
+      lookMs,
+      fullScreenMs,
+    }),
+  );
+  add(chromeReaders, chrome);
+  add(
+    explorerReaders,
+    explorerMenu(context, { core, playQueued: vlc.playQueued }),
+  );
+  add(vlcReaders, vlc);
+  add(discordReaders, discordMenu(context, { core }));
+  add(
+    qbittorrentReaders,
+    qbittorrentMenu(
+      context,
+      {
+        core,
+        bringApp: async (app, quadrant) =>
+          noticeFor(await bringApp(app, quadrant, false)),
+        sendProtonVpn: protonVpn.sendProtonVpn,
+      },
+      { quitMs: qbittorrentQuitMs, lookMs },
+    ),
+  );
+  add(protonVpnReaders, protonVpn);
+  add(crunchyrollReaders, crunchyrollMenu(context));
+
+  return {
+    take: (message) => menus.get(message.type)?.(message),
   };
 };

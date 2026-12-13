@@ -12,18 +12,40 @@
 // 24 hours (the user's choice, 2026-12-05). Torrents stopped by Stop, or in
 // qBittorrent itself, are never resumed by it.
 import path from 'node:path';
-import { nameOf } from './app-windows';
+import { nameOf } from '../../app-windows';
 import {
+  QBITTORRENT_ACTIONS,
   QUADRANTS,
-  type PictureFromPc,
+  type PictureAppControl,
   type PictureQbittorrent,
   type QbittorrentAction,
   type Quadrant,
-} from './contract';
-import type { IrisCore } from './iris-core';
-import type { PictureInputs } from './picture-input';
-import type { PausedTorrent, QuadrantApp } from './settings';
-import type { Torrent, WindowsPort } from './windows-port';
+} from '../../contract';
+import type { IrisCore } from '../../iris-core';
+import type { PausedTorrent, QuadrantApp } from '../../settings';
+import type { Torrent } from '../../windows-port';
+import {
+  sleep,
+  type AppMenu,
+  type AppMenuContext,
+  type Readers,
+} from '../app-menu';
+
+export type QbittorrentMessage = Extract<
+  PictureAppControl,
+  { type: 'askQbittorrent' | 'qbittorrentDo' }
+>;
+
+export const qbittorrentReaders: Readers<QbittorrentMessage> = {
+  askQbittorrent: ({ torrentsOnly }) =>
+    torrentsOnly === true
+      ? { type: 'askQbittorrent', torrentsOnly: true }
+      : { type: 'askQbittorrent' },
+  qbittorrentDo: ({ do: does }) =>
+    QBITTORRENT_ACTIONS.includes(does as QbittorrentAction)
+      ? { type: 'qbittorrentDo', do: does as QbittorrentAction }
+      : undefined,
+};
 
 /** How long after Pause its Resume still starts a torrent again. */
 export const RESUME_WITHIN_MS = 24 * 60 * 60 * 1000;
@@ -31,8 +53,6 @@ export const RESUME_WITHIN_MS = 24 * 60 * 60 * 1000;
 // How long qBittorrent has to quit (it was gone within a second here).
 const QUIT_MS = 15_000;
 const LOOK_MS = 250;
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Whether a torrent is stopped (qBittorrent's `stoppedDL` and `stoppedUP`). */
 export const isStopped = (torrent: Torrent) =>
@@ -64,32 +84,26 @@ export interface QbittorrentMenuOptions {
 }
 
 export const qbittorrentMenu = (
+  { windows, inTurn, toViewer, notify, run }: AppMenuContext,
   {
-    windows,
     core,
-    inTurn,
-    toViewer,
     bringApp,
     sendProtonVpn,
   }: {
-    windows: WindowsPort;
     core: Pick<
       IrisCore,
       'quadrantApps' | 'qbittorrentPaused' | 'setQbittorrentPaused'
     >;
-    inTurn: PictureInputs['inTurn'];
-    toViewer: (message: PictureFromPc) => void;
     /** Brings an app forward into a quadrant (started if need be); what to tell the user, if anything. */
     bringApp: (
       app: QuadrantApp,
       quadrant: Quadrant,
     ) => Promise<string | undefined>;
+    /** Proton VPN's state, sent (its row is at the menu's top). */
     sendProtonVpn: () => Promise<void>;
   },
   { quitMs = QUIT_MS, lookMs = LOOK_MS }: QbittorrentMenuOptions = {},
-) => {
-  const notify = (message: string) => toViewer({ type: 'notice', message });
-
+): AppMenu<QbittorrentMessage> => {
   // qBittorrent's processes now (none if the list can't be read).
   const processes = async () =>
     (await windows.listProcesses().catch(() => [])).filter(
@@ -328,18 +342,26 @@ export const qbittorrentMenu = (
     quit,
   };
 
+  // The menu's state, and Proton VPN's (its row is at the menu's top),
+  // unless `torrentsOnly` (the menu's refresh every few seconds, for the
+  // downloads' progress: Proton VPN's check runs two commands).
+  const ask = async (torrentsOnly: boolean) => {
+    await sendState();
+    if (!torrentsOnly) {
+      await sendProtonVpn();
+    }
+  };
+
   return {
-    /**
-     * The menu's state, and Proton VPN's (its row is at the menu's top),
-     * unless `torrentsOnly` (the menu's refresh every few seconds, for the
-     * downloads' progress: Proton VPN's check runs two commands).
-     */
-    ask: async (torrentsOnly = false) => {
-      await sendState();
-      if (!torrentsOnly) {
-        await sendProtonVpn();
+    take: (message) => {
+      switch (message.type) {
+        case 'askQbittorrent':
+          return run("Reading qBittorrent's state", () =>
+            ask(message.torrentsOnly === true),
+          );
+        case 'qbittorrentDo':
+          return run(`qBittorrent's ${message.do}`, actions[message.do]);
       }
     },
-    do: (action: QbittorrentAction) => actions[action](),
   };
 };

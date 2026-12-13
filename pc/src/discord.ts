@@ -43,7 +43,7 @@
 // window out of that, leaving the stream filling it.
 
 import type { DiscordAction, DiscordInfo } from './contract';
-import { STREAMS_CLASS } from './discord-streams';
+import { STREAMS_CLASS } from './apps/discord/discord-streams';
 
 // The C# class. `State()` answers "state mute <on|off|unknown> deafen …";
 // `Toggle(name)` presses Mute or Deafen and answers the state; `Status`

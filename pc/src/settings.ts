@@ -27,7 +27,7 @@ import {
   type WebAddressInfo,
 } from './contract';
 import type { VoiceChannelSeen } from './discord';
-import { webAddress } from './web-address';
+import { webAddress } from './apps/chrome/web-address';
 
 /** One of the user's projects: a folder and the command that starts it. */
 export interface Project {

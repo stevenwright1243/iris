@@ -22,7 +22,7 @@ import {
   playbackIn,
   trackLists,
   volumeIn,
-} from './vlc-tracks';
+} from './apps/vlc/vlc-tracks';
 
 const PORT = 4212;
 /** Where VLC's installer puts it. */

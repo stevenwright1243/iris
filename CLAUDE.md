@@ -2,7 +2,7 @@
 
 The planning doc is [getting-started.md](getting-started.md). Read its Status section first.
 
-**Hermit Purple is built here**, as the phone app's page (`phone/.../ui/picture/`, the PC app's `pc/src/picture*.ts` and `quadrant-apps.ts`): the old app, `C:\AI\hermit-purple`, is retired ([ADR 0004](docs/adr/0004-hermit-purple-lives-inside-iris.md)).
+**Hermit Purple is built here**, as the phone app's page (`phone/.../ui/picture/`, the PC app's `pc/src/picture*.ts`, `quadrant-apps.ts` and each app menu's folder in `pc/src/apps/`): the old app, `C:\AI\hermit-purple`, is retired ([ADR 0004](docs/adr/0004-hermit-purple-lives-inside-iris.md)).
 
 ## The PC app: `pc/`
 

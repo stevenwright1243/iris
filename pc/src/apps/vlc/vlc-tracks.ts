@@ -11,7 +11,7 @@
 //
 // The header's words are in VLC's own language, so only the shapes are
 // relied on here.
-import type { VlcTrack } from './contract';
+import type { VlcTrack } from '../../contract';
 
 /**
  * VLC's volume in percent, from the last "audio volume" line of a reply

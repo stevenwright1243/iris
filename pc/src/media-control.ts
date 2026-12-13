@@ -5,7 +5,7 @@
 
 import type { SkipName } from './contract';
 import { browserOf, playPauseWay } from './media-session';
-import { isCrunchyroll } from './crunchyroll';
+import { isCrunchyroll } from './apps/crunchyroll/crunchyroll';
 
 /** What a button says when it couldn't be done; undefined once done. */
 type Notice = string | undefined;

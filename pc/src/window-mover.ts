@@ -28,7 +28,7 @@ import {
   ONETAB_TITLE,
   oneTabShortcutIn,
   pressesForChromeShortcut,
-} from './one-tab';
+} from './apps/chrome/one-tab';
 import {
   isFullScreen,
   middleOfMonitor,

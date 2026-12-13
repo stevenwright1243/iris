@@ -15,7 +15,7 @@
 // you sure" (it was gone within a second here).
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Torrent, WindowsPort } from './windows-port';
+import type { Torrent, WindowsPort } from '../../windows-port';
 
 const PROGRAM = 'C:\\Program Files\\qBittorrent\\qbittorrent.exe';
 const DEFAULT_PORT = 8080;

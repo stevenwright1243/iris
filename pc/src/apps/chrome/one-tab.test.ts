@@ -1,6 +1,6 @@
 // The OneTab shortcut, as read from Chrome's Preferences (one-tab.ts).
 import { expect, it } from 'vitest';
-import { pressesWith } from './keys';
+import { pressesWith } from '../../keys';
 import {
   ONETAB_ID,
   oneTabShortcutIn,

@@ -11,7 +11,7 @@
 // nothing open starts the count again. After a reopen it waits a minute
 // before it would act again, so a video that stalls at once isn't reopened
 // over and over.
-import type { WindowsPort } from './windows-port';
+import type { WindowsPort } from '../../windows-port';
 
 const SUFFIX = ' - VLC media player';
 const EVERY_MS = 5000;

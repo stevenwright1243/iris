@@ -13,7 +13,7 @@ import type {
   LibraryVideo,
   UpNext,
   WatchedVideo,
-} from './contract';
+} from '../../contract';
 import {
   compareNames,
   isSample,
