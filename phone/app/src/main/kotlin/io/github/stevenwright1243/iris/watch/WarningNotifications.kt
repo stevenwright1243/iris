@@ -8,18 +8,22 @@ import android.provider.Settings
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.net.toUri
 import io.github.stevenwright1243.iris.MainActivity
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.Shortcut
 import io.github.stevenwright1243.iris.data.ThreadNews
 import io.github.stevenwright1243.iris.data.ThreadNewsKind
+import io.github.stevenwright1243.iris.data.isWebAddress
 import io.github.stevenwright1243.iris.ui.projects.OpenThreads
 
 // The background watch's notifications: a quiet one that stays while it
-// watches (Android requires one for a foreground service); one per
-// shortcut that warns, which makes a sound and opens the app that goes with
-// it (AudioRelay for Voice) when tapped; and one per thread in the news,
-// which opens Iris with T3 Code's dropdown open when tapped.
+// watches (Android requires one for a foreground service), which opens Iris
+// with T3 Code's dropdown open when tapped while the thread watch is on;
+// one per shortcut that warns, which makes a sound and opens the app that
+// goes with it (AudioRelay for Voice) when tapped; and one per thread in
+// the news, which opens that thread in T3 Code's app when tapped (the
+// user's ask, 2026-12-12).
 
 private const val WATCHING_CHANNEL = "watching"
 private const val WARNINGS_CHANNEL = "warnings"
@@ -96,7 +100,8 @@ private fun openIris(context: Context): PendingIntent =
 /**
  * The quiet notification shown while the watch runs. [threads]: how T3
  * Code's threads stand, in a few words, while the thread watch is on; null
- * while it isn't.
+ * while it isn't. Tapped, it opens Iris, with T3 Code's dropdown open while
+ * the thread watch is on.
  */
 fun watchingNotification(
     context: Context,
@@ -110,7 +115,7 @@ fun watchingNotification(
             // `?.let`: the threads' line when there is one, otherwise the usual text.
             threads?.let { context.getString(R.string.watching_threads, it) }
                 ?: context.getString(R.string.watching_text),
-        ).setContentIntent(openIris(context))
+        ).setContentIntent(if (threads == null) openIris(context) else openThreads(context))
         .setOngoing(true)
         .setSilent(true)
         .build()
@@ -131,11 +136,11 @@ fun updateWatchingNotification(
 
 /**
  * Tells the user a piece of thread news: the thread's title, and what
- * happened, with its project. Tapping it opens Iris on the projects screen
- * with T3 Code's dropdown open (the user's ask, 2026-12-12; it used to open
- * the thread's own page), where each thread opens in T3 Code. [silent]: no
- * sound, vibration or pop-up. A thread's newer news takes the place of its
- * older.
+ * happened, with its project. Tapping it opens the thread's own page, which
+ * T3 Code's app answers (the browser, without it), as a tap on the thread in
+ * Iris does; or, when the PC app sent no page, Iris with T3 Code's dropdown
+ * open. [silent]: no sound, vibration or pop-up. A thread's newer news
+ * takes the place of its older.
  */
 fun postThreadNews(
     context: Context,
@@ -159,6 +164,23 @@ fun postThreadNews(
             if (news.project.isBlank()) what else "$what · ${news.project}",
             news.detail,
         ).joinToString("\n")
+    // Only a web page's address is ever opened, whatever the PC app sends.
+    // Each thread's tap its own (`threadId.hashCode()`), so one thread's
+    // notification never opens another's page.
+    val page = news.link?.takeIf { isWebAddress(it) }
+    val tap =
+        if (page == null) {
+            openThreads(context)
+        } else {
+            PendingIntent.getActivity(
+                context,
+                news.threadId.hashCode(),
+                Intent(Intent.ACTION_VIEW, page.toUri())
+                    .addCategory(Intent.CATEGORY_BROWSABLE)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        }
     val notification =
         NotificationCompat
             .Builder(context, if (silent) THREADS_SILENT_CHANNEL else THREADS_CHANNEL)
@@ -166,7 +188,7 @@ fun postThreadNews(
             .setContentTitle(news.title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setContentIntent(openThreads(context))
+            .setContentIntent(tap)
             .setAutoCancel(true)
             // For Android 7, which has no channels: the same choice, said
             // on the notification itself.
