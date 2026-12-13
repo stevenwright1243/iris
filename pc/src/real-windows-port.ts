@@ -1,20 +1,20 @@
-// The real Windows port (see windows-port.ts). The Tailscale parts run the
-// documented `tailscale` commands (about 30 ms each). The local API's named
-// pipe would be quicker, but it refuses Node's connections (ticket 03).
+// The real Windows port (see windows-port.ts). This is its core half and the
+// putting together of the parts; each app's part is in its own folder
+// (apps/<app>/<app>-port.ts, and media-port.ts), and the Tailscale, T3 Code
+// and Claude Code halves in tailscale.ts, t3-code.ts and claude-check.ts.
 // Iris only reads from Tailscale; it never changes a Tailscale setting.
 // The process list comes from Windows' `Win32_Process`, read by one hidden
-// PowerShell kept running (about 60 ms a look on this PC; a fresh
-// PowerShell each time would cost about 270 ms). The picture's clicks and
-// typing are Windows' own SendInput (win32.ts), as the real mouse and
-// keyboard.
-import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+// PowerShell kept running (powershell-session.ts; about 60 ms a look on this
+// PC; a fresh PowerShell each time would cost about 270 ms). The picture's
+// clicks and typing are Windows' own SendInput (win32.ts), as the real mouse
+// and keyboard.
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { DiscordAction } from './contract';
 import { claudeCheck } from './claude-check';
 import { t3Code } from './t3-code';
+import { tailscalePort } from './tailscale';
 import {
   closeWindow,
   foregroundRoot,
@@ -29,208 +29,37 @@ import {
   setDisplayMode,
   shownWindowsOf,
   terminateIfSame,
-  topLevelWindows,
   turnWheel,
   typeUnicode,
-  windowClassName,
   windowTitle,
 } from './win32';
-import { nameOf } from './app-windows';
+import { warnIfBlocked } from './blocked-input';
+import { isCrunchyroll } from './apps/crunchyroll/crunchyroll';
+import { realChromePort } from './apps/chrome/chrome-port';
+import { realCrunchyrollPort } from './apps/crunchyroll/crunchyroll-port';
 import {
-  explorerFolderCommand,
-  explorerSelectionCommand,
-  filesIn,
-  folderIn,
-  keyboardFocusCommand,
-  openInExplorerCommand,
-  showInExplorerCommand,
-  waitForTextBoxCommand,
-} from './apps/explorer/explorer-folder';
-import { pressesForSkip, pressesWith } from './keys';
-import { appVolumeCommand, volumeNotice } from './app-volume';
+  pressDiscordStreamFullScreen,
+  realDiscordPort,
+} from './apps/discord/discord-port';
 import {
-  localStateFile,
-  readGpuSetting,
-  writeGpuSetting,
-} from './apps/chrome/chrome-gpu';
-import {
-  crunchyrollCommand,
-  crunchyrollNextCommand,
-  crunchyrollSkipCommand,
-  crunchyrollTracksIn,
-  isCrunchyroll,
-} from './apps/crunchyroll/crunchyroll';
-import {
-  channelIdOf,
-  discordCallCommand,
-  discordCommand,
-  discordFullScreenCommand,
-  discordLiveCommand,
-  discordNotice,
-  discordPanelCommand,
-  discordStateCommand,
-  liveIn,
-  panelIn,
-  voiceIn,
-  type VoiceChannelSeen,
-} from './discord';
-import { discordApi, type DiscordApi } from './apps/discord/discord-api';
-import { discordStreams } from './apps/discord/discord-streams';
-import { mediaControl } from './media-control';
-import {
-  listSessionsCommand,
-  restartCommand,
-  sessionsIn,
-  skipNextCommand,
-  togglePlayPauseCommand,
-} from './media-session';
-import { protonVpnPort } from './apps/proton-vpn/proton-vpn';
-import { qbittorrentPort } from './apps/qbittorrent/qbittorrent';
-import {
-  playInVlc,
-  playVideosInVlc,
-  pressVlcButton,
-  reopenVlcAt,
-  setVlcTrack,
-  skipInVlc,
-  vlcOpenFile,
-  vlcPlayback,
-  vlcState,
-  startDetached,
-  withVlc,
-} from './vlc';
+  explorerInFocus,
+  realExplorerPort,
+} from './apps/explorer/explorer-port';
+import { realProtonVpnPort } from './apps/proton-vpn/proton-vpn-port';
+import { realQbittorrentPort } from './apps/qbittorrent/qbittorrent-port';
+import { realVlcPort } from './apps/vlc/vlc-port';
+import { realMediaPort } from './media-port';
+import { powerShellSession, quietAsk } from './powershell-session';
 import { windowMover } from './window-mover';
 import type {
   KeyName,
   ProcessInfo,
-  TailnetDevice,
-  TailnetPeer,
+  WindowsCorePort,
   WindowsPort,
 } from './windows-port';
 
 /** The real port, plus ending the PowerShell it keeps (when the app quits). */
 export type RealWindowsPort = WindowsPort & { close(): void };
-
-// Where Tailscale's installer puts its command, or else whatever `tailscale`
-// is on the PATH.
-const TAILSCALE = (() => {
-  const installed = path.join(
-    process.env.ProgramFiles ?? 'C:\\Program Files',
-    'Tailscale',
-    'tailscale.exe',
-  );
-  return fs.existsSync(installed) ? installed : 'tailscale';
-})();
-
-// Runs `tailscale <args>`; resolves with its output, or undefined if it
-// failed (Tailscale stopped, an address it doesn't know).
-const tailscale = (args: string[]) =>
-  new Promise<string | undefined>((resolve) => {
-    execFile(
-      TAILSCALE,
-      args,
-      { windowsHide: true, timeout: 5000 },
-      (error, stdout) => resolve(error ? undefined : stdout),
-    );
-  });
-
-// The Tailscale half of the real port.
-const tailscalePort: Pick<
-  WindowsPort,
-  'tailscaleAddress' | 'whoIs' | 'tailnetDevices'
-> = {
-  tailscaleAddress: async () => {
-    const output = await tailscale(['ip', '-4']);
-    const address = output?.trim().split(/\s+/)[0];
-    return address && /^\d+\.\d+\.\d+\.\d+$/.test(address)
-      ? address
-      : undefined;
-  },
-
-  whoIs: async (address): Promise<TailnetDevice | undefined> => {
-    const output = await tailscale(['whois', '--json', address]);
-    if (!output) {
-      return undefined;
-    }
-    try {
-      // Only the fields used; whois answers with much more.
-      const { Node } = JSON.parse(output) as {
-        Node?: { StableID?: string; ComputedName?: string; Name?: string };
-      };
-      if (!Node?.StableID) {
-        return undefined;
-      }
-      return {
-        id: Node.StableID,
-        // ComputedName is the short name (`stevens-s24`); Name the full one.
-        name: Node.ComputedName ?? Node.Name ?? '',
-      };
-    } catch {
-      return undefined;
-    }
-  },
-
-  tailnetDevices: async (): Promise<TailnetPeer[] | undefined> => {
-    const output = await tailscale(['status', '--json']);
-    if (!output) {
-      return undefined;
-    }
-    try {
-      // Only the fields used. `Peer` holds every device but this PC (which
-      // is `Self`), by its key; `ID` is the same stable id whois gives.
-      const { Peer } = JSON.parse(output) as {
-        Peer?: Record<
-          string,
-          {
-            ID?: string;
-            HostName?: string;
-            DNSName?: string;
-            OS?: string;
-            Online?: boolean;
-          }
-        >;
-      };
-      // `flatMap`: each device gives a list of none or one, joined into one
-      // list, so one without an id is simply left out.
-      return Object.values(Peer ?? {}).flatMap((peer) => {
-        if (!peer.ID) {
-          return [];
-        }
-        // The short name (`stevens-s24`), as whois gives it: the first part
-        // of the device's MagicDNS name.
-        const name = peer.DNSName?.split('.')[0] || peer.HostName || peer.ID;
-        return [
-          {
-            id: peer.ID,
-            name,
-            hostName: peer.HostName ?? name,
-            os: peer.OS ?? '',
-            online: peer.Online === true,
-          },
-        ];
-      });
-    } catch {
-      return undefined;
-    }
-  },
-};
-
-// Windows PowerShell 5.1, which every Windows 10 and 11 has.
-const POWERSHELL = path.join(
-  process.env.SystemRoot ?? 'C:\\Windows',
-  'System32',
-  'WindowsPowerShell',
-  'v1.0',
-  'powershell.exe',
-);
-
-// How long one answer may take before the PowerShell counts as stuck. A new
-// PowerShell's first answer gets longer: it loads its modules first, which
-// took over 10 s on GitHub's fresh Windows runner (and could at sign-in,
-// while Windows is busy). Killed at 10 s, it would start cold every time.
-const ANSWER_MS = 10_000;
-const FIRST_ANSWER_MS = 60_000;
-const STREAMS_ANSWER_MS = 60_000;
 
 // Every process, one line of JSON: an array of {i: id, p: parent id,
 // x: program path, c: command line, t: started, in ms since 1970, m: its
@@ -253,143 +82,6 @@ const GPU_BY_PROCESS =
   'ConvertTo-Json -Compress -InputObject @(' +
   'Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory -Property Name,DedicatedUsage | ' +
   'ForEach-Object { [pscustomobject]@{ n = $_.Name; d = [math]::Round($_.DedicatedUsage / 1MB) } })';
-
-// The PowerShell ended (died, was killed, or couldn't start).
-class EndedError extends Error {}
-
-/**
- * One hidden PowerShell, kept running and asked one command at a time on its
- * input; each answer ends with a marker line. If it dies or gets stuck, the
- * next command starts a new one. It also ends by itself when the PC app
- * does (its input closes).
- */
-const powerShellSession = () => {
-  let shell:
-    | {
-        child: ChildProcess;
-        // Everything read since the last answer.
-        output: string;
-        // Whether it has answered anything yet.
-        answered: boolean;
-        // The command waiting for its answer, if any.
-        waiting?: {
-          resolve: (answer: string) => void;
-          reject: (error: Error) => void;
-        };
-      }
-    | undefined;
-  // Ends every answer. Random, so no process's command line can fake it.
-  const marker = `<<iris-${randomUUID()}>>`;
-  // Commands go one after another: each waits for the one before.
-  let queue: Promise<unknown> = Promise.resolve();
-
-  const start = () => {
-    const child = spawn(
-      POWERSHELL,
-      ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', '-'],
-      { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] },
-    );
-    const started: NonNullable<typeof shell> = {
-      child,
-      output: '',
-      answered: false,
-    };
-    child.stdout?.setEncoding('utf8');
-    child.stdout?.on('data', (chunk: string) => {
-      started.output += chunk;
-      const end = started.output.indexOf(marker);
-      if (end >= 0) {
-        const answer = started.output.slice(0, end);
-        started.output = started.output.slice(end + marker.length);
-        started.answered = true;
-        const waiting = started.waiting;
-        started.waiting = undefined;
-        waiting?.resolve(answer);
-      }
-    });
-    // Read and dropped, so a full error pipe can't stall it.
-    child.stderr?.resume();
-    // Writing to a PowerShell that has just died: its exit says so.
-    child.stdin?.on('error', () => {});
-    const ended = (why: string) => {
-      if (shell === started) {
-        shell = undefined;
-      }
-      started.waiting?.reject(new EndedError(`PowerShell ${why}`));
-      started.waiting = undefined;
-    };
-    child.on('error', (error) => ended(`couldn't run: ${error.message}`));
-    child.on('exit', (code) => ended(`ended (exit code ${code})`));
-    // Answers in UTF-8, so command lines in any language come through, and
-    // no progress bars.
-    child.stdin?.write(
-      "[Console]::OutputEncoding = [Text.Encoding]::UTF8; $ProgressPreference = 'SilentlyContinue'\n",
-    );
-    return started;
-  };
-
-  // Set by `close`: no new PowerShell is started after it.
-  let closed = false;
-
-  const askNow = (command: string, answerMs: number) =>
-    new Promise<string>((resolve, reject) => {
-      if (closed) {
-        reject(new Error('The Windows port is closed'));
-        return;
-      }
-      // `??=`: start one only if there's none (`shell` is undefined).
-      shell ??= start();
-      const current = shell;
-      const limit = current.answered
-        ? answerMs
-        : Math.max(answerMs, FIRST_ANSWER_MS);
-      const timer = setTimeout(() => {
-        // Stuck: forgotten and ended, so the next command starts afresh.
-        if (shell === current) {
-          shell = undefined;
-        }
-        current.child.kill();
-        reject(new Error(`PowerShell didn't answer in ${limit} ms`));
-      }, limit);
-      current.waiting = {
-        resolve: (answer) => {
-          clearTimeout(timer);
-          resolve(answer);
-        },
-        reject: (error) => {
-          clearTimeout(timer);
-          reject(error);
-        },
-      };
-      current.child.stdin?.write(`${command}; '${marker}'\n`);
-    });
-
-  // A PowerShell that died while asked (perhaps already dying when asked,
-  // before Node heard of it) gets one more try, in a fresh one. Only for
-  // commands that change nothing, which every command here is.
-  const askOnceMore = (command: string, answerMs: number) =>
-    askNow(command, answerMs).catch((error: Error) => {
-      if (error instanceof EndedError) {
-        return askNow(command, answerMs);
-      }
-      throw error;
-    });
-
-  return {
-    /** Runs `command`; resolves with everything it printed. Counts as stuck after `answerMs`. */
-    ask: (command: string, answerMs = ANSWER_MS): Promise<string> => {
-      const answer = queue.then(() => askOnceMore(command, answerMs));
-      queue = answer.catch(() => {});
-      return answer;
-    },
-    close: () => {
-      closed = true;
-      shell?.child.stdin?.end();
-      shell?.child.kill();
-      shell = undefined;
-    },
-  };
-};
 
 // Windows' command interpreter, which runs a project's command as typed in
 // a terminal (`npm start` needs it: npm is a .cmd file).
@@ -624,20 +316,6 @@ const NOTCH = 120;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Warns when Windows took fewer presses than sent: it blocks input to a
-// program running as administrator in front. How many, never what: the log
-// may be read by others.
-const warnIfBlocked = (
-  what: string,
-  { taken, sent }: { taken: number; sent: number },
-) => {
-  if (taken < sent) {
-    console.warn(
-      `Windows took ${taken} of ${sent} presses for ${what} (a program running as administrator in front?)`,
-    );
-  }
-};
-
 // The LG: the monitor with the most pixels (as the picture sender picks
 // it), with its device name; undefined if Windows lists none.
 const lgMonitor = () =>
@@ -754,29 +432,6 @@ interface Listed {
   m?: number;
 }
 
-// File Explorer's windows' class (the taskbar's is Shell_TrayWnd, the
-// desktop's Progman or WorkerW, all explorer.exe's too).
-const EXPLORER_CLASS = 'CabinetWClass';
-
-// How long File Explorer's search box has to take focus after Ctrl+E.
-const SEARCH_FOCUS_MS = 600;
-
-// The File Explorer window in focus, or undefined.
-const explorerInFocus = () => {
-  const root = foregroundRoot();
-  return root !== 0 && windowClassName(root) === EXPLORER_CLASS
-    ? root
-    : undefined;
-};
-
-const isFolder = (folder: string) => {
-  try {
-    return fs.statSync(folder).isDirectory();
-  } catch {
-    return false;
-  }
-};
-
 /**
  * The real port; `discordApiFile` is where Discord's local API's app and
  * token are kept (`discord-api.json` in the data folder), without which
@@ -785,97 +440,24 @@ const isFolder = (folder: string) => {
 export const realWindowsPort = ({
   discordApiFile,
 }: { discordApiFile?: string } = {}): RealWindowsPort => {
-  const discordCalls =
-    discordApiFile === undefined
-      ? undefined
-      : discordApi({ file: discordApiFile });
   const powerShell = powerShellSession();
   // A second one for media sessions and File Explorer's windows, so a slow
   // one never holds up the process list (asked every 2 s).
   const mediaShell = powerShellSession();
-  const askMedia = (command: string, what: string) =>
-    mediaShell.ask(command).catch((error: unknown) => {
-      console.error(`${what} went wrong:`, error);
-      return '';
-    });
+  const askMedia = quietAsk(mediaShell);
   // A third for Discord's buttons, which can take a few seconds (UI
   // Automation over Discord's whole window), and Crunchyroll's menu.
   const uiShell = powerShellSession();
-  const askUi = (command: string, what: string, answerMs?: number) =>
-    uiShell.ask(command, answerMs).catch((error: unknown) => {
-      console.error(`${what} went wrong:`, error);
-      return '';
-    });
-  // What Discord's local API answers; undefined without it, or when it
-  // went wrong.
-  const fromDiscordApi = async <T>(
-    ask: (api: DiscordApi) => Promise<T | undefined>,
-  ) => {
-    try {
-      return discordCalls && (await ask(discordCalls));
-    } catch (error) {
-      console.error("Discord's API couldn't be read:", error);
-      return undefined;
-    }
-  };
-  // One of Discord's menu's actions through its local API; undefined for
-  // one that takes its buttons (Go Live, the status, or any without the
-  // API). Rejects when Discord says no.
-  const byDiscordApi = async (
-    action: DiscordAction,
-    channel?: VoiceChannelSeen,
-  ) => {
-    if (!discordCalls) {
-      return undefined;
-    }
-    if (action === 'mute' || action === 'deafen') {
-      const voice = await discordCalls.toggle(action);
-      return voice && { voice };
-    }
-    if (action === 'disconnect') {
-      const left = await discordCalls.join(null);
-      return (
-        left && {
-          notice:
-            left === 'done'
-              ? 'Left the voice channel'
-              : "Discord isn't in a voice channel",
-        }
-      );
-    }
-    const id = channel && channelIdOf(channel.link);
-    if (action === 'reconnect' && channel && id !== undefined) {
-      const joined = await discordCalls.join(id);
-      return (
-        joined && {
-          notice:
-            joined === 'already' ? `Already in ${channel.channel}` : undefined,
-        }
-      );
-    }
-    return undefined;
-  };
-  const mover = windowMover(lgMonitor, async (hwnd, on) => {
-    const answer = await askUi(
-      discordFullScreenCommand(hwnd, on),
-      `Discord's stream ${on ? 'into' : 'out of'} full screen`,
-    );
-    if (/missing/.test(answer)) {
-      console.error(`Discord's stream's full screen: ${answer.trim()}`);
-    }
-    if (/^stuck\s*$/m.test(answer)) {
-      return 'stuck';
-    }
-    return /^ok\s*$/m.test(answer) ? 'pressed' : 'none';
+  const askUi = quietAsk(uiShell);
+  const mover = windowMover(lgMonitor, pressDiscordStreamFullScreen(askUi));
+  // `close` ends what Discord's part keeps, so it's taken out of its part.
+  const { close: closeDiscord, ...discord } = realDiscordPort({
+    discordApiFile,
+    askUi,
+    bringDiscordForward: mover.bringDiscordForward,
   });
-  const streams = discordStreams({
-    // Watching several streams waits for each to start.
-    ask: (call, what) =>
-      askUi(discordCallCommand(call), what, STREAMS_ANSWER_MS),
-    callNames: () => fromDiscordApi((api) => api.callNames()),
-    bringForward: mover.bringDiscordForward,
-  });
-  return {
+  // The core half: Windows itself, as far as it isn't one app's.
+  const core: WindowsCorePort = {
     // explorer.exe is also the taskbar and the desktop, which aren't apps.
     focusedProgram: () => {
       const exe = programInFront();
@@ -891,244 +473,6 @@ export const realWindowsPort = ({
         ? { name, exe, site: 'crunchyroll' }
         : { name, exe };
     },
-    // In the front-most Chrome window showing Crunchyroll.
-    crunchyroll: async (pick) => {
-      const window = topLevelWindows().find(
-        ({ exe, title }) =>
-          exe !== null &&
-          nameOf(exe).toLowerCase() === 'chrome' &&
-          isCrunchyroll(title),
-      );
-      if (!window) {
-        return undefined;
-      }
-      const answer = await askUi(
-        crunchyrollCommand(window.hwnd, pick),
-        "Crunchyroll's dubs and subtitles",
-      );
-      const tracks = crunchyrollTracksIn(answer);
-      if (!tracks && !/noPlayer/.test(answer)) {
-        console.error(`Crunchyroll's dubs and subtitles: ${answer.trim()}`);
-      }
-      return tracks;
-    },
-    explorerFolder: async () => {
-      const hwnd = explorerInFocus();
-      if (hwnd === undefined) {
-        return undefined;
-      }
-      const answer = await askMedia(
-        explorerFolderCommand(hwnd),
-        "Reading File Explorer's folder",
-      );
-      const folder = folderIn(answer);
-      if (answer.includes('error ')) {
-        console.error(
-          `File Explorer's folder couldn't be read: ${answer.trim()}`,
-        );
-      }
-      return folder && isFolder(folder) ? folder : undefined;
-    },
-    openInExplorer: async (folder) => {
-      const hwnd = explorerInFocus();
-      if (hwnd !== undefined) {
-        const answer = await askMedia(
-          openInExplorerCommand(hwnd, folder),
-          'Opening a folder in File Explorer',
-        );
-        if (/^ok$/m.test(answer)) {
-          return true;
-        }
-        console.error(`File Explorer didn't open ${folder}: ${answer.trim()}`);
-      }
-      return startDetached(
-        path.join(process.env.SystemRoot ?? 'C:\\Windows', 'explorer.exe'),
-        [folder],
-      );
-    },
-    showInExplorer: async (file) => {
-      const hwnd = explorerInFocus();
-      if (hwnd !== undefined) {
-        const answer = await askMedia(
-          showInExplorerCommand(hwnd, file),
-          'Showing a file in File Explorer',
-        );
-        if (/^ok/m.test(answer)) {
-          return true;
-        }
-        console.error(`File Explorer didn't show ${file}: ${answer.trim()}`);
-      }
-      // `/select,` then the file: File Explorer's own way to show one.
-      return startDetached(
-        path.join(process.env.SystemRoot ?? 'C:\\Windows', 'explorer.exe'),
-        ['/select,', file],
-      );
-    },
-    folderExists: isFolder,
-    // Discord's local API's answers, or its buttons' without it.
-    discordVoice: async () =>
-      (await fromDiscordApi((api) => api.voice())) ??
-      voiceIn(await askUi(discordStateCommand(), "Reading Discord's state")),
-    hushDiscord: async () => (await discordCalls?.hush()) ?? false,
-    unhushDiscord: async () => discordCalls?.unhush(),
-    discordPanel: async () => {
-      const info = await fromDiscordApi((api) => api.panel());
-      if (!info) {
-        return panelIn(
-          await askUi(discordPanelCommand(), "Reading Discord's panel"),
-        );
-      }
-      if (!info.voice) {
-        return info;
-      }
-      const live = liveIn(
-        await askUi(discordLiveCommand(), 'Reading whether Discord is live'),
-      );
-      return { ...info, voice: { ...info.voice, live } };
-    },
-    mediaSessions: async () =>
-      sessionsIn(
-        await mediaShell.ask(listSessionsCommand()).catch((error: unknown) => {
-          console.error("Windows' media sessions couldn't be read:", error);
-          return '';
-        }),
-      ),
-    discord: async (action, channel) => {
-      try {
-        const done = await byDiscordApi(action, channel);
-        if (done) {
-          return done;
-        }
-      } catch (error) {
-        // Not tried again by its buttons: Discord may have done it, and
-        // then they'd undo it.
-        console.error(`Discord's ${action} went wrong:`, error);
-        const why = error instanceof Error ? `: ${error.message}` : '';
-        return { notice: `Discord's ${action} went wrong${why}` };
-      }
-      const command = discordCommand(action, channel);
-      if (command === undefined) {
-        return { notice: "Iris can't open that voice channel" };
-      }
-      const answer = await askUi(command, `Discord's ${action}`);
-      if (/error|missing/.test(answer)) {
-        console.error(`Discord's ${action}: ${answer.trim()}`);
-      }
-      return {
-        notice: discordNotice(action, answer),
-        voice: /^state /m.test(answer) ? voiceIn(answer) : undefined,
-      };
-    },
-    chromeGpu: () => readGpuSetting(localStateFile(process.env)),
-    setChromeGpu: (on) => writeGpuSetting(localStateFile(process.env), on),
-    explorerSelection: async () => {
-      const hwnd = explorerInFocus();
-      if (hwnd === undefined) {
-        return undefined;
-      }
-      const answer = await askMedia(
-        explorerSelectionCommand(hwnd),
-        "Reading File Explorer's selection",
-      );
-      if (answer.includes('error ')) {
-        console.error(
-          `File Explorer's selection couldn't be read: ${answer.trim()}`,
-        );
-      }
-      return filesIn(answer);
-    },
-    toExplorerSearch: async () => {
-      if (explorerInFocus() === undefined) {
-        return;
-      }
-      const where = await askMedia(
-        keyboardFocusCommand(),
-        "Reading File Explorer's keyboard focus",
-      );
-      // Already in a text box, or it couldn't be told: typed where it is.
-      if (!/^other$/m.test(where)) {
-        if (where.includes('error ')) {
-          console.error(
-            `File Explorer's keyboard focus couldn't be read: ${where.trim()}`,
-          );
-        }
-        return;
-      }
-      warnIfBlocked('Ctrl+E', sendKeyPresses(pressesWith(['ctrl'], 0x45)));
-      // The search box takes focus a moment later; text typed before then
-      // would pick files in the list instead.
-      await askMedia(
-        waitForTextBoxCommand(SEARCH_FOCUS_MS),
-        "Waiting for File Explorer's search box",
-      );
-    },
-    // The keys bar's media buttons: the rule is media-control.ts's, the
-    // Windows calls these.
-    ...mediaControl({
-      programInFront: () =>
-        programInFront()
-          ?.split('\\')
-          .pop()
-          ?.replace(/\.exe$/i, ''),
-      windowInFront: foregroundRoot,
-      titleOf: windowTitle,
-      // VLC's rc `pause`, which toggles (the VLC panel's play/pause).
-      vlcPause: async () =>
-        (await withVlc((ask) => ask(['pause']))) !== 'noVlc',
-      vlcSkip: skipInVlc,
-      sessionPlayPause: async (program) => {
-        const answer = await mediaShell
-          .ask(togglePlayPauseCommand(program))
-          .catch((error: unknown) => {
-            console.error("Windows' media sessions couldn't be asked:", error);
-            return '';
-          });
-        return /done|refused/.test(answer);
-      },
-      sessionRestart: async (program) =>
-        (
-          await askMedia(restartCommand(program), 'Going back to the start')
-        ).includes('done'),
-      sessionNext: async (program) =>
-        (
-          await askMedia(skipNextCommand(program), 'Skipping to what is next')
-        ).includes('done'),
-      crunchyrollSkipIntro: async (front) =>
-        /^ok\s*$/m.test(
-          await askUi(
-            crunchyrollSkipCommand(front),
-            "Crunchyroll's Skip Intro",
-          ),
-        ),
-      crunchyrollNext: async (front) =>
-        /^ok\s*$/m.test(
-          await askUi(
-            crunchyrollNextCommand(front),
-            "Crunchyroll's next episode",
-          ),
-        ),
-      pressPlayerKey: (what) => {
-        if (what === 'playPause') {
-          warnIfBlocked('K', pressVirtualKey(0x4b, 1));
-        } else {
-          warnIfBlocked(what, sendKeyPresses(pressesForSkip(what)));
-        }
-      },
-      appVolume: async (program, what) => {
-        const answer = await mediaShell
-          .ask(appVolumeCommand(program, what))
-          .catch((error: unknown) => {
-            console.error("An app's volume couldn't be changed:", error);
-            return '';
-          });
-        if (answer.includes('error ')) {
-          console.error(
-            `An app's volume couldn't be changed: ${answer.trim()}`,
-          );
-        }
-        return volumeNotice(program, answer);
-      },
-    }),
     listProcesses: async (): Promise<ProcessInfo[]> => {
       const listed = JSON.parse(
         await powerShell.ask(LIST_PROCESSES),
@@ -1183,39 +527,36 @@ export const realWindowsPort = ({
         terminateIfSame(id, created);
       }
     },
-    close: () => {
-      powerShell.close();
-      mediaShell.close();
-      uiShell.close();
-      discordCalls?.close();
-    },
-    discordCall: async (approve) =>
-      discordCalls
-        ? discordCalls.call(approve)
-        : { state: 'notSetUp', channel: null, people: [] },
-    setDiscordPerson: async (id, change) =>
-      discordCalls
-        ? discordCalls.setPerson(id, change)
-        : { state: 'notSetUp', channel: null, people: [] },
-    discordStreams: streams.list,
-    discordStreamsDo: streams.act,
-    setDiscordStream: streams.setVolume,
-    // `...`: the Tailscale half's two functions, copied in; T3 Code's; and
-    // the picture's mouse and keyboard.
+    // `...`: the Tailscale half's three functions, copied in; T3 Code's and
+    // Claude Code's; the picture's mouse and keyboard; and the LG's window
+    // mover.
     ...tailscalePort,
     ...t3Code(),
     ...claudeCheck(),
     ...inputPort,
     ...mover,
-    ...protonVpnPort,
-    ...qbittorrentPort,
-    vlcOpenFile,
-    vlcPlayback,
-    reopenVlcAt,
-    playInVlc,
-    vlcState,
-    vlcTrack: setVlcTrack,
-    vlcButton: pressVlcButton,
-    playVideosInVlc,
+  };
+  return {
+    ...core,
+    // The apps' parts, each in its own folder.
+    ...realChromePort(),
+    ...realCrunchyrollPort({ askUi }),
+    ...discord,
+    ...realExplorerPort({ askMedia }),
+    ...realMediaPort({
+      mediaShell,
+      askMedia,
+      askUi,
+      programInFront: inputPort.programInFront,
+    }),
+    ...realProtonVpnPort(),
+    ...realQbittorrentPort(),
+    ...realVlcPort(),
+    close: () => {
+      powerShell.close();
+      mediaShell.close();
+      uiShell.close();
+      closeDiscord();
+    },
   };
 };

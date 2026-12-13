@@ -10,10 +10,8 @@
 // rules"). If `SetForegroundWindow` is refused, AutoHotkey's way: two taps
 // of Alt (as input from this app), then ask again.
 import fs from 'node:fs';
-import path from 'node:path';
 import {
   appWindow,
-  chromeBrowserWindow,
   currentCopy,
   frontOnLg,
   nameOf,
@@ -23,12 +21,7 @@ import {
   windowsToMinimize,
 } from './app-windows';
 import type { Quadrant } from './contract';
-import { fullScreenKeyOf, pressesOfCode, pressesWith } from './keys';
-import {
-  ONETAB_TITLE,
-  oneTabShortcutIn,
-  pressesForChromeShortcut,
-} from './apps/chrome/one-tab';
+import { fullScreenKeyOf } from './keys';
 import {
   isFullScreen,
   middleOfMonitor,
@@ -37,13 +30,12 @@ import {
   sameRect,
   whollyIn,
 } from './placement';
-import { startDetached, VLC } from './vlc';
+import { startDetached } from './vlc';
 import {
   monitorScaleAt,
   moveCursorTo,
   windowScale,
   bringToFront,
-  closeWindow,
   foregroundRoot,
   minimizeWindow,
   windowClassName,
@@ -57,7 +49,6 @@ import {
   pressVirtualKey,
   processIdOfWindow,
   restoreWindow,
-  sendKeyPresses,
   topLevelWindows,
   visibleBounds,
   windowExists,
@@ -79,8 +70,12 @@ type FullScreenDiscordStream = (
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Waits up to `ms` for `done` to be true, looking every `everyMs`; answers
-// whether it was.
-const waitFor = async (done: () => boolean, ms: number, everyMs = 20) => {
+// whether it was. (Also used by the Chrome and VLC parts of the port.)
+export const waitFor = async (
+  done: () => boolean,
+  ms: number,
+  everyMs = 20,
+) => {
   for (let waited = 0; waited < ms; waited += everyMs) {
     if (done()) {
       return true;
@@ -136,8 +131,9 @@ const isDiscord = (hwnd: number) => {
 };
 
 // Brings the window to the front with focus; answers whether it got there
-// (it, or a dialog of its own, in front).
-const focusWindow = async (hwnd: number) => {
+// (it, or a dialog of its own, in front). (Also used by the Chrome and VLC
+// parts of the port.)
+export const focusWindow = async (hwnd: number) => {
   const inFront = () => foregroundRoot() === hwnd;
   bringToFront(hwnd);
   if (await waitFor(inFront, 200)) {
@@ -429,37 +425,6 @@ export const moveToOtherMonitor = async (hwnd: number) => {
   );
 };
 
-// Where Chrome's installer puts it: for every user, or for one.
-const installedChrome = () =>
-  [
-    process.env.ProgramFiles,
-    process.env['ProgramFiles(x86)'],
-    process.env.LOCALAPPDATA,
-  ]
-    .filter((folder): folder is string => Boolean(folder))
-    .map((folder) =>
-      path.join(folder, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-    )
-    .find((exe) => fs.existsSync(exe));
-
-// Chrome's settings for the user's profile (its only one, Default), parsed;
-// undefined if they can't be read.
-const chromePreferences = (): unknown => {
-  const file = path.join(
-    process.env.LOCALAPPDATA ?? '',
-    'Google',
-    'Chrome',
-    'User Data',
-    'Default',
-    'Preferences',
-  );
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch {
-    return undefined;
-  }
-};
-
 // The windows the LG's Show desktop last minimized, front first.
 let minimizedForDesktop: number[] = [];
 
@@ -479,17 +444,11 @@ export const windowMover = (
   | 'placeApp'
   | 'fillFocused'
   | 'showLgDesktop'
-  | 'closeExplorerWindows'
-  | 'installedChrome'
   | 'parkCursor'
   | 'focusedWindowMiddle'
   | 'focusLgFront'
   | 'lgFrontIsFullScreen'
-  | 'vlcTitle'
-  | 'bringVlcForward'
   | 'fileExists'
-  | 'quitChrome'
-  | 'sendTabsToOneTab'
 > & {
   /** Brings Discord's window to the front on the LG, with focus: maximized there if it's elsewhere. */
   bringDiscordForward(): Promise<void>;
@@ -510,7 +469,6 @@ export const windowMover = (
       await focusWindow(hwnd);
     }
   },
-  installedChrome,
   focusedWindowMiddle: () => {
     const front = foregroundRoot();
     return front === 0 ? undefined : middleOf(visibleBounds(front));
@@ -538,65 +496,7 @@ export const windowMover = (
     const hwnd = monitor && frontOnLg(topLevelWindows(), monitor);
     return hwnd !== undefined && fullScreenOn(hwnd, monitor!);
   },
-  vlcTitle: () => windowOfProgramNamed(topLevelWindows(), 'vlc.exe')?.title,
-  bringVlcForward: async () => {
-    const vlcWindow = () =>
-      windowOfProgramNamed(topLevelWindows(), 'vlc.exe')?.hwnd;
-    let hwnd = vlcWindow();
-    if (hwnd === undefined) {
-      if (!(await startDetached(VLC))) {
-        return false;
-      }
-      await waitFor(() => vlcWindow() !== undefined, 10_000, 250);
-      hwnd = vlcWindow();
-      if (hwnd === undefined) {
-        return false;
-      }
-    }
-    return foregroundRoot() === hwnd || focusWindow(hwnd);
-  },
   fileExists: (file) => fs.existsSync(file),
-  // Alt+F opens Chrome's menu, and X is its Exit's key (E&xit); a moment
-  // between, for the menu to open.
-  quitChrome: async (exe) => {
-    const hwnd = appWindow(topLevelWindows(), exe);
-    if (hwnd === undefined) {
-      return false;
-    }
-    if (!(foregroundRoot() === hwnd || (await focusWindow(hwnd)))) {
-      return false;
-    }
-    sendKeyPresses(pressesWith(['alt'], 0x46));
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    sendKeyPresses(pressesOfCode(0x58));
-    return true;
-  },
-  sendTabsToOneTab: async () => {
-    const shortcut = oneTabShortcutIn(chromePreferences());
-    if (shortcut === undefined) {
-      return 'noShortcut';
-    }
-    const presses = pressesForChromeShortcut(shortcut);
-    if (!presses) {
-      return 'unpressable';
-    }
-    const hwnd = chromeBrowserWindow(topLevelWindows())?.hwnd;
-    if (hwnd === undefined) {
-      return 'noChrome';
-    }
-    if (isMinimized(hwnd)) {
-      restoreWindow(hwnd);
-      await waitFor(() => !isMinimized(hwnd), 1000);
-    }
-    if (!(foregroundRoot() === hwnd || (await focusWindow(hwnd)))) {
-      return 'noFocus';
-    }
-    sendKeyPresses(presses);
-    // OneTab closes the tabs and shows its page, in front.
-    const showsOneTab = () =>
-      chromeBrowserWindow(topLevelWindows())?.title === ONETAB_TITLE;
-    return (await waitFor(showsOneTab, 5000, 100)) ? 'sent' : 'noAnswer';
-  },
   // Those it minimized come back if they're still minimized, the back one
   // first so the front one ends up in front again.
   showLgDesktop: () => {
@@ -617,22 +517,6 @@ export const windowMover = (
         minimizeWindow(hwnd);
       }
     }
-  },
-  // Each is asked to close, as its ✕ does, never ended: explorer.exe is also
-  // the taskbar and the desktop. File Explorer's windows are told apart by
-  // their class, CabinetWClass (the taskbar's is Shell_TrayWnd); only shown
-  // ones, since Windows keeps a hidden one about.
-  closeExplorerWindows: () => {
-    const explorers = topLevelWindows().filter(
-      (window) =>
-        window.visible &&
-        window.exe?.toLowerCase().endsWith('\\explorer.exe') &&
-        windowClassName(window.hwnd) === 'CabinetWClass',
-    );
-    for (const { hwnd } of explorers) {
-      closeWindow(hwnd);
-    }
-    return explorers.length;
   },
   openPrograms: () => openPrograms(topLevelWindows()),
   hasWindow: (exe) => appWindow(topLevelWindows(), exe) !== undefined,

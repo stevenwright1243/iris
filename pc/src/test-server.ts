@@ -19,24 +19,12 @@ import { WebSocket } from 'ws';
 import { dataFolder, prepareFolder } from './app-data';
 import { nameOf, sameProgram } from './app-windows';
 import type {
-  DiscordAction,
-  DiscordCall,
-  DiscordStreams,
-  DiscordStreamsAction,
-  DiscordInfo,
   OpenProgramInfo,
   PictureFromPc,
   PictureFromPhone,
-  Quadrant,
-  SkipName,
-  VlcButtonName,
 } from './contract';
-import type { CrunchyrollTracks } from './apps/crunchyroll/crunchyroll';
-import type { DiscordVoice } from './discord';
 import { createDiscordHush } from './discord-hush';
-import type { VlcState } from './vlc';
 import { createIrisCore, type IrisCore } from './iris-core';
-import type { KeyPress } from './keys';
 import type { PictureSender } from './picture';
 import { startServer, type RunningServer } from './server';
 import {
@@ -50,15 +38,57 @@ import type {
   Fill,
   TailnetDevice,
   TailnetPeer,
-  MediaSession,
-  OneTabOutcome,
   ThreadMessage,
   ThreadSettled,
   ThreadsRead,
-  Torrent,
   WindowMove,
   WindowsPort,
 } from './windows-port';
+import {
+  CHROME_EXE,
+  fakeChromePort,
+  freshChromeFake,
+  type ChromeFakeState,
+} from './apps/chrome/chrome-fake';
+import {
+  fakeCrunchyrollPort,
+  freshCrunchyrollFake,
+  type CrunchyrollFakeState,
+} from './apps/crunchyroll/crunchyroll-fake';
+import {
+  fakeDiscordPort,
+  freshDiscordFake,
+  type DiscordFakeState,
+} from './apps/discord/discord-fake';
+import {
+  fakeExplorerPort,
+  freshExplorerFake,
+  type ExplorerFakeState,
+} from './apps/explorer/explorer-fake';
+import {
+  fakeProtonVpnPort,
+  freshProtonVpnFake,
+  type ProtonVpnFakeState,
+} from './apps/proton-vpn/proton-vpn-fake';
+import {
+  fakeQbittorrentPort,
+  freshQbittorrentFake,
+  QBITTORRENT_EXE,
+  type QbittorrentFakeState,
+} from './apps/qbittorrent/qbittorrent-fake';
+import {
+  fakeVlcPort,
+  freshVlcFake,
+  type VlcFakeState,
+} from './apps/vlc/vlc-fake';
+import type { FakeInput, SharedFakeState } from './fake-shared';
+import {
+  fakeMediaPort,
+  freshMediaFake,
+  type MediaFakeState,
+} from './media-fake';
+
+export type { FakeInput };
 
 const CONTRACT = path.join(import.meta.dirname, '..', '..', 'contract');
 export const example = (name: string): unknown =>
@@ -127,9 +157,9 @@ export const aProcess = (fields: Partial<ProcessInfo>): ProcessInfo => ({
   ...fields,
 });
 
-/** qBittorrent, where it installs; a test adds its process to say it runs. */
-export const QBITTORRENT_EXE =
-  'C:\\Program Files\\qBittorrent\\qbittorrent.exe';
+// qBittorrent, where it installs, is the qBittorrent fake's; a test adds its
+// process to say it runs.
+export { QBITTORRENT_EXE };
 export const qbittorrentProcess = () => aProcess({ path: QBITTORRENT_EXE });
 
 // What runs on the PC unless a test says otherwise: mobile novels' dev
@@ -156,8 +186,10 @@ export interface Start {
 }
 
 // Everything a test may change about the fake PC, and what the fake port
-// records for it to check.
-interface Fake {
+// records for it to check: the core part's fields here (with those the parts
+// share, in fake-shared.ts), and each app's in its own `*-fake.ts`. The tests
+// see them all as fields of the one `fake`.
+interface CoreFakeState extends SharedFakeState {
   // The temporary data folder of this test's PC app.
   folder: string;
   // Who Tailscale says is calling.
@@ -166,8 +198,6 @@ interface Fake {
   address: string | undefined;
   // The tailnet's devices as Tailscale lists them.
   devices: TailnetPeer[];
-  // What runs on the PC.
-  processes: ProcessInfo[];
   // Whether the process list can't be read just now.
   unreadable: boolean;
   starts: Start[];
@@ -224,8 +254,6 @@ interface Fake {
   settles: { t3Folder: string; threadId: string }[];
   // The LG's place on the desktop in real pixels; undefined: no monitor.
   lg: PixelRect | undefined;
-  // What the fake port was asked to do with the mouse and keyboard, in order.
-  input: FakeInput[];
   // How long each fake click takes (to show the next waits for it).
   clickMs: number;
   // The program with keyboard focus, as Windows names its file.
@@ -257,21 +285,6 @@ interface Fake {
   moveOutcome: WindowMove | 'keptFullScreen';
   // What the Fill button does.
   fillOutcome: Fill;
-  // How many File Explorer windows are open.
-  explorerWindows: number;
-  // The Chrome installed, if any.
-  installedChrome: string | undefined;
-  // Whether Proton VPN is running, and whether it won't disconnect (so isn't quit).
-  protonRunning: boolean;
-  protonStuck: boolean;
-  // Files that aren't there (any other is).
-  missingFiles: string[];
-  // What VLC says of itself.
-  vlc: VlcState;
-  // What play/pause says when the app in focus has nothing to play.
-  playPauseNotice: string | undefined;
-  // What a skip button says (VLC not answering).
-  skipNotice: string | undefined;
   // The middle of the window in focus, in real pixels.
   focusedMiddle: { x: number; y: number } | undefined;
   // Whether the front app on the LG is full screen.
@@ -280,47 +293,6 @@ interface Fake {
   focusedProgram:
     | { name: string; exe: string; site?: 'crunchyroll' }
     | undefined;
-  // Crunchyroll's dubs and subtitles (undefined: no player), and whether a
-  // pick there works.
-  crunchyroll: CrunchyrollTracks | undefined;
-  crunchyrollPicks: boolean;
-  // The folder the File Explorer window in focus shows, if one has focus.
-  explorerFolder: string | undefined;
-  // The files selected in the File Explorer window in focus; undefined
-  // with none in focus.
-  explorerSelection: string[] | undefined;
-  // Whether a File Explorer window has focus outside a text box, so typing
-  // goes to its search box first.
-  explorerSearch: boolean;
-  // Discord's voice state, and what its other actions say (a notice).
-  discord: DiscordVoice;
-  discordNotice: string | undefined;
-  // Discord's call, as its local API gives it.
-  discordCall: DiscordCall;
-  // The streams in it, as Discord's window shows them, and what watching or
-  // closing them says (a notice).
-  discordStreams: DiscordStreams;
-  discordStreamsNotice: string | undefined;
-  // Chrome's graphics acceleration (undefined: no settings file), and
-  // whether Chrome quits when asked (its processes then end).
-  chromeGpu: boolean | undefined;
-  chromeQuits: boolean;
-  // How OneTab's button goes.
-  oneTab: OneTabOutcome;
-  // qBittorrent's torrents through its Web UI (undefined: it isn't
-  // answering), whether it's installed, and whether it quits when asked
-  // when asked through it (its processes then end).
-  torrents: Torrent[] | undefined;
-  qbittorrentInstalled: boolean;
-  qbittorrentQuits: boolean;
-  // Windows' media sessions; VLC's window title and what it says of its
-  // file; Discord's voice panel (undefined: Discord isn't open).
-  mediaSessions: MediaSession[];
-  vlcTitle: string | undefined;
-  vlcFile: string | 'paused' | undefined;
-  discordPanel: DiscordInfo | undefined;
-  // How many times the PC's status has been read.
-  pcLooks: number;
   // The RAM and graphics card memory in use, as `memoryUse` gives it.
   memory: MemoryUse;
   // Whether reading the memory fails (as a broken nvidia-smi might make it).
@@ -331,49 +303,29 @@ interface Fake {
   cpuPercent: number | undefined;
 }
 
-/** One thing the fake Windows port was asked to do with the mouse or keys. */
-export type FakeInput =
-  | { click: 'left' | 'right'; x: number; y: number }
-  | { text: string }
-  | { explorerSearch: true }
-  | { key: string; times: number }
-  | { scroll: number; x: number; y: number }
-  | { press: 'left'; x: number; y: number }
-  | { move: true; x: number; y: number }
-  | { release: 'left'; x: number; y: number }
-  | { resolution: [number, number, number] }
-  | { keys: KeyPress[] }
-  | { playPause: true }
-  | { skip: SkipName }
-  | { park: true }
-  | { appVolume: 'up' | 'down' | 'mute' }
-  | { focusLgFront: true }
-  | { desktop: true }
-  | { closeExplorer: true }
-  | { start: string; args?: string[] }
-  | { proton: 'start' | 'quit' }
-  | { play: string }
-  | { playAll: string[] }
-  | { vlcTrack: 'audio' | 'subtitles'; id: number }
-  | { vlcButton: VlcButtonName }
-  | { vlcForward: true }
-  | { place: Quadrant; exe: string }
-  | { explorer: string }
-  | { explorerShow: string }
-  | { discord: DiscordAction; channel?: string }
-  | { discordApprove: true }
-  | { showDiscordCall: true }
-  | { discordStreams: DiscordStreamsAction; ids: string[] }
-  | { quitChrome: string }
-  | { oneTab: true }
-  | { chromeGpu: boolean }
-  | { torrents: 'stop' | 'start'; hashes: string[] }
-  | { quitQbittorrent: true }
-  | { fill: true };
+/** Every field of the fake PC: the core part's and each app's. */
+type Fake = CoreFakeState &
+  ChromeFakeState &
+  CrunchyrollFakeState &
+  DiscordFakeState &
+  ExplorerFakeState &
+  MediaFakeState &
+  ProtonVpnFakeState &
+  QbittorrentFakeState &
+  VlcFakeState;
 
 // The fake PC as every test finds it. `Object.assign` below copies these
-// fields onto `fake` before each test.
+// fields onto `fake` before each test. (`...`: each app's fields, as its
+// own `fresh...Fake` makes them.)
 const freshFake = (): Fake => ({
+  ...freshChromeFake(),
+  ...freshCrunchyrollFake(),
+  ...freshDiscordFake(),
+  ...freshExplorerFake(),
+  ...freshMediaFake(),
+  ...freshProtonVpnFake(),
+  ...freshQbittorrentFake(),
+  ...freshVlcFake(),
   folder: '',
   caller: PHONE,
   address: '127.0.0.1',
@@ -424,38 +376,10 @@ const freshFake = (): Fake => ({
   startOpens: 'window',
   moveOutcome: 'moved',
   fillOutcome: 'maximized',
-  explorerWindows: 2,
-  installedChrome: CHROME.exe,
-  protonRunning: false,
-  protonStuck: false,
   missingFiles: [],
-  vlc: { state: 'noVlc' },
-  playPauseNotice: undefined,
-  skipNotice: undefined,
   focusedMiddle: undefined,
   lgFrontFullScreen: false,
   focusedProgram: { name: DISCORD.name, exe: DISCORD.exe },
-  crunchyroll: undefined,
-  crunchyrollPicks: true,
-  explorerFolder: undefined,
-  explorerSelection: undefined,
-  explorerSearch: false,
-  discord: { found: true, muted: false, deafened: false },
-  discordNotice: undefined,
-  discordCall: { state: 'notInVoice', channel: null, people: [] },
-  discordStreams: { state: 'notInVoice', streams: [] },
-  discordStreamsNotice: undefined,
-  chromeGpu: true,
-  chromeQuits: true,
-  oneTab: 'sent',
-  torrents: undefined,
-  qbittorrentInstalled: true,
-  qbittorrentQuits: true,
-  mediaSessions: [],
-  vlcTitle: undefined,
-  vlcFile: undefined,
-  discordPanel: undefined,
-  pcLooks: 0,
   memory: {
     ramUsedMiB: 20_000,
     ramTotalMiB: 96_000,
@@ -469,7 +393,7 @@ const freshFake = (): Fake => ({
 
 /** Chrome and Discord, open in the fake PC unless a test says otherwise. */
 export const CHROME: OpenProgramInfo = {
-  exe: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  exe: CHROME_EXE,
   name: 'chrome',
   title: 'New Tab - Google Chrome',
 };
@@ -508,8 +432,23 @@ const killTrees = (ids: readonly number[]) => {
 
 // The fake Windows port: whoever the test says is calling, whatever
 // processes the test says are running, and starts, closes and kills it only
-// records (closing and killing take the processes out of the list).
+// records (closing and killing take the processes out of the list). These
+// are the core part's; each app's fake port is spread in below.
 const windows: WindowsPort = {
+  // `...`: each app's part, copied in; they read and record in `fake`.
+  ...fakeChromePort(fake),
+  ...fakeCrunchyrollPort(fake),
+  ...fakeDiscordPort(fake, () => {
+    const waiters = pcWaiters;
+    pcWaiters = [];
+    // Once the look's result is in the full state.
+    setTimeout(() => waiters.forEach((waiter) => waiter()), 0);
+  }),
+  ...fakeExplorerPort(fake),
+  ...fakeMediaPort(fake),
+  ...fakeProtonVpnPort(fake),
+  ...fakeQbittorrentPort(fake),
+  ...fakeVlcPort(fake),
   closeWindowsOf: async (ids) => {
     fake.closeRequests.push([...ids]);
     const asked = ids.filter((id) => fake.windowed.has(id));
@@ -596,28 +535,12 @@ const windows: WindowsPort = {
   pressKey: (key, times) => void fake.input.push({ key, times }),
   sendKeys: (presses) => void fake.input.push({ keys: presses }),
   isKeyDown: () => false,
-  appVolume: async (what) => {
-    fake.input.push({ appVolume: what });
-    return `chrome ${what}`;
-  },
-  playPause: async () => {
-    fake.input.push({ playPause: true });
-    return fake.playPauseNotice;
-  },
-  skip: async (skip) => {
-    fake.input.push({ skip });
-    return fake.skipNotice;
-  },
   focusLgFront: async () => {
     fake.input.push({ focusLgFront: true });
     return true;
   },
   lgFrontIsFullScreen: () => fake.lgFrontFullScreen,
   showLgDesktop: () => void fake.input.push({ desktop: true }),
-  closeExplorerWindows: () => {
-    fake.input.push({ closeExplorer: true });
-    return fake.explorerWindows;
-  },
   scroll: (x, y, notches) => void fake.input.push({ scroll: notches, x, y }),
   pressLeft: async (x, y) => void fake.input.push({ press: 'left', x, y }),
   moveCursor: (x, y) => void fake.input.push({ move: true, x, y }),
@@ -626,216 +549,10 @@ const windows: WindowsPort = {
   releaseLeft: (x, y) => void fake.input.push({ release: 'left', x, y }),
   programInFront: () => fake.programInFront,
   focusedProgram: () => fake.focusedProgram,
-  crunchyroll: async (pick) => {
-    if (pick && fake.crunchyroll && fake.crunchyrollPicks) {
-      fake.crunchyroll = {
-        ...fake.crunchyroll,
-        [pick.kind]: fake.crunchyroll[pick.kind].map(({ name }) => ({
-          name,
-          playing: name === pick.name,
-        })),
-      };
-    }
-    return fake.crunchyroll;
-  },
-  explorerFolder: async () => fake.explorerFolder,
-  openInExplorer: async (folder) => {
-    fake.input.push({ explorer: folder });
-    return true;
-  },
-  showInExplorer: async (file) => {
-    fake.input.push({ explorerShow: file });
-    return true;
-  },
-  folderExists: (folder) => !fake.missingFiles.includes(folder),
-  explorerSelection: async () => fake.explorerSelection,
-  toExplorerSearch: async () => {
-    if (fake.explorerSearch) {
-      fake.input.push({ explorerSearch: true });
-    }
-  },
-  discordVoice: async () => fake.discord,
-  hushDiscord: async () => false,
-  unhushDiscord: async () => {},
-  // Mute and Deafen toggle the fake's state; the rest answer its notice.
-  discord: async (action, channel) => {
-    fake.input.push({
-      discord: action,
-      ...(channel && { channel: channel.link }),
-    });
-    if (action === 'mute' || action === 'deafen') {
-      const key = action === 'mute' ? 'muted' : 'deafened';
-      fake.discord = { ...fake.discord, [key]: !fake.discord[key] };
-      return { voice: fake.discord };
-    }
-    return { notice: fake.discordNotice };
-  },
-  // Discord's call: asking with `approve` is noted; a change is made to the
-  // fake's call.
-  discordCall: async (approve) => {
-    if (approve) {
-      fake.input.push({ discordApprove: true });
-    }
-    return fake.discordCall;
-  },
-  setDiscordPerson: async (id, change) => {
-    fake.discordCall = {
-      ...fake.discordCall,
-      people: fake.discordCall.people.map((person) =>
-        person.id === id
-          ? {
-              ...person,
-              ...(change.volume !== undefined && { volume: change.volume }),
-              ...(change.muted !== undefined && { muted: change.muted }),
-            }
-          : person,
-      ),
-    };
-    return fake.discordCall;
-  },
-  // Discord's streams: what's asked is noted, and a change is made to the
-  // fake's.
-  discordStreams: async (show) => {
-    if (show) {
-      fake.input.push({ showDiscordCall: true });
-    }
-    return fake.discordStreams;
-  },
-  discordStreamsDo: async (action, ids) => {
-    fake.input.push({ discordStreams: action, ids });
-    fake.discordStreams = {
-      ...fake.discordStreams,
-      streams: fake.discordStreams.streams.map((stream) => ({
-        ...stream,
-        watching:
-          action === 'watch'
-            ? ids.includes(stream.id)
-            : stream.watching && !ids.includes(stream.id),
-      })),
-    };
-    return fake.discordStreamsNotice;
-  },
-  setDiscordStream: async (id, volume) => {
-    fake.discordStreams = {
-      ...fake.discordStreams,
-      streams: fake.discordStreams.streams.map((stream) =>
-        stream.id === id ? { ...stream, volume } : stream,
-      ),
-    };
-  },
-  chromeGpu: () => fake.chromeGpu,
-  setChromeGpu: (on) => {
-    fake.input.push({ chromeGpu: on });
-    fake.chromeGpu = on;
-    return true;
-  },
-  sendTabsToOneTab: async () => {
-    fake.input.push({ oneTab: true });
-    return fake.oneTab;
-  },
-  quitChrome: async (exe) => {
-    fake.input.push({ quitChrome: exe });
-    if (fake.chromeQuits) {
-      fake.processes = fake.processes.filter(
-        ({ path: running }) => running?.toLowerCase() !== exe.toLowerCase(),
-      );
-    }
-    return true;
-  },
-  installedQbittorrent: () =>
-    fake.qbittorrentInstalled ? QBITTORRENT_EXE : undefined,
-  qbittorrentTorrents: async () => fake.torrents?.map((each) => ({ ...each })),
-  // Stopping and starting change the fake torrents' states as qBittorrent's.
-  qbittorrentDo: async (what, hashes) => {
-    fake.input.push({ torrents: what, hashes });
-    if (!fake.torrents) {
-      return false;
-    }
-    for (const each of fake.torrents) {
-      if (hashes.includes(each.hash)) {
-        const finished = each.completedOn > 0;
-        each.state =
-          what === 'stop'
-            ? finished
-              ? 'stoppedUP'
-              : 'stoppedDL'
-            : finished
-              ? 'uploading'
-              : 'downloading';
-      }
-    }
-    return true;
-  },
-  // Through its Web UI: only while it answers.
-  quitQbittorrent: async () => {
-    fake.input.push({ quitQbittorrent: true });
-    if (!fake.torrents) {
-      return false;
-    }
-    if (fake.qbittorrentQuits) {
-      fake.processes = fake.processes.filter(
-        ({ path: exe }) => exe !== QBITTORRENT_EXE,
-      );
-      fake.torrents = undefined;
-    }
-    return true;
-  },
   openPrograms: () => fake.programs,
   hasWindow: (exe) =>
     fake.programs.some((program) => sameProgram(program.exe, exe)),
-  installedChrome: () => fake.installedChrome,
-  protonVpn: async () => ({ installed: true, running: fake.protonRunning }),
-  startProtonVpn: async () => {
-    fake.input.push({ proton: 'start' });
-    fake.protonRunning = true;
-  },
-  quitProtonVpn: async () => {
-    fake.input.push({ proton: 'quit' });
-    if (fake.protonStuck) {
-      return false;
-    }
-    fake.protonRunning = false;
-    return true;
-  },
-  vlcTitle: () => fake.vlcTitle,
-  vlcOpenFile: async () => fake.vlcFile,
-  // The stall watcher isn't run by the test server (main.ts starts it).
-  vlcPlayback: async () => undefined,
-  reopenVlcAt: async () => false,
-  mediaSessions: async () => fake.mediaSessions,
-  discordPanel: async () => {
-    fake.pcLooks++;
-    const waiters = pcWaiters;
-    pcWaiters = [];
-    // Once the look's result is in the full state.
-    setTimeout(() => waiters.forEach((waiter) => waiter()), 0);
-    return fake.discordPanel;
-  },
-  playInVlc: async (file) => {
-    fake.input.push({ play: file });
-    return true;
-  },
   fileExists: (file) => !fake.missingFiles.includes(file),
-  vlcState: async () => fake.vlc,
-  vlcTrack: async (kind, id) => {
-    fake.input.push({ vlcTrack: kind, id });
-    return fake.vlc;
-  },
-  vlcButton: async (button) => {
-    fake.input.push({ vlcButton: button });
-    if (button === 'volumeUp') {
-      return { volume: 105 };
-    }
-    return button === 'nextVideo' ? fake.vlc : undefined;
-  },
-  bringVlcForward: async () => {
-    fake.input.push({ vlcForward: true });
-    return true;
-  },
-  playVideosInVlc: async (files) => {
-    fake.input.push({ playAll: files });
-    return true;
-  },
   // Recorded; the program opens a window if the test says it will.
   startProgram: async (exe, args) => {
     fake.input.push(args ? { start: exe, args } : { start: exe });

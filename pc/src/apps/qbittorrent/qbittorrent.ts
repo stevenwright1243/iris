@@ -13,14 +13,13 @@
 // Quitting is the Web UI's `app/shutdown`: qBittorrent quits as its File
 // menu's Exit does, saving its torrents' state, with no tray and no "are
 // you sure" (it was gone within a second here).
-import fs from 'node:fs';
+//
+// This file reads qBittorrent's settings and what its API answers; the
+// Windows port's part that makes the calls is qbittorrent-port.ts.
 import path from 'node:path';
-import type { Torrent, WindowsPort } from '../../windows-port';
+import type { Torrent } from './qbittorrent-port';
 
-const PROGRAM = 'C:\\Program Files\\qBittorrent\\qbittorrent.exe';
 const DEFAULT_PORT = 8080;
-// How long a request may take: it's on this PC, so a slow one means stuck.
-const TIMEOUT_MS = 3000;
 
 /** qBittorrent's settings file, for the user Windows runs as. */
 export const settingsFile = (env: Record<string, string | undefined>) =>
@@ -52,32 +51,6 @@ export const webUiPort = (ini: string) => {
   return DEFAULT_PORT;
 };
 
-// The API's address, read afresh each time (the user may change the port).
-const api = (call: string) => {
-  let ini = '';
-  try {
-    ini = fs.readFileSync(settingsFile(process.env), 'utf8');
-  } catch {
-    // No settings file yet: the default port.
-  }
-  return `http://127.0.0.1:${webUiPort(ini)}/api/v2/${call}`;
-};
-
-// A POST with a form body (what the API takes for changes); whether it
-// answered 200.
-const post = async (call: string, form: Record<string, string> = {}) => {
-  try {
-    const answer = await fetch(api(call), {
-      method: 'POST',
-      body: new URLSearchParams(form),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    return answer.ok;
-  } catch {
-    return false;
-  }
-};
-
 /** A torrent as the API lists it, if it has what Iris uses. */
 export const torrentIn = (listed: unknown): Torrent | undefined => {
   if (typeof listed !== 'object' || listed === null) {
@@ -102,34 +75,4 @@ export const torrentIn = (listed: unknown): Torrent | undefined => {
         downloadSpeed: dlspeed,
       }
     : undefined;
-};
-
-/** The Windows port's part for qBittorrent. */
-export const qbittorrentPort: Pick<
-  WindowsPort,
-  | 'installedQbittorrent'
-  | 'qbittorrentTorrents'
-  | 'qbittorrentDo'
-  | 'quitQbittorrent'
-> = {
-  installedQbittorrent: () => (fs.existsSync(PROGRAM) ? PROGRAM : undefined),
-  qbittorrentTorrents: async () => {
-    try {
-      const answer = await fetch(api('torrents/info'), {
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-      if (!answer.ok) {
-        return undefined;
-      }
-      const listed: unknown = await answer.json();
-      return Array.isArray(listed)
-        ? listed.map(torrentIn).filter((each) => each !== undefined)
-        : undefined;
-    } catch {
-      return undefined;
-    }
-  },
-  qbittorrentDo: (what, hashes) =>
-    post(`torrents/${what}`, { hashes: hashes.join('|') }),
-  quitQbittorrent: () => post('app/shutdown'),
 };

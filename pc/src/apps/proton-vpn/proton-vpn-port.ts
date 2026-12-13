@@ -22,13 +22,32 @@
 // connected. Proton VPN running leaves the phone's connection to the PC
 // app alone, but its kill switch blocks the PC's own connections to the
 // phone, Taildrop's included (2026-12-12).
+//
+// This is the Windows port's part for Proton VPN (see windows-port.ts); its
+// fake, for the tests, is proton-vpn-fake.ts.
 import fs from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { windowOfProgramNamed } from '../../app-windows';
 import { runCommand as run, startDetached } from '../../vlc';
 import { topLevelWindows } from '../../win32';
 import { moveToOtherMonitor } from '../../window-mover';
-import type { WindowsPort } from '../../windows-port';
+
+export interface ProtonVpnPort {
+  /** Whether Proton VPN is installed, and running (its app, or its service still). */
+  protonVpn(): Promise<{ installed: boolean; running: boolean }>;
+  /**
+   * Starts Proton VPN if it isn't running, and once its window opens, moves
+   * it to the middle of the PC's other monitor (it belongs on the PC's own
+   * screen), held there a few seconds against it moving itself back.
+   */
+  startProtonVpn(): Promise<void>;
+  /**
+   * Quits Proton VPN: disconnected normally first, then the app ended and its
+   * service stopped. Answers false, quitting nothing, when it wouldn't
+   * disconnect (quitting it while connected can break the PC's internet).
+   */
+  quitProtonVpn(): Promise<boolean>;
+}
 
 const LAUNCHER = 'C:\\Program Files\\Proton\\VPN\\ProtonVPN.Launcher.exe';
 const CLIENT = 'ProtonVPN.Client.exe';
@@ -92,11 +111,8 @@ const PRESS_DISCONNECT = [
 const clientWindow = () =>
   windowOfProgramNamed(topLevelWindows(), CLIENT)?.hwnd;
 
-/** The Windows port's part for Proton VPN. */
-export const protonVpnPort: Pick<
-  WindowsPort,
-  'protonVpn' | 'startProtonVpn' | 'quitProtonVpn'
-> = {
+/** The real Proton VPN part. */
+export const realProtonVpnPort = (): ProtonVpnPort => ({
   protonVpn: async () => {
     const installed = fs.existsSync(LAUNCHER);
     return {
@@ -140,4 +156,4 @@ export const protonVpnPort: Pick<
     await waitFor(async () => !(await serviceRunning()), 10_000);
     return true;
   },
-};
+});

@@ -8,7 +8,7 @@
 // PowerShell's access to Windows' WinRT media API
 // (GlobalSystemMediaTransportControlsSessionManager). The same API lists
 // the sessions, for what's playing on the PC (pc-status.ts).
-import type { MediaSession } from './windows-port';
+import type { MediaSession } from './media-port';
 
 // The PowerShell line that makes a `call` on the media session whose app id
 // has `name` in it, printing `done`, `refused` if the app wouldn't, or
