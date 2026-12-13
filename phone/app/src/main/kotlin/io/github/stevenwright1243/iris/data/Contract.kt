@@ -100,6 +100,8 @@ data class HeavyApp(
     val ramMiB: Long,
     /** The graphics card's memory they hold; null if none or the PC can't say. */
     val gpuMiB: Long? = null,
+    /** Chrome's line: a OneTab button beside it sends [OneTabCommand]. */
+    val oneTab: Boolean = false,
 )
 
 /** What the PC holds in use (the main screen's header and Resources panel). */
@@ -497,6 +499,11 @@ data class CloseAppCommand(
     val app: String,
     val force: Boolean = false,
 ) : PcCommand
+
+/** Send the tabs of every Chrome window to OneTab (the Chrome extension). */
+@Serializable
+@SerialName("oneTab")
+data object OneTabCommand : PcCommand
 
 /** Start a project, by its id. */
 @Serializable

@@ -178,6 +178,12 @@ suspend fun PcLink.closeApp(
 ): CommandAnswer = send(CloseAppCommand(app, force))
 
 /**
+ * Asks the PC app to send every Chrome window's tabs to OneTab. Answered
+ * with the full state once OneTab's page shows, or with why not.
+ */
+suspend fun PcLink.oneTab(): CommandAnswer = send(OneTabCommand)
+
+/**
  * The real PC link: its connection is [pcConnection] to the address saved
  * (reconnecting with backoff, the version check, unreachable since), and it
  * sends commands (`POST /commands`) to the address saved at the time, both

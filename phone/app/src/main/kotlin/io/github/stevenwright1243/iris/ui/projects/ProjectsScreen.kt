@@ -100,6 +100,7 @@ fun ProjectsScreen(
         onDismissThread = viewModel::dismissThread,
         onSettleThread = viewModel::settleThread,
         onCloseApp = viewModel::closeApp,
+        onOneTab = viewModel::oneTab,
         onMoveShortcuts = viewModel::moveShortcuts,
     )
 }
@@ -124,6 +125,7 @@ internal fun ProjectsScreen(
     onDismissThread: (key: String) -> Unit = {},
     onSettleThread: (ThreadItem) -> Unit = {},
     onCloseApp: (appId: String) -> Unit = {},
+    onOneTab: () -> Unit = {},
     onMoveShortcuts: (ids: List<String>) -> Unit = {},
 ) {
     // A message (why a tap didn't work) shows once, at the bottom, then
@@ -189,7 +191,12 @@ internal fun ProjectsScreen(
                 AnimatedVisibility(visible = resourcesOpen && card != null) {
                     // `?.let`: the last card stays while it slides shut.
                     card?.let {
-                        ResourcesPanel(it, onCloseApp, look.padding(start = 12.dp, end = 12.dp, bottom = 4.dp))
+                        ResourcesPanel(
+                            it,
+                            onCloseApp,
+                            look.padding(start = 12.dp, end = 12.dp, bottom = 4.dp),
+                            onOneTab,
+                        )
                     }
                 }
             }

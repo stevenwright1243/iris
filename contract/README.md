@@ -35,7 +35,7 @@ never send an `Origin`.
   which a phone app adds as `?v=<tag>` so a changed icon is fetched again.
 - `/live` (WebSocket): sends the full state as soon as it opens, and again
   every time it changes. Whole states, not differences.
-- `POST /commands`: a command as JSON (`shortcut.json`, `set-thread-watch.json`, `settle-thread.json`, `close-app.json`, `start.json`, `stop.json`,
+- `POST /commands`: a command as JSON (`shortcut.json`, `set-thread-watch.json`, `settle-thread.json`, `close-app.json`, `one-tab.json`, `start.json`, `stop.json`,
   `add-project.json`, `add-project-folder.json`, `remove-project-folder.json`,
   `edit-project.json`, `reorder-projects.json`, `remove-project.json`,
   `hide-folder.json`, `show-folder.json`, `scan.json`, `list-folder.json`). Answered with the new full state (HTTP 200), which every open
@@ -474,8 +474,9 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   every program whose processes together hold more than 1 GB of RAM or
   more than 500 MB of the graphics card's memory (`gpuMiB`, none when it
   holds none or Windows can't say), each with the `id` that `close-app.json`
-  names it by and a `name` (its program's, or its engine's). Parts of
-  Windows, and Iris itself, are never listed.
+  names it by and a `name` (its program's, or its engine's); Chrome's with
+  `oneTab` (see `one-tab.json`). Parts of Windows, and Iris itself, are
+  never listed.
 - `full-state-no-host.json`: a full state whose host config folder is
   missing, so `artemis` has only a `problem`.
 - `full-state-every-state.json`: a full state with a project in each state,
@@ -550,6 +551,13 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   `badCommand` error whose message says why not: it has no window to ask
   (only force can end it), or it isn't running any more. A part of Windows,
   or Iris itself, counts as not running.
+- `one-tab.json`: sends the tabs of every Chrome window to OneTab (the
+  Chrome extension), by its "Send all tabs from all windows" shortcut as set
+  in Chrome: the button beside Chrome's line in the resources, which has
+  `oneTab`: true (only Chrome's has it). Answered with the full state once
+  OneTab's page shows; or with a `badCommand` error whose message says why
+  not: no Chrome window, no such shortcut set in Chrome, or OneTab didn't
+  answer.
 - `full-state-newer-version.json`: a full state from a PC app with a newer
   protocol version (`2`), which a phone app built for `1` answers with
   "update needed".

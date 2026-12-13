@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   appWindow,
+  chromeBrowserWindow,
   currentCopy,
   focusedProgram,
   frontOnLg,
@@ -257,5 +258,19 @@ describe('windowsToMinimize', () => {
     ["the PC app's own", { ours: true }],
   ] as const)('leaves a window that is %s', (_why, change) => {
     expect(windowsToMinimize([{ ...onLg, ...change }], LG)).toEqual([]);
+  });
+});
+
+describe('chromeBrowserWindow', () => {
+  const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+  it("finds Chrome's front-most browser window, not a web app's", () => {
+    const windows = [
+      { ...ordinary, hwnd: 2 },
+      { ...ordinary, hwnd: 3, exe: CHROME, title: 'Spotify' },
+      { ...ordinary, hwnd: 4, exe: CHROME, title: 'Inbox - Google Chrome' },
+      { ...ordinary, hwnd: 5, exe: CHROME, title: 'News - Google Chrome' },
+    ];
+    expect(chromeBrowserWindow(windows)?.hwnd).toBe(4);
+    expect(chromeBrowserWindow(windows.slice(0, 2))).toBeUndefined();
   });
 });

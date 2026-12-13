@@ -107,14 +107,16 @@ internal fun ResourcesHeader(
 
 /**
  * The panel under the header, open: [card]'s bars, engines and heavy apps,
- * each app with its Close app button ([onCloseApp]). With many apps it
- * scrolls, so the list under it keeps some room.
+ * each app with its Close app button ([onCloseApp]), and Chrome with OneTab
+ * ([onOneTab]). With many apps it scrolls, so the list under it keeps some
+ * room.
  */
 @Composable
 internal fun ResourcesPanel(
     card: AiCard,
     onCloseApp: (appId: String) -> Unit,
     modifier: Modifier = Modifier,
+    onOneTab: () -> Unit = {},
 ) {
     // The app's dark colours inside, whatever the phone's theme, as it's
     // always on a dark panel.
@@ -139,18 +141,20 @@ internal fun ResourcesPanel(
                 card.engines.forEach {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
                 }
-                card.apps.forEach { AppRow(it, onCloseApp) }
+                card.apps.forEach { AppRow(it, onCloseApp, onOneTab) }
             }
         }
     }
 }
 
 // One heavy app: its line of text, and its button. Once pressed, the button
-// says "Force close" (the words change, never the colour alone).
+// says "Force close" (the words change, never the colour alone). Chrome's
+// has OneTab before it.
 @Composable
 private fun AppRow(
     app: AppLine,
     onCloseApp: (appId: String) -> Unit,
+    onOneTab: () -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -159,6 +163,11 @@ private fun AppRow(
             style = MaterialTheme.typography.bodySmall,
             color = Color.White.copy(alpha = 0.85f),
         )
+        if (app.oneTab) {
+            OutlinedButton(onClick = onOneTab) {
+                Text(stringResource(R.string.ai_one_tab))
+            }
+        }
         OutlinedButton(onClick = { onCloseApp(app.id) }) {
             Text(stringResource(if (app.pressed) R.string.ai_force_close else R.string.ai_close_app))
         }
@@ -205,7 +214,7 @@ private val PREVIEW_CARD =
             ),
         apps =
             listOf(
-                HeavyApp("chrome", "chrome", 1331, gpuMiB = 307),
+                HeavyApp("chrome", "chrome", 6758, oneTab = true),
                 HeavyApp("llama", "llama.cpp CPU", 50_000),
             ),
     )

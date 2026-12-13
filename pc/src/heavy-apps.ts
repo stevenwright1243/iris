@@ -118,6 +118,10 @@ export const heavyApps = (
         name: better ?? app.name,
         ramMiB,
         ...(gpuMiB > 0 && { gpuMiB }),
+        // Chrome's line offers OneTab (one-tab.ts).
+        ...(path.win32.basename(app.id) === 'chrome.exe' && {
+          oneTab: true as const,
+        }),
       };
     })
     .filter(

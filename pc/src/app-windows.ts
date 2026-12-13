@@ -143,6 +143,18 @@ export const windowOfProgramNamed = (windows: WindowFacts[], file: string) =>
       isProgramWindow(window) && samePath(fileNameOf(window.exe), file),
   );
 
+/**
+ * Chrome's front-most browser window (titled "… - Google Chrome"; not an
+ * installed web app's window, which Chrome also runs), or undefined.
+ */
+export const chromeBrowserWindow = (windows: WindowFacts[]) =>
+  windows.find(
+    (window) =>
+      isProgramWindow(window) &&
+      samePath(fileNameOf(window.exe), 'chrome.exe') &&
+      window.title.endsWith(' - Google Chrome'),
+  );
+
 /** A program's name from its path: the file name without `.exe`. */
 export const nameOf = (exe: string) => fileNameOf(exe).replace(/\.exe$/i, '');
 

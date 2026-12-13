@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   appWindow,
+  chromeBrowserWindow,
   currentCopy,
   frontOnLg,
   nameOf,
@@ -23,6 +24,11 @@ import {
 } from './app-windows';
 import type { Quadrant } from './contract';
 import { fullScreenKeyOf, pressesOfCode, pressesWith } from './keys';
+import {
+  ONETAB_TITLE,
+  oneTabShortcutIn,
+  pressesForChromeShortcut,
+} from './one-tab';
 import {
   isFullScreen,
   middleOfMonitor,
@@ -436,6 +442,24 @@ const installedChrome = () =>
     )
     .find((exe) => fs.existsSync(exe));
 
+// Chrome's settings for the user's profile (its only one, Default), parsed;
+// undefined if they can't be read.
+const chromePreferences = (): unknown => {
+  const file = path.join(
+    process.env.LOCALAPPDATA ?? '',
+    'Google',
+    'Chrome',
+    'User Data',
+    'Default',
+    'Preferences',
+  );
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return undefined;
+  }
+};
+
 // The windows the LG's Show desktop last minimized, front first.
 let minimizedForDesktop: number[] = [];
 
@@ -465,6 +489,7 @@ export const windowMover = (
   | 'bringVlcForward'
   | 'fileExists'
   | 'quitChrome'
+  | 'sendTabsToOneTab'
 > & {
   /** Brings Discord's window to the front on the LG, with focus: maximized there if it's elsewhere. */
   bringDiscordForward(): Promise<void>;
@@ -545,6 +570,32 @@ export const windowMover = (
     await new Promise((resolve) => setTimeout(resolve, 400));
     sendKeyPresses(pressesOfCode(0x58));
     return true;
+  },
+  sendTabsToOneTab: async () => {
+    const shortcut = oneTabShortcutIn(chromePreferences());
+    if (shortcut === undefined) {
+      return 'noShortcut';
+    }
+    const presses = pressesForChromeShortcut(shortcut);
+    if (!presses) {
+      return 'unpressable';
+    }
+    const hwnd = chromeBrowserWindow(topLevelWindows())?.hwnd;
+    if (hwnd === undefined) {
+      return 'noChrome';
+    }
+    if (isMinimized(hwnd)) {
+      restoreWindow(hwnd);
+      await waitFor(() => !isMinimized(hwnd), 1000);
+    }
+    if (!(foregroundRoot() === hwnd || (await focusWindow(hwnd)))) {
+      return 'noFocus';
+    }
+    sendKeyPresses(presses);
+    // OneTab closes the tabs and shows its page, in front.
+    const showsOneTab = () =>
+      chromeBrowserWindow(topLevelWindows())?.title === ONETAB_TITLE;
+    return (await waitFor(showsOneTab, 5000, 100)) ? 'sent' : 'noAnswer';
   },
   // Those it minimized come back if they're still minimized, the back one
   // first so the front one ends up in front again.

@@ -16,6 +16,7 @@ import {
   NO_COMMAND,
   NO_SUCH_FOLDER,
   noWindowToClose,
+  ONETAB_PROBLEMS,
   NOT_A_FULL_PATH,
   NOT_A_WEB_ADDRESS,
   NOT_RUNNING,
@@ -198,6 +199,11 @@ export interface IrisCore {
    * or Iris itself. Answers with the full state, or with why not.
    */
   closeApp(appId: string, force: boolean): Promise<Answer>;
+  /**
+   * Sends every Chrome window's tabs to OneTab (the phone's OneTab, beside
+   * Chrome in the resources). Answers with the full state, or with why not.
+   */
+  oneTab(): Promise<Answer>;
   /**
    * Each quadrant's app. The first time, with none saved, they're copied
    * from Hermit Purple's settings (only read) and saved, so it's once.
@@ -964,6 +970,12 @@ export const createIrisCore = (
       }
       publish();
       return { ok: true, state };
+    },
+    oneTab: async () => {
+      const outcome = await windows.sendTabsToOneTab();
+      return outcome === 'sent'
+        ? { ok: true, state }
+        : { ok: false, error: ONETAB_PROBLEMS[outcome] };
     },
     quadrantApps: () => pick('quadrantApps'),
     setQuadrantApp: (quadrant, app) => {

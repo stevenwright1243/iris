@@ -69,6 +69,9 @@ export const commandIn = (body: unknown): Command | undefined => {
   if (type === 'closeApp' && isText(app) && app !== '') {
     return { type, app, ...(force === true && { force: true }) };
   }
+  if (type === 'oneTab') {
+    return { type };
+  }
   if (
     (type === 'start' || type === 'stop' || type === 'removeProject') &&
     isText(projectId)
@@ -147,6 +150,8 @@ export const replyTo = async (
       return fromAnswer(
         await core.closeApp(command.app, command.force === true),
       );
+    case 'oneTab':
+      return fromAnswer(await core.oneTab());
     case 'start':
       return fromAnswer(await core.start(command.projectId));
     case 'stop':

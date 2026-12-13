@@ -13,6 +13,7 @@ import io.github.stevenwright1243.iris.data.ListingAnswer
 import io.github.stevenwright1243.iris.data.MemoryShortcutOrderStore
 import io.github.stevenwright1243.iris.data.MemoryThreadDismissStore
 import io.github.stevenwright1243.iris.data.NowPlaying
+import io.github.stevenwright1243.iris.data.OneTabCommand
 import io.github.stevenwright1243.iris.data.PROTOCOL_VERSION
 import io.github.stevenwright1243.iris.data.PcCommand
 import io.github.stevenwright1243.iris.data.PcError
@@ -606,6 +607,12 @@ class ShortcutGridViewModelTest {
                     AppLine("c:\\iris-test\\llama-cpu\\llama-server.exe", "llama.cpp CPU · 48.8 GB RAM", false),
                     AppLine("c:\\iris-test\\comfyui\\python.exe", "ComfyUI · 3.9 GB RAM", false),
                     AppLine("c:\\iris-test\\basalt\\basalt.exe", "Basalt · 2.0 GB RAM", false),
+                    AppLine(
+                        "c:\\program files\\google\\chrome\\application\\chrome.exe",
+                        "chrome · 1.5 GB RAM",
+                        false,
+                        oneTab = true,
+                    ),
                 ),
                 card.apps,
             )
@@ -628,6 +635,17 @@ class ShortcutGridViewModelTest {
             link.state.value =
                 PcLinkState.Connected(state.copy(resources = state.resources!!.copy(engines = emptyList())))
             assertEquals("No AI engine running", (viewModel.uiState.value as ProjectsUiState.Projects).ai!!.summary)
+        }
+
+    @Test
+    fun `sends Chrome's tabs to OneTab, and says why not when the PC can't`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(ContractExamples.message("full-state-resources.json") as FullState)
+            viewModel.oneTab()
+            assertEquals(listOf<PcCommand>(OneTabCommand), link.sent)
+            link.answer(CommandAnswer.NotDone("Chrome has no window open."))
+            assertEquals("Chrome has no window open.", viewModel.message.value)
         }
 
     @Test

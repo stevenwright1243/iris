@@ -303,6 +303,8 @@ export interface HeavyAppInfo {
   ramMiB: number;
   /** The graphics card's memory it holds; none when none, or not known. */
   gpuMiB?: number;
+  /** Chrome's line: the phone offers OneTab beside it (`oneTab`); only when true. */
+  oneTab?: true;
 }
 
 /** A folder the project finder offers as a project. */
@@ -501,6 +503,18 @@ export interface CloseAppCommand {
 }
 
 /**
+ * Send the tabs of every Chrome window to OneTab, the Chrome extension
+ * (`POST /commands`), by OneTab's "Send all tabs from all windows" shortcut
+ * as set in Chrome: the button beside Chrome's line in the resources.
+ * Answered with the full state once OneTab's page shows, or with a
+ * `badCommand` error saying why not (no Chrome window; no shortcut set in
+ * Chrome; OneTab didn't answer).
+ */
+export interface OneTabCommand {
+  type: 'oneTab';
+}
+
+/**
  * Keep these as the words for dictation to get right, in place of the ones
  * before (`POST /commands`). Blank ones and repeats are dropped. Answered
  * with the new full state.
@@ -527,6 +541,7 @@ export type Command =
   | SetThreadWatchCommand
   | SettleThreadCommand
   | CloseAppCommand
+  | OneTabCommand
   | StartCommand
   | StopCommand
   | ScanCommand
@@ -1705,6 +1720,19 @@ export const noWindowToClose = (name: string) =>
   badCommand(
     `${name} has no window to ask to close. Press Force close to end it.`,
   );
+
+/** OneTab's button, when it didn't send the tabs: why not, by its outcome. */
+export const ONETAB_PROBLEMS = {
+  noChrome: badCommand('Chrome has no window open.'),
+  noShortcut: badCommand(
+    'Chrome has no shortcut for OneTab\'s "Send all tabs from all windows". Set one at chrome://extensions/shortcuts.',
+  ),
+  unpressable: badCommand(
+    "Chrome's shortcut for OneTab's \"Send all tabs from all windows\" uses a key Iris can't press. Set one like Alt+Shift+2 at chrome://extensions/shortcuts.",
+  ),
+  noFocus: badCommand("Chrome's window wouldn't come to the front."),
+  noAnswer: badCommand("OneTab didn't answer its shortcut in Chrome."),
+};
 
 export const NO_COMMAND = badCommand(
   'A project needs a command that starts it.',

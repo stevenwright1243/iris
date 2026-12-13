@@ -339,6 +339,10 @@ it('shows what the AI holds, while a phone watches', async () => {
     }),
     aProcess({ path: 'C:\\Iris-test\\llama-cpu\\helper.exe', memoryMiB: 483 }),
     aProcess({ path: 'C:\\Iris-test\\comfyui\\python.exe', memoryMiB: 4000 }),
+    aProcess({
+      path: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+      memoryMiB: 1500,
+    }),
   );
   fake.memory = {
     ramUsedMiB: 81_920,

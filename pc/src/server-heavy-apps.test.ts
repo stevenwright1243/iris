@@ -94,9 +94,27 @@ it('lists the apps holding the most, one line for each program', async () => {
       ramMiB: 900,
       gpuMiB: 6000,
     },
-    { id: CHROME_ID, name: 'chrome', ramMiB: 1300, gpuMiB: 300 },
+    {
+      id: CHROME_ID,
+      name: 'chrome',
+      ramMiB: 1300,
+      gpuMiB: 300,
+      oneTab: true,
+    },
   ]);
   if (live.status === 'open') live.socket.close();
+});
+
+it("sends Chrome's tabs to OneTab, or says why not", async () => {
+  expect((await send(example('one-tab.json'))).status).toBe(200);
+  expect(fake.input).toEqual([{ oneTab: true }]);
+  fake.oneTab = 'noShortcut';
+  expect((await send(example('one-tab.json'))).body).toMatchObject({
+    type: 'error',
+    code: 'badCommand',
+    message:
+      'Chrome has no shortcut for OneTab\'s "Send all tabs from all windows". Set one at chrome://extensions/shortcuts.',
+  });
 });
 
 it("closes an app's windows when asked, and ends it when asked by force", async () => {

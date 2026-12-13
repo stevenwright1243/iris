@@ -157,6 +157,20 @@ export interface ThreadMessage {
   text: string;
 }
 
+/**
+ * How OneTab's button went: `sent`; or no Chrome window open (`noChrome`),
+ * no shortcut set in Chrome for it (`noShortcut`), one with a key the PC
+ * app can't press (`unpressable`), the window wouldn't come forward
+ * (`noFocus`), or OneTab's page never showed (`noAnswer`).
+ */
+export type OneTabOutcome =
+  | 'sent'
+  | 'noChrome'
+  | 'noShortcut'
+  | 'unpressable'
+  | 'noFocus'
+  | 'noAnswer';
+
 export interface WindowsPort {
   /**
    * A thread's latest messages (at most `count`, oldest first), read with
@@ -495,6 +509,13 @@ export interface WindowsPort {
    * answers whether it had a window to ask.
    */
   quitChrome(exe: string): Promise<boolean>;
+  /**
+   * Sends the tabs of every Chrome window to OneTab (one-tab.ts): a Chrome
+   * window given focus, then the shortcut Chrome's settings have for
+   * OneTab's "Send all tabs from all windows". Answers `sent` once a Chrome
+   * window shows OneTab's page (within a few seconds), or why not.
+   */
+  sendTabsToOneTab(): Promise<OneTabOutcome>;
   /**
    * Sets the LG's resolution and refresh rate (saved, as Windows' Display
    * settings do), and waits up to a few seconds for the LG to take it.

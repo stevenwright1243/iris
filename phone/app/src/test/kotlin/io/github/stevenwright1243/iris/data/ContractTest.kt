@@ -235,8 +235,17 @@ class ContractTest {
                 HeavyApp("c:\\iris-test\\llama-cpu\\llama-server.exe", "llama.cpp CPU", 50_000),
                 HeavyApp("c:\\iris-test\\comfyui\\python.exe", "ComfyUI", 4000),
                 HeavyApp("c:\\iris-test\\basalt\\basalt.exe", "Basalt", 2048),
+                HeavyApp("c:\\program files\\google\\chrome\\application\\chrome.exe", "chrome", 1500, oneTab = true),
             ),
             apps,
+        )
+    }
+
+    @Test
+    fun `writes the OneTab command as the example shows it`() {
+        assertEquals(
+            Json.parseToJsonElement(ContractExamples.text("one-tab.json")),
+            Json.parseToJsonElement(encodePcCommand(OneTabCommand)),
         )
     }
 

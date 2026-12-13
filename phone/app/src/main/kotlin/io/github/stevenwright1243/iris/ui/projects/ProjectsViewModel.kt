@@ -22,6 +22,7 @@ import io.github.stevenwright1243.iris.data.WebPageOpener
 import io.github.stevenwright1243.iris.data.closeApp
 import io.github.stevenwright1243.iris.data.inOrder
 import io.github.stevenwright1243.iris.data.isWebAddress
+import io.github.stevenwright1243.iris.data.oneTab
 import io.github.stevenwright1243.iris.data.settleThread
 import io.github.stevenwright1243.iris.data.start
 import io.github.stevenwright1243.iris.data.stop
@@ -182,6 +183,20 @@ class ProjectsViewModel(
         pressedApps.update { it + appId }
         viewModelScope.launch {
             when (val answer = pcLink.closeApp(appId, force)) {
+                is CommandAnswer.NotDone -> _message.value = answer.message
+                is CommandAnswer.Done -> Unit
+            }
+        }
+    }
+
+    /**
+     * The OneTab button beside Chrome: every Chrome window's tabs go to
+     * OneTab. A refusal (no shortcut set in Chrome, say) is said as any
+     * command's is.
+     */
+    fun oneTab() {
+        viewModelScope.launch {
+            when (val answer = pcLink.oneTab()) {
                 is CommandAnswer.NotDone -> _message.value = answer.message
                 is CommandAnswer.Done -> Unit
             }

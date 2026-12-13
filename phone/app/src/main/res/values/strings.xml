@@ -33,6 +33,7 @@
     <string name="ai_open">Show what\'s using the PC</string>
     <string name="ai_close">Hide what\'s using the PC</string>
     <string name="ai_close_app">Close app</string>
+    <string name="ai_one_tab" translatable="false">OneTab</string>
     <string name="ai_force_close">Force close</string>
     <string name="ai_gpu">GPU</string>
     <string name="ai_ram">RAM</string>

@@ -22,6 +22,8 @@ data class AppLine(
     val text: String,
     /** Close app was pressed and the app is still listed: the button reads Force close. */
     val pressed: Boolean,
+    /** Chrome's: a OneTab button beside Close app sends every window's tabs to OneTab. */
+    val oneTab: Boolean = false,
 )
 
 /** The header's Resources words, and its panel's bars. */
@@ -103,6 +105,6 @@ fun aiCardOf(
         ramFull = resources.ram.usedMiB.toFloat() / resources.ram.totalMiB.coerceAtLeast(1),
         cpuFull = resources.cpuPercent?.let { it / 100f },
         engines = resources.engines.map { it.line() },
-        apps = resources.apps.map { AppLine(it.id, it.line(), it.id in pressed) },
+        apps = resources.apps.map { AppLine(it.id, it.line(), it.id in pressed, it.oneTab) },
     )
 }

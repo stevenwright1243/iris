@@ -51,6 +51,7 @@ import type {
   TailnetDevice,
   TailnetPeer,
   MediaSession,
+  OneTabOutcome,
   ThreadMessage,
   ThreadSettled,
   ThreadsRead,
@@ -357,6 +358,8 @@ interface Fake {
   // whether Chrome quits when asked (its processes then end).
   chromeGpu: boolean | undefined;
   chromeQuits: boolean;
+  // How OneTab's button goes.
+  oneTab: OneTabOutcome;
   // qBittorrent's torrents through its Web UI (undefined: it isn't
   // answering), whether it's installed, and whether it quits when asked
   // when asked through it (its processes then end).
@@ -415,6 +418,7 @@ export type FakeInput =
   | { showDiscordCall: true }
   | { discordStreams: DiscordStreamsAction; ids: string[] }
   | { quitChrome: string }
+  | { oneTab: true }
   | { chromeGpu: boolean }
   | { torrents: 'stop' | 'start'; hashes: string[] }
   | { quitQbittorrent: true }
@@ -497,6 +501,7 @@ const freshFake = (): Fake => ({
   discordStreamsNotice: undefined,
   chromeGpu: true,
   chromeQuits: true,
+  oneTab: 'sent',
   torrents: undefined,
   qbittorrentInstalled: true,
   qbittorrentQuits: true,
@@ -777,6 +782,10 @@ const windows: WindowsPort = {
     fake.input.push({ chromeGpu: on });
     fake.chromeGpu = on;
     return true;
+  },
+  sendTabsToOneTab: async () => {
+    fake.input.push({ oneTab: true });
+    return fake.oneTab;
   },
   quitChrome: async (exe) => {
     fake.input.push({ quitChrome: exe });

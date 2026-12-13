@@ -64,6 +64,12 @@
         "id": "c:\\iris-test\\basalt\\basalt.exe",
         "name": "Basalt",
         "ramMiB": 2048
+      },
+      {
+        "id": "c:\\program files\\google\\chrome\\application\\chrome.exe",
+        "name": "chrome",
+        "ramMiB": 1500,
+        "oneTab": true
       }
     ]
   }
