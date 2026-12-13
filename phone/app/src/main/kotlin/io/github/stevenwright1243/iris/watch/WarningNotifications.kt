@@ -16,6 +16,7 @@ import io.github.stevenwright1243.iris.data.ThreadNews
 import io.github.stevenwright1243.iris.data.ThreadNewsKind
 import io.github.stevenwright1243.iris.data.isWebAddress
 import io.github.stevenwright1243.iris.ui.projects.OpenThreads
+import io.github.stevenwright1243.iris.ui.projects.T3_START
 
 // The background watch's notifications: a quiet one that stays while it
 // watches (Android requires one for a foreground service), which opens Iris
@@ -42,6 +43,9 @@ private const val WARNING_ID = 2
 
 /** Each thread's own notification, by thread id (a tag), under this id. */
 private const val THREAD_ID = 3
+
+/** The New thread button's request code, apart from the other taps'. */
+private const val NEW_THREAD_REQUEST = 4
 
 /** Makes the channels (doing it again changes nothing). */
 fun makeChannels(context: Context) {
@@ -97,11 +101,23 @@ private fun openIris(context: Context): PendingIntent =
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+// The New thread button's tap: T3 Code's start page, which T3 Code's app
+// answers (the browser, without it).
+private fun newThread(context: Context): PendingIntent =
+    PendingIntent.getActivity(
+        context,
+        NEW_THREAD_REQUEST,
+        Intent(Intent.ACTION_VIEW, T3_START.toUri())
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
 /**
  * The quiet notification shown while the watch runs. [threads]: how T3
  * Code's threads stand, in a few words, while the thread watch is on; null
  * while it isn't. Tapped, it opens Iris, with T3 Code's dropdown open while
- * the thread watch is on.
+ * the thread watch is on; expanded, it has a New thread button then.
  */
 fun watchingNotification(
     context: Context,
@@ -116,7 +132,13 @@ fun watchingNotification(
             threads?.let { context.getString(R.string.watching_threads, it) }
                 ?: context.getString(R.string.watching_text),
         ).setContentIntent(if (threads == null) openIris(context) else openThreads(context))
-        .setOngoing(true)
+        .apply {
+            // Expanded, a New thread button that opens T3 Code's start page,
+            // as the plus on T3's row does (the user's ask, 2026-12-12).
+            if (threads != null) {
+                addAction(R.drawable.ic_add, context.getString(R.string.t3_new_thread_short), newThread(context))
+            }
+        }.setOngoing(true)
         .setSilent(true)
         .build()
 

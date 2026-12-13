@@ -47,8 +47,9 @@ import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.ui.theme.IrisTheme
 import kotlinx.coroutines.delay
 
-// T3 Code's start page, where a new thread begins.
-private const val T3_START = "https://app.t3.codes/"
+// T3 Code's start page, where a new thread begins (the plus here, and the
+// watching notification's New thread button).
+internal const val T3_START = "https://app.t3.codes/"
 
 // T3 Code's row at the top of the projects screen: its logo, how its threads
 // stand ("1 working · 1 waiting on you"), a plus for a new thread, and,
