@@ -16,7 +16,7 @@ import io.github.stevenwright1243.iris.data.ThreadNews
 import io.github.stevenwright1243.iris.data.ThreadNewsKind
 import io.github.stevenwright1243.iris.data.isWebAddress
 import io.github.stevenwright1243.iris.ui.projects.OpenThreads
-import io.github.stevenwright1243.iris.ui.projects.T3_START
+import io.github.stevenwright1243.iris.ui.projects.newT3ThreadIntent
 
 // The background watch's notifications: a quiet one that stays while it
 // watches (Android requires one for a foreground service), which opens Iris
@@ -101,15 +101,13 @@ private fun openIris(context: Context): PendingIntent =
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-// The New thread button's tap: T3 Code's start page, which T3 Code's app
-// answers (the browser, without it).
+// The New thread button's tap: T3 Code's app on its new-thread screen (its
+// start page in the browser, without the app; T3NewThread.kt).
 private fun newThread(context: Context): PendingIntent =
     PendingIntent.getActivity(
         context,
         NEW_THREAD_REQUEST,
-        Intent(Intent.ACTION_VIEW, T3_START.toUri())
-            .addCategory(Intent.CATEGORY_BROWSABLE)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        newT3ThreadIntent(context),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -133,8 +131,9 @@ fun watchingNotification(
                 ?: context.getString(R.string.watching_text),
         ).setContentIntent(if (threads == null) openIris(context) else openThreads(context))
         .apply {
-            // Expanded, a New thread button that opens T3 Code's start page,
-            // as the plus on T3's row does (the user's ask, 2026-12-12).
+            // Expanded, a New thread button that opens T3 Code's app on its
+            // new-thread screen, as the plus on T3's row does (the user's
+            // ask, 2026-12-12).
             if (threads != null) {
                 addAction(R.drawable.ic_add, context.getString(R.string.t3_new_thread_short), newThread(context))
             }

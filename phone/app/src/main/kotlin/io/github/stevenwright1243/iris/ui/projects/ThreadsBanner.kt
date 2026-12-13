@@ -1,5 +1,6 @@
 package io.github.stevenwright1243.iris.ui.projects
 
+import android.content.ActivityNotFoundException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -46,10 +48,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.ui.theme.IrisTheme
 import kotlinx.coroutines.delay
-
-// T3 Code's start page, where a new thread begins (the plus here, and the
-// watching notification's New thread button).
-internal const val T3_START = "https://app.t3.codes/"
 
 // T3 Code's row at the top of the projects screen: its logo, how its threads
 // stand ("1 working · 1 waiting on you"), a plus for a new thread, and,
@@ -101,6 +99,7 @@ internal fun ThreadsBanner(
         }
     }
     val logo = painterResource(R.drawable.t3_logo)
+    val context = LocalContext.current
     BannerRow(
         icon = logo,
         title = stringResource(R.string.t3_code),
@@ -110,12 +109,17 @@ internal fun ThreadsBanner(
         // Dimmed while the watch is off.
         modifier = modifier.alpha(if (off) 0.7f else 1f),
         subtitleWarns = card.look == ThreadsCardLook.Problem,
-        // A plus before the arrow opens T3 Code's start page, to begin a
-        // new thread (the user's ask, 2026-12-12). Not a new Iris thread
-        // straight away: T3 Code's link for that won't open without words
-        // for the message box, and the user chose the start page instead.
+        // A plus before the arrow opens T3 Code's app on its new-thread
+        // screen, where the project is picked (the user's ask, 2026-12-12;
+        // T3NewThread.kt).
         trailing = {
-            IconButton(onClick = { onOpenThread(T3_START) }) {
+            IconButton(onClick = {
+                try {
+                    context.startActivity(newT3ThreadIntent(context))
+                } catch (_: ActivityNotFoundException) {
+                    // Neither T3 Code's app nor a browser: nothing to open.
+                }
+            }) {
                 Icon(
                     painterResource(R.drawable.ic_add),
                     contentDescription = stringResource(R.string.t3_new_thread),
