@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.ui.theme.IrisTheme
+import kotlinx.coroutines.delay
 
 // T3 Code's row at the top of the projects screen: its logo, how its threads
 // stand ("1 working · 1 waiting on you"), and, tapped, a dropdown of the
@@ -81,6 +83,15 @@ internal fun ThreadsBanner(
             if (settle) onSettleThread(thread)
         }
     }
+    // The time now, again each half minute while shown, for how long ago
+    // each thread stopped. (`produceState`: a value a coroutine keeps
+    // changing for as long as this is on the screen.)
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(30_000)
+            value = System.currentTimeMillis()
+        }
+    }
     val logo = painterResource(R.drawable.t3_logo)
     BannerRow(
         icon = logo,
@@ -113,7 +124,7 @@ internal fun ThreadsBanner(
         // `key`: each line's swipe stays with its thread as others go.
         for (thread in card.threads) {
             key(thread.key) {
-                ThreadLine(thread, onOpenThread, onDismissThread, onLongPress = { settling = thread.key })
+                ThreadLine(thread, now, onOpenThread, onDismissThread, onLongPress = { settling = thread.key })
             }
         }
     }
@@ -157,13 +168,15 @@ private fun SettleDialog(
 }
 
 // One thread in the dropdown: how it stands, its title, and its project
-// under it. Tapping it opens it in T3 Code's app; one with no page to open
-// can't be tapped. Those that finished or failed are greyer than those
-// still going. Swiped right (or TalkBack's Dismiss action), it goes; long
-// pressed, it offers T3 Code's Settle.
+// under it; at its end, for one that stopped, how long ago ("5m ago", the
+// user's ask, 2026-12-12). Tapping it opens it in T3 Code's app; one with
+// no page to open can't be tapped. Those that finished or failed are
+// greyer than those still going. Swiped right (or TalkBack's Dismiss
+// action), it goes; long pressed, it offers T3 Code's Settle.
 @Composable
 private fun ThreadLine(
     thread: ThreadItem,
+    now: Long,
     onOpenThread: (link: String) -> Unit,
     onDismiss: (key: String) -> Unit,
     onLongPress: () -> Unit,
@@ -187,7 +200,7 @@ private fun ThreadLine(
                         },
                     )
             },
-    ) { ThreadLineContent(thread, stopped, onOpenThread, onLongPress) }
+    ) { ThreadLineContent(thread, stopped, now, onOpenThread, onLongPress) }
 }
 
 // What shows behind a line as it's swiped away: the word for what letting
@@ -211,6 +224,7 @@ private fun DismissBackdrop(label: String) {
 private fun ThreadLineContent(
     thread: ThreadItem,
     stopped: Boolean,
+    now: Long,
     onOpenThread: (link: String) -> Unit,
     onLongPress: () -> Unit,
 ) {
@@ -249,6 +263,14 @@ private fun ThreadLineContent(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+        thread.stoppedAt?.let {
+            Text(
+                agoText(it, now),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -298,8 +320,22 @@ fun ThreadsBannerPreview() {
                             "https://a",
                         ),
                         ThreadItem("b", "T3 row on the home screen", "Iris", ThreadItemKind.Working, "https://b"),
-                        ThreadItem("c", "Live action to anime pipeline", "", ThreadItemKind.Finished, "https://c"),
-                        ThreadItem("d", "Type Hello in Notepad", "", ThreadItemKind.Failed, null),
+                        ThreadItem(
+                            "c",
+                            "Live action to anime pipeline",
+                            "",
+                            ThreadItemKind.Finished,
+                            "https://c",
+                            stoppedAt = System.currentTimeMillis() - 5 * 60_000,
+                        ),
+                        ThreadItem(
+                            "d",
+                            "Type Hello in Notepad",
+                            "",
+                            ThreadItemKind.Failed,
+                            null,
+                            stoppedAt = System.currentTimeMillis() - 3 * 3_600_000,
+                        ),
                     ),
                 ),
                 onOpenThread = {},

@@ -173,6 +173,12 @@ data class ThreadWatch(
     val active: List<ActiveThread> = emptyList(),
     /** Newest first: the threads that have stopped since the watch was turned on. */
     val news: List<ThreadNews> = emptyList(),
+    /**
+     * Newest first: the threads that stopped last, whenever that was, so the
+     * same after the PC app starts again; not news, so never told. Null
+     * from an older PC app.
+     */
+    val recent: List<ThreadNews>? = null,
     val problem: String? = null,
 )
 

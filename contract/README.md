@@ -516,7 +516,12 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   app tells each once; a thread has at most one, which goes when the thread
   works again (a phone app then takes back what it said). A thread the user
   stopped is never news. A phone app shows a `what` it doesn't know as
-  unknown. With the watch off, `threadWatch` is only `{ "on": false }`; an
+  unknown. And `recent`, newest first, at most 10: the threads that stopped
+  last, `finished` or `failed`, whenever that was (not only since the watch
+  was turned on, so a PC app started again lists the same), in the same
+  shape as the news, less those in `active` (one that ended on a question
+  is `waiting` there). They aren't news: a phone app lists them and tells
+  none. An older PC app sends no `recent`. With the watch off, `threadWatch` is only `{ "on": false }`; an
   older PC app sends none, which reads as off.
 - `full-state-pc-status.json`: a full state with what the Hermit Purple row
   says of the PC. `lg` is the LG's state as its shortcut switch (the one

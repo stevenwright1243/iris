@@ -41,6 +41,9 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.text.ParseException
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 // Holds the projects screen's state, surviving screen rotations (a ViewModel
 // outlives the screen's composables). It turns the PC link's state and the
@@ -333,7 +336,9 @@ class ProjectsViewModel(
     // the threads sent may not be all there are.
     private fun forgetGoneThreads(watch: ThreadWatch) {
         if (!watch.on || watch.problem != null) return
-        val sent = watch.active.map { activeKey(it.threadId, it.what) } + watch.news.map { newsKey(it.id) }
+        val sent =
+            watch.active.map { activeKey(it.threadId, it.what) } +
+                (watch.news + watch.recent.orEmpty()).map { newsKey(it.id) }
         if (dismissed.value.any { it !in sent }) {
             viewModelScope.launch { dismissStore.keepOnly(sent.toSet()) }
         }
@@ -468,9 +473,10 @@ class ProjectsViewModel(
     // how the threads stand while it's on, or, while the PC app can't read
     // them, that it can't (Settings says why: the PC app's own words are
     // too long for here). Its dropdown lists the threads waiting on the
-    // user, then those working, then the last few that finished or failed;
-    // less those swiped away ([dismissed]), which don't make room for older
-    // ones. (The counts still count them.)
+    // user, then those working, then the last few that finished or failed,
+    // whenever they did (the PC app's `recent`; an older one's news), less
+    // those swiped away ([dismissed]), which make room for older ones, so
+    // there are always a few. (The counts still count them.)
     private fun threadsOf(
         watch: ThreadWatch,
         dismissed: Set<String>,
@@ -486,7 +492,7 @@ class ProjectsViewModel(
             }
         val listed = active.map { it.threadId }.toSet()
         val recent =
-            watch.news
+            (watch.recent ?: watch.news)
                 .filter { it.threadId !in listed }
                 .mapNotNull {
                     val kind =
@@ -499,9 +505,18 @@ class ProjectsViewModel(
                             // version can't read isn't listed.
                             else -> return@mapNotNull null
                         }
-                    ThreadItem(it.threadId, it.title, it.project, kind, page(it.link), newsKey(it.id))
-                }.take(MOST_RECENT)
-        val shown = (active + recent).filter { it.key !in dismissed }
+                    ThreadItem(
+                        it.threadId,
+                        it.title,
+                        it.project,
+                        kind,
+                        page(it.link),
+                        newsKey(it.id),
+                        stoppedAt = millisOf(it.at),
+                    )
+                }.filter { it.key !in dismissed }
+                .take(MOST_RECENT)
+        val shown = active.filter { it.key !in dismissed } + recent
         return if (watch.problem != null) {
             ThreadsCard(CANT_READ_THREADS, ThreadsCardLook.Problem, shown)
         } else {
@@ -642,9 +657,47 @@ data class ThreadItem(
     val link: String?,
     /** What it's kept by once swiped away; it stays away until this changes. */
     val key: String = threadId,
+    /** When it finished or failed, in milliseconds since 1970; null for one still going, or when the PC app doesn't say. */
+    val stoppedAt: Long? = null,
 )
 
 enum class ThreadItemKind { Waiting, Working, Finished, Failed }
+
+// The ways an ISO time may be written: with thousandths of a second, as the
+// PC app's are ("2026-12-03T10:56:51.646Z"), or without.
+private val ISO_FORMS = listOf("yyyy-MM-dd'T'HH:mm:ss.SSSX", "yyyy-MM-dd'T'HH:mm:ssX")
+
+/**
+ * An ISO time as the PC app sends it, in milliseconds since 1970; null if
+ * it's blank or not one. (Not `java.time`: Android 7, which the app still
+ * runs on, hasn't it.)
+ */
+internal fun millisOf(iso: String): Long? =
+    ISO_FORMS.firstNotNullOfOrNull { form ->
+        try {
+            SimpleDateFormat(form, Locale.ROOT).apply { isLenient = false }.parse(iso)?.time
+        } catch (_: ParseException) {
+            null
+        }
+    }
+
+/**
+ * How long ago [then] was, at [now] (each in milliseconds since 1970), in a
+ * few letters: "<1m ago", "5m ago", "3h ago", "2d ago". (A time just ahead,
+ * the PC's clock and the phone's differing, is "<1m ago" too.)
+ */
+fun agoText(
+    then: Long,
+    now: Long,
+): String {
+    val minutes = (now - then) / 60_000
+    return when {
+        minutes < 1 -> "<1m ago"
+        minutes < 60 -> "${minutes}m ago"
+        minutes < 24 * 60 -> "${minutes / 60}h ago"
+        else -> "${minutes / (24 * 60)}d ago"
+    }
+}
 
 // What the projects screen can show. `sealed` means these are the only
 // kinds, so a `when` over them must handle each (ProjectsScreen.kt does).

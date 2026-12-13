@@ -48,8 +48,9 @@ android {
         // 1.0.8 (136): and can be inspected from the PC's Chrome.
         // 1.0.9 (137): Chrome's resources line has OneTab.
         // 1.0.10 (138): holding the dictation button pauses what's playing.
-        versionCode = 138
-        versionName = "1.0.10"
+        // 1.0.11 (139): T3's row lists the threads that stopped last, with how long ago.
+        versionCode = 139
+        versionName = "1.0.11"
         // Only the phone's kind of processor: WebRTC's native library is
         // about 12 MB for each kind, and the phone (an S24+) is 64-bit Arm.
         ndk { abiFilters += "arm64-v8a" }

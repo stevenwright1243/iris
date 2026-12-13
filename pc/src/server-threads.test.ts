@@ -53,6 +53,7 @@ const AT_FIRST = [
   T_B,
   aThread('t-helper', { subagent: true }),
   aThread('t-old', {
+    title: 'Tidy the settings page',
     status: 'completed',
     runId: 'run-1',
     endedAt: '2026-11-30T09:00:00.000Z',
@@ -136,6 +137,18 @@ const exampleActive = () => {
   return watch.active;
 };
 
+// The threads that stopped last, as in LATER (as in the example).
+const exampleRecent = () => {
+  const watch = exampleWatch('full-state-threads.json');
+  if (!watch.on) throw new Error('the example is off');
+  return watch.recent;
+};
+
+// At first, the one that finished long ago: listed, not news.
+const FIRST_RECENT = exampleRecent().filter(
+  ({ threadId }) => threadId === 't-old',
+);
+
 describe('the thread watch', () => {
   it('is off until turned on, and then never asks T3 Code anything', async () => {
     expect(await threadWatchNow()).toEqual({ on: false });
@@ -162,6 +175,7 @@ describe('the thread watch', () => {
       waiting: 0,
       active: [],
       news: [],
+      recent: [],
     });
     await threadLooks();
     // Nothing is news that stood as it does when the watch was turned on;
@@ -172,6 +186,7 @@ describe('the thread watch', () => {
       waiting: 0,
       active: FIRST_ACTIVE,
       news: [],
+      recent: FIRST_RECENT,
     });
     expect(fake.threadReads[0]).toBe('C:\\Iris-test\\t3');
     const saved = JSON.parse(
@@ -193,6 +208,45 @@ describe('the thread watch', () => {
       waiting: 0,
       active: FIRST_ACTIVE,
       news: [],
+      recent: FIRST_RECENT,
+    });
+  });
+
+  it('lists the threads that stopped last the same after the PC app starts again', async () => {
+    await turnOnWith(AT_FIRST);
+    fake.threads = { ok: true, threads: LATER };
+    await threadLooks(2);
+    await restart();
+    await threadLooks(2);
+    // Only the thread waiting on the user is news again; those that stopped
+    // are listed as before.
+    expect(await threadWatchNow()).toEqual({
+      ...exampleWatch('full-state-threads.json'),
+      news: [expect.objectContaining({ threadId: 't-port', what: 'waiting' })],
+    });
+  });
+
+  it('still lists a thread that ended on a question as waiting after the PC app starts again', async () => {
+    fake.threadMessages['t-a'] = [
+      { role: 'assistant', text: 'Done. Shall I commit it?' },
+    ];
+    const ended = aThread('t-a', {
+      status: 'completed',
+      runId: 'run-5',
+      endedAt: '2026-12-11T09:50:00.000Z',
+    });
+    writeSettings({ allowedPhone: PHONE, threadWatch: true });
+    fake.threads = { ok: true, threads: [ended, T_B] };
+    await restart();
+    await threadLooks(2);
+    // Waiting, as before the restart, but not told again.
+    expect(await threadWatchNow()).toEqual({
+      on: true,
+      working: 1,
+      waiting: 1,
+      active: [listed(ended, 'waiting'), listed(T_B, 'working')],
+      news: [],
+      recent: [],
     });
   });
 
@@ -218,6 +272,8 @@ describe('the thread watch', () => {
       waiting: 1,
       active: exampleActive(),
       news: [],
+      // Listed at once: a list, not news.
+      recent: exampleRecent(),
     });
     // The second look says the same: now it's news.
     expect(await live.next()).toEqual(example('full-state-threads.json'));
@@ -243,7 +299,7 @@ describe('the thread watch', () => {
       ],
     });
     fake.threads = finishedAgain;
-    expect(((await live.next()) as FullState).threadWatch).toEqual({
+    expect(((await live.next()) as FullState).threadWatch).toMatchObject({
       on: true,
       working: 0,
       waiting: 0,
@@ -303,6 +359,7 @@ describe('the thread watch', () => {
       waiting: 0,
       active: [listed(aThread('t-a'), 'working')],
       news: [],
+      recent: [],
     });
   });
 
@@ -364,6 +421,7 @@ describe('the thread watch', () => {
       waiting: 1,
       active: exampleActive(),
       news: [expect.objectContaining({ threadId: 't-port', what: 'waiting' })],
+      recent: exampleRecent(),
     });
   });
 
@@ -415,6 +473,7 @@ describe('the thread watch', () => {
           link: 'https://app.t3.codes/threads/env-1/t-parent',
         },
       ],
+      recent: [],
     });
     // Answered: the helper's business again.
     fake.threads = { ok: true, threads: [parent, ...helpers({})] };

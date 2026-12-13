@@ -157,6 +157,37 @@ class ContractTest {
                                 "This thread's workspace folder no longer exists or is not a directory: C:\\AI\\gone.",
                         ),
                     ),
+                recent =
+                    listOf(
+                        ThreadNews(
+                            "t-lag|finished:run-8",
+                            "t-lag",
+                            "Fix laggy back navigation",
+                            "Iris",
+                            ThreadNewsKind.Finished,
+                            "2026-12-03T10:56:51.646Z",
+                            link = "https://app.t3.codes/threads/env-1/t-lag",
+                        ),
+                        ThreadNews(
+                            "t-notepad|failed:run-9",
+                            "t-notepad",
+                            "Type Hello in Notepad",
+                            "",
+                            ThreadNewsKind.Failed,
+                            "2026-12-03T10:41:28.432Z",
+                            detail =
+                                "This thread's workspace folder no longer exists or is not a directory: C:\\AI\\gone.",
+                        ),
+                        ThreadNews(
+                            "t-old|finished:run-1",
+                            "t-old",
+                            "Tidy the settings page",
+                            "Iris",
+                            ThreadNewsKind.Finished,
+                            "2026-11-30T09:00:00.000Z",
+                            link = "https://app.t3.codes/threads/env-1/t-old",
+                        ),
+                    ),
             ),
             (ContractExamples.message("full-state-threads.json") as FullState).threadWatch,
         )
@@ -183,6 +214,7 @@ class ContractTest {
         assertEquals(
             ThreadWatch(
                 on = true,
+                recent = emptyList(),
                 problem = "T3 Code isn't running on the PC (Iris looks for it in C:\\Iris-test\\t3).",
             ),
             (ContractExamples.message("full-state-threads-problem.json") as FullState).threadWatch,

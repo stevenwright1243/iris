@@ -44,6 +44,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import java.time.Instant
 
 // Seam 3: the projects screen's state holder, driven by a fake PC link that
 // plays back the contract's examples. `viewModelScope` runs on Android's
@@ -836,8 +837,8 @@ class ThreadsCardViewModelTest {
     private val on = ContractExamples.message("full-state-threads.json") as FullState
 
     // T3 Code's row for the example's threads: the one waiting, the two
-    // working, then the two that finished or failed (the one waiting is
-    // news too, but listed once), each opening its page if it has one.
+    // working, then the three that stopped last (the one waiting is news
+    // too, but listed once), each opening its page if it has one.
     private val onCard =
         ThreadsCard(
             "2 working · 1 waiting on you",
@@ -874,6 +875,7 @@ class ThreadsCardViewModelTest {
                     ThreadItemKind.Finished,
                     "https://app.t3.codes/threads/env-1/t-lag",
                     "news/t-lag|finished:run-8",
+                    Instant.parse("2026-12-03T10:56:51.646Z").toEpochMilli(),
                 ),
                 ThreadItem(
                     "t-notepad",
@@ -882,6 +884,16 @@ class ThreadsCardViewModelTest {
                     ThreadItemKind.Failed,
                     null,
                     "news/t-notepad|failed:run-9",
+                    Instant.parse("2026-12-03T10:41:28.432Z").toEpochMilli(),
+                ),
+                ThreadItem(
+                    "t-old",
+                    "Tidy the settings page",
+                    "Iris",
+                    ThreadItemKind.Finished,
+                    "https://app.t3.codes/threads/env-1/t-old",
+                    "news/t-old|finished:run-1",
+                    Instant.parse("2026-11-30T09:00:00.000Z").toEpochMilli(),
                 ),
             ),
         )
@@ -910,7 +922,7 @@ class ThreadsCardViewModelTest {
                         listOf(
                             ActiveThread("w", "Working", what = ActiveThreadKind.Working, link = "file:///c:/x"),
                         ),
-                    news = finished,
+                    recent = finished,
                 )
             link.state.value = PcLinkState.Connected(on.copy(threadWatch = watch))
             val threads = viewModel.threads()!!.threads
@@ -919,18 +931,53 @@ class ThreadsCardViewModelTest {
         }
 
     @Test
-    fun `leaves out a thread swiped away, without an older one taking its place, and keeps the counts`() =
+    fun `lists the news as those that stopped, from an older PC app`() =
+        runTest {
+            val viewModel = watchedViewModel()
+            link.state.value = PcLinkState.Connected(on.copy(threadWatch = on.threadWatch.copy(recent = null)))
+            assertEquals(
+                listOf("t-port", "t-a", "t-b", "t-lag", "t-notepad"),
+                viewModel.threads()!!.threads.map { it.threadId },
+            )
+        }
+
+    @Test
+    fun `leaves out a thread swiped away, an older one taking its place, and keeps the counts`() =
         runTest {
             val viewModel = watchedViewModel()
             val finished =
                 (1..7).map { ThreadNews("n$it", "f$it", "Finished $it", what = ThreadNewsKind.Finished) }
             link.state.value =
-                PcLinkState.Connected(on.copy(threadWatch = on.threadWatch.copy(active = emptyList(), news = finished)))
+                PcLinkState.Connected(
+                    on.copy(threadWatch = on.threadWatch.copy(active = emptyList(), recent = finished)),
+                )
             viewModel.dismissThread("news/n2")
             val card = viewModel.threads()!!
-            assertEquals(listOf("f1", "f3", "f4", "f5"), card.threads.map { it.threadId })
+            assertEquals(listOf("f1", "f3", "f4", "f5", "f6"), card.threads.map { it.threadId })
             assertEquals("2 working · 1 waiting on you", card.summary)
+            // Still sent, so still kept as swiped away.
+            assertEquals(setOf("news/n2"), dismissStore.dismissed.first())
         }
+
+    @Test
+    fun `says how long ago a thread stopped, in a few letters`() {
+        val now = Instant.parse("2026-12-12T22:00:00Z").toEpochMilli()
+        val second = 1000L
+        assertEquals("<1m ago", agoText(now - 59 * second, now))
+        assertEquals("<1m ago", agoText(now + 20 * second, now))
+        assertEquals("5m ago", agoText(now - (5 * 60 + 30) * second, now))
+        assertEquals("59m ago", agoText(now - 59 * 60 * second, now))
+        assertEquals("3h ago", agoText(now - (3 * 3600 + 1800) * second, now))
+        assertEquals("2d ago", agoText(now - (2 * 86_400 + 3600) * second, now))
+    }
+
+    @Test
+    fun `reads the PC app's times, with or without thousandths, and nothing else`() {
+        assertEquals(Instant.parse("2026-12-03T10:56:51.646Z").toEpochMilli(), millisOf("2026-12-03T10:56:51.646Z"))
+        assertEquals(Instant.parse("2026-12-03T10:56:51Z").toEpochMilli(), millisOf("2026-12-03T10:56:51Z"))
+        assertEquals(null, millisOf(""))
+        assertEquals(null, millisOf("yesterday"))
+    }
 
     @Test
     fun `brings a thread back once it does something new, and forgets it then`() =

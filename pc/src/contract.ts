@@ -167,6 +167,13 @@ export type ThreadWatchInfo =
       active: ActiveThread[];
       /** Newest first; the latest few. */
       news: ThreadNews[];
+      /**
+       * The threads that stopped last (finished or failed), whenever that
+       * was: not only since the watch was turned on, so a restarted PC app
+       * still lists them. Newest first; the latest few; none that's in
+       * `active`. Not news: a phone app lists them, and tells none.
+       */
+      recent: ThreadNews[];
       problem?: string;
     };
 

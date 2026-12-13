@@ -3,7 +3,10 @@
 // full state says of them: how many are working, how many wait on the user,
 // and the news (each thread that waits on the user, and each that has
 // finished or failed since the watch was turned on). The phone app turns
-// the news into notifications. Iris core owns the setting and hands it in;
+// the news into notifications. Besides, the threads that stopped last,
+// whenever they did (`recent`), read afresh from T3 Code at each look, so
+// the phone's list is the same after a restart of the PC app (the user's
+// ask, 2026-12-12: the app is restarted often, with each update). Iris core owns the setting and hands it in;
 // this owns only what it has read.
 //
 // A thread waits on the user when T3 Code says so; when a helper it started
@@ -41,6 +44,9 @@ export interface ThreadWatch {
 const MOST_NEWS = 20;
 // The most working or waiting threads it lists (the counts count them all).
 const MOST_ACTIVE = 20;
+// The most threads that stopped it lists, whenever they stopped (a phone
+// app shows five, less those the user swiped away).
+const MOST_RECENT = 10;
 
 // T3 Code's words for a thread that's working, or about to.
 const WORKING = new Set([
@@ -106,6 +112,9 @@ const judge = (thread: T3Thread, helper: T3Thread | undefined): Judged => {
   // version doesn't know.
   return { kind: 'quiet' };
 };
+
+// When a thread stopped, as judged; `''` for one that hasn't.
+const stoppedAt = (now: Judged) => ('at' in now ? now.at : '');
 
 // The threads that count: each the user started, with the helper of its (or
 // of its helpers') that waits on the user, if one does. A helper is
@@ -175,6 +184,7 @@ export const createThreadWatch = (
         waiting: number;
         active: ActiveThread[];
         news: ThreadNews[];
+        recent: ThreadNews[];
         problem?: string;
       }
     | undefined;
@@ -227,6 +237,16 @@ export const createThreadWatch = (
       ]),
     );
     const stoodBefore = before;
+    // The threads that finished last, whenever that was: what they ended on
+    // is read too, so after a restart of the PC app (when they stood as
+    // they do at its first look) one that asked a question still waits.
+    const lastFinished = new Set(
+      first
+        .filter(({ thread, now }) => now.kind === 'finished' && !thread.settled)
+        .toSorted((a, b) => stoppedAt(b.now).localeCompare(stoppedAt(a.now)))
+        .slice(0, MOST_RECENT)
+        .map(({ thread }) => thread.id),
+    );
     // A thread that has finished since waits on the user if it ended on a
     // question, until it works again or the user settles it.
     const unread = new Set<string>();
@@ -234,7 +254,7 @@ export const createThreadWatch = (
       if (
         now.kind !== 'finished' ||
         thread.settled ||
-        stoodBefore.get(thread.id) === now.key
+        (stoodBefore.get(thread.id) === now.key && !lastFinished.has(thread.id))
       ) {
         return { thread, now };
       }
@@ -290,6 +310,24 @@ export const createThreadWatch = (
         }));
     const waiting = activeOf('waiting');
     const working = activeOf('working');
+    // The threads that stopped last, as T3 Code has them now: listed after
+    // a restart of the PC app as before it.
+    const recent: ThreadNews[] = judged.flatMap(({ thread, now }) =>
+      now.kind === 'finished' || now.kind === 'failed'
+        ? [
+            {
+              id: `${thread.id}|${now.key}`,
+              threadId: thread.id,
+              title: thread.title,
+              project: thread.project,
+              what: now.kind,
+              at: now.at,
+              ...(now.detail && { detail: now.detail }),
+              ...(thread.link && { link: thread.link }),
+            },
+          ]
+        : [],
+    );
     latest = {
       working: working.length,
       waiting: waiting.length,
@@ -298,6 +336,9 @@ export const createThreadWatch = (
       news: news
         .toSorted((a, b) => b.at.localeCompare(a.at))
         .slice(0, MOST_NEWS),
+      recent: recent
+        .toSorted((a, b) => b.at.localeCompare(a.at))
+        .slice(0, MOST_RECENT),
     };
   };
 
@@ -336,6 +377,7 @@ export const createThreadWatch = (
         waiting: latest?.waiting ?? 0,
         active: latest?.active ?? [],
         news: latest?.news ?? [],
+        recent: latest?.recent ?? [],
         problem: read.problem,
       };
     }
@@ -358,11 +400,12 @@ export const createThreadWatch = (
       if (!settings().on) {
         return { on: false };
       }
-      const { working, waiting, active, news, problem } = latest ?? {
+      const { working, waiting, active, news, recent, problem } = latest ?? {
         working: 0,
         waiting: 0,
         active: [],
         news: [],
+        recent: [],
       };
       return {
         on: true,
@@ -370,6 +413,7 @@ export const createThreadWatch = (
         waiting,
         active,
         news,
+        recent,
         ...(problem && { problem }),
       };
     },
