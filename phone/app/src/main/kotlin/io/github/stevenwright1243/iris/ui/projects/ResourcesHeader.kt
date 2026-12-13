@@ -38,9 +38,9 @@ import kotlin.math.roundToInt
 
 // What the PC holds in use, in the main screen's header (the user's ask,
 // 2026-12-12; before, a Resources row of its own at the top of the list, and
-// before that the AI row: the name AiCard stays). Iris's icon, then the GPU,
-// RAM and CPU in use and who holds what (or a warning when two engines share
-// the GPU). Tapped, a panel opens under the header: a bar for each, a line
+// before that the AI row: the name AiCard stays). Iris's icon, then who
+// holds what, and under it the GPU, RAM and CPU in use (or a warning when two
+// engines share the GPU). Tapped, a panel opens under the header: a bar for each, a line
 // per engine, and a line per heavy app with a Close app button. Stop AI is in
 // the shortcut grid.
 
@@ -84,19 +84,25 @@ internal fun ResourcesHeader(
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
         } else {
             Column {
-                // The first line: what's in use, or a warning in its place,
-                // in the error colour.
-                Text(
-                    card.warning ?: card.use,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (card.warning != null) MaterialTheme.colorScheme.error else Color.Unspecified,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                // The first line: how the PC stands, who holds what (the
+                // user's ask, 2026-12-12: before, it was the second line).
                 Text(
                     card.summary,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                // Under it: what's in use, or a warning in its place, in the
+                // error colour.
+                Text(
+                    card.warning ?: card.use,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color =
+                        if (card.warning != null) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

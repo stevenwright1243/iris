@@ -51,8 +51,9 @@ android {
         // 1.0.11 (139): T3's row lists the threads that stopped last, with how long ago.
         // 1.0.12 (140): the T3 notifications' taps: the summary opens the row, a thread's opens it in T3.
         // 1.0.13 (141): a finished thread's notification has a Settle button.
-        versionCode = 141
-        versionName = "1.0.13"
+        // 1.0.14 (142): the header says who holds what first, what's in use under it.
+        versionCode = 142
+        versionName = "1.0.14"
         // Only the phone's kind of processor: WebRTC's native library is
         // about 12 MB for each kind, and the phone (an S24+) is 64-bit Arm.
         ndk { abiFilters += "arm64-v8a" }
