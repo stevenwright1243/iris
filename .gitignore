@@ -36,6 +36,10 @@ captures/
 *.apk
 *.aab
 
+# Claude Code's worktrees: whole copies of the repo, which searches from
+# here would otherwise sweep too.
+.claude/worktrees/
+
 # Editors
 .idea/
 *.iml
