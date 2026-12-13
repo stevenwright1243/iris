@@ -1,5 +1,13 @@
 package io.github.stevenwright1243.iris.data
 
+import io.github.stevenwright1243.iris.ui.picture.apps.ViewControl
+import io.github.stevenwright1243.iris.ui.picture.apps.chrome.ChromeMenuState
+import io.github.stevenwright1243.iris.ui.picture.apps.crunchyroll.CrunchyrollMenuState
+import io.github.stevenwright1243.iris.ui.picture.apps.discord.DiscordMenuState
+import io.github.stevenwright1243.iris.ui.picture.apps.explorer.ExplorerMenuState
+import io.github.stevenwright1243.iris.ui.picture.apps.protonvpn.ProtonVpnMenuState
+import io.github.stevenwright1243.iris.ui.picture.apps.qbittorrent.QbittorrentMenuState
+import io.github.stevenwright1243.iris.ui.picture.apps.vlc.VlcMenuState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -25,7 +33,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 // (contract/README.md) and the WebRTC call it sets up. This file decides
 // what happens when; the bytes travel through a PictureTransport, and the
 // call itself is a PictureCall (the real one is WebRTC, in picture/), so
-// tests can stand fakes in for both.
+// tests can stand fakes in for both. What belongs to one app's menu (what
+// the PC app says of it, and what the menu asks) is kept by that app's own
+// state holder, in its package under ui/picture/apps/; this session owns
+// one of each and hands them the PC app's messages.
 
 /** How the picture stands. */
 sealed interface PictureState {
@@ -131,12 +142,8 @@ class PictureSession(
     private val statsMs: Long = 1000,
 ) : PictureTouchActions,
     KeysBarActions,
-    PanelRowActions,
-    VlcPanelActions,
-    CrunchyrollActions,
-    ExplorerFolderActions,
-    DiscordMenuActions,
-    QbittorrentMenuActions {
+    ViewActions,
+    QuadrantActions {
     private val mutableState = MutableStateFlow<PictureState>(PictureState.Connecting)
     val state: StateFlow<PictureState> = mutableState.asStateFlow()
 
@@ -157,12 +164,12 @@ class PictureSession(
     val notice: StateFlow<String?> = mutableNotice.asStateFlow()
 
     /** The notice has been shown. */
-    fun noticeShown() {
+    override fun noticeShown() {
         mutableNotice.value = null
     }
 
     /** The zoom pad's resolution buttons: the LG to [mode]; the picture then starts afresh. */
-    fun setLgResolution(mode: LgMode) = sendInput(PictureLgResolution(mode))
+    override fun setLgResolution(mode: LgMode) = sendInput(PictureLgResolution(mode))
 
     // The zoom pad's mic button: whether it's on, and whether the PC says
     // the mic is arriving (its `senderStats`).
@@ -176,7 +183,7 @@ class PictureSession(
      * and the PC told to make it Windows' mic ([on]), or both stopped.
      * Turned off by itself when the picture's run ends.
      */
-    fun setMic(on: Boolean) {
+    override fun setMic(on: Boolean) {
         if (on == mutableMicOn.value) return
         mutableMicOn.value = on
         if (!on) mutableMicArriving.value = false
@@ -197,7 +204,7 @@ class PictureSession(
      * quadrant's app forward into it (any notice comes back). If the app is
      * full screen, the PC app says so, and [showFullScreenApp] shows it all.
      */
-    fun bringQuadrantApp(quadrant: Quadrant) {
+    override fun bringQuadrantApp(quadrant: Quadrant) {
         mutableBounds.value = View.quarter(right = quadrant.right, bottom = quadrant.bottom)
         chooseView(quadrantView(quadrant, mutableQuadrantChoices.value))
         sendControl(PictureQuadrantApp(quadrant))
@@ -224,7 +231,7 @@ class PictureSession(
      * The whole-LG button: shows the whole LG, and the PC app gives the
      * front-most app on it focus, so the media buttons act on it.
      */
-    fun showWholeLg() {
+    override fun showWholeLg() {
         mutableBounds.value = View.WHOLE
         chooseView(View.WHOLE)
         sendControl(PictureFocusLgFront)
@@ -234,49 +241,27 @@ class PictureSession(
      * The zoom pad's Fill button: the whole LG, with the program in focus
      * maximized on it, or (a tap later) full screen, or out of full screen.
      */
-    fun fill() {
+    override fun fill() {
         mutableBounds.value = View.WHOLE
         chooseView(View.WHOLE)
         sendControl(PictureFill)
     }
 
     /** Place all: the whole LG, so the apps are seen landing in their quadrants. */
-    fun placeAll() {
+    override fun placeAll() {
         mutableBounds.value = View.WHOLE
         chooseView(View.WHOLE)
         sendControl(PicturePlaceAll)
     }
 
     /** Asks the PC app for [quadrantChoices] afresh. */
-    fun askQuadrantChoices() = sendControl(PictureAskQuadrantChoices)
+    override fun askQuadrantChoices() = sendControl(PictureAskQuadrantChoices)
 
     /** Picks [quadrant]'s app: an open program's [exe], or null for none. */
-    fun setQuadrantApp(
+    override fun setQuadrantApp(
         quadrant: Quadrant,
         exe: String?,
     ) = sendControl(PictureSetQuadrantApp(quadrant, exe))
-
-    // The panel's other rows, as the PC app last said (null until it has).
-    private val mutableWebAddresses = MutableStateFlow<List<WebAddress>?>(null)
-    val webAddresses: StateFlow<List<WebAddress>?> = mutableWebAddresses.asStateFlow()
-    private val mutableProtonVpn = MutableStateFlow<PictureProtonVpn?>(null)
-    val protonVpn: StateFlow<PictureProtonVpn?> = mutableProtonVpn.asStateFlow()
-    private val mutableWatchHistory = MutableStateFlow<List<WatchedVideo>?>(null)
-    val watchHistory: StateFlow<List<WatchedVideo>?> = mutableWatchHistory.asStateFlow()
-
-    /**
-     * Opens [address] in Chrome on the PC (saved first as [name] if [save]);
-     * if Chrome is a quadrant's app, that quadrant is brought forward and
-     * shown, as Hermit Purple did.
-     */
-    override fun openWebAddress(
-        address: String,
-        save: Boolean,
-        name: String,
-    ) {
-        sendControl(PictureOpenWebAddress(address, save, name))
-        quadrantOf("chrome.exe")?.let { bringQuadrantApp(it) }
-    }
 
     // The quadrant whose app is the program [file] (e.g. `chrome.exe`), if any.
     private fun quadrantOf(file: String) =
@@ -289,185 +274,48 @@ class PictureSession(
                 .equals(file, ignoreCase = true)
         }
 
-    override fun removeWebAddress(id: String) = sendControl(PictureRemoveWebAddress(id))
+    // The view as the apps' menus may change it: Discord's streams and
+    // qBittorrent's latest download show the part of the LG they need.
+    private val viewControl =
+        object : ViewControl {
+            override val currentBounds: View get() = mutableBounds.value
+            override val currentView: View get() = mutableView.value
 
-    /** Starts or quits Proton VPN; [protonVpn] says how it stands once done. */
-    override fun protonVpn(what: ProtonVpnDo) {
-        mutableProtonVpn.value = null
-        sendControl(PictureProtonVpnDo(what))
-    }
+            override fun show(
+                bounds: View,
+                view: View,
+            ) {
+                mutableBounds.value = bounds
+                chooseView(view)
+            }
+        }
 
-    override fun playWatched(file: String) = sendControl(PicturePlayWatched(file))
+    // Each app menu's state holder: what the PC app last said of it, and what
+    // it asks of the PC (`::sendControl` is the way to the PC app). `onText`
+    // hands each holder its own messages.
+    // Chrome's: when an address is opened and Chrome is a quadrant's app, that
+    // quadrant is brought forward and shown, as Hermit Purple did.
+    val chrome =
+        ChromeMenuState(
+            ::sendControl,
+            onAddressOpened = { quadrantOf("chrome.exe")?.let { bringQuadrantApp(it) } },
+        )
+    val explorer = ExplorerMenuState(::sendControl)
+    val vlc = VlcMenuState(::sendControl)
+    val discord = DiscordMenuState(::sendControl, viewControl)
+    val qbittorrent = QbittorrentMenuState(::sendControl, viewControl) { quadrantOf("explorer.exe") }
 
-    // The VLC panel: VLC's state, the video library and a title's videos,
-    // as the PC app last said (null until it has).
-    private val mutableVlc = MutableStateFlow<PictureVlc?>(null)
-    val vlc: StateFlow<PictureVlc?> = mutableVlc.asStateFlow()
-    private val mutableLibrary = MutableStateFlow<PictureVideoLibrary?>(null)
-    val library: StateFlow<PictureVideoLibrary?> = mutableLibrary.asStateFlow()
-    private val mutableTitleVideos = MutableStateFlow<PictureTitleVideos?>(null)
-    val titleVideos: StateFlow<PictureTitleVideos?> = mutableTitleVideos.asStateFlow()
-
-    override fun askVlc() = sendControl(PictureAskVlc)
-
-    override fun vlcButton(button: VlcButton) = sendControl(PictureVlcButton(button))
-
-    override fun vlcTrack(
-        kind: TrackKind,
-        id: Int,
-    ) = sendControl(PictureVlcTrack(kind, id))
-
-    override fun askLibrary() = sendControl(PictureAskLibrary)
-
-    override fun askTitle(path: String) {
-        mutableTitleVideos.value = null
-        sendControl(PictureAskTitle(path))
-    }
-
-    override fun playFromLibrary(file: String) = sendControl(PicturePlayFromLibrary(file))
+    // Proton VPN's row (in the panel, and atop qBittorrent's menu) and
+    // Crunchyroll's dubs and subtitles (Chrome's menu, theater's buttons).
+    val protonVpn = ProtonVpnMenuState(::sendControl)
+    val crunchyroll = CrunchyrollMenuState(::sendControl)
 
     // The app button: the app in focus on the PC (told live once connected),
-    // and File Explorer's menu of folder shortcuts.
+    // and the logos of the apps with menus.
     private val mutableFocusedApp = MutableStateFlow(PictureFocusedApp())
     val focusedApp: StateFlow<PictureFocusedApp> = mutableFocusedApp.asStateFlow()
     private val mutableAppLogos = MutableStateFlow(AppLogos())
     val appLogos: StateFlow<AppLogos> = mutableAppLogos.asStateFlow()
-    private val mutableExplorerFolders = MutableStateFlow<PictureExplorerFolders?>(null)
-    val explorerFolders: StateFlow<PictureExplorerFolders?> = mutableExplorerFolders.asStateFlow()
-
-    override fun askExplorerFolders() = sendControl(PictureAskExplorerFolders)
-
-    /** Adds [folder] (picked on the phone), or the folder File Explorer in focus shows (null). */
-    override fun addExplorerFolder(folder: String?) = sendControl(PictureAddExplorerFolder(folder))
-
-    override fun removeExplorerFolder(folder: String) = sendControl(PictureRemoveExplorerFolder(folder))
-
-    override fun openExplorerFolder(folder: String) = sendControl(PictureOpenExplorerFolder(folder))
-
-    override fun playExplorerSelection() = sendControl(PicturePlayExplorerSelection)
-
-    // Discord's menu and Chrome's graphics acceleration switch.
-    private val mutableDiscordVoice = MutableStateFlow<PictureDiscordVoice?>(null)
-    val discordVoice: StateFlow<PictureDiscordVoice?> = mutableDiscordVoice.asStateFlow()
-    private val mutableChromeGpu = MutableStateFlow<PictureChromeGpu?>(null)
-    val chromeGpu: StateFlow<PictureChromeGpu?> = mutableChromeGpu.asStateFlow()
-
-    override fun askDiscord() = sendControl(PictureAskDiscord)
-
-    override fun discord(action: DiscordAction) = sendControl(PictureDiscord(action))
-
-    // Discord's call, as the PC app last said (null until it has).
-    private val mutableDiscordCall = MutableStateFlow<PictureDiscordCall?>(null)
-    val discordCall: StateFlow<PictureDiscordCall?> = mutableDiscordCall.asStateFlow()
-
-    override fun askDiscordCall(approve: Boolean) = sendControl(PictureAskDiscordCall(approve))
-
-    override fun setDiscordPerson(
-        id: String,
-        volume: Int?,
-        muted: Boolean?,
-    ) = sendControl(PictureSetDiscordPerson(id, volume, muted))
-
-    // The streams in it, the same way.
-    private val mutableDiscordStreams = MutableStateFlow<PictureDiscordStreams?>(null)
-    val discordStreams: StateFlow<PictureDiscordStreams?> = mutableDiscordStreams.asStateFlow()
-
-    override fun askDiscordStreams(show: Boolean) = sendControl(PictureAskDiscordStreams(show))
-
-    // The voice channels of the last servers joined, as the PC app last said
-    // (null until it has).
-    private val mutableDiscordServers = MutableStateFlow<PictureDiscordServers?>(null)
-    val discordServers: StateFlow<PictureDiscordServers?> = mutableDiscordServers.asStateFlow()
-
-    override fun askDiscordServers() = sendControl(PictureAskDiscordServers)
-
-    override fun joinDiscordServer(link: String) = sendControl(PictureDiscordJoin(link))
-
-    // What showed before a stream was watched: the bounds and the view.
-    private var beforeStreams: Pair<View, View>? = null
-
-    /**
-     * Streams watched fill the LG, so the whole of it shows; closing the
-     * last one brings back what showed before.
-     */
-    override fun discordStreams(
-        action: DiscordStreamsAction,
-        ids: List<String>,
-    ) {
-        when (action) {
-            DiscordStreamsAction.Watch -> {
-                // `?:`: only if nothing is kept from an earlier one.
-                beforeStreams = beforeStreams ?: (mutableBounds.value to mutableView.value)
-                mutableBounds.value = View.WHOLE
-                chooseView(View.WHOLE)
-            }
-
-            DiscordStreamsAction.Close -> {
-                val others =
-                    discordStreams.value
-                        ?.streams
-                        .orEmpty()
-                        .any { it.watching && it.id !in ids }
-                if (!others) {
-                    beforeStreams?.let { (bounds, view) ->
-                        mutableBounds.value = bounds
-                        chooseView(view)
-                    }
-                    beforeStreams = null
-                }
-            }
-        }
-        sendControl(PictureDiscordStreamsDo(action, ids))
-    }
-
-    override fun setDiscordStream(
-        id: String,
-        volume: Int,
-    ) = sendControl(PictureSetDiscordStream(id, volume))
-
-    override fun askChromeGpu() = sendControl(PictureAskChromeGpu)
-
-    override fun setChromeGpu(on: Boolean) = sendControl(PictureSetChromeGpu(on))
-
-    // Crunchyroll's dubs and subtitles, as the PC app last said. Asking
-    // again forgets them (null until it answers): the episode may have
-    // changed since.
-    private val mutableCrunchyroll = MutableStateFlow<PictureCrunchyroll?>(null)
-    val crunchyroll: StateFlow<PictureCrunchyroll?> = mutableCrunchyroll.asStateFlow()
-
-    override fun askCrunchyroll() {
-        mutableCrunchyroll.value = null
-        sendControl(PictureAskCrunchyroll)
-    }
-
-    override fun crunchyrollTrack(
-        kind: TrackKind,
-        name: String,
-    ) = sendControl(PictureCrunchyrollTrack(kind, name))
-
-    // qBittorrent's menu, as the PC app last said (null until it has).
-    private val mutableQbittorrent = MutableStateFlow<PictureQbittorrent?>(null)
-    val qbittorrent: StateFlow<PictureQbittorrent?> = mutableQbittorrent.asStateFlow()
-
-    /** qBittorrent's state, and Proton VPN's (its row tops the menu). */
-    override fun askQbittorrent(torrentsOnly: Boolean) = sendControl(PictureAskQbittorrent(torrentsOnly))
-
-    /**
-     * A qBittorrent menu button. The latest download's folder also shows
-     * File Explorer's quadrant (the user's ask, 2026-12-12; the picture
-     * stayed on qBittorrent's before), the PC app bringing File Explorer
-     * forward there: its whole quarter, not File Explorer's own closer view,
-     * since a single file is shown selected, often at the bottom of the list.
-     */
-    override fun qbittorrent(action: QbittorrentAction) {
-        sendControl(PictureQbittorrentDo(action))
-        val explorer = quadrantOf("explorer.exe")
-        if (action == QbittorrentAction.OpenLatest && explorer != null) {
-            val quarter = View.quarter(right = explorer.right, bottom = explorer.bottom)
-            mutableBounds.value = quarter
-            chooseView(quarter)
-        }
-    }
 
     // The controls for the LG's apps go whenever the PC app is connected,
     // picture or not: the PC app answers what they did in words.
@@ -616,68 +464,43 @@ class PictureSession(
                 mutableFocusedApp.value = message
             }
 
-            is PictureExplorerFolders -> {
-                mutableExplorerFolders.value = message
-            }
-
             is PictureAppIcons -> {
                 mutableAppLogos.value = message.icons
             }
 
-            is PictureDiscordVoice -> {
-                mutableDiscordVoice.value = message
+            // Each app menu's own messages go to its state holder (each
+            // holder takes the ones listed for it here).
+            is PictureWebAddresses, is PictureChromeGpu -> {
+                chrome.accept(message)
             }
 
-            is PictureDiscordCall -> {
-                mutableDiscordCall.value = message
+            is PictureExplorerFolders -> {
+                explorer.accept(message)
             }
 
-            is PictureDiscordStreams -> {
-                mutableDiscordStreams.value = message
+            is PictureVlc,
+            is PictureVlcVolume,
+            is PictureVideoLibrary,
+            is PictureTitleVideos,
+            is PictureWatchHistory,
+            -> {
+                vlc.accept(message)
             }
 
-            is PictureDiscordServers -> {
-                mutableDiscordServers.value = message
-            }
-
-            is PictureChromeGpu -> {
-                mutableChromeGpu.value = message
-            }
-
-            is PictureCrunchyroll -> {
-                mutableCrunchyroll.value = message
+            is PictureDiscordVoice, is PictureDiscordCall, is PictureDiscordStreams, is PictureDiscordServers -> {
+                discord.accept(message)
             }
 
             is PictureQbittorrent -> {
-                mutableQbittorrent.value = message
-            }
-
-            is PictureWebAddresses -> {
-                mutableWebAddresses.value = message.addresses
+                qbittorrent.accept(message)
             }
 
             is PictureProtonVpn -> {
-                mutableProtonVpn.value = message
+                protonVpn.accept(message)
             }
 
-            is PictureWatchHistory -> {
-                mutableWatchHistory.value = message.videos
-            }
-
-            is PictureVlc -> {
-                mutableVlc.value = message
-            }
-
-            is PictureVlcVolume -> {
-                mutableVlc.value = mutableVlc.value?.copy(volume = message.volume)
-            }
-
-            is PictureVideoLibrary -> {
-                mutableLibrary.value = message
-            }
-
-            is PictureTitleVideos -> {
-                mutableTitleVideos.value = message
+            is PictureCrunchyroll -> {
+                crunchyroll.accept(message)
             }
 
             // Only `pictureFailed` stops the picture; any other error (the
@@ -741,11 +564,11 @@ class PictureSession(
      * this part of it, so a new view needs nothing from the PC: it shows at
      * once.
      */
-    fun chooseView(view: View) {
+    override fun chooseView(view: View) {
         mutableView.value = view
     }
 
-    fun setSoundOn(on: Boolean) {
+    override fun setSoundOn(on: Boolean) {
         mutableSoundOn.value = on
         call?.setSoundOn(on)
     }
@@ -802,7 +625,7 @@ class PictureSession(
      * (asked of the PC app); a second, with the view unchanged since, shows
      * the whole LG.
      */
-    fun centreOrWhole() {
+    override fun centreOrWhole() {
         if (centred?.same(mutableView.value) == true) {
             centred = null
             chooseView(mutableBounds.value)
@@ -851,7 +674,7 @@ class PictureSession(
      * can see. (Hermit Purple's rule; the PC's cursor can't be asked, since
      * Iris moves it.)
      */
-    fun scroll(notches: Int) {
+    override fun scroll(notches: Int) {
         val view = mutableView.value
         val (x, y) = aim?.takeIf { view.shows(it) } ?: view.middle
         sendInput(PictureScroll(x, y, notches.coerceIn(-MAX_NOTCHES, MAX_NOTCHES)))
@@ -911,7 +734,7 @@ class PictureSession(
     }
 
     /** After another viewer took over: take the picture back. */
-    fun showHere() {
+    override fun showHere() {
         showHereRequests.trySend(Unit)
     }
 

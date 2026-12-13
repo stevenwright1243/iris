@@ -367,9 +367,9 @@ class PictureSessionTest {
             )
             runCurrent()
             session.bringQuadrantApp(Quadrant.TopLeft)
-            session.qbittorrent(QbittorrentAction.Stop)
+            session.qbittorrent.act(QbittorrentAction.Stop)
             assertTrue(session.view.value.same(View.quarter(right = false, bottom = false)))
-            session.qbittorrent(QbittorrentAction.OpenLatest)
+            session.qbittorrent.act(QbittorrentAction.OpenLatest)
             runCurrent()
             assertTrue(session.view.value.same(View.quarter(right = false, bottom = true)))
             assertTrue(session.bounds.value.same(View.quarter(right = false, bottom = true)))
@@ -494,16 +494,21 @@ class PictureSessionTest {
             assertEquals(null, session.appLogos.value.vlc)
             assertEquals("Discord", session.focusedApp.value.name)
             assertTrue(session.focusedApp.value.icon != null)
-            assertEquals(listOf("C:\\Users\\me\\Desktop", "D:\\Torrents"), session.explorerFolders.value?.folders)
+            assertEquals(
+                listOf("C:\\Users\\me\\Desktop", "D:\\Torrents"),
+                session.explorer.folders.value
+                    ?.folders,
+            )
             assertEquals(
                 listOf("D:\\Torrents\\Gurren Lagann (2007)\\Season 1", "D:\\Torrents\\Spirited Away (2001)"),
-                session.explorerFolders.value?.recent,
+                session.explorer.folders.value
+                    ?.recent,
             )
-            session.addExplorerFolder("D:\\Torrents")
-            session.removeExplorerFolder("D:\\Torrents")
-            session.openExplorerFolder("D:\\Torrents")
-            session.addExplorerFolder(null)
-            session.playExplorerSelection()
+            session.explorer.add("D:\\Torrents")
+            session.explorer.remove("D:\\Torrents")
+            session.explorer.open("D:\\Torrents")
+            session.explorer.add(null)
+            session.explorer.playSelection()
             runCurrent()
             assertEquals(
                 listOf(
@@ -524,7 +529,7 @@ class PictureSessionTest {
             val connection = transport.connections.single()
             connection.toPhone.send(ContractExamples.text("picture-discord-call.json"))
             runCurrent()
-            val call = session.discordCall.value
+            val call = session.discord.call.value
             assertEquals(DiscordCallState.InCall, call?.state)
             assertEquals("General", call?.channel)
             assertEquals(
@@ -534,8 +539,8 @@ class PictureSessionTest {
                 ),
                 call?.people,
             )
-            session.setDiscordPerson("1085405870457897030", volume = 80)
-            session.askDiscordCall(approve = true)
+            session.discord.setPerson("1085405870457897030", volume = 80)
+            session.discord.askCall(approve = true)
             runCurrent()
             assertEquals(
                 listOf(
@@ -553,7 +558,7 @@ class PictureSessionTest {
             val connection = transport.connections.single()
             connection.toPhone.send(ContractExamples.text("picture-discord-streams.json"))
             runCurrent()
-            val streams = session.discordStreams.value
+            val streams = session.discord.streams.value
             assertEquals(DiscordStreamsState.InCall, streams?.state)
             assertEquals(
                 listOf(
@@ -564,16 +569,16 @@ class PictureSessionTest {
             )
             val quarter = View.quarter(right = true, bottom = false)
             session.bringQuadrantApp(Quadrant.TopRight)
-            session.discordStreams(DiscordStreamsAction.Watch, listOf("taco00442", "wildflower"))
+            session.discord.actOnStreams(DiscordStreamsAction.Watch, listOf("taco00442", "wildflower"))
             assertTrue(session.view.value.same(View.WHOLE))
             // One of the two still watched: still the whole LG.
-            session.discordStreams(DiscordStreamsAction.Close, listOf("wildflower"))
+            session.discord.actOnStreams(DiscordStreamsAction.Close, listOf("wildflower"))
             assertTrue(session.view.value.same(View.WHOLE))
-            session.discordStreams(DiscordStreamsAction.Close, listOf("taco00442"))
+            session.discord.actOnStreams(DiscordStreamsAction.Close, listOf("taco00442"))
             assertTrue(session.view.value.same(quarter))
             assertTrue(session.bounds.value.same(quarter))
-            session.setDiscordStream("taco00442", 60)
-            session.askDiscordStreams(show = true)
+            session.discord.setStream("taco00442", 60)
+            session.discord.askStreams(show = true)
             runCurrent()
             assertEquals(
                 listOf(
@@ -593,7 +598,7 @@ class PictureSessionTest {
         runTest {
             val session = session()
             val connection = transport.connections.single()
-            assertNull(session.discordServers.value)
+            assertNull(session.discord.servers.value)
             connection.toPhone.send(ContractExamples.text("picture-discord-servers.json"))
             runCurrent()
             assertEquals(
@@ -601,10 +606,11 @@ class PictureSessionTest {
                     DiscordServerChannel("General", "serfer", "https://discord.com/channels/1/2"),
                     DiscordServerChannel("Games", "Friends", "https://discord.com/channels/3/4"),
                 ),
-                session.discordServers.value?.servers,
+                session.discord.servers.value
+                    ?.servers,
             )
-            session.askDiscordServers()
-            session.joinDiscordServer("https://discord.com/channels/1/2")
+            session.discord.askServers()
+            session.discord.join("https://discord.com/channels/1/2")
             runCurrent()
             assertEquals(
                 listOf(example("picture-ask-discord-servers.json"), example("picture-discord-join.json")),
@@ -620,10 +626,18 @@ class PictureSessionTest {
             connection.toPhone.send(ContractExamples.text("picture-discord-voice.json"))
             connection.toPhone.send(ContractExamples.text("picture-chrome-gpu.json"))
             runCurrent()
-            assertEquals(true, session.discordVoice.value?.muted)
-            assertEquals(false, session.chromeGpu.value?.on)
-            session.discord(DiscordAction.Mute)
-            session.setChromeGpu(false)
+            assertEquals(
+                true,
+                session.discord.voice.value
+                    ?.muted,
+            )
+            assertEquals(
+                false,
+                session.chrome.gpu.value
+                    ?.on,
+            )
+            session.discord.act(DiscordAction.Mute)
+            session.chrome.setGpu(false)
             runCurrent()
             assertEquals(
                 listOf(example("picture-discord.json"), example("picture-set-chrome-gpu.json")),
@@ -646,12 +660,12 @@ class PictureSessionTest {
                     audio = listOf(CrunchyrollTrack("Japanese", playing = true), CrunchyrollTrack("Français")),
                     subtitles = listOf(CrunchyrollTrack("English", playing = true), CrunchyrollTrack("None")),
                 ),
-                session.crunchyroll.value,
+                session.crunchyroll.state.value,
             )
-            session.crunchyrollTrack(TrackKind.Subtitles, "English")
-            session.askCrunchyroll()
+            session.crunchyroll.pick(TrackKind.Subtitles, "English")
+            session.crunchyroll.ask()
             runCurrent()
-            assertEquals(null, session.crunchyroll.value)
+            assertEquals(null, session.crunchyroll.state.value)
             assertEquals(
                 listOf(example("picture-crunchyroll-track.json"), """{"type":"askCrunchyroll"}""".asJson()),
                 connection.sentMessages,

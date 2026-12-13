@@ -15,14 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.stevenwright1243.iris.R
-import io.github.stevenwright1243.iris.data.CrunchyrollActions
-import io.github.stevenwright1243.iris.data.CrunchyrollState
-import io.github.stevenwright1243.iris.data.PictureCrunchyroll
 import io.github.stevenwright1243.iris.data.PictureFocusedApp
-import io.github.stevenwright1243.iris.data.PictureVlc
 import io.github.stevenwright1243.iris.data.TrackKind
-import io.github.stevenwright1243.iris.data.VlcPanelActions
-import io.github.stevenwright1243.iris.data.VlcStateName
 
 // Changing the subtitles and the dub of what's playing on the PC (the user's
 // ask, 2026-12-10), in Crunchyroll (in Chrome) or VLC, whichever has focus,
@@ -75,51 +69,8 @@ class Languages(
 /** Whether the app in focus on the PC is Chrome showing Crunchyroll. */
 val PictureFocusedApp.isCrunchyroll get() = site == "crunchyroll"
 
-/** Crunchyroll's dubs and subtitles, from what the PC app [said] of them (null: not yet). */
-fun crunchyrollLanguages(
-    said: PictureCrunchyroll?,
-    actions: CrunchyrollActions,
-): Languages {
-    val languagesOf = { kind: TrackKind ->
-        val tracks = if (kind == TrackKind.Audio) said?.audio else said?.subtitles
-        tracks.orEmpty().map { Language(it.name, it.playing) { actions.crunchyrollTrack(kind, it.name) } }
-    }
-    return Languages(
-        none =
-            when (said?.state) {
-                null -> R.string.asking_the_pc
-                CrunchyrollState.NoPlayer -> R.string.crunchyroll_no_player
-                CrunchyrollState.Open -> null
-            },
-        subtitles = languagesOf(TrackKind.Subtitles),
-        audio = languagesOf(TrackKind.Audio),
-        ask = actions::askCrunchyroll,
-    )
-}
-
-/** VLC's audio tracks and subtitles, trimmed as the VLC panel's, from what it [said] (null: not yet). */
-fun vlcLanguages(
-    said: PictureVlc?,
-    actions: VlcPanelActions,
-): Languages {
-    val languagesOf = { kind: TrackKind ->
-        val tracks = if (kind == TrackKind.Audio) said?.audio else said?.subtitles
-        val shown = tracks.orEmpty().worthShowing()
-        tracks.orEmpty().map { Language(it.name, it.playing, it !in shown) { actions.vlcTrack(kind, it.id) } }
-    }
-    return Languages(
-        none =
-            when (said?.state) {
-                null -> R.string.asking_the_pc
-                VlcStateName.NoVlc -> R.string.vlc_not_running
-                VlcStateName.NothingOpen -> R.string.vlc_nothing_open
-                VlcStateName.Open -> null
-            },
-        subtitles = languagesOf(TrackKind.Subtitles),
-        audio = languagesOf(TrackKind.Audio),
-        ask = actions::askVlc,
-    )
-}
+// Crunchyroll's languages are made by `CrunchyrollMenuState.languages`, VLC's
+// by `VlcMenuState.languages` (each app's package).
 
 /**
  * A button ([button], given what its tap does) that asks the PC for the

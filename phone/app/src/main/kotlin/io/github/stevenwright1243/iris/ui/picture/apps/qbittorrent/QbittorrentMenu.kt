@@ -1,4 +1,4 @@
-package io.github.stevenwright1243.iris.ui.picture
+package io.github.stevenwright1243.iris.ui.picture.apps.qbittorrent
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,19 +14,22 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.DownloadingTorrent
-import io.github.stevenwright1243.iris.data.PanelRowActions
-import io.github.stevenwright1243.iris.data.PictureProtonVpn
-import io.github.stevenwright1243.iris.data.PictureQbittorrent
 import io.github.stevenwright1243.iris.data.QbittorrentAction
-import io.github.stevenwright1243.iris.data.QbittorrentMenuActions
 import io.github.stevenwright1243.iris.data.QbittorrentState
+import io.github.stevenwright1243.iris.ui.picture.AppMenu
+import io.github.stevenwright1243.iris.ui.picture.LogoButton
+import io.github.stevenwright1243.iris.ui.picture.MenuTitle
+import io.github.stevenwright1243.iris.ui.picture.apps.protonvpn.ProtonVpnMenuState
+import io.github.stevenwright1243.iris.ui.picture.apps.protonvpn.ProtonVpnRow
 import kotlinx.coroutines.delay
 
 // qBittorrent's menu (the user's ask, 2026-12-05), opened from Chrome's
@@ -64,34 +67,35 @@ private fun DownloadRow(torrent: DownloadingTorrent) =
     }
 
 /**
- * qBittorrent's menu; [state] and [protonVpn] are null until the PC app
- * has said. [onChrome] switches to Chrome's menu, [onClose] closes this one
- * (after Quit too).
+ * qBittorrent's menu, showing what [qbittorrent] holds (null until the PC
+ * app has said), with Proton VPN's row ([protonVpn]) on top. [onChrome]
+ * switches to Chrome's menu, [onClose] closes this one (after Quit too).
  */
 @Composable
 fun QbittorrentMenu(
-    state: PictureQbittorrent?,
-    protonVpn: PictureProtonVpn?,
-    actions: QbittorrentMenuActions,
-    panelActions: PanelRowActions,
+    qbittorrent: QbittorrentMenuState,
+    protonVpn: ProtonVpnMenuState,
     onChrome: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) = Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val collected by qbittorrent.state.collectAsStateWithLifecycle()
+    // A plain local copy, so Kotlin can tell the null checks below hold.
+    val state = collected
     // Asked once in full, then qBittorrent's alone every 2 seconds while the
     // menu is open, so the downloads' progress and speed keep up (the user's
     // ask, 2026-12-05).
     LaunchedEffect(Unit) {
-        actions.askQbittorrent()
+        qbittorrent.ask()
         while (true) {
             delay(REFRESH_MS)
-            actions.askQbittorrent(torrentsOnly = true)
+            qbittorrent.ask(torrentsOnly = true)
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         MenuTitle(AppMenu.Qbittorrent, stringResource(R.string.qbittorrent), Modifier.weight(1f))
         LogoButton(AppMenu.Chrome, stringResource(R.string.chrome), stringResource(R.string.swap_to_chrome)) {
-            actions.qbittorrent(QbittorrentAction.BackToChrome)
+            qbittorrent.act(QbittorrentAction.BackToChrome)
             onChrome()
         }
         // Close puts only the menu away, qBittorrent staying in Chrome's
@@ -99,11 +103,11 @@ fun QbittorrentMenu(
         // ask, 2026-12-12; Close quit it before).
         OutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) }
         OutlinedButton(onClick = {
-            actions.qbittorrent(QbittorrentAction.Quit)
+            qbittorrent.act(QbittorrentAction.Quit)
             onClose()
         }) { Text(stringResource(R.string.quit)) }
     }
-    ProtonVpnRow(protonVpn, panelActions)
+    ProtonVpnRow(protonVpn)
     Text(
         when (state?.state) {
             null -> stringResource(R.string.qbittorrent_checking)
@@ -121,20 +125,20 @@ fun QbittorrentMenu(
     val anyActive = running && (state?.active ?: 0) > 0
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton(
-            onClick = { actions.qbittorrent(QbittorrentAction.Stop) },
+            onClick = { qbittorrent.act(QbittorrentAction.Stop) },
             enabled = anyActive,
             shape = SHAPE,
             modifier = Modifier.weight(1f).height(48.dp),
         ) { Text(stringResource(R.string.torrents_stop)) }
         FilledTonalButton(
-            onClick = { actions.qbittorrent(QbittorrentAction.Pause) },
+            onClick = { qbittorrent.act(QbittorrentAction.Pause) },
             enabled = anyActive,
             shape = SHAPE,
             modifier = Modifier.weight(1f).height(48.dp),
         ) { Text(stringResource(R.string.torrents_pause)) }
     }
     Button(
-        onClick = { actions.qbittorrent(QbittorrentAction.Resume) },
+        onClick = { qbittorrent.act(QbittorrentAction.Resume) },
         enabled = running && (state?.resumable ?: 0) > 0,
         shape = SHAPE,
         modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -145,7 +149,7 @@ fun QbittorrentMenu(
     val latest = state?.latest
     FilledTonalButton(
         onClick = {
-            actions.qbittorrent(QbittorrentAction.OpenLatest)
+            qbittorrent.act(QbittorrentAction.OpenLatest)
             onClose()
         },
         enabled = running && latest != null,

@@ -1,4 +1,4 @@
-package io.github.stevenwright1243.iris.ui.picture
+package io.github.stevenwright1243.iris.ui.picture.apps.discord
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,12 +23,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
-import io.github.stevenwright1243.iris.data.DiscordMenuActions
 import io.github.stevenwright1243.iris.data.DiscordStream
 import io.github.stevenwright1243.iris.data.DiscordStreamsAction
 import io.github.stevenwright1243.iris.data.DiscordStreamsState
 import io.github.stevenwright1243.iris.data.PictureDiscordStreams
+import io.github.stevenwright1243.iris.ui.picture.Folded
+import io.github.stevenwright1243.iris.ui.picture.Pad
 import kotlinx.coroutines.delay
 
 // The streams in Discord's call, under the people in it (the user's ask,
@@ -41,23 +43,21 @@ import kotlinx.coroutines.delay
 
 private const val REFRESH_MS = 3_000L
 
-/** The streams' drop-down; [streams] is null until the PC app has said. */
+/** The streams' drop-down; the streams are null until the PC app has said. */
 @Composable
-fun DiscordStreamsSection(
-    streams: PictureDiscordStreams?,
-    actions: DiscordMenuActions,
-) {
-    val count = if (streams?.state == DiscordStreamsState.InCall) "(${streams.streams.size})" else ""
+fun DiscordStreamsSection(discord: DiscordMenuState) {
+    val streams by discord.streams.collectAsStateWithLifecycle()
+    val count = if (streams?.state == DiscordStreamsState.InCall) "(${streams?.streams?.size})" else ""
     Folded(stringResource(R.string.discord_streams), count) {
         // Only while it's open: folded, it isn't composed, and this stops.
         LaunchedEffect(Unit) {
-            actions.askDiscordStreams(show = true)
+            discord.askStreams(show = true)
             while (true) {
                 delay(REFRESH_MS)
-                actions.askDiscordStreams()
+                discord.askStreams()
             }
         }
-        DiscordStreamsList(streams, actions)
+        DiscordStreamsList(streams, discord)
     }
 }
 
@@ -70,7 +70,7 @@ fun tickedAtFirst(streams: List<DiscordStream>): Set<String> {
 @Composable
 private fun DiscordStreamsList(
     streams: PictureDiscordStreams?,
-    actions: DiscordMenuActions,
+    actions: DiscordMenuState,
 ) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     val says =
         when (streams?.state) {
@@ -85,7 +85,7 @@ private fun DiscordStreamsList(
         Text(stringResource(says), style = MaterialTheme.typography.bodyMedium)
     }
     if (streams?.state == DiscordStreamsState.NotShown) {
-        Row { Pad(stringResource(R.string.discord_streams_show_call)) { actions.askDiscordStreams(show = true) } }
+        Row { Pad(stringResource(R.string.discord_streams_show_call)) { actions.askStreams(show = true) } }
     }
     val live = streams?.streams.orEmpty()
     if (streams?.state != DiscordStreamsState.InCall || live.isEmpty()) return@Column
@@ -100,7 +100,7 @@ private fun DiscordStreamsList(
     }
     // Only what's ticked goes: in the list's order.
     val go = { action: DiscordStreamsAction ->
-        actions.discordStreams(action, live.map { it.id }.filter { it in ticked })
+        actions.actOnStreams(action, live.map { it.id }.filter { it in ticked })
         picked = null
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -121,7 +121,7 @@ private fun DiscordStreamsList(
 private fun StreamRow(
     stream: DiscordStream,
     ticked: Boolean,
-    actions: DiscordMenuActions,
+    actions: DiscordMenuState,
     onTick: (Boolean) -> Unit,
 ) = Column {
     // The whole row ticks it, so the box takes no presses of its own.
@@ -155,6 +155,6 @@ private fun StreamRow(
             volume = volume,
             label = stringResource(R.string.discord_streams_volume_of, stream.name),
             modifier = Modifier.fillMaxWidth(),
-        ) { actions.setDiscordStream(stream.id, it) }
+        ) { actions.setStream(stream.id, it) }
     }
 }

@@ -95,7 +95,7 @@ Hermit Purple's two 3×3 grids of buttons under the picture: on the right a D-pa
 _Avoid_: controls (on their own), toolbar
 
 **App menu**:
-The menu Hermit Purple's app button opens for the app in focus on the PC: Chrome's (web addresses, its graphics switch), File Explorer's (folders), VLC's (its panel, the library, what was watched), Discord's (its call, people and streams) and qBittorrent's. In the PC app it is one module per app (`pc/src/apps/<app>/`), which reads that app's messages and acts on them; an app with no menu shows its icon greyed out.
+The menu Hermit Purple's app button opens for the app in focus on the PC: Chrome's (web addresses, its graphics switch), File Explorer's (folders), VLC's (its panel, the library, what was watched), Discord's (its call, people and streams) and qBittorrent's. On each half it is one module per app, which reads that app's messages and acts on them: in the PC app `pc/src/apps/<app>/`, in the phone app `ui/picture/apps/<app>/` (its state, what it asks the PC, and its composables); an app with no menu shows its icon greyed out.
 _Avoid_: panel (on its own; the VLC panel is VLC's app menu), plugin
 
 **Viewer**:

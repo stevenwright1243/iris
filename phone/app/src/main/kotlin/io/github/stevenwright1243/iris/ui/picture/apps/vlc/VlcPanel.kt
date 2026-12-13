@@ -1,10 +1,11 @@
-package io.github.stevenwright1243.iris.ui.picture
+package io.github.stevenwright1243.iris.ui.picture.apps.vlc
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,18 +28,21 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.PictureTitleVideos
 import io.github.stevenwright1243.iris.data.PictureVideoLibrary
 import io.github.stevenwright1243.iris.data.PictureVlc
 import io.github.stevenwright1243.iris.data.TrackKind
 import io.github.stevenwright1243.iris.data.VlcButton
-import io.github.stevenwright1243.iris.data.VlcPanelActions
 import io.github.stevenwright1243.iris.data.VlcStateName
 import io.github.stevenwright1243.iris.data.VlcTrack
-import io.github.stevenwright1243.iris.data.WatchedVideo
+import io.github.stevenwright1243.iris.ui.picture.AppMenu
+import io.github.stevenwright1243.iris.ui.picture.MenuTitle
+import io.github.stevenwright1243.iris.ui.picture.Pad
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -56,50 +60,50 @@ private val SHAPE = RoundedCornerShape(10.dp)
 private val GAP = 6.dp
 
 /**
- * The VLC panel; VLC is asked for its state as it opens (and the PC app
- * sends the [watchHistory] with it, null until then).
+ * The VLC panel, showing what [vlc] holds; VLC is asked for its state as it
+ * opens (and the PC app sends the watch history with it, null until then).
  */
 @Composable
 fun VlcPanel(
-    vlc: PictureVlc?,
-    library: PictureVideoLibrary?,
-    titleVideos: PictureTitleVideos?,
-    watchHistory: List<WatchedVideo>?,
-    actions: VlcPanelActions,
+    vlc: VlcMenuState,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val state by vlc.state.collectAsStateWithLifecycle()
+    val library by vlc.library.collectAsStateWithLifecycle()
+    val titleVideos by vlc.titleVideos.collectAsStateWithLifecycle()
+    val watchHistory by vlc.watchHistory.collectAsStateWithLifecycle()
     var showLibrary by rememberSaveable { mutableStateOf(false) }
     // Asked again a moment after a video starts from the library, so its
     // tracks show (`played` counts them, to start the wait afresh).
     var played by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(played) {
         if (played > 0) delay(1500)
-        actions.askVlc()
+        vlc.ask()
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(GAP)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MenuTitle(AppMenu.Vlc, stringResource(R.string.vlc), Modifier.weight(1f))
             if (!showLibrary) {
                 OutlinedButton(onClick = {
-                    actions.askLibrary()
+                    vlc.askLibrary()
                     showLibrary = true
                 }) { Text(stringResource(R.string.vlc_videos)) }
             }
             OutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) }
         }
         if (showLibrary) {
-            VideoLibrary(library, titleVideos, actions, onBack = { showLibrary = false }) {
+            VideoLibrary(library, titleVideos, vlc, onBack = { showLibrary = false }) {
                 showLibrary = false
                 played++
             }
         } else {
-            Controls(vlc, actions)
+            Controls(state, vlc)
             // The videos last played in VLC, folded away under the controls
             // (back here from the quadrants' panel, the user's ask,
             // 2026-12-04). Playing one asks VLC again, for its tracks.
             WatchHistory(watchHistory) { file ->
-                actions.playWatched(file)
+                vlc.playWatched(file)
                 played++
             }
         }
@@ -109,7 +113,7 @@ fun VlcPanel(
 @Composable
 private fun Controls(
     vlc: PictureVlc?,
-    actions: VlcPanelActions,
+    actions: VlcMenuState,
 ) {
     // Close VLC asks twice, like Hermit Purple's Quit: the first tap arms it.
     var closeArmed by rememberSaveable { mutableStateOf(false) }
@@ -119,27 +123,27 @@ private fun Controls(
             closeArmed = false
         }
     }
-    val tap = { button: VlcButton -> actions.vlcButton(button) }
+    val tap = { button: VlcButton -> actions.button(button) }
     Row(horizontalArrangement = Arrangement.spacedBy(GAP)) {
-        Pad(stringResource(R.string.vlc_back_5)) { tap(VlcButton.Back5) }
-        Pad(stringResource(R.string.vlc_play_pause), weight = 2f) { tap(VlcButton.PlayPause) }
-        Pad(stringResource(R.string.vlc_forward_5)) { tap(VlcButton.Forward5) }
+        PanelPad(stringResource(R.string.vlc_back_5)) { tap(VlcButton.Back5) }
+        PanelPad(stringResource(R.string.vlc_play_pause), weight = 2f) { tap(VlcButton.PlayPause) }
+        PanelPad(stringResource(R.string.vlc_forward_5)) { tap(VlcButton.Forward5) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(GAP), verticalAlignment = Alignment.CenterVertically) {
-        Pad(stringResource(R.string.vlc_volume_down)) { tap(VlcButton.VolumeDown) }
+        PanelPad(stringResource(R.string.vlc_volume_down)) { tap(VlcButton.VolumeDown) }
         Text(
             vlc?.volume?.let { "$it%" } ?: "–",
             Modifier.weight(1f),
             style = MaterialTheme.typography.titleMedium,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            textAlign = TextAlign.Center,
         )
-        Pad(stringResource(R.string.vlc_volume_up)) { tap(VlcButton.VolumeUp) }
+        PanelPad(stringResource(R.string.vlc_volume_up)) { tap(VlcButton.VolumeUp) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(GAP)) {
-        Pad(stringResource(R.string.vlc_open_file)) { tap(VlcButton.OpenFile) }
-        Pad(stringResource(R.string.vlc_open_files)) { tap(VlcButton.OpenFiles) }
-        Pad(stringResource(R.string.vlc_enqueue)) { tap(VlcButton.Enqueue) }
-        Pad(
+        PanelPad(stringResource(R.string.vlc_open_file)) { tap(VlcButton.OpenFile) }
+        PanelPad(stringResource(R.string.vlc_open_files)) { tap(VlcButton.OpenFiles) }
+        PanelPad(stringResource(R.string.vlc_enqueue)) { tap(VlcButton.Enqueue) }
+        PanelPad(
             stringResource(if (closeArmed) R.string.vlc_close_again else R.string.vlc_close),
             lit = closeArmed,
         ) {
@@ -152,10 +156,10 @@ private fun Controls(
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(GAP)) {
-        Pad(stringResource(R.string.vlc_previous_video)) { tap(VlcButton.PreviousVideo) }
-        Pad(stringResource(R.string.vlc_previous_chapter)) { tap(VlcButton.PreviousChapter) }
-        Pad(stringResource(R.string.vlc_next_chapter)) { tap(VlcButton.NextChapter) }
-        Pad(stringResource(R.string.vlc_next_video)) { tap(VlcButton.NextVideo) }
+        PanelPad(stringResource(R.string.vlc_previous_video)) { tap(VlcButton.PreviousVideo) }
+        PanelPad(stringResource(R.string.vlc_previous_chapter)) { tap(VlcButton.PreviousChapter) }
+        PanelPad(stringResource(R.string.vlc_next_chapter)) { tap(VlcButton.NextChapter) }
+        PanelPad(stringResource(R.string.vlc_next_video)) { tap(VlcButton.NextVideo) }
     }
     when (vlc?.state) {
         null -> {
@@ -172,11 +176,11 @@ private fun Controls(
 
         VlcStateName.Open -> {
             Text(vlc.file, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Tracks(stringResource(R.string.vlc_audio), vlc.audio) { actions.vlcTrack(TrackKind.Audio, it) }
+            Tracks(stringResource(R.string.vlc_audio), vlc.audio) { actions.track(TrackKind.Audio, it) }
             Tracks(
                 stringResource(R.string.vlc_subtitles),
                 vlc.subtitles,
-            ) { actions.vlcTrack(TrackKind.Subtitles, it) }
+            ) { actions.track(TrackKind.Subtitles, it) }
         }
     }
 }
@@ -219,7 +223,7 @@ private fun Tracks(
 private fun VideoLibrary(
     library: PictureVideoLibrary?,
     titleVideos: PictureTitleVideos?,
-    actions: VlcPanelActions,
+    actions: VlcMenuState,
     onBack: () -> Unit,
     onPlayed: () -> Unit,
 ) {
@@ -376,30 +380,15 @@ private fun TitleVideos(
     }
 }
 
-// A pad button: its words, lit while [lit].
+// The panel's button: the shared Pad, in its compact form (four to a row),
+// its words lit while [lit].
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.Pad(
+private fun RowScope.PanelPad(
     words: String,
     weight: Float = 1f,
     lit: Boolean = false,
     onClick: () -> Unit,
-) {
-    val colors = if (lit) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()
-    Button(
-        onClick = onClick,
-        colors = colors,
-        shape = SHAPE,
-        contentPadding = PaddingValues(4.dp),
-        modifier = Modifier.weight(weight).height(48.dp),
-    ) {
-        Text(
-            words,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 2,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-    }
-}
+) = Pad(words, lit = lit, weight = weight, compact = true, onClick = onClick)
 
 // "3 days ago" for an ISO time as the PC app writes it (always UTC).
 private fun addedAgo(iso: String): CharSequence? {

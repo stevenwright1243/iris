@@ -5,14 +5,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.DiscordAction
-import io.github.stevenwright1243.iris.data.DiscordMenuActions
 import io.github.stevenwright1243.iris.data.KeysBarActions
 import io.github.stevenwright1243.iris.data.PictureDiscordVoice
 import io.github.stevenwright1243.iris.data.TrackKind
+import io.github.stevenwright1243.iris.ui.picture.apps.discord.DiscordMenuState
 import kotlinx.coroutines.delay
 
 // How often Discord's mute and deafen are read again while their buttons
@@ -31,14 +33,13 @@ private const val DISCORD_EVERY_MS = 5000L
 @Composable
 fun TheaterControls(
     languages: Languages?,
-    voice: PictureDiscordVoice?,
     callShown: Boolean,
     onCallShown: (Boolean) -> Unit,
     keys: KeysBarActions,
-    discord: DiscordMenuActions,
+    discord: DiscordMenuState,
     modifier: Modifier = Modifier,
 ) = Column(modifier, verticalArrangement = Arrangement.spacedBy(PAGE_GAP)) {
-    if (languages != null) WatchingRow(languages, voice, callShown, onCallShown, discord)
+    if (languages != null) WatchingRow(languages, callShown, onCallShown, discord)
     KeyRow { MediaKeys(keys) }
 }
 
@@ -56,14 +57,14 @@ internal fun discordMicLook(voice: PictureDiscordVoice?) =
 @Composable
 private fun WatchingRow(
     languages: Languages,
-    voice: PictureDiscordVoice?,
     callShown: Boolean,
     onCallShown: (Boolean) -> Unit,
-    discord: DiscordMenuActions,
+    discord: DiscordMenuState,
 ) {
+    val voice by discord.voice.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
         while (true) {
-            discord.askDiscord()
+            discord.ask()
             delay(DISCORD_EVERY_MS)
         }
     }
@@ -95,8 +96,8 @@ private fun WatchingRow(
             stringResource(if (deafened) R.string.discord_undeafen_label else R.string.discord_deafen_label),
             Modifier.weight(1f),
             lit = look != DiscordMicLook.Open,
-            onHold = { discord.discord(DiscordAction.Deafen) },
-        ) { discord.discord(if (deafened) DiscordAction.Deafen else DiscordAction.Mute) }
+            onHold = { discord.act(DiscordAction.Deafen) },
+        ) { discord.act(if (deafened) DiscordAction.Deafen else DiscordAction.Mute) }
         IconKey(
             MediaIcons.People,
             stringResource(if (callShown) R.string.discord_call_hide_label else R.string.discord_call_show_label),

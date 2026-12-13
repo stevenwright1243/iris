@@ -80,6 +80,14 @@ import io.github.stevenwright1243.iris.data.QbittorrentAction
 import io.github.stevenwright1243.iris.data.View
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
 import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowserDialog
+import io.github.stevenwright1243.iris.ui.picture.apps.chrome.ChromeMenu
+import io.github.stevenwright1243.iris.ui.picture.apps.crunchyroll.collectLanguages
+import io.github.stevenwright1243.iris.ui.picture.apps.discord.DiscordCallPanel
+import io.github.stevenwright1243.iris.ui.picture.apps.discord.DiscordMenu
+import io.github.stevenwright1243.iris.ui.picture.apps.explorer.ExplorerMenu
+import io.github.stevenwright1243.iris.ui.picture.apps.qbittorrent.QbittorrentMenu
+import io.github.stevenwright1243.iris.ui.picture.apps.vlc.VlcPanel
+import io.github.stevenwright1243.iris.ui.picture.apps.vlc.collectLanguages
 import kotlinx.coroutines.launch
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
@@ -117,9 +125,6 @@ fun PictureScreen(
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val quadrantChoices by viewModel.quadrantChoices.collectAsStateWithLifecycle()
     val modifiers by viewModel.modifiers.collectAsStateWithLifecycle()
-    val webAddresses by viewModel.webAddresses.collectAsStateWithLifecycle()
-    val protonVpn by viewModel.protonVpn.collectAsStateWithLifecycle()
-    val watchHistory by viewModel.watchHistory.collectAsStateWithLifecycle()
     // Whether the Quadrants' apps panel is open (closed each time the page opens).
     var panelOpen by rememberSaveable { mutableStateOf(false) }
     // The app button's menu open, if any (one panel at a time), and what
@@ -131,14 +136,6 @@ fun PictureScreen(
     var lastWatched by rememberSaveable { mutableStateOf<Watched?>(null) }
     val watched = watchedIn(focusedApp, lastWatched)
     LaunchedEffect(watched) { lastWatched = watched }
-    val explorerFolders by viewModel.explorerFolders.collectAsStateWithLifecycle()
-    val discordVoice by viewModel.discordVoice.collectAsStateWithLifecycle()
-    val discordCall by viewModel.discordCall.collectAsStateWithLifecycle()
-    val discordStreams by viewModel.discordStreams.collectAsStateWithLifecycle()
-    val discordServers by viewModel.discordServers.collectAsStateWithLifecycle()
-    val chromeGpu by viewModel.chromeGpu.collectAsStateWithLifecycle()
-    val crunchyroll by viewModel.crunchyroll.collectAsStateWithLifecycle()
-    val qbittorrent by viewModel.qbittorrent.collectAsStateWithLifecycle()
     val browsing by viewModel.folderBrowser.state.collectAsStateWithLifecycle()
     // `?.let`: only while the folder browser is open (File Explorer's menu's
     // Pick a folder).
@@ -152,9 +149,6 @@ fun PictureScreen(
             onClose = viewModel.folderBrowser::close,
         )
     }
-    val vlc by viewModel.vlc.collectAsStateWithLifecycle()
-    val library by viewModel.library.collectAsStateWithLifecycle()
-    val titleVideos by viewModel.titleVideos.collectAsStateWithLifecycle()
     val pageSwitch by viewModel.pageShortcut.state.collectAsStateWithLifecycle()
     val switchMessage by viewModel.pageShortcut.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -390,10 +384,7 @@ fun PictureScreen(
                                 onPick = viewModel::setQuadrantApp,
                                 modifier = Modifier.padding(horizontal = 16.dp),
                             ) {
-                                PanelRows(
-                                    protonVpn = protonVpn,
-                                    actions = viewModel,
-                                )
+                                PanelRows(viewModel.protonVpn)
                                 // The picture's settings and readout, folded away
                                 // at the end (the user's ask, 2026-12-03), out
                                 // of the controls' way.
@@ -416,19 +407,13 @@ fun PictureScreen(
                         when (appMenu) {
                             AppMenu.Chrome -> {
                                 ChromeMenu(
-                                    addresses = webAddresses.orEmpty(),
-                                    gpu = chromeGpu,
-                                    languages =
-                                        if (focusedApp.isCrunchyroll) {
-                                            crunchyrollLanguages(crunchyroll, viewModel)
-                                        } else {
-                                            null
-                                        },
-                                    actions = viewModel,
+                                    chrome = viewModel.chrome,
+                                    crunchyroll = viewModel.crunchyroll,
+                                    showCrunchyroll = focusedApp.isCrunchyroll,
                                     // qBittorrent in Chrome's quadrant, with
                                     // its own menu in this one's place.
                                     onQbittorrent = {
-                                        viewModel.qbittorrent(QbittorrentAction.Show)
+                                        viewModel.qbittorrent.act(QbittorrentAction.Show)
                                         appMenu = AppMenu.Qbittorrent
                                     },
                                     onClose = closeMenu,
@@ -440,10 +425,10 @@ fun PictureScreen(
 
                             AppMenu.Explorer -> {
                                 ExplorerMenu(
-                                    menu = explorerFolders,
+                                    explorer = viewModel.explorer,
                                     modifiers = modifiers,
-                                    actions = viewModel,
                                     onModifier = viewModel::tapModifier,
+                                    onBrowse = viewModel::browseForFolder,
                                     onClose = closeMenu,
                                     onOpened = closeMenu,
                                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -453,11 +438,7 @@ fun PictureScreen(
 
                             AppMenu.Vlc -> {
                                 VlcPanel(
-                                    vlc = vlc,
-                                    library = library,
-                                    titleVideos = titleVideos,
-                                    watchHistory = watchHistory,
-                                    actions = viewModel,
+                                    vlc = viewModel.vlc,
                                     onClose = closeMenu,
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                 )
@@ -466,11 +447,7 @@ fun PictureScreen(
 
                             AppMenu.Discord -> {
                                 DiscordMenu(
-                                    voice = discordVoice,
-                                    call = discordCall,
-                                    streams = discordStreams,
-                                    servers = discordServers,
-                                    actions = viewModel,
+                                    discord = viewModel.discord,
                                     onClose = closeMenu,
                                     onDone = closeMenu,
                                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -480,10 +457,8 @@ fun PictureScreen(
 
                             AppMenu.Qbittorrent -> {
                                 QbittorrentMenu(
-                                    state = qbittorrent,
-                                    protonVpn = protonVpn,
-                                    actions = viewModel,
-                                    panelActions = viewModel,
+                                    qbittorrent = viewModel.qbittorrent,
+                                    protonVpn = viewModel.protonVpn,
                                     onChrome = { appMenu = AppMenu.Chrome },
                                     onClose = closeMenu,
                                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -559,14 +534,13 @@ fun PictureScreen(
                             languages =
                                 when {
                                     strip.endInclusive - strip.start < KEY_HEIGHT * 2 + PAGE_GAP * 3 -> null
-                                    watched == Watched.Crunchyroll -> crunchyrollLanguages(crunchyroll, viewModel)
-                                    else -> vlcLanguages(vlc, viewModel)
+                                    watched == Watched.Crunchyroll -> viewModel.crunchyroll.collectLanguages()
+                                    else -> viewModel.vlc.collectLanguages()
                                 },
-                            voice = discordVoice,
                             callShown = callShown,
                             onCallShown = { callShown = it },
                             keys = viewModel,
-                            discord = viewModel,
+                            discord = viewModel.discord,
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
@@ -585,7 +559,7 @@ fun PictureScreen(
                                     bottom = 16.dp,
                                 ),
                         ) {
-                            DiscordCallPanel(discordCall, viewModel, Modifier.fillMaxWidth())
+                            DiscordCallPanel(viewModel.discord, Modifier.fillMaxWidth())
                         }
                     }
                 }

@@ -2,24 +2,18 @@ package io.github.stevenwright1243.iris.ui.picture
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.stevenwright1243.iris.data.CrunchyrollActions
-import io.github.stevenwright1243.iris.data.DiscordMenuActions
-import io.github.stevenwright1243.iris.data.ExplorerFolderActions
 import io.github.stevenwright1243.iris.data.FolderListing
 import io.github.stevenwright1243.iris.data.KeysBarActions
-import io.github.stevenwright1243.iris.data.LgMode
 import io.github.stevenwright1243.iris.data.MouseButton
-import io.github.stevenwright1243.iris.data.PanelRowActions
 import io.github.stevenwright1243.iris.data.PcLink
 import io.github.stevenwright1243.iris.data.PictureKeyName
 import io.github.stevenwright1243.iris.data.PictureSession
 import io.github.stevenwright1243.iris.data.PictureState
 import io.github.stevenwright1243.iris.data.PictureTouchActions
 import io.github.stevenwright1243.iris.data.PictureTransport
-import io.github.stevenwright1243.iris.data.QbittorrentMenuActions
-import io.github.stevenwright1243.iris.data.Quadrant
+import io.github.stevenwright1243.iris.data.QuadrantActions
 import io.github.stevenwright1243.iris.data.View
-import io.github.stevenwright1243.iris.data.VlcPanelActions
+import io.github.stevenwright1243.iris.data.ViewActions
 import io.github.stevenwright1243.iris.picture.WebRtcPicture
 import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowser
 import io.github.stevenwright1243.iris.watch.WarningWatch
@@ -37,7 +31,8 @@ import kotlinx.coroutines.launch
  *
  * `X by session` below means every function of the interface X is passed on
  * to [session], with nothing written out here. The few that do more than
- * that are written out (`click`, `browseForFolder`).
+ * that are written out (`click`). Each app menu's state holder (Discord's,
+ * VLC's, ...) is the session's own, shown by the page's menu for that app.
  *
  * It is made from the five values the app shares (the secondary constructor
  * below); the primary one takes the session already made, because the class
@@ -51,13 +46,8 @@ class PictureViewModel private constructor(
 ) : ViewModel(),
     PictureTouchActions by session,
     KeysBarActions by session,
-    PanelRowActions by session,
-    VlcPanelActions by session,
-    CrunchyrollActions by session,
-    ExplorerFolderActions by session,
-    ExplorerMenuActions,
-    DiscordMenuActions by session,
-    QbittorrentMenuActions by session {
+    ViewActions by session,
+    QuadrantActions by session {
     /** (A secondary constructor: another way to make the class, which hands the primary one its session.) */
     constructor(
         pcAddress: Flow<String?>,
@@ -85,17 +75,11 @@ class PictureViewModel private constructor(
         viewModelScope.launch { session.run() }
     }
 
-    fun chooseView(view: View) = session.chooseView(view)
-
-    fun setSoundOn(on: Boolean) = session.setSoundOn(on)
-
     // The zoom pad's mic button (.scratch/phone-mic): on, the phone's mic
     // goes to the PC, which makes it Windows' mic; lit by `micArriving`
     // once the PC says it's coming through.
     val micOn = session.micOn
     val micArriving = session.micArriving
-
-    fun setMic(on: Boolean) = session.setMic(on)
 
     init {
         // The mic's service and call mode follow the button (started from
@@ -105,8 +89,6 @@ class PictureViewModel private constructor(
             session.micOn.collect { on -> if (!picture.micService(on) && on) session.setMic(false) }
         }
     }
-
-    fun showHere() = session.showHere()
 
     // What a tap or long press does (the rest of PictureTouchActions is the
     // session's). In hover mode, it only moves the PC's cursor there; in the
@@ -162,78 +144,41 @@ class PictureViewModel private constructor(
         mutableHoverMode.value = on
     }
 
-    /** The zoom pad's scroll buttons: [notches] of the wheel, positive up. */
-    fun scroll(notches: Int) = session.scroll(notches)
-
     val lgMode = session.lgMode
     val notice = session.notice
-
-    fun setLgResolution(mode: LgMode) = session.setLgResolution(mode)
-
-    fun noticeShown() = session.noticeShown()
 
     // The quadrant buttons and the Quadrants' apps panel (Hermit Purple's
     // settings panel).
     val quadrantChoices = session.quadrantChoices
 
-    fun bringQuadrantApp(quadrant: Quadrant) = session.bringQuadrantApp(quadrant)
-
-    fun showWholeLg() = session.showWholeLg()
-
     /** Where the zoom pad keeps the view: the quadrant picked, or the whole LG. */
     val bounds = session.bounds
 
-    /** The zoom pad's Fill button: maximized on the LG, then full screen, then out of it. */
-    fun fill() = session.fill()
-
-    /** The zoom pad's middle button: centre on the window in focus, then the whole LG. */
-    fun centreOrWhole() = session.centreOrWhole()
-
-    fun placeAll() = session.placeAll()
-
-    fun askQuadrantChoices() = session.askQuadrantChoices()
-
-    // What the PC app last said, for the panels (their actions are the
-    // session's, passed on above).
-    val webAddresses = session.webAddresses
-    val protonVpn = session.protonVpn
-    val watchHistory = session.watchHistory
+    // The app menus: each app's state holder, which its menu shows and asks
+    // through (see the packages under apps/). The Quadrants' apps panel shows
+    // Proton VPN's, and theater's buttons Crunchyroll's and VLC's languages.
+    val chrome = session.chrome
+    val explorer = session.explorer
     val vlc = session.vlc
-    val library = session.library
-    val titleVideos = session.titleVideos
-
-    fun setQuadrantApp(
-        quadrant: Quadrant,
-        exe: String?,
-    ) = session.setQuadrantApp(quadrant, exe)
-
-    // The app button: the app in focus on the PC, and File Explorer's menu,
-    // whose folders can be picked with the phone's folder browser.
-    val focusedApp = session.focusedApp
-    val appLogos = session.appLogos
-    val explorerFolders = session.explorerFolders
-    val folderBrowser = FolderBrowser(pcLink, viewModelScope)
-
-    // The phone's own folder browser, which the session knows nothing of.
-    override fun browseForFolder() = folderBrowser.open("")
-
-    // Discord's menu, and Chrome's graphics acceleration switch.
-    val discordVoice = session.discordVoice
-    val discordCall = session.discordCall
-    val discordStreams = session.discordStreams
-    val discordServers = session.discordServers
-    val chromeGpu = session.chromeGpu
-
-    // Crunchyroll's dubs and subtitles.
+    val discord = session.discord
+    val qbittorrent = session.qbittorrent
+    val protonVpn = session.protonVpn
     val crunchyroll = session.crunchyroll
 
-    // qBittorrent's menu.
-    val qbittorrent = session.qbittorrent
+    // The app button: the app in focus on the PC, and the apps' logos. File
+    // Explorer's menu has folders that can be picked with the phone's folder
+    // browser.
+    val focusedApp = session.focusedApp
+    val appLogos = session.appLogos
+    val folderBrowser = FolderBrowser(pcLink, viewModelScope)
+
+    /** Opens the phone's own folder browser (which the session knows nothing of), to pick a folder to add. */
+    fun browseForFolder() = folderBrowser.open("")
 
     /** The folder browser's pick: added to File Explorer's menu. */
     fun useFolder(listing: FolderListing) {
         folderBrowser.close()
-        session.addExplorerFolder(listing.folder)
+        session.explorer.add(listing.folder)
     }
 
     // How many places show the picture now (the page, the in-app floating

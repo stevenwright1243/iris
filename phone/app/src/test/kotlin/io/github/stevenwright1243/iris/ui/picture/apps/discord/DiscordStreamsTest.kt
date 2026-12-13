@@ -1,4 +1,4 @@
-package io.github.stevenwright1243.iris.ui.picture
+package io.github.stevenwright1243.iris.ui.picture.apps.discord
 
 import io.github.stevenwright1243.iris.data.DiscordStream
 import org.junit.Assert.assertEquals

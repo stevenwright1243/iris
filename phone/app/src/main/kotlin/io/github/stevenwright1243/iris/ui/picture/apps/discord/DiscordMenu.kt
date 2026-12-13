@@ -1,17 +1,12 @@
-package io.github.stevenwright1243.iris.ui.picture
+package io.github.stevenwright1243.iris.ui.picture.apps.discord
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -27,16 +22,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.DiscordAction
-import io.github.stevenwright1243.iris.data.DiscordMenuActions
-import io.github.stevenwright1243.iris.data.PictureDiscordCall
 import io.github.stevenwright1243.iris.data.PictureDiscordServers
-import io.github.stevenwright1243.iris.data.PictureDiscordStreams
-import io.github.stevenwright1243.iris.data.PictureDiscordVoice
+import io.github.stevenwright1243.iris.ui.picture.AppMenu
+import io.github.stevenwright1243.iris.ui.picture.MenuTitle
+import io.github.stevenwright1243.iris.ui.picture.Pad
 
 // Discord's menu on the app button (the user's ask, 2026-12-04): Mute and
 // Deafen (lit while on), Reconnect and Disconnect (the voice channel), the
@@ -47,23 +41,21 @@ import io.github.stevenwright1243.iris.data.PictureDiscordVoice
 private val SHAPE = RoundedCornerShape(10.dp)
 
 /**
- * Discord's menu; [voice], [call], [streams] and [servers] are null until the PC app has said.
- * [onDone] closes it after a status or Go Live.
+ * Discord's menu, showing what [discord] holds (null until the PC app has
+ * said). [onDone] closes it after a status or Go Live.
  */
 @Composable
 fun DiscordMenu(
-    voice: PictureDiscordVoice?,
-    call: PictureDiscordCall?,
-    streams: PictureDiscordStreams?,
-    servers: PictureDiscordServers?,
-    actions: DiscordMenuActions,
+    discord: DiscordMenuState,
     onClose: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) = Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val voice by discord.voice.collectAsStateWithLifecycle()
+    val servers by discord.servers.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
-        actions.askDiscord()
-        actions.askDiscordServers()
+        discord.ask()
+        discord.askServers()
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         MenuTitle(AppMenu.Discord, stringResource(R.string.discord), Modifier.weight(1f))
@@ -73,13 +65,13 @@ fun DiscordMenu(
         Text(stringResource(R.string.discord_not_open), style = MaterialTheme.typography.bodyMedium)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pad(stringResource(R.string.discord_mute), lit = voice?.muted == true) { actions.discord(DiscordAction.Mute) }
+        Pad(stringResource(R.string.discord_mute), lit = voice?.muted == true) { discord.act(DiscordAction.Mute) }
         Pad(stringResource(R.string.discord_deafen), lit = voice?.deafened == true) {
-            actions.discord(DiscordAction.Deafen)
+            discord.act(DiscordAction.Deafen)
         }
     }
     val then = { action: DiscordAction ->
-        actions.discord(action)
+        discord.act(action)
         onDone()
     }
     // Back into the voice channel Discord was last in, or out of the one
@@ -90,7 +82,7 @@ fun DiscordMenu(
         Pad(stringResource(R.string.discord_disconnect)) { then(DiscordAction.Disconnect) }
     }
     // Or into one of the voice channels of the servers joined last.
-    JoinServerMenu(servers, actions, onDone)
+    JoinServerMenu(servers, discord, onDone)
     Text(stringResource(R.string.discord_status), style = MaterialTheme.typography.titleMedium)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pad(stringResource(R.string.discord_online)) { then(DiscordAction.Online) }
@@ -107,8 +99,8 @@ fun DiscordMenu(
     }
     // The people in the call and the streams in it, folded away at the foot
     // (DiscordCall.kt, DiscordStreams.kt).
-    DiscordCallSection(call, actions)
-    DiscordStreamsSection(streams, actions)
+    DiscordCallSection(discord)
+    DiscordStreamsSection(discord)
 }
 
 /**
@@ -119,7 +111,7 @@ fun DiscordMenu(
 @Composable
 private fun JoinServerMenu(
     servers: PictureDiscordServers?,
-    actions: DiscordMenuActions,
+    discord: DiscordMenuState,
     onDone: () -> Unit,
 ) = Box {
     var open by remember { mutableStateOf(false) }
@@ -150,38 +142,10 @@ private fun JoinServerMenu(
                 },
                 onClick = {
                     open = false
-                    actions.joinDiscordServer(each.link)
+                    discord.join(each.link)
                     onDone()
                 },
             )
         }
-    }
-}
-
-/**
- * One of the menu's buttons, sharing the row equally, filled while [lit],
- * with an app's [logo] before its words if given.
- */
-@Composable
-internal fun RowScope.Pad(
-    words: String,
-    lit: Boolean = false,
-    enabled: Boolean = true,
-    logo: AppMenu? = null,
-    onClick: () -> Unit,
-) {
-    val colors = if (lit) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        colors = colors,
-        shape = SHAPE,
-        modifier = Modifier.weight(1f).height(48.dp),
-    ) {
-        if (logo != null) {
-            AppLogo(logo)
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(words, textAlign = TextAlign.Center, maxLines = 1)
     }
 }

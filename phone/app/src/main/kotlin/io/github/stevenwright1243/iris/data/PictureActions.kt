@@ -4,6 +4,10 @@ package io.github.stevenwright1243.iris.data
 // composables see it. They live here, beside PictureSession, which answers
 // them itself: the page's state holder passes them on to the session
 // (`by session`) rather than writing each one out again.
+//
+// What each app's menu asks of the PC is not here: each app has its own state
+// holder, with its asks, in its package under ui/picture/apps/ (the session
+// owns them and routes the PC app's messages to them).
 
 /**
  * What fingers on the picture do. Points and distances are fractions (0 to
@@ -49,114 +53,56 @@ interface KeysBarActions {
     fun tapModifier(modifier: ModifierName)
 }
 
-/** What the rows under the tiles do on the PC. */
-interface PanelRowActions {
-    fun openWebAddress(
-        address: String,
-        save: Boolean,
-        name: String,
-    )
-
-    fun removeWebAddress(id: String)
-
-    fun askChromeGpu()
-
-    fun setChromeGpu(on: Boolean)
-
-    fun protonVpn(what: ProtonVpnDo)
-}
-
-/** What the VLC panel does on the PC. */
-interface VlcPanelActions {
-    fun askVlc()
-
-    fun vlcButton(button: VlcButton)
-
-    fun vlcTrack(
-        kind: TrackKind,
-        id: Int,
-    )
-
-    fun askLibrary()
-
-    fun askTitle(path: String)
-
-    fun playFromLibrary(file: String)
-
-    /** Plays a video from the watch history again. */
-    fun playWatched(file: String)
-}
-
-/** What Crunchyroll's language buttons do on the PC. */
-interface CrunchyrollActions {
-    fun askCrunchyroll()
-
-    fun crunchyrollTrack(
-        kind: TrackKind,
-        name: String,
-    )
-}
-
 /**
- * What File Explorer's menu asks of the PC. (The menu's folder browser is
- * the phone's own, so it is not here: see `ExplorerMenuActions`.)
+ * What the page asks of the picture as it shows: which part of the LG is in
+ * view (the zoom pad's buttons), the LG's resolution, the sound and mic, the
+ * picture taken back here, and the notice shown.
  */
-interface ExplorerFolderActions {
-    fun askExplorerFolders()
+interface ViewActions {
+    /** Shows [view] instead; it needs nothing from the PC. */
+    fun chooseView(view: View)
 
-    /** Adds [folder], or (null) the folder File Explorer in focus shows. */
-    fun addExplorerFolder(folder: String?)
+    /** The zoom pad's scroll buttons: [notches] of the wheel, positive up. */
+    fun scroll(notches: Int)
 
-    fun removeExplorerFolder(folder: String)
+    /** The zoom pad's middle button: centre on the window in focus, then the whole LG. */
+    fun centreOrWhole()
 
-    fun openExplorerFolder(folder: String)
+    /** The zoom pad's Fill button: maximized on the LG, then full screen, then out of it. */
+    fun fill()
 
-    /** Plays the files selected in File Explorer in VLC, the first now and the rest queued. */
-    fun playExplorerSelection()
+    /** The whole-LG button: shows the whole LG, and the PC app gives the front-most app on it focus. */
+    fun showWholeLg()
+
+    /** The zoom pad's resolution buttons: the LG to [mode]; the picture then starts afresh. */
+    fun setLgResolution(mode: LgMode)
+
+    fun setSoundOn(on: Boolean)
+
+    /** The mic button: the phone's mic sent to the PC, which makes it Windows' mic ([on]), or both stopped. */
+    fun setMic(on: Boolean)
+
+    /** After another viewer took over: take the picture back. */
+    fun showHere()
+
+    /** The notice has been shown. */
+    fun noticeShown()
 }
 
-/** What qBittorrent's menu (and Chrome's menu's qBittorrent button) does on the PC. */
-interface QbittorrentMenuActions {
-    /** Asks for qBittorrent's state, and Proton VPN's unless [torrentsOnly] (the menu's refresh). */
-    fun askQbittorrent(torrentsOnly: Boolean = false)
+/** What the quadrant buttons and the Quadrants' apps panel ask of the PC. */
+interface QuadrantActions {
+    /** A quadrant button: shows that quarter of the LG, and has the PC app bring the quadrant's app forward into it. */
+    fun bringQuadrantApp(quadrant: Quadrant)
 
-    fun qbittorrent(action: QbittorrentAction)
-}
+    /** Place all: the whole LG, so the apps are seen landing in their quadrants. */
+    fun placeAll()
 
-/** What Discord's menu does on the PC. */
-interface DiscordMenuActions {
-    fun askDiscord()
+    /** Asks the PC app for the quadrants' apps afresh. */
+    fun askQuadrantChoices()
 
-    fun discord(action: DiscordAction)
-
-    /** Asks for the people in Discord's call; with [approve], Discord asks the user to let Iris in first. */
-    fun askDiscordCall(approve: Boolean = false)
-
-    /** Sets one person's volume (Discord's percent) or mute, as the PC hears them. */
-    fun setDiscordPerson(
-        id: String,
-        volume: Int? = null,
-        muted: Boolean? = null,
+    /** Picks [quadrant]'s app: an open program's [exe], or null for none. */
+    fun setQuadrantApp(
+        quadrant: Quadrant,
+        exe: String?,
     )
-
-    /** Asks for the streams in Discord's call; with [show], Discord opens the call's page first if it shows another. */
-    fun askDiscordStreams(show: Boolean = false)
-
-    /** Watches just the streams [ids], or closes them, back to the call's page. */
-    fun discordStreams(
-        action: DiscordStreamsAction,
-        ids: List<String>,
-    )
-
-    /** Sets a watched stream's volume (Discord's percent). */
-    fun setDiscordStream(
-        id: String,
-        volume: Int,
-    )
-
-    /** Asks for the voice channels of the servers joined most recently. */
-    fun askDiscordServers()
-
-    /** Joins one of them, by the link the PC app listed. */
-    fun joinDiscordServer(link: String)
 }

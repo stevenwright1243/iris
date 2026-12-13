@@ -21,14 +21,14 @@ fun isWatching(focused: PictureFocusedApp): Boolean = focused.isCrunchyroll || a
 @Composable
 fun rememberFloatButtons(viewModel: PictureViewModel): List<FloatButton> {
     val focused by viewModel.focusedApp.collectAsStateWithLifecycle()
-    val voice by viewModel.discordVoice.collectAsStateWithLifecycle()
+    val voice by viewModel.discord.voice.collectAsStateWithLifecycle()
     val muted = voice?.muted == true
     val mute =
         FloatButton(
             id = "mute",
             icon = if (muted) R.drawable.ic_mic_off else R.drawable.ic_mic,
             title = stringResource(if (muted) R.string.discord_unmute_label else R.string.discord_mute_label),
-        ) { viewModel.discord(DiscordAction.Mute) }
+        ) { viewModel.discord.act(DiscordAction.Mute) }
     if (!isWatching(focused)) return listOf(mute)
     return listOf(
         FloatButton("playPause", R.drawable.ic_play_pause, stringResource(R.string.media_play_pause)) {

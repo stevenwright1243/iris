@@ -1,4 +1,4 @@
-package io.github.stevenwright1243.iris.ui.picture
+package io.github.stevenwright1243.iris.ui.picture.apps.discord
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,11 +30,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.DiscordCallPerson
 import io.github.stevenwright1243.iris.data.DiscordCallState
-import io.github.stevenwright1243.iris.data.DiscordMenuActions
 import io.github.stevenwright1243.iris.data.PictureDiscordCall
+import io.github.stevenwright1243.iris.ui.picture.Folded
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -58,22 +59,20 @@ private val MUTE_BUTTON = 48.dp
 private val MUTE_GAP = 8.dp
 private val MUTE_WIDTH = MUTE_BUTTON + MUTE_GAP * 2
 
-/** The call's drop-down; [call] is null until the PC app has said. */
+/** The call's drop-down; the call is null until the PC app has said. */
 @Composable
-fun DiscordCallSection(
-    call: PictureDiscordCall?,
-    actions: DiscordMenuActions,
-) {
-    val count = if (call?.state == DiscordCallState.InCall) "(${call.people.size})" else ""
+fun DiscordCallSection(discord: DiscordMenuState) {
+    val call by discord.call.collectAsStateWithLifecycle()
+    val count = if (call?.state == DiscordCallState.InCall) "(${call?.people?.size})" else ""
     Folded(stringResource(R.string.discord_call), count) {
         // Only while it's open: folded, it isn't composed, and this stops.
         LaunchedEffect(Unit) {
             while (true) {
-                actions.askDiscordCall()
+                discord.askCall()
                 delay(REFRESH_MS)
             }
         }
-        DiscordCallTable(call, actions)
+        DiscordCallTable(call, discord)
     }
 }
 
@@ -85,13 +84,13 @@ fun DiscordCallSection(
  */
 @Composable
 fun DiscordCallPanel(
-    call: PictureDiscordCall?,
-    actions: DiscordMenuActions,
+    discord: DiscordMenuState,
     modifier: Modifier = Modifier,
 ) {
+    val call by discord.call.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
         while (true) {
-            actions.askDiscordCall()
+            discord.askCall()
             delay(REFRESH_MS)
         }
     }
@@ -99,7 +98,7 @@ fun DiscordCallPanel(
     Surface(modifier, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         // No headings over the columns here (the user's ask, 2026-12-12).
         Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
-            DiscordCallTable(call, actions, headings = false)
+            DiscordCallTable(call, discord, headings = false)
         }
     }
 }
@@ -109,7 +108,7 @@ fun DiscordCallPanel(
 @Composable
 private fun DiscordCallTable(
     call: PictureDiscordCall?,
-    actions: DiscordMenuActions,
+    actions: DiscordMenuState,
     headings: Boolean = true,
 ) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     val says =
@@ -127,7 +126,7 @@ private fun DiscordCallTable(
         Text(stringResource(says), style = MaterialTheme.typography.bodyMedium)
     }
     if (call?.state == DiscordCallState.NeedsApproval) {
-        OutlinedButton(onClick = { actions.askDiscordCall(approve = true) }) {
+        OutlinedButton(onClick = { actions.askCall(approve = true) }) {
             Text(stringResource(R.string.discord_call_approve))
         }
     }
@@ -161,7 +160,7 @@ private fun Heading(
 @Composable
 private fun PersonRow(
     person: DiscordCallPerson,
-    actions: DiscordMenuActions,
+    actions: DiscordMenuState,
 ) = Row(verticalAlignment = Alignment.CenterVertically) {
     Text(
         person.name,
@@ -175,7 +174,7 @@ private fun PersonRow(
         volume = person.volume,
         label = stringResource(R.string.discord_call_volume_of, person.name),
         modifier = Modifier.weight(VOLUME_WEIGHT),
-    ) { actions.setDiscordPerson(person.id, volume = it) }
+    ) { actions.setPerson(person.id, volume = it) }
     val muteWords =
         stringResource(
             if (person.muted) R.string.discord_call_unmute_person else R.string.discord_call_mute_person,
@@ -183,7 +182,7 @@ private fun PersonRow(
         )
     IconToggleButton(
         checked = person.muted,
-        onCheckedChange = { actions.setDiscordPerson(person.id, muted = it) },
+        onCheckedChange = { actions.setPerson(person.id, muted = it) },
         modifier =
             Modifier
                 .padding(horizontal = MUTE_GAP)
