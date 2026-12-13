@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
@@ -31,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -44,8 +47,12 @@ import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.ui.theme.IrisTheme
 import kotlinx.coroutines.delay
 
+// T3 Code's start page, where a new thread begins.
+private const val T3_START = "https://app.t3.codes/"
+
 // T3 Code's row at the top of the projects screen: its logo, how its threads
-// stand ("1 working · 1 waiting on you"), and, tapped, a dropdown of the
+// stand ("1 working · 1 waiting on you"), a plus for a new thread, and,
+// tapped, a dropdown of the
 // threads, each of which opens in T3 Code's app and can be swiped right to
 // take it off the list. While the thread watch is off, a tap opens
 // Settings, where its switch is. A T3 Code notification's tap opens the
@@ -102,6 +109,19 @@ internal fun ThreadsBanner(
         // Dimmed while the watch is off.
         modifier = modifier.alpha(if (off) 0.7f else 1f),
         subtitleWarns = card.look == ThreadsCardLook.Problem,
+        // A plus before the arrow opens T3 Code's start page, to begin a
+        // new thread (the user's ask, 2026-12-12). Not a new Iris thread
+        // straight away: T3 Code's link for that won't open without words
+        // for the message box, and the user chose the start page instead.
+        trailing = {
+            IconButton(onClick = { onOpenThread(T3_START) }) {
+                Icon(
+                    painterResource(R.drawable.ic_add),
+                    contentDescription = stringResource(R.string.t3_new_thread),
+                    tint = Color.White,
+                )
+            }
+        },
         expanded = if (off) null else open,
         onClick = if (off) onOpenSettings else ({ open = !open }),
         clickLabel =
