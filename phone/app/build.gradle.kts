@@ -57,8 +57,8 @@ android {
         // 1.0.17 (145): both open T3 Code's app (t3code://new), not Chrome.
         // 1.0.18 (146): the dictation button's hold is 0.2 s, not a second.
         // 1.0.19 (147): 0.3 s.
-        versionCode = 154
-        versionName = "1.1.2"
+        versionCode = 155
+        versionName = "1.1.3"
         // Only the phone's kind of processor: WebRTC's native library is
         // about 12 MB for each kind, and the phone (an S24+) is 64-bit Arm.
         ndk { abiFilters += "arm64-v8a" }

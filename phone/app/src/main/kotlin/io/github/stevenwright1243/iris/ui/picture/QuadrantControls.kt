@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -100,11 +101,15 @@ fun QuadrantRow(
             shape = ROW_SHAPE,
             modifier = Modifier.weight(1f).height(48.dp),
         ) {
+            // Big, with a clear margin to the button's sides: the user picked
+            // 90% of a size that nearly touched them, from drawn options
+            // (2026-12-15).
             Icon(
                 QuadrantIcons.monitors(activeMonitor),
                 stringResource(
                     if (activeMonitor == ActiveMonitor.Hp) R.string.make_lg_active else R.string.make_hp_active,
                 ),
+                Modifier.size(40.dp),
             )
         }
         // Theater, in Maximize's old place (the user's ask, 2026-12-08), at
