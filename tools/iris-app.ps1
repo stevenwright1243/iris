@@ -16,7 +16,9 @@ writes anything in the data folder itself; the PC app does that.
 
 start: starts the PC app hidden (it shows in the tray), unless it's
 running already. Its output goes to %LOCALAPPDATA%\Iris\pc-app.log (and
-.err), outside the data folder. Waits until it listens and checks this PC
+.err), outside the data folder; the run before's is kept as
+pc-app.previous.log. It's started through WMI, outside the starter's
+Windows job, so it outlives an agent session that restarted it. Waits until it listens and checks this PC
 is refused (403); with -NoWait it doesn't wait (at sign-in, Tailscale may
 not be up yet, and the PC app waits for it by itself).
 
@@ -34,7 +36,7 @@ takes it away), so Windows starts the PC app at sign-in.
 #>
 param(
   [Parameter(Mandatory = $true, Position = 0)]
-  [ValidateSet('start', 'restart', 'stop', 'status', 'startup-on', 'startup-off')]
+  [ValidateSet('start', 'restart', 'stop', 'status', 'startup-on', 'startup-off', 'launch')]
   [string]$Action,
   [switch]$NoWait
 )
@@ -73,18 +75,51 @@ function Start-Everyday([bool]$wait) {
   # the app elsewhere.
   Remove-Item Env:IRIS_DATA_DIR -ErrorAction SilentlyContinue
   Say "Starting the PC app on $dataFolder..."
+  # The last run's log is kept, so a run that stopped can still be looked
+  # into after this start (on 2026-12-15 one ended silently, and a restart
+  # wrote over its log). Copied, not moved: programs the PC app started
+  # (VLC, qBittorrent) inherit its log files and hold them open, which
+  # stops a move.
+  foreach ($log in $logFile, "$logFile.err") {
+    if (Test-Path $log) {
+      try {
+        Copy-Item $log ($log -replace '\.log', '.previous.log') -Force
+      } catch {
+        Say "The last run's log couldn't be kept: $($_.Exception.Message)"
+      }
+    }
+  }
   $started = Get-Date
-  $app = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" `
-    -ArgumentList '/d', '/c', 'node_modules\.bin\electron-forge.cmd start' `
-    -WorkingDirectory (Join-Path $repo 'pc') -WindowStyle Hidden -PassThru `
-    -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err"
-  @{ rootPid = $app.Id; started = $started.ToString('o') } |
-    ConvertTo-Json | ForEach-Object { [IO.File]::WriteAllText($recordFile, $_) }
+  # Started through Windows' own process service (WMI), which runs this
+  # script's `launch`: so the PC app isn't this script's descendant. A
+  # descendant stays in its starter's Windows job, and Windows ends the
+  # whole job when the starter's session ends: on 2026-12-15 an agent's
+  # Claude Code session restarted, and the PC app it had restarted went
+  # with it.
+  $command = "`"$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" launch"
+  $hidden = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
+  $created = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+    CommandLine = $command
+    CurrentDirectory = $repo
+    ProcessStartupInformation = $hidden
+  }
+  if ($created.ReturnValue -ne 0) { throw "Windows didn't start the PC app (Win32_Process.Create: $($created.ReturnValue))." }
+  # `launch` writes the record once it has started the PC app (its log
+  # emptied by then).
+  $rootPid = $null
+  for ($waited = 0; $waited -lt 30 -and -not $rootPid; $waited++) {
+    Start-Sleep -Seconds 1
+    if (Test-Path $recordFile) {
+      $record = Get-Content $recordFile -Raw | ConvertFrom-Json
+      if ([datetime]::Parse($record.started) -ge $started.AddSeconds(-1)) { $rootPid = [int]$record.rootPid }
+    }
+  }
+  if (-not $rootPid) { throw 'The PC app was not started within 30 seconds.' }
   if (-not $wait) { Say 'Started (not waiting for it to listen).'; return }
 
   $deadline = (Get-Date).AddMinutes(3)
   while (-not (Select-String -Path $logFile -Pattern 'Iris is listening on' -Quiet -ErrorAction SilentlyContinue)) {
-    if ($app.HasExited -or (Get-Date) -gt $deadline) {
+    if (-not (Get-Process -Id $rootPid -ErrorAction SilentlyContinue) -or (Get-Date) -gt $deadline) {
       Get-Content $logFile, "$logFile.err" -Tail 20 -ErrorAction SilentlyContinue
       throw 'The PC app never started listening (its log is above).'
     }
@@ -104,6 +139,21 @@ function Start-Everyday([bool]$wait) {
   Get-FirewallBlockWarning $repo | ForEach-Object { Say $_ }
 }
 
+# `launch` (run through WMI by Start-Everyday): starts the PC app hidden,
+# its output in the log, and records which process it started.
+function Start-Launch {
+  # The real data folder: a leftover IRIS_DATA_DIR (a trial's) would point
+  # the app elsewhere.
+  Remove-Item Env:IRIS_DATA_DIR -ErrorAction SilentlyContinue
+  $started = Get-Date
+  $app = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" `
+    -ArgumentList '/d', '/c', 'node_modules\.bin\electron-forge.cmd start' `
+    -WorkingDirectory (Join-Path $repo 'pc') -WindowStyle Hidden -PassThru `
+    -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err"
+  @{ rootPid = $app.Id; started = $started.ToString('o') } |
+    ConvertTo-Json | ForEach-Object { [IO.File]::WriteAllText($recordFile, $_) }
+}
+
 function Stop-Everyday {
   $own = @(Get-Own)
   $own | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
@@ -120,6 +170,7 @@ switch ($Action) {
     Start-Everyday $true
   }
   'stop' { Stop-Everyday }
+  'launch' { Start-Launch }
   'status' {
     Say $(if (Test-PcAppListening) { "The PC app is listening on port $PcAppPort." } else { "The PC app is not running (nothing listens on port $PcAppPort)." })
     Say "Its own processes, as this script started them: $(@(Get-Own).Count)"
