@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
 // holds the PC-side buttons. Buttons that would change nothing are greyed
 // out; switches that are on are lit, with their names saying so too.
 
-internal val PAD_SHAPE = RoundedCornerShape(12.dp)
+private val PAD_SHAPE = RoundedCornerShape(12.dp)
 private val GAP = 6.dp
 
 /** One row of the left grid: three cells, each a button or nothing. */

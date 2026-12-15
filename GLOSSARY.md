@@ -103,7 +103,7 @@ The one phone app showing the picture now. A newer one takes over, and the older
 _Avoid_: client, peer, watcher
 
 **HP view**:
-The picture showing the HP (the PC's other monitor) instead of the LG: Fill held for a second moves the app in front on the LG onto the HP, full screen, with the HP turned to landscape, so the user can work on the LG while it plays; held again, it's all put back. Kept on across a dropped phone or a PC app restart.
+The picture showing the HP (the PC's other monitor) instead of the LG: its button in Hermit Purple's quadrant row moves the app in front on the LG onto the HP, full screen, with the HP turned to landscape, so the user can work on the LG (kept at 5K2K meanwhile) while it plays; tapped again, it's all put back. Kept on across a dropped phone or a PC app restart.
 _Avoid_: second screen, monitor mode
 
 **Picture sender**:

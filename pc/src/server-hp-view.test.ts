@@ -1,11 +1,11 @@
 // Seam 1: the PC app's server, driven the way the phone app drives it. These
-// tests are HP view (`picture-set-hp-view.json`, Fill held on the phone): the
+// tests are HP view (`picture-set-hp-view.json`, its button on the phone): the
 // HP turned to landscape, the app in front on the LG moved onto it full
 // screen, and the picture and taps on the HP; and all of it undone. The
 // fake Windows port only records what it's asked to do (test-server.ts).
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   example,
   fake,
@@ -233,7 +233,7 @@ describe('HP view going off', () => {
     viewer.send(OFF);
     expect(await viewer.next()).toEqual(
       notice(
-        "The HP wasn't turned back: Windows refused (code -1). Hold Fill again to try again.",
+        "The HP wasn't turned back: Windows refused (code -1). Tap HP view again to try again.",
       ),
     );
     expect(await viewer.next()).toEqual(IS_ON);
@@ -274,6 +274,61 @@ describe('HP view kept', () => {
     const viewer = await openViewer(HP_SIZE);
     expect(await viewer.next()).toEqual(IS_ON);
     expect(fake.pictureMonitors.at(-1)).toEqual(HP_DEVICE);
+  });
+
+  describe('with the LG at 4K while viewing', () => {
+    const LG_4K = { type: 'lg', width: 3840, height: 2160 };
+    const TO_4K = { resolution: [3840, 2160, 165] };
+    const TO_5K2K = { resolution: [5120, 2160, 165] };
+
+    beforeEach(async () => {
+      fake.lgWhileViewing = true;
+      await restart();
+    });
+
+    it('puts the LG back to 5K2K as HP view goes on', async () => {
+      const viewer = await openViewer(LG_4K);
+      fake.input = [];
+      viewer.send(ON);
+      expect(await viewer.next()).toEqual(HP_SIZE);
+      expect(await viewer.next()).toEqual(IS_ON);
+      expect(fake.input).toEqual([
+        { displayMode: HP_DEVICE, mode: HP_LANDSCAPE },
+        { toMonitor: HP_DEVICE, hwnd: VLC_WINDOW.hwnd },
+        TO_5K2K,
+      ]);
+      expect(fake.lg).toEqual({ x: 2560, y: 0, width: 5120, height: 2160 });
+    });
+
+    it('leaves the LG at 5K2K for a viewer that joins in HP view', async () => {
+      const first = await openViewer(LG_4K);
+      first.send(ON);
+      expect(await first.next()).toEqual(HP_SIZE);
+      first.socket.close();
+      await first.closed;
+      await restart();
+      fake.input = [];
+      const viewer = await openViewer(HP_SIZE);
+      expect(await viewer.next()).toEqual(IS_ON);
+      expect(fake.input).toEqual([]);
+      expect(fake.lg?.width).toEqual(5120);
+    });
+
+    it('switches the LG to 4K for the viewer as HP view goes off', async () => {
+      const viewer = await openViewer(LG_4K);
+      viewer.send(ON);
+      expect(await viewer.next()).toEqual(HP_SIZE);
+      expect(await viewer.next()).toEqual(IS_ON);
+      fake.input = [];
+      viewer.send(OFF);
+      expect(await viewer.next()).toEqual(LG_4K);
+      expect(await viewer.next()).toEqual(IS_OFF);
+      expect(fake.input).toEqual([
+        { backToLg: 'whole', hwnd: VLC_WINDOW.hwnd },
+        { displayMode: HP_DEVICE, mode: HP_PORTRAIT },
+        TO_4K,
+      ]);
+    });
   });
 
   it('still sends the HP after the LG changes resolution', async () => {

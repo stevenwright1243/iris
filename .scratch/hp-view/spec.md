@@ -2,11 +2,12 @@
 
 Status: ready-for-agent
 
-Asked for 2026-12-15. The user mods Guilty Gear on the LG, and VLC there gets in the way. A 1-second hold on the phone's Fill button (⤢, left grid, row 2, column 3) puts VLC on the HP monitor in landscape, and the phone's picture shows the HP. A second hold undoes it.
+Asked for 2026-12-15. The user mods Guilty Gear on the LG, and VLC there gets in the way. A button of its own in Hermit Purple's top row puts VLC on the HP monitor in landscape, and the phone's picture shows the HP. A second tap undoes it.
 
 ## Decisions (the user's, 2026-12-15)
 
-- **The gesture.** Holding Fill for 1 s goes into HP view, and holding again leaves it. A tap is still Fill. The button stays lit while in HP view, so the user can tell the state.
+- **The gesture.** HP view has its own button in the top (quadrant) row, after the whole-LG button and before Theater's camera: a tap goes into HP view, a second tap leaves it, and it's lit while in HP view, so the user can tell the state. (First built as a 1-second hold on Fill; the user changed it the same day.) Fill (⤢) stays a plain tap, as before HP view.
+- **The LG stays at 5K2K in HP view.** While a phone views, Iris normally switches the LG to 4K (and back to 5K2K once the viewer leaves); on 2026-12-15 that switch broke the user's Guilty Gear Strive testing on the LG. In HP view the picture shows the HP, so the LG needn't change: going into HP view puts the LG back to 5K2K (or leaves it there), a viewer joining in HP view leaves it at 5K2K, and leaving HP view with a viewer switches it to 4K as usual.
 - **Which app.** Whichever app is in front on the LG, not only VLC: the user's example is Crunchyroll streaming (said 2026-12-15, after the first round of decisions). "VLC" below means that app.
 - **Going in:**
   - The HP is turned to landscape in Windows' display settings. Its physical position doesn't matter: never ask about it or allow for it.
@@ -40,6 +41,7 @@ Asked for 2026-12-15. The user mods Guilty Gear on the LG, and VLC there gets in
    - the rotation in and out, remembering the HP's own orientation;
    - VLC's moves;
    - the stream's monitor and where taps land;
-   - the phone↔PC messages: the hold, and the state;
+   - the phone↔PC messages: on or off, and the state;
+   - the LG kept at 5K2K while in HP view;
    - quadrant buttons leaving HP view first.
-3. **Phone app:** the hold on ⤢, the lit state, and the picture following the monitor.
+3. **Phone app:** the HP view button in the top row, its lit state, and the picture following the monitor.

@@ -109,7 +109,7 @@ written by its PC app.
     each its \`hash\` and when (\`pausedAt\`), so Resume starts again only
     those, and only within 24 hours. Recorded by the PC app; Resume clears
     it.
-  - \`hpView\`: only while HP view is on (Fill held on the phone: the app
+  - \`hpView\`: only while HP view is on (its button on the phone: the app
     from the LG full screen on the HP, turned to landscape): the HP's
     \`device\` name, its whole display \`mode\` from before (put back when
     HP view ends) and the \`app\` moved there. Written by the PC app before

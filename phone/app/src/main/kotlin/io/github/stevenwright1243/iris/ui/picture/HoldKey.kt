@@ -9,13 +9,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
@@ -28,15 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.dp
 
 // How long a hold takes (the user's choice, 2026-12-10), and how much of it
 // passes before it shows, so a tap doesn't flash.
@@ -58,61 +47,6 @@ fun HoldKey(
     lit: Boolean = false,
     onHold: () -> Unit,
     onClick: () -> Unit,
-) {
-    Holdable(KEY_SHAPE, lit, holdLabel, onHold, onClick, modifier.height(KEY_HEIGHT)) { front ->
-        Icon(icon, label, tint = front)
-    }
-}
-
-/**
- * A square button of the zoom pad with a second use, as [HoldKey]: a tap
- * does [onClick] ([label]), a second's hold [onHold] ([holdLabel]). Lit
- * while [lit], with a dot under its icon so it doesn't show by colour alone,
- * and [litWords] for screen readers.
- */
-@Composable
-fun RowScope.PadHoldButton(
-    icon: ImageVector,
-    label: String,
-    holdLabel: String,
-    lit: Boolean,
-    litWords: String,
-    onHold: () -> Unit,
-    onClick: () -> Unit,
-) {
-    Holdable(
-        PAD_SHAPE,
-        lit,
-        holdLabel,
-        onHold,
-        onClick,
-        Modifier.weight(1f).aspectRatio(1f).semantics { if (lit) stateDescription = litWords },
-    ) { front ->
-        Icon(icon, label, Modifier.size(28.dp), tint = front)
-        if (lit) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .offset(y = (-6).dp)
-                    .size(6.dp)
-                    .background(front, CircleShape),
-            )
-        }
-    }
-}
-
-// What HoldKey and PadHoldButton share: the button in [shape], a tap and a
-// second's hold, and the hold filling it from the left. [content] is drawn
-// in its middle, given the colour to draw in.
-@Composable
-private fun Holdable(
-    shape: Shape,
-    lit: Boolean,
-    holdLabel: String,
-    onHold: () -> Unit,
-    onClick: () -> Unit,
-    modifier: Modifier,
-    content: @Composable BoxScope.(front: Color) -> Unit,
 ) {
     val presses = remember { MutableInteractionSource() }
     val pressed by presses.collectIsPressedAsState()
@@ -140,7 +74,8 @@ private fun Holdable(
     CompositionLocalProvider(LocalViewConfiguration provides slow) {
         Box(
             modifier
-                .clip(shape)
+                .height(KEY_HEIGHT)
+                .clip(KEY_SHAPE)
                 .background(back)
                 .drawBehind { drawRect(fill, size = Size(size.width * filled, size.height)) }
                 .combinedClickable(
@@ -153,7 +88,7 @@ private fun Holdable(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            content(front)
+            Icon(icon, label, tint = front)
         }
     }
 }

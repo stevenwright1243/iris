@@ -1,4 +1,4 @@
-// HP view (.scratch/hp-view/spec.md; the phone's hold on Fill): the app in
+// HP view (.scratch/hp-view/spec.md; its button on the phone): the app in
 // front on the LG moved onto the HP, full screen, with the HP turned to
 // landscape if it's portrait, so the user can work on the LG while it plays;
 // and back again. The server shows the HP in the picture while it's on, and
@@ -190,7 +190,7 @@ export const createHpView = ({
       const problem = await putHpBack(saved);
       if (problem) {
         notify(
-          `The HP wasn't turned back: ${problem} Hold Fill again to try again.`,
+          `The HP wasn't turned back: ${problem} Tap HP view again to try again.`,
         );
         return false;
       }

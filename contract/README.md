@@ -183,7 +183,10 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   at that size (a new offer). If Windows won't, the viewer gets
   `picture-lg-failed.json` (code `lgResolutionFailed`) and the picture goes
   on as it was.
-- **HP view** (the zoom pad's Fill button held for a second).
+- **HP view** (its own button in the quadrant row, a tap turning it on or
+  off; lit while on). While a viewer views in HP view, the LG stays at (or
+  goes back to) 5K2K rather than 4K (below), and goes to 4K again as it
+  ends.
   `picture-set-hp-view.json` (from the viewer, in the clicks' queue, all of
   it one step) with `on` true: the HP (the PC's other monitor) turned to
   landscape if it's portrait (its right edge kept against the LG's left),

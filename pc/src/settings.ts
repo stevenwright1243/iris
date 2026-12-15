@@ -211,7 +211,7 @@ export interface Settings {
 }
 
 /**
- * HP view while it's on (the phone's hold on Fill): what's needed to undo
+ * HP view while it's on (its button on the phone): what's needed to undo
  * it, saved before anything changes, so a PC app that stops midway can
  * still put things back.
  */

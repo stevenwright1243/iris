@@ -438,7 +438,7 @@ export const startServer = ({
     shownBounds: () => hpView.shownBounds(),
   });
   const notify = (message: string) => toViewer({ type: 'notice', message });
-  // HP view (the phone's hold on Fill), whose changes wait their turn among
+  // HP view (its button on the phone), whose changes wait their turn among
   // the clicks and keys.
   const hpView = createHpView({
     windows,
@@ -446,11 +446,18 @@ export const startServer = ({
     inTurn: input.inTurn,
     notify,
   });
-  // Turns HP view on or off, then shows the monitor it leaves on (the
-  // picture starts afresh, sending it) and tells the viewer how it stands,
-  // also after a change that couldn't be made.
+  // Turns HP view on or off, then puts the LG at its size for viewing (5K2K
+  // in HP view, else 4K), shows the monitor it leaves on (the picture
+  // starts afresh, sending it) and tells the viewer how it stands, also
+  // after a change that couldn't be made.
   const switchHpView = async (on: boolean) => {
     const changed = await hpView.set(on);
+    if (changed && viewer && mayChangeLg()) {
+      const change = await input.setLgMode(viewingMode());
+      if (typeof change === 'object') {
+        toViewer(lgResolutionFailed(change.problem));
+      }
+    }
     if (changed && viewer) {
       tellShownSize();
       picture.stop();
@@ -523,7 +530,8 @@ export const startServer = ({
   // 2026-12-03): 5K2K is too wide for NVIDIA's H.264 encoder and has to be
   // shrunk first, and the phone got only 15-30 frames a second of it,
   // against about 48 at 4K. The LG goes back to 5K2K once the picture has
-  // been closed a while, or when the PC app quits.
+  // been closed a while, or when the PC app quits; and at once in HP view
+  // (`viewingMode` below), where the picture is the HP's.
   //
   // That goes by the size the LG is at, not by whether Iris remembers
   // changing it: a PC app ended by force mid-view (as every restart ends
@@ -566,20 +574,31 @@ export const startServer = ({
     putBackTimer = setTimeout(() => void putLgBack(), lgWhileViewing.putBackMs);
   };
 
+  // In HP view the LG stays at 5K2K while viewing (the user's choice,
+  // 2026-12-15): the picture shows the HP, and the switch to 4K broke the
+  // game the user was testing on the LG. Otherwise it's at 4K.
+  const viewingMode = (): LgMode => (hpView.isOn() ? '5k2k' : '4k');
+  // Whether Iris may change the LG for a viewer: it does so only between
+  // its two sizes, never from one the user chose.
+  const mayChangeLg = () => {
+    const lg = windows.lgBounds();
+    return lgWhileViewing !== undefined && (is(lg, '5k2k') || is(lg, '4k'));
+  };
+
   // Starts the picture for a viewer that has just joined, at 4K if the LG
-  // is at 5K2K and Iris may change it (the viewer hears the LG's size once
-  // it's final, and why not if Windows refused). An LG at 4K already is
-  // asked for too: it may be about to go back, which that then follows.
+  // is at 5K2K and Iris may change it, or back at 5K2K in HP view (the
+  // viewer hears the shown monitor's size once it's final, and why not if
+  // Windows refused). An LG at 4K already is asked for too: it may be about
+  // to go back, which that then follows.
   const startViewing = (client: WebSocket) => {
     clearTimeout(putBackTimer);
-    const lg = windows.lgBounds();
-    if (!lgWhileViewing || !(is(lg, '5k2k') || is(lg, '4k'))) {
+    if (!mayChangeLg()) {
       tellShownSize();
       tellHpView();
       startPicture(client);
       return;
     }
-    void input.setLgMode('4k').then((change) => {
+    void input.setLgMode(viewingMode()).then((change) => {
       if (viewer !== client) {
         // Gone before the LG changed, perhaps after it was last put back.
         putLgBackLater();

@@ -819,8 +819,8 @@ export interface PictureMic {
 }
 
 /**
- * Fill held for a second: HP view on or off (not a toggle, so a repeat
- * changes nothing). On: the HP turned to landscape if it's portrait, the
+ * The quadrant row's HP view button: HP view on or off (said outright, not
+ * "switch it", so a repeat changes nothing). On: the HP turned to landscape if it's portrait, the
  * program window in front on the LG moved onto it, full screen, and the
  * picture (and taps on it) on the HP. Off: that app back on the LG (in its
  * quadrant, or maximized if it's no quadrant's), the HP as it was, and the
