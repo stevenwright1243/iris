@@ -51,6 +51,12 @@ object QuadrantIcons {
     /** The whole LG, filled. */
     val Whole = lgIcon("whole", "M0 0h64v27H0z")
 
+    /**
+     * HP view: a landscape monitor on its stand, with an arrow turning round
+     * in it (24 units square, drawn as the zoom pad's are).
+     */
+    val HpView = lineIcon("hpView", "M3 4h18v12H3zM12 16v4M8 20h8M9 10a3 3 0 1 0 3-3M10.5 5.5 12 7l-1.5 1.5")
+
     /** The Quadrants' apps panel: three sliders (24 units square, like the zoom pad's). */
     val Settings: ImageVector =
         ImageVector

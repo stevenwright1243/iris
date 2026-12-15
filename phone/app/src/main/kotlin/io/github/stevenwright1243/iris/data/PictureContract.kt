@@ -435,7 +435,7 @@ data class PictureMic(
 ) : PictureFromPhone
 
 /**
- * Fill held for a second: HP view [on] (the app in front on the LG moved
+ * The quadrant row's HP view button: HP view [on] (the app in front on the LG moved
  * onto the HP, full screen, the HP turned to landscape, and the picture
  * showing the HP) or off (all of it put back). The PC app answers with
  * [PictureHpView].

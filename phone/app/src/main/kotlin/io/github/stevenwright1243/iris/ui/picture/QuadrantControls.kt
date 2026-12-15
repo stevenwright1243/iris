@@ -57,21 +57,26 @@ private val quadrantNames =
 
 /**
  * The quadrant row: a button for each quadrant and the whole LG (the one
- * shown lit; none once zoomed or moved elsewhere), Theater, and the
- * panel's button (lit while it's open).
+ * shown lit; none once zoomed or moved elsewhere), HP view (lit while
+ * [hpView] is on, as the PC says), Theater, and the panel's button (lit
+ * while it's open).
  */
 @Composable
 fun QuadrantRow(
     view: View,
     choices: QuadrantChoices?,
     panelOpen: Boolean,
+    hpView: Boolean,
     onQuadrant: (Quadrant) -> Unit,
     onWhole: () -> Unit,
+    onHpView: () -> Unit,
     onTheater: () -> Unit,
     onPanel: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Eight buttons: a narrower gap than the zoom pad's, so each keeps
+    // about 40 dp at a phone's width.
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (quadrant in Quadrant.entries) {
             RowButton(
                 QuadrantIcons.quadrant(quadrant),
@@ -82,6 +87,13 @@ fun QuadrantRow(
         RowButton(QuadrantIcons.Whole, stringResource(R.string.show_whole_lg), lit = view.same(View.WHOLE)) {
             onWhole()
         }
+        // HP view (the user's ask, 2026-12-15): a tap turns it on or off; the
+        // toggle's checked state says which to screen readers too.
+        RowButton(
+            QuadrantIcons.HpView,
+            stringResource(if (hpView) R.string.hp_view_end else R.string.hp_view_start),
+            lit = hpView,
+        ) { onHpView() }
         // Theater, in Maximize's old place (the user's ask, 2026-12-08), at
         // the row's size; never lit, since theater hides the row.
         RowButton(ZoomPadIcons.Theater, stringResource(R.string.key_theater), lit = false) {

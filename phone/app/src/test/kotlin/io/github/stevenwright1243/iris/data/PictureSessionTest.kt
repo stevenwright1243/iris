@@ -337,13 +337,13 @@ class PictureSessionTest {
         }
 
     @Test
-    fun `Fill held asks for HP view on, or off while the PC says it's on, which a new opening forgets`() =
+    fun `the HP view button asks for HP view on, or off while the PC says it's on, which a new opening forgets`() =
         runTest {
             val session = session()
             val connection = transport.connections.single()
             runCurrent()
             session.bringQuadrantApp(Quadrant.TopRight)
-            session.holdFill()
+            session.toggleHpView()
             runCurrent()
             assertEquals(example("picture-set-hp-view.json"), connection.sentMessages.last())
             // The whole picture, which is about to be the HP.
@@ -353,7 +353,7 @@ class PictureSessionTest {
             connection.toPhone.send(ContractExamples.text("picture-hp-view.json"))
             runCurrent()
             assertEquals(true, session.hpView.value)
-            session.holdFill()
+            session.toggleHpView()
             runCurrent()
             assertEquals("""{"type":"setHpView","on":false}""".asJson(), connection.sentMessages.last())
             // Lost and opened again: off until the PC says it's on.

@@ -147,7 +147,7 @@ class PictureViewModel private constructor(
     val lgMode = session.lgMode
     val notice = session.notice
 
-    /** HP view (Fill held), as the PC app says: Fill is lit while it's on. */
+    /** HP view, as the PC app says: its quadrant row button is lit while it's on. */
     val hpView = session.hpView
 
     // The quadrant buttons and the Quadrants' apps panel (Hermit Purple's

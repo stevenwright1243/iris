@@ -248,17 +248,17 @@ class PictureSession(
     }
 
     // HP view, as the PC app last said (it says so as the picture opens
-    // while it's on, so it starts off each time): the Fill button is lit
-    // while it's on.
+    // while it's on, so it starts off each time): its button in the quadrant
+    // row is lit while it's on.
     private val mutableHpView = MutableStateFlow(false)
     val hpView: StateFlow<Boolean> = mutableHpView.asStateFlow()
 
     /**
-     * The Fill button held for a second: HP view on, or off while it's on
+     * The quadrant row's HP view button: HP view on, or off while it's on
      * (the PC app answers with how it stands). The whole picture, which is
      * about to be the other monitor.
      */
-    override fun holdFill() {
+    override fun toggleHpView() {
         mutableBounds.value = View.WHOLE
         chooseView(View.WHOLE)
         sendControl(PictureSetHpView(!mutableHpView.value))
