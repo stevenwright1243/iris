@@ -186,10 +186,12 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   phone answers send-only from the start and sends on only while the mic
   is on (its sender's track set or cleared, no new offer); the helper
   plays it into Steam's virtual mic. `picture-mic.json` (from the viewer)
-  with `on` true makes that mic Windows' default (and the Pebble its
-  speakers); `false` puts the devices from before back, as do the viewer
-  leaving and the PC app starting or quitting. If Windows' mic can't be
-  switched, the viewer gets a notice saying why. `senderStats`' `mic` is
+  with `on` true makes that mic Discord's own mic, and Windows' default
+  speakers (what the viewer hears) Discord's speaker, through Discord's
+  local API, leaving Windows' defaults alone; `false` puts Discord's
+  devices from before back, as do the PC app starting or quitting and the
+  viewer leaving (a minute after, unless the mic is turned on again by
+  then). If Discord can't be switched, the viewer gets a notice saying why. `senderStats`' `mic` is
   true while the mic is arriving and playing (only the helper says it).
 - **The LG's apps** (Hermit Purple's quadrant buttons and Quadrants' apps
   panel), from the viewer, answered with notices (`picture-notice.json`,

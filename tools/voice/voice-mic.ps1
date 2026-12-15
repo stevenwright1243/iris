@@ -15,13 +15,21 @@
 # For Iris's own phone mic (.scratch/phone-mic: the phone's mic played into
 # Steam's virtual mic by the picture helper), the PC app runs:
 #
-#   voice-mic.ps1 -SwitchOn -VirtualMic 'Microphone (*Steam Streaming Microphone)'
-#                            switch now (no watching); Steam started, hidden,
-#                            if it isn't running; exit 2, saying why, if the
-#                            virtual mic isn't on this PC
+#   voice-mic.ps1 -Prepare -VirtualMic 'Microphone (*Steam Streaming Microphone)'
+#                            readies that mic, switching nothing: Steam
+#                            started, hidden, if it isn't running, and the
+#                            mic's format set; its last line is JSON, the
+#                            device ids of the virtual mic ("mic") and of
+#                            Windows' default speakers ("speaker", what the
+#                            picture helper captures), which the PC app sets
+#                            as Discord's own (the user's choice, 2026-12-15:
+#                            Windows' defaults stay as they are). Exit 2,
+#                            saying why, if the virtual mic isn't on this PC
 #   voice-mic.ps1 -Restore -VirtualMic '...'
 #                            as -Restore, but only while that mic is the
-#                            default (so it never undoes AudioRelay's Voice)
+#                            default (so it never undoes AudioRelay's Voice):
+#                            puts back what the PC app switched before
+#                            2026-12-15, when it still switched Windows
 #
 # The devices from before are kept in voice-devices.json in Iris's data
 # folder, so -Restore (run by voice.ps1 -Off after it stops the watcher) can
@@ -43,7 +51,7 @@
 param(
     [switch]$Once,
     [switch]$Restore,
-    [switch]$SwitchOn,
+    [switch]$Prepare,
     # The virtual mic's name (a -like pattern); AudioRelay's unless given.
     [string]$VirtualMic,
     [int]$IntervalSeconds = 2
@@ -255,8 +263,9 @@ if ($Restore) {
     Switch-Off
     return
 }
-if ($SwitchOn) {
-    if (-not (Get-Endpoint $true $VirtualMicName)) {
+if ($Prepare) {
+    $vm = Get-Endpoint $true $VirtualMicName
+    if (-not $vm) {
         Write-Line "Steam's virtual mic isn't on this PC, so the phone's mic can't reach it. Steam installs it."
         exit 2
     }
@@ -270,7 +279,14 @@ if ($SwitchOn) {
         }
     }
     if ($VirtualMicName -like '*Steam*') { Set-SteamMicFormat }
-    Switch-On
+    # The console role's default (0): the one the picture helper captures.
+    $speaker = [IrisAudio.Audio]::DefaultId($false, 0)
+    if (-not $speaker) {
+        Write-Line "Windows has no default speakers, so Discord would play where the phone can't hear it."
+        exit 3
+    }
+    Write-Line "Steam's virtual mic ready; Windows' speakers are $(Get-EndpointName $speaker)."
+    @{ mic = $vm.Id; speaker = $speaker } | ConvertTo-Json -Compress
     return
 }
 if ($Once) {

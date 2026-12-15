@@ -10,6 +10,7 @@ import type {
 } from '../../contract';
 import type { DiscordVoice } from '../../discord';
 import type { SharedFakeState } from '../../fake-shared';
+import type { DiscordDevices } from './discord-api';
 import type { DiscordPort } from './discord-port';
 
 /** What Discord's fake was asked to do. */
@@ -33,6 +34,9 @@ export interface DiscordFakeState {
   discordPanel: DiscordInfo | undefined;
   // How many times the PC's status has been read (through that panel).
   pcLooks: number;
+  // Discord's mic and speaker, as its local API gives them (undefined:
+  // Discord isn't open, or Iris isn't signed in to it).
+  discordDevices: DiscordDevices | undefined;
 }
 
 export const freshDiscordFake = (): DiscordFakeState => ({
@@ -43,6 +47,7 @@ export const freshDiscordFake = (): DiscordFakeState => ({
   discordStreamsNotice: undefined,
   discordPanel: undefined,
   pcLooks: 0,
+  discordDevices: { input: 'default', output: 'default' },
 });
 
 /**
@@ -56,6 +61,14 @@ export const fakeDiscordPort = (
   discordVoice: async () => fake.discord,
   hushDiscord: async () => false,
   unhushDiscord: async () => {},
+  // Discord's mic and speaker: undefined while Discord's "closed".
+  discordDevices: async () => fake.discordDevices,
+  setDiscordDevices: async (devices) => {
+    if (fake.discordDevices) {
+      fake.discordDevices = { ...fake.discordDevices, ...devices };
+    }
+    return fake.discordDevices;
+  },
   discordPanel: async () => {
     fake.pcLooks++;
     panelRead();

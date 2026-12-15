@@ -28,6 +28,14 @@ It works only while Hermit Purple's picture is on (the user accepted this, 2026-
 - Built straight onto master in small commits, as the user's other features.
 - AudioRelay's Voice switch stays until the new button has been tried on the phone, then retires (ticket 05).
 
+## Changed 2026-12-15: Discord's own devices, not Windows'
+
+At its first real use the phone's mic went unheard: Iris had switched Windows' default mic and speakers, but Discord's mic and speaker were set to the Arctis by name, so Discord followed neither (its mic heard the Arctis; the call played in the headset, not on the phone). Windows' defaults jumping about also bothered the user. The user's choices:
+
+- **Only Discord switches.** On: through Discord's local API (`discord-api.ts`, the app it already uses for the call), Discord's mic becomes Steam's virtual mic and its speaker Windows' default speakers (the console default the picture helper captures, so the call is heard on the phone). Off: each of Discord's devices goes back to what it was, if it's still the one Iris set. They're kept in `discord-devices.json` until then, so a PC app that ended with them switched puts them back when it starts. Windows' defaults aren't touched (`voice-mic.ps1 -Prepare` only readies Steam's mic and reports the two ids). Only Discord gets the phone's mic: a game's own voice chat doesn't.
+- **A minute's grace:** when the viewer leaves with the mic on, Discord is switched back only a minute later, unless the mic is turned on again by then. The mic button's off switches back at once.
+- **Said, not silent:** if Discord isn't open, Iris isn't connected to it, or Discord doesn't take the devices, the phone gets a notice saying so.
+
 ## Tickets
 
 In [issues/](issues/): 01 Steam's device as a cable, 02 the helper plays the phone's mic, 03 the PC app's side, 04 the phone's button, 05 AudioRelay retired.

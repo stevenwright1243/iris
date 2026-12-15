@@ -90,10 +90,16 @@ interface ServerOptions {
   /** How often the app in focus is looked at (tests make it short). */
   focusEveryMs?: number;
   /**
-   * Windows' devices for the phone's mic (phone-mic.ts); without it, the
+   * Discord's devices for the phone's mic (phone-mic.ts); without it, the
    * viewer's `mic` is ignored.
    */
   phoneMic?: PhoneMic;
+  /**
+   * How long after the viewer leaves with the phone's mic on before it's
+   * switched back (a minute unless given), so a dropped connection or a
+   * quick return changes nothing.
+   */
+  micGraceMs?: number;
   /**
    * Where the phone's diagnostics go (`POST /phone-log`, phone-log.ts);
    * without it, they're read and dropped.
@@ -122,6 +128,10 @@ const RETRY_MS = 5000;
 // How often the viewer is pinged, as the phone app pings the PC app (its
 // PcTransport).
 const VIEWER_PING_MS = 20_000;
+
+// How long the phone's mic stays switched after the viewer leaves (the
+// user's choice, 2026-12-15).
+const MIC_GRACE_MS = 60_000;
 
 const NOT_FOUND: ErrorMessage = {
   type: 'error',
@@ -245,17 +255,21 @@ export const startServer = ({
   videosFolder,
   focusEveryMs,
   phoneMic,
+  micGraceMs = MIC_GRACE_MS,
   phoneLogFile,
   speech,
   hush,
   dictationQuietMs,
 }: ServerOptions): RunningServer => {
-  // Whether Windows' devices are switched for the phone's mic. Switched
-  // back when the viewer goes and when the server closes; and when it
-  // starts, in case the PC app ended with them switched.
+  // Whether Discord's devices are switched for the phone's mic. Switched
+  // back when the server closes, a minute after the viewer goes (unless the
+  // mic's turned on again by then), and when it starts, in case the PC app
+  // ended with them switched.
   let micOn = false;
+  let micOffTimer: NodeJS.Timeout | undefined;
   void phoneMic?.switchTo(false);
   const switchMic = async (on: boolean, client?: WebSocket) => {
+    clearTimeout(micOffTimer);
     if (!phoneMic || on === micOn) {
       return;
     }
@@ -603,7 +617,8 @@ export const startServer = ({
         picture.stop();
         input.stop();
         focusWatch.stop();
-        void switchMic(false);
+        clearTimeout(micOffTimer);
+        micOffTimer = setTimeout(() => void switchMic(false), micGraceMs);
         putLgBackLater();
       }
     });

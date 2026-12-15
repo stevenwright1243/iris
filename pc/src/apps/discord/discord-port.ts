@@ -26,7 +26,11 @@ import {
   type VoiceChannelSeen,
 } from '../../discord';
 import type { QuietAsk } from '../../powershell-session';
-import { discordApi, type DiscordApi } from './discord-api';
+import {
+  discordApi,
+  type DiscordApi,
+  type DiscordDevices,
+} from './discord-api';
 import { discordStreams } from './discord-streams';
 
 export interface DiscordPort {
@@ -39,6 +43,16 @@ export interface DiscordPort {
   hushDiscord(): Promise<boolean>;
   /** Unmutes the user in Discord, if they're muted. */
   unhushDiscord(): Promise<void>;
+  /**
+   * Discord's mic and speaker, through its local API only; undefined when
+   * Discord isn't open or Iris isn't signed in to it. Rejects when Discord
+   * says no.
+   */
+  discordDevices(): Promise<DiscordDevices | undefined>;
+  /** Sets Discord's mic, speaker or both, likewise; answers how they are after. */
+  setDiscordDevices(
+    devices: Partial<DiscordDevices>,
+  ): Promise<DiscordDevices | undefined>;
   /**
    * Discord's voice: muted, deafened and the voice channel it's in;
    * undefined without Discord. Never rejects.
@@ -194,6 +208,8 @@ export const realDiscordPort = ({
       voiceIn(await askUi(discordStateCommand(), "Reading Discord's state")),
     hushDiscord: async () => (await discordCalls?.hush()) ?? false,
     unhushDiscord: async () => discordCalls?.unhush(),
+    discordDevices: async () => discordCalls?.devices(),
+    setDiscordDevices: async (devices) => discordCalls?.setDevices(devices),
     discordPanel: async () => {
       const info = await fromDiscordApi((api) => api.panel());
       if (!info) {

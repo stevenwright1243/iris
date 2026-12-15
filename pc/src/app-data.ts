@@ -117,6 +117,11 @@ written by its PC app.
   \`refreshToken\` and \`expiresAt\` Discord gives once the user approves
   it in Discord (written by the PC app). Secret: don't share it. Without it,
   the menu says the call isn't set up.
+- \`discord-devices.json\`: while the phone's mic is on (the Picture page's
+  mic button), Discord's mic and speaker from before (\`before\`) and the
+  ones Iris set (\`set\`), by Windows' device ids, so they're put back when
+  the mic goes off or the PC app next starts. Written by the PC app and
+  deleted once they're back.
 - \`settings.json.broken-<date>\`: a settings file the app couldn't read, set
   aside instead of written over (if there is one).
 - \`logs\\<project id>.log\`: what a project printed the last time the PC app

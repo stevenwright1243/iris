@@ -11,7 +11,7 @@ import { dataFolder, prepareFolder } from './app-data';
 import type { SettingsWindowEvents } from './bridge';
 import { createDiscordHush } from './discord-hush';
 import { helperPictureSender } from './helper-picture-sender';
-import { powerShellScript, scriptPhoneMic } from './phone-mic';
+import { discordPhoneMic, powerShellScript } from './phone-mic';
 import { createIrisCore } from './iris-core';
 import { createPcDictation } from './pc-dictation';
 import { realSpeechEngine } from './real-speech-engine';
@@ -156,14 +156,17 @@ app.whenReady().then(() => {
         )
       : realPictureSender(windows.lgBounds),
     lgWhileViewing: { putBackMs: LG_PUT_BACK_MS },
-    // The zoom pad's mic button switches Windows to Steam's virtual mic,
-    // where the helper plays the phone's mic, by the Voice tools' script
-    // (in tools/, beside pc/).
-    phoneMic: scriptPhoneMic(
-      powerShellScript(
+    // The zoom pad's mic button switches Discord to Steam's virtual mic,
+    // where the helper plays the phone's mic; the Voice tools' script (in
+    // tools/, beside pc/) readies that mic.
+    phoneMic: discordPhoneMic({
+      run: powerShellScript(
         path.join(app.getAppPath(), '../tools/voice/voice-mic.ps1'),
       ),
-    ),
+      discord: windows,
+      file: path.join(folder, 'discord-devices.json'),
+      windowsFile: path.join(folder, 'voice-devices.json'),
+    }),
     // The phone's diagnostics, for an agent working on the phone app.
     phoneLogFile: path.join(folder, 'phone-log.txt'),
   });

@@ -265,10 +265,12 @@ interface CoreFakeState extends SharedFakeState {
   lgWhileViewing: boolean;
   // How often the viewer is pinged (likewise read when the server starts).
   viewerPingMs: number | undefined;
-  // Each switch of Windows' devices for the phone's mic (on or off), and
-  // the problem it answers with, if any.
+  // Each switch of Discord's devices for the phone's mic (on or off), the
+  // problem it answers with, if any, and how long the mic stays switched
+  // after the viewer leaves (read when the server starts).
   micSwitches: boolean[];
   micProblem: string | undefined;
+  micGraceMs: number;
   // What the fake speech engine was given to hear (how much, with which
   // words), what it heard, and what went wrong, if anything.
   speech: { bytes: number; words: readonly string[] }[];
@@ -368,6 +370,7 @@ const freshFake = (): Fake => ({
   viewerPingMs: undefined,
   micSwitches: [],
   micProblem: undefined,
+  micGraceMs: 50,
   speech: [],
   speechHeard: '',
   speechProblem: undefined,
@@ -682,6 +685,8 @@ const serverOnly = () =>
         return fake.micProblem;
       },
     },
+    // A minute in the real app.
+    micGraceMs: fake.micGraceMs,
     // A started app has this long to open its window (20 s in the real app).
     appOptions: {
       startMs: 100,

@@ -18,7 +18,8 @@
 // scopes partners-only, but lets an app's owner and testers use them
 // (research, 2026-12-09: discord-api-docs #5750 and #7511; Bitfocus
 // Companion's and Touch Portal's Discord modules work this way), and says
-// it's unsupported, so a Discord update could break it. Discord asks the
+// it's unsupported, so a Discord update could break it. The phone's mic
+// (phone-mic.ts) sets Discord's mic and speaker through it too. Discord asks the
 // user once, in its window, before the app may (AUTHORIZE); the token it
 // gives is kept in the same file and refreshed when it runs out.
 //
@@ -380,8 +381,32 @@ export interface DiscordApi {
   unhush(): Promise<void>;
   /** Joins a voice channel, or leaves the one they're in (null). `already`: there was nothing to do. */
   join(channelId: string | null): Promise<'done' | 'already' | undefined>;
+  /** Discord's mic and speaker. */
+  devices(): Promise<DiscordDevices | undefined>;
+  /** Sets Discord's mic, speaker or both; answers how they are after. */
+  setDevices(
+    devices: Partial<DiscordDevices>,
+  ): Promise<DiscordDevices | undefined>;
   close(): void;
 }
+
+/**
+ * Discord's mic (`input`) and speaker (`output`), by their device ids:
+ * Windows' own ids for its sound devices (`{0.0.1.00000000}.{…}`), or
+ * `default`, Discord's "Windows Default".
+ */
+export interface DiscordDevices {
+  input: string;
+  output: string;
+}
+
+/** The devices in GET_VOICE_SETTINGS' answer (SET_VOICE_SETTINGS' is the same). */
+const devicesOf = (settings: unknown): DiscordDevices | undefined => {
+  const { input, output } = record(settings) ?? {};
+  const mic = text(record(input)?.device_id);
+  const speaker = text(record(output)?.device_id);
+  return mic && speaker ? { input: mic, output: speaker } : undefined;
+};
 
 /** The state in GET_VOICE_SETTINGS' answer (SET_VOICE_SETTINGS' is the same). */
 const voiceOf = (settings: unknown): DiscordVoice => {
@@ -679,6 +704,23 @@ export const discordApi = ({
         ...(channelId !== null && { force: true }),
       });
       return 'done';
+    },
+    devices: async () => {
+      const open = await signedIn();
+      return open && devicesOf(await open.request('GET_VOICE_SETTINGS', {}));
+    },
+    setDevices: async ({ input, output }) => {
+      const open = await signedIn();
+      if (!open) {
+        return undefined;
+      }
+      // Each side only if it's given (`&&` spreads nothing when it isn't).
+      return devicesOf(
+        await open.request('SET_VOICE_SETTINGS', {
+          ...(input !== undefined && { input: { device_id: input } }),
+          ...(output !== undefined && { output: { device_id: output } }),
+        }),
+      );
     },
     setPerson: async (id, { volume, muted }) => {
       const notReady = await ready(false);
