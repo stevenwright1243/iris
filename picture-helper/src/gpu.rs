@@ -44,7 +44,8 @@ pub fn set_up_process() {
     }
 }
 
-/// The LG: the monitor with the most pixels, with the graphics card it's on.
+/// The LG: the monitor with the most pixels (or the one asked for: see
+/// `find_lg`), with the graphics card it's on.
 pub struct Lg {
     pub adapter: IDXGIAdapter1,
     pub monitor: HMONITOR,
@@ -69,7 +70,37 @@ impl Lg {
     }
 }
 
+/// The monitor `IRIS_PICTURE_MONITOR` names by its Windows device name
+/// (`\\.\DISPLAY2`, as the PC app's `monitors()` gives it: the HP, for the
+/// PC app's HP view), or else the LG, the one with the most pixels. A name
+/// no monitor has also gives the LG, with a line saying so.
 pub fn find_lg() -> Result<Lg> {
+    let wanted = std::env::var("IRIS_PICTURE_MONITOR")
+        .ok()
+        .filter(|name| !name.is_empty());
+    if let Some(name) = &wanted {
+        match find_output(|device, _, _| device.eq_ignore_ascii_case(name))? {
+            Some(monitor) => return Ok(monitor),
+            // stderr: `serve`'s stdout is its messages to the PC app.
+            None => eprintln!("No monitor called {name}; sending the LG"),
+        }
+    }
+    let mut most = 0;
+    find_output(|_, width, height| {
+        // Each monitor bigger than all before it is taken, so the last
+        // taken is the biggest.
+        let bigger = width * height > most;
+        if bigger {
+            most = width * height;
+        }
+        bigger
+    })?
+    .ok_or_else(|| anyhow!("Windows lists no monitor"))
+}
+
+/// The last monitor `take` (given its device name, width and height) says
+/// yes to, in Windows' order.
+fn find_output(mut take: impl FnMut(&str, u32, u32) -> bool) -> Result<Option<Lg>> {
     let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1()? };
     let mut best: Option<Lg> = None;
     // (`EnumAdapters1` and `EnumOutputs` fail once past the last one.)
@@ -84,10 +115,11 @@ pub fn find_lg() -> Result<Lg> {
             let desc = unsafe { output.GetDesc()? };
             let r = desc.DesktopCoordinates;
             let (width, height) = ((r.right - r.left) as u32, (r.bottom - r.top) as u32);
-            if best
-                .as_ref()
-                .is_none_or(|b| width * height > b.width * b.height)
-            {
+            // The name ends at its first nul.
+            let name = &desc.DeviceName;
+            let end = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+            let device = String::from_utf16_lossy(&name[..end]);
+            if take(&device, width, height) {
                 best = Some(Lg {
                     adapter: adapter.clone(),
                     monitor: desc.Monitor,
@@ -97,7 +129,7 @@ pub fn find_lg() -> Result<Lg> {
             }
         }
     }
-    best.ok_or_else(|| anyhow!("Windows lists no monitor"))
+    Ok(best)
 }
 
 pub fn device_on(adapter: &IDXGIAdapter1) -> Result<(ID3D11Device, ID3D11DeviceContext)> {
