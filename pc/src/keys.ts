@@ -88,6 +88,25 @@ export const fullScreenKeyOf = (program: string | undefined) =>
     ? 0x46
     : 0x7a;
 
+/**
+ * The keys that take a program (by name, as above) out of full screen,
+ * pressed in turn until one does. F11 leaves most programs' full screen,
+ * and Chrome's F leaves a web video's after it. VLC has two full screens
+ * (seen 2026-12-15): its video's, which Esc leaves (Esc never enters it,
+ * as F would), and its "Fullscreen Interface", which ignores F and Esc and
+ * is left only by F11; so Esc, then F11.
+ */
+export const leaveFullScreenKeysOf = (program: string | undefined) => {
+  switch (program?.toLowerCase()) {
+    case 'vlc':
+      return [0x1b, 0x7a];
+    case 'chrome':
+      return [0x7a, 0x46];
+    default:
+      return [0x7a];
+  }
+};
+
 // The skip buttons' keys for any app but VLC: YouTube's (and most web video
 // players'): Left and Right jump 5 seconds, Home goes to the start.
 const SKIP_KEYS: Record<

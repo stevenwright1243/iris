@@ -21,7 +21,7 @@ import {
   windowsToMinimize,
 } from './app-windows';
 import type { Quadrant } from './contract';
-import { fullScreenKeyOf } from './keys';
+import { fullScreenKeyOf, leaveFullScreenKeysOf } from './keys';
 import {
   isFullScreen,
   middleOfMonitor,
@@ -150,11 +150,11 @@ export const focusWindow = async (hwnd: number) => {
 };
 
 // Takes a full-screen window out of full screen the way the user did in
-// Hermit Purple (2026-11-18, Discord): F11, which leaves full screen in
-// most programs; it must be in front for the key to reach it. Up to 1.5 s
-// for it to leave. If it doesn't, and its `program` (by name) has F as its
-// full-screen key (VLC), F, for 1.5 s more; otherwise no more keys are
-// sent, since F11 may mean something else to it. A stream in Discord leaves
+// Hermit Purple (2026-11-18, Discord): with its `program`'s (by name) keys
+// for leaving (`leaveFullScreenKeysOf`: F11 for most), each given 1.5 s to
+// work before the next; it must be in front for them to reach it. Only
+// those keys are sent, since another may mean something else to it (F
+// takes VLC into full screen). A stream in Discord leaves
 // by its own button first: F11 would leave the stream filling the window.
 // A call that ended full screen has no button, and leaves by Esc (the
 // user's, 2026-12-10).
@@ -175,16 +175,13 @@ const leaveFullScreen = async (
       return true;
     }
   }
-  pressVirtualKey(0x7a, 1);
-  if (await waitFor(() => !windowIsFullScreen(hwnd), 1500)) {
-    return true;
+  for (const key of leaveFullScreenKeysOf(program)) {
+    pressVirtualKey(key, 1);
+    if (await waitFor(() => !windowIsFullScreen(hwnd), 1500)) {
+      return true;
+    }
   }
-  const key = fullScreenKeyOf(program);
-  if (key === 0x7a) {
-    return false;
-  }
-  pressVirtualKey(key, 1);
-  return waitFor(() => !windowIsFullScreen(hwnd), 1500);
+  return false;
 };
 
 // Restores a minimized or maximized window to a normal one, which can be
@@ -259,9 +256,9 @@ const moveWindow = async (
     return 'admin';
   }
   // Full screen holds it in place, so it's taken out first, with its own
-  // key if F11 doesn't (VLC's F: on 2026-12-15 a quadrant button left VLC
-  // full screen on the HP); if it stays, it's left where it is (in front,
-  // so the user can try its own key).
+  // program's keys (on 2026-12-15 a quadrant button left VLC full screen
+  // on the HP); if it stays, it's left where it is (in front, so the user
+  // can try its own key).
   if (windowIsFullScreen(hwnd)) {
     if (!(await focusWindow(hwnd))) {
       return windowExists(hwnd) ? 'noFocus' : 'noWindow';

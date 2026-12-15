@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createModifiers,
   fullScreenKeyOf,
+  leaveFullScreenKeysOf,
   pressesFor,
   pressesForShortcut,
   pressesForSkip,
@@ -25,6 +26,18 @@ describe('fullScreenKeyOf', () => {
     [undefined, VK_F11],
   ])('gives %s its full-screen key', (program, code) => {
     expect(fullScreenKeyOf(program)).toBe(code);
+  });
+});
+
+describe('leaveFullScreenKeysOf', () => {
+  it.each([
+    // Esc for its video's full screen, F11 for its Fullscreen Interface.
+    ['VLC', [VK_ESCAPE, VK_F11]],
+    ['chrome', [VK_F11, VK_F]],
+    ['Discord', [VK_F11]],
+    [undefined, [VK_F11]],
+  ])('gives %s the keys that leave its full screen', (program, codes) => {
+    expect(leaveFullScreenKeysOf(program)).toEqual(codes);
   });
 });
 

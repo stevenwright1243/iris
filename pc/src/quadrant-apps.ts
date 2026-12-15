@@ -182,6 +182,8 @@ const quadrantMenu = (
   // user's ask, 2026-12-09).
   const quadrantButton = async (quadrant: Quadrant) => {
     const brought = await bring(quadrant, true);
+    // In the PC app's log, so a press that went wrong can be looked into.
+    console.log(`Quadrant button ${quadrant}: ${brought.outcome}`);
     if (brought.outcome === 'keptFullScreen') {
       toViewer({ type: 'quadrantFullScreen', quadrant });
     }
