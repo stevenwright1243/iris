@@ -102,9 +102,13 @@ _Avoid_: panel (on its own; the VLC panel is VLC's app menu), plugin
 The one phone app showing the picture now. A newer one takes over, and the older stays off.
 _Avoid_: client, peer, watcher
 
-**HP view**:
-The picture showing the HP (the PC's other monitor) instead of the LG: its button in Hermit Purple's quadrant row moves the app in front on the LG onto the HP, full screen, with the HP turned to landscape, so the user can work on the LG (kept at 5K2K meanwhile) while it plays; tapped again, it's all put back. Kept on across a dropped phone or a PC app restart.
-_Avoid_: second screen, monitor mode
+**Active monitor**:
+The monitor Hermit Purple works on: the LG, or the HP (the PC's other monitor). The picture shows it, taps land on it, and the window buttons (the quadrant buttons, Place all, Fill) place windows on it. While the HP is active it's turned to landscape and the LG is kept at 5K2K; switching moves no window. Kept across a dropped phone or a PC app restart. In the code, names from before it (`lgBounds` aside) such as `focusLgFront` and `placeApp`'s "quadrant of the LG" mean the active monitor.
+_Avoid_: HP view, second screen, monitor mode
+
+**Monitor switch**:
+The quadrant row's button that makes the other monitor the active one. Its icon is the two monitors side by side, the active one filled in; it's never lit.
+_Avoid_: HP button, HP view button
 
 **Picture sender**:
 The part of the PC app that captures the LG and sends the picture, in a hidden window, only while there's a viewer.

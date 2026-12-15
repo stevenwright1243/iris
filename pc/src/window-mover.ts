@@ -1,7 +1,8 @@
 // Moving a program's window on the LG (main process, real Windows): the
 // Windows port's `placeApp`, `fillFocused` and `startProgram`, from
-// Hermit Purple's move-window.ts, quadrant-apps.ts and start-program.ts;
-// and HP view's moves onto the HP and back (`moveToMonitor`, `moveBackToLg`).
+// Hermit Purple's move-window.ts, quadrant-apps.ts and start-program.ts.
+// "The LG" in this file means the active monitor, the LG or the HP (see
+// `windowMover`).
 // A window is restored from minimized or maximized, placed so the part
 // that shows fills its area (placement.ts), and brought to the front with
 // keyboard focus. The caller runs each in its turn among the clicks and
@@ -18,7 +19,6 @@ import {
   nameOf,
   openPrograms,
   programWindowInFront,
-  sameProgram,
   windowOfProgramNamed,
   windowsToMinimize,
 } from './app-windows';
@@ -56,14 +56,7 @@ import {
   windowExists,
   windowRect,
 } from './win32';
-import type {
-  Fill,
-  MoveToMonitor,
-  PixelRect,
-  ProgramWindow,
-  WindowMove,
-  WindowsPort,
-} from './windows-port';
+import type { Fill, PixelRect, WindowMove, WindowsPort } from './windows-port';
 
 type Monitor = ReturnType<typeof monitors>[number];
 
@@ -255,9 +248,8 @@ const showsFullScreenOn = (hwnd: number, monitor: Monitor) => {
 };
 
 /**
- * Moves a window to a quadrant of the LG, or maximizes it there (`whole`),
- * and brings it to the front with focus if asked. (HP view passes the HP as
- * `lg`, to maximize a window there.)
+ * Moves a window to a quadrant of the LG (the active monitor), or maximizes
+ * it there (`whole`), and brings it to the front with focus if asked.
  */
 const moveWindow = async (
   hwnd: number,
@@ -356,52 +348,6 @@ const fill = async (
   return moved === 'moved' ? 'maximized' : moved;
 };
 
-// HP view's move (see the Windows port's `moveToMonitor`): a program's
-// window onto `monitor`, full screen. It's brought to the front first, so
-// its keys reach it; then out of full screen on the LG with its own keys
-// and maximized on `monitor` (moveWindow); then full screen as Fill does it:
-// a stream being watched in Discord by its own button, anything else by
-// its full-screen key (F in Chrome and VLC, else F11).
-const toMonitor = async (
-  { hwnd, name }: ProgramWindow,
-  monitor: Monitor | undefined,
-  fullScreenDiscordStream: FullScreenDiscordStream,
-): Promise<MoveToMonitor> => {
-  if (!monitor) {
-    return 'noLg';
-  }
-  if (!windowExists(hwnd)) {
-    return 'noWindow';
-  }
-  if (outOfReach(hwnd)) {
-    return 'admin';
-  }
-  if (!(await focusWindow(hwnd))) {
-    return windowExists(hwnd) ? 'noFocus' : 'noWindow';
-  }
-  const moved = await moveWindow(
-    hwnd,
-    monitor,
-    'whole',
-    true,
-    fullScreenDiscordStream,
-  );
-  // `noFocus` here: it's on the monitor, but not in front; its key is
-  // pressed anyway, and it says whether it worked.
-  if (moved !== 'moved' && moved !== 'noFocus') {
-    return moved;
-  }
-  const pressed =
-    isDiscord(hwnd) &&
-    (await fullScreenDiscordStream(hwnd, true)) === 'pressed';
-  if (!pressed) {
-    pressVirtualKey(fullScreenKeyOf(name), 1);
-  }
-  return (await waitFor(() => showsFullScreenOn(hwnd, monitor), 1500))
-    ? 'enteredFullScreen'
-    : 'noFullScreen';
-};
-
 // A folder's folders, or none if it can't be read.
 const foldersIn = (folder: string) => {
   try {
@@ -414,8 +360,9 @@ const foldersIn = (folder: string) => {
   }
 };
 
-// The LG: the monitor with the most pixels (as the picture sender picks
-// it); the other, the PC's own: the HP. (Also HP view's, in the port.)
+// The PC's other monitor, the HP, whichever is active: the biggest but the
+// LG (the monitor with the most pixels, as the picture sender picks it).
+// Proton VPN's window goes there, and the monitor switch turns it.
 export const otherMonitor = () => {
   const all = monitors();
   const lg = all.reduce<Monitor | undefined>(
@@ -491,9 +438,11 @@ export const moveToOtherMonitor = async (hwnd: number) => {
 let minimizedForDesktop: number[] = [];
 
 /**
- * The Windows port's part for the LG's apps; `lg` finds the LG now, and
- * `fullScreenDiscordStream` presses a Discord stream's Full Screen button
- * (or Exit Full Screen).
+ * The Windows port's part for the apps on the active monitor (the LG or
+ * the HP: GLOSSARY.md); `lg` finds the active monitor now (the name is
+ * from before the monitor switch, when it was always the LG: here "the
+ * LG" means the active monitor), and `fullScreenDiscordStream` presses a
+ * Discord stream's Full Screen button (or Exit Full Screen).
  */
 export const windowMover = (
   lg: () => Monitor | undefined,
@@ -511,11 +460,8 @@ export const windowMover = (
   | 'focusLgFront'
   | 'lgFrontIsFullScreen'
   | 'fileExists'
-  | 'lgFrontProgram'
-  | 'moveToMonitor'
-  | 'moveBackToLg'
 > & {
-  /** Brings Discord's window to the front on the LG, with focus: maximized there if it's elsewhere. */
+  /** Brings Discord's window to the front on the active monitor, with focus: maximized there if it's elsewhere. */
   bringDiscordForward(): Promise<void>;
 } => ({
   bringDiscordForward: async () => {
@@ -538,9 +484,19 @@ export const windowMover = (
     const front = foregroundRoot();
     return front === 0 ? undefined : middleOf(visibleBounds(front));
   },
+  // Off the active monitor: onto the biggest other one (the HP while the
+  // LG is active, the LG while the HP is).
   parkCursor: () => {
-    const other = otherMonitor();
     const monitor = lg();
+    const other = monitors()
+      .filter((each) => each.device !== monitor?.device)
+      .reduce<Monitor | undefined>(
+        (best, each) =>
+          !best || each.width * each.height > best.width * best.height
+            ? each
+            : best,
+        undefined,
+      );
     if (other) {
       const { x, y } = middleOf(other);
       moveCursorTo(Math.round(x), Math.round(y));
@@ -560,34 +516,6 @@ export const windowMover = (
     const monitor = lg();
     const hwnd = monitor && frontOnLg(topLevelWindows(), monitor);
     return hwnd !== undefined && fullScreenOn(hwnd, monitor!);
-  },
-  lgFrontProgram: () => {
-    const monitor = lg();
-    const all = topLevelWindows();
-    const hwnd = monitor && frontOnLg(all, monitor);
-    // `!= null`: neither undefined (no LG, no window) nor null.
-    const exe = all.find((each) => each.hwnd === hwnd)?.exe;
-    return hwnd != null && exe != null
-      ? { hwnd, exe, name: nameOf(exe) }
-      : undefined;
-  },
-  moveToMonitor: (window, device) =>
-    toMonitor(
-      window,
-      monitors().find((each) => each.device === device),
-      fullScreenDiscordStream,
-    ),
-  // The window it was while it's still that program's (Windows reuses
-  // handles), so another window of the same program (a second Chrome)
-  // isn't taken instead.
-  moveBackToLg: async ({ hwnd, exe }, to) => {
-    const all = topLevelWindows();
-    const before = all.find((each) => each.hwnd === hwnd)?.exe;
-    const current =
-      before != null && sameProgram(before, exe) ? hwnd : appWindow(all, exe);
-    return current === undefined
-      ? 'noWindow'
-      : moveWindow(current, lg(), to, true, fullScreenDiscordStream);
   },
   fileExists: (file) => fs.existsSync(file),
   // Those it minimized come back if they're still minimized, the back one

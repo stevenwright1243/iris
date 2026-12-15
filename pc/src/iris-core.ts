@@ -66,7 +66,7 @@ import {
   hermitPurplePicks,
   settingAllowedPhone,
   settingDictationStyle,
-  settingHpView,
+  settingActiveHp,
   settingDictationWords,
   settingPcDictation,
   settingPick,
@@ -79,7 +79,7 @@ import {
   unusableEntries,
   type AllowedPhone,
   type Change,
-  type HpViewSaved,
+  type ActiveHp,
   type Picks,
   type Project,
   type QuadrantApp,
@@ -247,10 +247,10 @@ export interface IrisCore {
   qbittorrentPaused(): PausedTorrent[];
   /** Keeps the torrents Pause stopped (the whole list); or answers why not. */
   setQbittorrentPaused(paused: PausedTorrent[]): Answer;
-  /** HP view, while it's on: what's needed to undo it. */
-  hpView(): HpViewSaved | undefined;
-  /** Saves HP view on, with what's needed to undo it, or off (null); or answers why not. */
-  setHpView(hpView: HpViewSaved | null): Answer;
+  /** The HP, while it's the active monitor: what's needed to undo it. */
+  activeHp(): ActiveHp | undefined;
+  /** Saves the HP as the active monitor, with what's needed to undo it, or the LG (null); or answers why not. */
+  setActiveHp(activeHp: ActiveHp | null): Answer;
   /** Stops watching the settings file, the process list and the threads. */
   close(): void;
 }
@@ -1018,8 +1018,8 @@ export const createIrisCore = (
     setPcDictation: (on) => save(settingPcDictation(on)),
     qbittorrentPaused: () => settings.qbittorrentPaused ?? [],
     setQbittorrentPaused: (paused) => save(settingQbittorrentPaused(paused)),
-    hpView: () => settings.hpView,
-    setHpView: (hpView) => save(settingHpView(hpView)),
+    activeHp: () => settings.activeMonitor,
+    setActiveHp: (activeHp) => save(settingActiveHp(activeHp)),
     recordWatched: (video) => {
       // Once (an earlier entry for the same file goes), newest first, the
       // last 20.

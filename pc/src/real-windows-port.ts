@@ -403,7 +403,8 @@ const inputPort: Pick<
     const { device: _device, work: _work, ...bounds } = found;
     return bounds;
   },
-  // As `setLgResolution`, for HP view's turning of the HP.
+  // As `setLgResolution`, for turning the HP as it becomes the active
+  // monitor, and back.
   setDisplayMode: async (device, mode) => {
     const code = setWholeDisplayMode(device, mode);
     if (code !== 0) {
@@ -484,7 +485,13 @@ export const realWindowsPort = ({
   // Automation over Discord's whole window), and Crunchyroll's menu.
   const uiShell = powerShellSession();
   const askUi = quietAsk(uiShell);
-  const mover = windowMover(lgMonitor, pressDiscordStreamFullScreen(askUi));
+  // The active monitor (GLOSSARY.md): the one the monitor switch names while
+  // it's on the desktop, else the LG. The window mover acts on it; the LG's own
+  // calls (`lgBounds`, `setLgResolution`) stay on the LG.
+  let activeDevice: string | undefined;
+  const activeMonitor = () =>
+    monitors().find((each) => each.device === activeDevice) ?? lgMonitor();
+  const mover = windowMover(activeMonitor, pressDiscordStreamFullScreen(askUi));
   // `close` ends what Discord's part keeps, so it's taken out of its part.
   const { close: closeDiscord, ...discord } = realDiscordPort({
     discordApiFile,
@@ -570,6 +577,9 @@ export const realWindowsPort = ({
     ...claudeCheck(),
     ...inputPort,
     ...mover,
+    setActiveMonitor: (device) => {
+      activeDevice = device;
+    },
   };
   return {
     ...core,

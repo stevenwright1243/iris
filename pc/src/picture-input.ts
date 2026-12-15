@@ -3,7 +3,7 @@
 // buttons turn the wheel, and the phone's keyboard types into the program with keyboard focus. Changes of
 // the LG's resolution (the zoom pad's buttons, and the server's own while
 // there's a viewer) wait their turn among them. Points come as fractions
-// of the monitor the picture shows (the LG, or in HP view the HP); the
+// of the monitor the picture shows (the active monitor: the LG or the HP); the
 // Windows port gives its real pixels and does the clicking and typing. The rules are Hermit Purple's (`click-lg.ts`).
 import type { LgMode, PictureInput, PictureLgResolution } from './contract';
 import { LG_MODES } from './contract';
@@ -100,7 +100,7 @@ export const pictureInputs = (
     now = () => performance.now(),
     shownBounds = windows.lgBounds,
   }: {
-    /** Where the picture is on the desktop now: the LG unless given (HP view). */
+    /** Where the picture is on the desktop now: the LG unless given (the active monitor). */
     shownBounds?: () => PixelRect | undefined;
     dragIdleMs?: number;
     /** How long the cursor lingers after hover mode is turned off. */
@@ -143,7 +143,7 @@ export const pictureInputs = (
     });
   };
 
-  // A point on the monitor the picture shows (the LG, or HP view's HP) in
+  // A point on the monitor the picture shows (the active monitor) in
   // real pixels, looked up at its turn so a new resolution or monitor is
   // used at once; undefined with no monitor.
   const onShown = (x: number, y: number) => {

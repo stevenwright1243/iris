@@ -6,7 +6,8 @@
 // from the programs open now. Each move waits its turn among the clicks
 // and keys (picture-input.ts); waiting for a started app's window doesn't,
 // so taps go on meanwhile. What the user should know comes back to the
-// viewer as notices, in Hermit Purple's words.
+// viewer as notices, in Hermit Purple's words. "The LG" here is the active
+// monitor, the LG or the HP (the Windows port places windows there).
 //
 // This file also makes the app menus (apps/) and hands each its messages.
 import { nameOf, sameProgram } from './app-windows';
@@ -156,13 +157,10 @@ const quadrantMenu = (
     panel,
     lookMs,
     fullScreenMs,
-    leaveHpView,
     shownBounds,
   }: {
     core: Pick<IrisCore, 'quadrantApps' | 'setQuadrantApp'>;
-    /** Ends HP view, if it's on, before a quadrant button or Place all. */
-    leaveHpView: () => Promise<void>;
-    /** Where the picture is on the desktop now (the LG, or HP view's HP). */
+    /** Where the picture is on the desktop now: the active monitor. */
     shownBounds: () => PixelRect | undefined;
     /** What the panel opens with besides the choices. */
     panel: {
@@ -185,10 +183,9 @@ const quadrantMenu = (
 
   // A quadrant button: its app brought forward. One that's full screen on
   // the LG stays so, and the phone app is told, to show the whole LG (the
-  // user's ask, 2026-12-09). In HP view, HP view ends first (the user's
-  // choice, 2026-12-15), as it does for Place all.
+  // user's ask, 2026-12-09). On the active monitor: the HP's while it's active
+  // (the Windows port's `setActiveMonitor`), as for Place all and Fill.
   const quadrantButton = async (quadrant: Quadrant) => {
-    await leaveHpView();
     const brought = await bring(quadrant, true);
     // In the PC app's log, so a press that went wrong can be looked into.
     console.log(`Quadrant button ${quadrant}: ${brought.outcome}`);
@@ -224,7 +221,6 @@ const quadrantMenu = (
   // how it went, in the quadrant buttons' words (Windows not bringing one
   // to the front still counts as placed: it's in its quadrant).
   const placeAll = async () => {
-    await leaveHpView();
     const results: Brought[] = [];
     for (const quadrant of QUADRANTS) {
       results.push(await bring(quadrant, false));
@@ -380,13 +376,10 @@ export const appControls = (
     core,
     toViewer,
     library,
-    leaveHpView,
     shownBounds,
   }: {
     library: VideoLibrary;
-    /** Ends HP view, if it's on, before a quadrant button or Place all. */
-    leaveHpView: () => Promise<void>;
-    /** Where the picture is on the desktop now (the LG, or HP view's HP). */
+    /** Where the picture is on the desktop now: the active monitor. */
     shownBounds: () => PixelRect | undefined;
     windows: WindowsPort;
     inTurn: PictureInputs['inTurn'];
@@ -517,7 +510,6 @@ export const appControls = (
       },
       lookMs,
       fullScreenMs,
-      leaveHpView,
       shownBounds,
     }),
   );

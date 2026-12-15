@@ -154,7 +154,8 @@ app.whenReady().then(() => {
       ? helperPictureSender((monitor) =>
           spawn(helper, ['serve'], {
             windowsHide: true,
-            // The monitor to send (HP view's HP); the LG without it.
+            // The monitor to send (the HP, while it's the active
+            // monitor); the LG without it.
             env: monitor
               ? { ...process.env, IRIS_PICTURE_MONITOR: monitor }
               : process.env,

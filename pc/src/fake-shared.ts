@@ -26,11 +26,10 @@ export type CoreInput =
   | { focusLgFront: true }
   | { desktop: true }
   | { start: string; args?: string[] }
-  | { place: Quadrant; exe: string }
-  | { fill: true }
-  | { displayMode: string; mode: DisplayMode }
-  | { toMonitor: string; hwnd: number }
-  | { backToLg: Quadrant | 'whole'; hwnd: number };
+  // `monitor`: the active monitor, while it isn't the LG (the HP).
+  | { place: Quadrant; exe: string; monitor?: string }
+  | { fill: true; monitor?: string }
+  | { displayMode: string; mode: DisplayMode };
 
 /**
  * One thing the fake Windows port was asked to do with the mouse, the keys

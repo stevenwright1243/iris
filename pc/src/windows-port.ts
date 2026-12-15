@@ -56,28 +56,6 @@ export interface DisplayMode {
   orientation: number;
 }
 
-/** A program's window, by its handle, with its program's file and name. */
-export interface ProgramWindow {
-  hwnd: number;
-  exe: string;
-  /** Its file's name without `.exe` (e.g. `vlc`). */
-  name: string;
-}
-
-/**
- * How moving a window onto another monitor, full screen, went (HP view):
- * - enteredFullScreen: it's there, full screen;
- * - noFullScreen: it's there, maximized, but its full-screen key (or a
- *   Discord stream's button) didn't make it full screen;
- * - or why it wasn't moved at all (a `WindowMove` but `moved`): `noLg`
- *   here means that monitor isn't on the desktop, and `noFocus` that
- *   Windows wouldn't bring it to the front for its keys.
- */
-export type MoveToMonitor =
-  | 'enteredFullScreen'
-  | 'noFullScreen'
-  | Exclude<WindowMove, 'moved'>;
-
 /** A device on the tailnet, as Tailscale names it. */
 export interface TailnetDevice {
   /** Tailscale's stable device id (e.g. `nXXXXXXCNTRL`), which never changes. */
@@ -334,9 +312,10 @@ export interface WindowsCorePort {
   /** Whether a key (Windows' virtual-key code) is down now, whatever has focus. */
   isKeyDown(code: number): boolean;
   /**
-   * The shortcuts menu's Show desktop, for the LG only: minimizes the
-   * programs' windows on the LG; the next time, brings back those it
-   * minimized that are still minimized.
+   * The shortcuts menu's Show desktop, for the LG (here and below, until
+   * `setActiveMonitor`: the active monitor) only: minimizes the programs'
+   * windows on the LG; the next time, brings back those it minimized that
+   * are still minimized.
    */
   showLgDesktop(): void;
   /**
@@ -364,9 +343,9 @@ export interface WindowsCorePort {
   /** Moves the cursor to a point (real pixels): a drag's move, or hover mode's tap. */
   moveCursor(x: number, y: number): void;
   /**
-   * Moves the cursor to the middle of the PC's other monitor (the biggest
-   * that isn't the LG: the HP), out of the LG's way; to the LG's corner
-   * with no other monitor.
+   * Moves the cursor to the middle of the biggest monitor that isn't the
+   * active one (the HP while the LG is active, the LG while the HP is), out
+   * of the way; to the active monitor's corner with no other monitor.
    */
   parkCursor(): void;
   /** Moves the cursor to a point (real pixels) and lets go of the left button: a drag's end. */
@@ -458,25 +437,15 @@ export interface WindowsCorePort {
     device: string,
     mode: DisplayMode,
   ): Promise<string | undefined>;
-  /** The front-most program window on the LG (not minimized); undefined with none. */
-  lgFrontProgram(): ProgramWindow | undefined;
   /**
-   * Moves a program's window onto the monitor `device`, full screen there,
-   * in front with focus: out of full screen first with its own program's
-   * keys, maximized on that monitor, then full screen the way Fill does it
-   * (its full-screen key; a stream being watched in Discord, its button).
+   * Makes the monitor `device` the active monitor (the HP), or the LG
+   * (undefined). The window moves (placeApp, fillFocused, focusLgFront,
+   * lgFrontIsFullScreen, showLgDesktop, parkCursor and Discord's) act on
+   * the active monitor, which their names, from before the monitor switch, call the
+   * LG; one that isn't on the desktop counts as the LG. The LG's own
+   * (lgBounds, setLgResolution) are always the LG.
    */
-  moveToMonitor(window: ProgramWindow, device: string): Promise<MoveToMonitor>;
-  /**
-   * Moves a program's window back onto the LG, in front with focus: out of
-   * full screen with its own program's keys, then into `to`, a quadrant of
-   * the LG or maximized (`whole`). The window by its handle while it's still
-   * that program's; else the program's front-most window.
-   */
-  moveBackToLg(
-    window: ProgramWindow,
-    to: Quadrant | 'whole',
-  ): Promise<WindowMove>;
+  setActiveMonitor(device: string | undefined): void;
 }
 
 /**

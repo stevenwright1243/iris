@@ -16,14 +16,19 @@
 // it reads each command, hands it to Iris core, and sends back Iris core's
 // answer (commands.ts). Nor about the picture: it passes messages between
 // the one viewer on `/picture` and the picture sender (picture.ts), the
-// viewer's clicks and keys to picture-input.ts, and its HP view to
-// hp-view.ts (starting the picture afresh on the monitor it then shows).
+// viewer's clicks and keys to picture-input.ts, and its monitor switch to
+// active-monitor.ts (starting the picture afresh on the active monitor).
 import http from 'node:http';
 import path from 'node:path';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { commandIn, replyTo } from './commands';
-import type { ErrorMessage, LgMode, PictureFromPc } from './contract';
+import type {
+  ActiveMonitor,
+  ErrorMessage,
+  LgMode,
+  PictureFromPc,
+} from './contract';
 import { BAD_REQUEST, LG_MODES, lgResolutionFailed, REFUSED } from './contract';
 import { MAX_DICTATION_MESSAGE, takeDictation } from './dictation-socket';
 import type { DiscordHush } from './discord-hush';
@@ -36,7 +41,7 @@ import {
   type PictureSender,
 } from './picture';
 import { pictureInputs } from './picture-input';
-import { createHpView } from './hp-view';
+import { createMonitorSwitch } from './active-monitor';
 import { appControls, type AppControlsOptions } from './quadrant-apps';
 import { watchFocusedApp } from './focused-app';
 import { nameOf } from './app-windows';
@@ -419,10 +424,10 @@ export const startServer = ({
       viewer.send(JSON.stringify(message));
     }
   };
-  // Tells the viewer the size of the monitor the picture shows now (the LG,
-  // or HP view's HP), as `lg`: when it joins, and after a change.
+  // Tells the viewer the size of the monitor the picture shows now (the
+  // active monitor), as `lg`: when it joins, and after a change.
   const tellShownSize = () => {
-    const shown = hpView.shownBounds();
+    const shown = monitorSwitch.shownBounds();
     if (shown) {
       toViewer({ type: 'lg', width: shown.width, height: shown.height });
     }
@@ -434,24 +439,25 @@ export const startServer = ({
     parkDelayMs,
     onModifiers: (states) => toViewer({ type: 'modifiers', ...states }),
     onNotice: (message) => toViewer({ type: 'notice', message }),
-    // A closure: HP view is made just below, with the queue made here.
-    shownBounds: () => hpView.shownBounds(),
+    // A closure: the monitor switch is made just below, with the queue made
+    // here.
+    shownBounds: () => monitorSwitch.shownBounds(),
   });
   const notify = (message: string) => toViewer({ type: 'notice', message });
-  // HP view (its button on the phone), whose changes wait their turn among
-  // the clicks and keys.
-  const hpView = createHpView({
+  // The active monitor (the phone's monitor switch), whose changes wait
+  // their turn among the clicks and keys.
+  const monitorSwitch = createMonitorSwitch({
     windows,
     core,
     inTurn: input.inTurn,
     notify,
   });
-  // Turns HP view on or off, then puts the LG at its size for viewing (5K2K
-  // in HP view, else 4K), shows the monitor it leaves on (the picture
-  // starts afresh, sending it) and tells the viewer how it stands, also
-  // after a change that couldn't be made.
-  const switchHpView = async (on: boolean) => {
-    const changed = await hpView.set(on);
+  // Makes `monitor` the active monitor, then puts the LG at its size for
+  // viewing (5K2K while the HP is active, else 4K), shows the active monitor
+  // (the picture starts afresh, sending it) and tells the viewer which it
+  // is, also after a switch that couldn't be made.
+  const switchMonitor = async (monitor: ActiveMonitor) => {
+    const changed = await monitorSwitch.set(monitor);
     if (changed && viewer && mayChangeLg()) {
       const change = await input.setLgMode(viewingMode());
       if (typeof change === 'object') {
@@ -463,7 +469,7 @@ export const startServer = ({
       picture.stop();
       startPicture(viewer);
     }
-    toViewer({ type: 'hpView', on: hpView.isOn() });
+    toViewer({ type: 'activeMonitor', monitor: monitorSwitch.active() });
   };
   // Its controls for the LG's apps, whose moves wait their turn among them.
   const apps = appControls(
@@ -473,13 +479,7 @@ export const startServer = ({
       core,
       toViewer,
       library: videoLibrary(videosFolder),
-      // A quadrant button in HP view ends it first.
-      leaveHpView: async () => {
-        if (hpView.isOn()) {
-          await switchHpView(false);
-        }
-      },
-      shownBounds: hpView.shownBounds,
+      shownBounds: monitorSwitch.shownBounds,
     },
     appOptions,
   );
@@ -514,7 +514,7 @@ export const startServer = ({
 
   // The zoom pad's resolution buttons. After the LG's resolution changes,
   // the picture starts afresh, captured at the new size (of the monitor it
-  // shows: in HP view, the HP's, which hasn't changed).
+  // shows: while the HP is active, the HP's, which hasn't changed).
   const changeLg = async (mode: LgMode) => {
     const change = await input.setLgMode(mode);
     if (typeof change === 'object') {
@@ -530,8 +530,9 @@ export const startServer = ({
   // 2026-12-03): 5K2K is too wide for NVIDIA's H.264 encoder and has to be
   // shrunk first, and the phone got only 15-30 frames a second of it,
   // against about 48 at 4K. The LG goes back to 5K2K once the picture has
-  // been closed a while, or when the PC app quits; and at once in HP view
-  // (`viewingMode` below), where the picture is the HP's.
+  // been closed a while, or when the PC app quits; and at once while the HP
+  // is the active monitor (`viewingMode` below), when the picture is the
+  // HP's.
   //
   // That goes by the size the LG is at, not by whether Iris remembers
   // changing it: a PC app ended by force mid-view (as every restart ends
@@ -574,10 +575,12 @@ export const startServer = ({
     putBackTimer = setTimeout(() => void putLgBack(), lgWhileViewing.putBackMs);
   };
 
-  // In HP view the LG stays at 5K2K while viewing (the user's choice,
-  // 2026-12-15): the picture shows the HP, and the switch to 4K broke the
-  // game the user was testing on the LG. Otherwise it's at 4K.
-  const viewingMode = (): LgMode => (hpView.isOn() ? '5k2k' : '4k');
+  // While the HP is the active monitor the LG stays at 5K2K while viewing
+  // (the user's choice, 2026-12-15): the picture shows the HP, and the
+  // switch to 4K broke the game the user was testing on the LG. Otherwise
+  // it's at 4K.
+  const viewingMode = (): LgMode =>
+    monitorSwitch.active() === 'hp' ? '5k2k' : '4k';
   // Whether Iris may change the LG for a viewer: it does so only between
   // its two sizes, never from one the user chose.
   const mayChangeLg = () => {
@@ -586,7 +589,7 @@ export const startServer = ({
   };
 
   // Starts the picture for a viewer that has just joined, at 4K if the LG
-  // is at 5K2K and Iris may change it, or back at 5K2K in HP view (the
+  // is at 5K2K and Iris may change it, or back at 5K2K with the HP active (the
   // viewer hears the shown monitor's size once it's final, and why not if
   // Windows refused). An LG at 4K already is asked for too: it may be about
   // to go back, which that then follows.
@@ -594,7 +597,7 @@ export const startServer = ({
     clearTimeout(putBackTimer);
     if (!mayChangeLg()) {
       tellShownSize();
-      tellHpView();
+      tellActiveMonitor();
       startPicture(client);
       return;
     }
@@ -608,27 +611,27 @@ export const startServer = ({
         toViewer(lgResolutionFailed(change.problem));
       }
       tellShownSize();
-      tellHpView();
+      tellActiveMonitor();
       startPicture(client);
     });
   };
 
-  // A viewer starts with HP view off, so it hears only when it's on (it
+  // A viewer starts with the LG active, so it hears only when the HP is (it
   // outlasts a dropped phone and a PC app restart).
-  const tellHpView = () => {
-    if (hpView.isOn()) {
-      toViewer({ type: 'hpView', on: true });
+  const tellActiveMonitor = () => {
+    if (monitorSwitch.active() === 'hp') {
+      toViewer({ type: 'activeMonitor', monitor: 'hp' });
     }
   };
 
   // Starts the picture sender for `client`, which hears from it only while
-  // it's the viewer, sending the monitor shown (the LG, or HP view's HP).
+  // it's the viewer, sending the monitor shown (the active monitor).
   const startPicture = (client: WebSocket) =>
     picture.start((message) => {
       if (viewer === client) {
         toViewer(message);
       }
-    }, hpView.shownMonitor());
+    }, monitorSwitch.shownMonitor());
 
   // Takes `client` as the viewer, in place of any other, and starts the
   // picture sender for it. Messages pass between the two while it's the
@@ -656,9 +659,9 @@ export const startServer = ({
         focusWatch.start();
       } else if (message.type === 'mic') {
         void switchMic(message.on, client);
-      } else if (message.type === 'setHpView') {
-        void switchHpView(message.on).catch((error: unknown) =>
-          console.error('HP view went wrong:', error),
+      } else if (message.type === 'setActiveMonitor') {
+        void switchMonitor(message.monitor).catch((error: unknown) =>
+          console.error('Switching the active monitor went wrong:', error),
         );
       } else {
         input.take(message);

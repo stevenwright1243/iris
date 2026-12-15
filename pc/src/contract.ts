@@ -819,26 +819,32 @@ export interface PictureMic {
 }
 
 /**
- * The quadrant row's HP view button: HP view on or off (said outright, not
- * "switch it", so a repeat changes nothing). On: the HP turned to landscape if it's portrait, the
- * program window in front on the LG moved onto it, full screen, and the
- * picture (and taps on it) on the HP. Off: that app back on the LG (in its
- * quadrant, or maximized if it's no quadrant's), the HP as it was, and the
- * picture on the LG. Answered with `hpView`, after notices if it went wrong.
+ * The monitor the picture shows, taps land on and the window buttons
+ * (quadrants, Place all, Fill) act on: the LG, or the HP (GLOSSARY.md).
  */
-export interface PictureSetHpView {
-  type: 'setHpView';
-  on: boolean;
+export const ACTIVE_MONITORS = ['lg', 'hp'] as const;
+export type ActiveMonitor = (typeof ACTIVE_MONITORS)[number];
+
+/**
+ * The quadrant row's monitor switch: makes `monitor` the active monitor
+ * (named outright, not "the other", so a repeat changes nothing). The HP:
+ * turned to landscape if it's portrait, the LG kept at 5K2K. The LG: the HP
+ * as it was. No window moves. Answered with `activeMonitor`, after a notice
+ * if it went wrong.
+ */
+export interface PictureSetActiveMonitor {
+  type: 'setActiveMonitor';
+  monitor: ActiveMonitor;
 }
 
 /**
- * Whether HP view is on, after each `setHpView` (also one that failed),
- * after a quadrant button left it, and as a viewer joins while it's on (a
- * viewer starts with it off).
+ * The active monitor now, after each `setActiveMonitor` (also one that
+ * failed), and as a viewer joins while it's the HP (a viewer starts with
+ * the LG).
  */
-export interface PictureHpView {
-  type: 'hpView';
-  on: boolean;
+export interface PictureActiveMonitor {
+  type: 'activeMonitor';
+  monitor: ActiveMonitor;
 }
 
 /** The LG's two resolutions, by name, with their sizes. */
@@ -1655,7 +1661,7 @@ export type PictureFromPhone =
   | PictureToSender
   | PictureInput
   | PictureMic
-  | PictureSetHpView
+  | PictureSetActiveMonitor
   | PictureAppControl
   | PictureWatchFocusedApp;
 
@@ -1665,7 +1671,7 @@ export type PictureFromPc =
   | PictureCandidate
   | SenderStats
   | PictureLg
-  | PictureHpView
+  | PictureActiveMonitor
   | QuadrantChoices
   | PictureQuadrantFullScreen
   | PictureLgFullScreen

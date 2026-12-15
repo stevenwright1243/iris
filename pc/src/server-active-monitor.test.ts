@@ -1,0 +1,315 @@
+// Seam 1: the PC app's server, driven the way the phone app drives it. These
+// tests are the monitor switch (`picture-set-active-monitor.json`): the HP
+// the active monitor, turned to landscape, with the picture, taps and
+// window buttons on it; and the LG again. The fake Windows port only
+// records what it's asked to do (test-server.ts).
+import fs from 'node:fs';
+import path from 'node:path';
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  example,
+  fake,
+  HP_DEVICE,
+  HP_PORTRAIT,
+  inputRecords,
+  openPicture,
+  PHONE,
+  pictureRecords,
+  restart,
+  useServerHarness,
+  writeSettings,
+} from './test-server';
+
+useServerHarness();
+
+// The fake HP turned to landscape: its right edge stays at the LG's left
+// (2560), its middle at the same height.
+const HP_LANDSCAPE = {
+  width: 2560,
+  height: 1440,
+  refreshRate: 60,
+  x: 0,
+  y: 360,
+  orientation: 0,
+};
+
+const TO_HP = example('picture-set-active-monitor.json');
+const TO_LG = { type: 'setActiveMonitor', monitor: 'lg' };
+const HP_ACTIVE = example('picture-active-monitor.json');
+const LG_ACTIVE = { type: 'activeMonitor', monitor: 'lg' };
+const LG_SIZE = example('picture-lg.json');
+const HP_SIZE = { type: 'lg', width: 2560, height: 1440 };
+
+// VLC, bottom right's app.
+const VLC = 'C:\\Program Files\\VideoLAN\\VLC\\vlc.exe';
+
+// Opens the picture's WebSocket and reads past the size of the monitor it
+// shows, which comes first.
+const openViewer = async (size: unknown = LG_SIZE) => {
+  const opened = await openPicture();
+  if (opened.status !== 'open') {
+    throw new Error(`the picture's WebSocket was refused (${opened.status})`);
+  }
+  expect(await opened.next()).toEqual(size);
+  const send = (message: unknown) =>
+    opened.socket.send(JSON.stringify(message));
+  return { ...opened, send };
+};
+
+const notice = (message: string) => ({ type: 'notice', message });
+
+const savedActiveMonitor = () =>
+  (
+    JSON.parse(
+      fs.readFileSync(path.join(fake.folder, 'settings.json'), 'utf8'),
+    ) as { activeMonitor?: unknown }
+  ).activeMonitor;
+
+// The active monitor as saved while it's the HP.
+const SAVED = { monitor: 'hp', device: HP_DEVICE, mode: HP_PORTRAIT };
+
+// Opens a viewer and makes the HP active, reading past what that sends.
+const viewerOnHp = async () => {
+  const viewer = await openViewer();
+  viewer.send(TO_HP);
+  expect(await viewer.next()).toEqual(HP_SIZE);
+  expect(await viewer.next()).toEqual(HP_ACTIVE);
+  fake.input = [];
+  return viewer;
+};
+
+// Restarts the PC app with VLC as bottom right's app, open.
+const withVlcBottomRight = async () => {
+  writeSettings({
+    allowedPhone: PHONE,
+    quadrantApps: {
+      topLeft: null,
+      topRight: null,
+      bottomLeft: null,
+      bottomRight: { name: 'vlc', exe: VLC },
+    },
+  });
+  await restart();
+  fake.programs = [{ exe: VLC, name: 'vlc', title: 'VLC media player' }];
+};
+
+describe('the HP becoming the active monitor', () => {
+  it('turns the HP to landscape, makes it active, and shows it, moving no window', async () => {
+    const viewer = await openViewer();
+    viewer.send(TO_HP);
+    expect(await viewer.next()).toEqual(HP_SIZE);
+    expect(await viewer.next()).toEqual(HP_ACTIVE);
+    expect(fake.input).toEqual([
+      { displayMode: HP_DEVICE, mode: HP_LANDSCAPE },
+    ]);
+    expect(fake.activeMonitor).toEqual(HP_DEVICE);
+    expect(await pictureRecords(3)).toEqual(['start', 'stop', 'start']);
+    expect(fake.pictureMonitors).toEqual([undefined, HP_DEVICE]);
+  });
+
+  it('saves it, with the HP as it was, before turning the HP', async () => {
+    const viewer = await openViewer();
+    viewer.send(TO_HP);
+    expect(await viewer.next()).toEqual(HP_SIZE);
+    expect(fake.savedAtDisplayChange).toEqual([SAVED]);
+    expect(savedActiveMonitor()).toEqual(SAVED);
+  });
+
+  it('leaves a landscape HP as it is', async () => {
+    fake.hp = { device: HP_DEVICE, mode: HP_LANDSCAPE };
+    const viewer = await openViewer();
+    viewer.send(TO_HP);
+    expect(await viewer.next()).toEqual(HP_SIZE);
+    expect(await viewer.next()).toEqual(HP_ACTIVE);
+    expect(fake.input).toEqual([]);
+  });
+
+  it('clicks on the HP where the viewer taps', async () => {
+    const viewer = await viewerOnHp();
+    viewer.send({ type: 'click', x: 0.5, y: 0.5, button: 'left' });
+    expect(await inputRecords(1)).toEqual([
+      { click: 'left', x: 1280, y: 1080 },
+    ]);
+  });
+
+  it('changes nothing when asked again', async () => {
+    const viewer = await viewerOnHp();
+    viewer.send(TO_HP);
+    expect(await viewer.next()).toEqual(HP_ACTIVE);
+    expect(fake.input).toEqual([]);
+  });
+});
+
+describe("the HP that can't become the active monitor", () => {
+  it("says why when Windows won't turn the HP, and leaves the LG active", async () => {
+    fake.displayRefused = 'Windows refused (code -1).';
+    const viewer = await openViewer();
+    viewer.send(TO_HP);
+    expect(await viewer.next()).toEqual(
+      notice("The HP wasn't turned to landscape: Windows refused (code -1)."),
+    );
+    expect(await viewer.next()).toEqual(LG_ACTIVE);
+    expect(fake.input).toEqual([
+      { displayMode: HP_DEVICE, mode: HP_LANDSCAPE },
+    ]);
+    expect(savedActiveMonitor()).toBeUndefined();
+    expect(fake.activeMonitor).toBeUndefined();
+    expect(fake.pictureMonitors).toEqual([undefined]);
+  });
+
+  it('says so when the PC has no HP', async () => {
+    fake.hp = undefined;
+    const viewer = await openViewer();
+    viewer.send(TO_HP);
+    expect(await viewer.next()).toEqual(
+      notice("Windows doesn't list the HP, so it can't be the active monitor"),
+    );
+    expect(await viewer.next()).toEqual(LG_ACTIVE);
+  });
+});
+
+describe('the LG becoming the active monitor again', () => {
+  it('turns the HP back, makes the LG active and shows it, moving no window', async () => {
+    const viewer = await viewerOnHp();
+    viewer.send(TO_LG);
+    expect(await viewer.next()).toEqual(LG_SIZE);
+    expect(await viewer.next()).toEqual(LG_ACTIVE);
+    expect(fake.input).toEqual([{ displayMode: HP_DEVICE, mode: HP_PORTRAIT }]);
+    expect(fake.activeMonitor).toBeUndefined();
+    expect(fake.pictureMonitors).toEqual([undefined, HP_DEVICE, undefined]);
+    expect(savedActiveMonitor()).toBeUndefined();
+  });
+
+  it("leaves the HP active, saying why, when Windows won't turn the HP back", async () => {
+    const viewer = await viewerOnHp();
+    fake.displayRefused = 'Windows refused (code -1).';
+    viewer.send(TO_LG);
+    expect(await viewer.next()).toEqual(
+      notice(
+        "The HP wasn't turned back: Windows refused (code -1). Tap the monitor switch again to try again.",
+      ),
+    );
+    expect(await viewer.next()).toEqual(HP_ACTIVE);
+    expect(savedActiveMonitor()).toEqual(SAVED);
+    expect(fake.activeMonitor).toEqual(HP_DEVICE);
+  });
+});
+
+describe('the window buttons with the HP active', () => {
+  it("place a quadrant's app on the HP, which stays active", async () => {
+    await withVlcBottomRight();
+    const viewer = await viewerOnHp();
+    viewer.send({ type: 'quadrantApp', quadrant: 'bottomRight' });
+    expect(await inputRecords(1)).toEqual([
+      { place: 'bottomRight', exe: VLC, monitor: HP_DEVICE },
+    ]);
+    // Nothing more: no size, no switch to the LG.
+    viewer.send({ type: 'askLgFullScreen' });
+    expect(await viewer.next()).toEqual({
+      type: 'lgFullScreen',
+      fullScreen: false,
+    });
+    expect(savedActiveMonitor()).toEqual(SAVED);
+  });
+
+  it('place all on the HP', async () => {
+    await withVlcBottomRight();
+    const viewer = await viewerOnHp();
+    viewer.send({ type: 'placeAll' });
+    expect(await viewer.next()).toEqual(notice('1 app in its quadrant'));
+    expect(fake.input).toEqual([
+      { place: 'bottomRight', exe: VLC, monitor: HP_DEVICE },
+    ]);
+  });
+
+  it('fill on the HP', async () => {
+    const viewer = await viewerOnHp();
+    viewer.send({ type: 'fill' });
+    expect(await inputRecords(1)).toEqual([{ fill: true, monitor: HP_DEVICE }]);
+  });
+
+  it('go back to the LG once the LG is active again', async () => {
+    await withVlcBottomRight();
+    const viewer = await viewerOnHp();
+    viewer.send(TO_LG);
+    expect(await viewer.next()).toEqual(LG_SIZE);
+    expect(await viewer.next()).toEqual(LG_ACTIVE);
+    fake.input = [];
+    viewer.send({ type: 'quadrantApp', quadrant: 'bottomRight' });
+    expect(await inputRecords(1)).toEqual([{ place: 'bottomRight', exe: VLC }]);
+  });
+});
+
+describe('the active monitor kept', () => {
+  it('shows the HP to a viewer that joins later, even after the PC app restarts', async () => {
+    const first = await viewerOnHp();
+    first.socket.close();
+    fake.activeMonitor = undefined;
+    await restart();
+    const viewer = await openViewer(HP_SIZE);
+    expect(await viewer.next()).toEqual(HP_ACTIVE);
+    expect(fake.pictureMonitors.at(-1)).toEqual(HP_DEVICE);
+    expect(fake.activeMonitor).toEqual(HP_DEVICE);
+  });
+
+  describe('with the LG at 4K while viewing', () => {
+    const LG_4K = { type: 'lg', width: 3840, height: 2160 };
+    const TO_4K = { resolution: [3840, 2160, 165] };
+    const TO_5K2K = { resolution: [5120, 2160, 165] };
+
+    beforeEach(async () => {
+      fake.lgWhileViewing = true;
+      await restart();
+    });
+
+    it('puts the LG back to 5K2K as the HP becomes active', async () => {
+      const viewer = await openViewer(LG_4K);
+      fake.input = [];
+      viewer.send(TO_HP);
+      expect(await viewer.next()).toEqual(HP_SIZE);
+      expect(await viewer.next()).toEqual(HP_ACTIVE);
+      expect(fake.input).toEqual([
+        { displayMode: HP_DEVICE, mode: HP_LANDSCAPE },
+        TO_5K2K,
+      ]);
+      expect(fake.lg).toEqual({ x: 2560, y: 0, width: 5120, height: 2160 });
+    });
+
+    it('leaves the LG at 5K2K for a viewer that joins with the HP active', async () => {
+      const first = await openViewer(LG_4K);
+      first.send(TO_HP);
+      expect(await first.next()).toEqual(HP_SIZE);
+      first.socket.close();
+      await first.closed;
+      await restart();
+      fake.input = [];
+      const viewer = await openViewer(HP_SIZE);
+      expect(await viewer.next()).toEqual(HP_ACTIVE);
+      expect(fake.input).toEqual([]);
+      expect(fake.lg?.width).toEqual(5120);
+    });
+
+    it('switches the LG to 4K for the viewer as the LG becomes active', async () => {
+      const viewer = await openViewer(LG_4K);
+      viewer.send(TO_HP);
+      expect(await viewer.next()).toEqual(HP_SIZE);
+      expect(await viewer.next()).toEqual(HP_ACTIVE);
+      fake.input = [];
+      viewer.send(TO_LG);
+      expect(await viewer.next()).toEqual(LG_4K);
+      expect(await viewer.next()).toEqual(LG_ACTIVE);
+      expect(fake.input).toEqual([
+        { displayMode: HP_DEVICE, mode: HP_PORTRAIT },
+        TO_4K,
+      ]);
+    });
+  });
+
+  it('still sends the HP after the LG changes resolution', async () => {
+    const viewer = await viewerOnHp();
+    viewer.send({ type: 'lgResolution', mode: '4k' });
+    expect(await viewer.next()).toEqual(HP_SIZE);
+    expect(fake.input).toEqual([{ resolution: [3840, 2160, 165] }]);
+    expect(fake.pictureMonitors.at(-1)).toEqual(HP_DEVICE);
+  });
+});

@@ -1,8 +1,9 @@
-// HP view's turning of the HP to landscape (hp-view.ts' `landscapeOf`): a
+// Turning the HP to landscape as it becomes the active monitor
+// (active-monitor.ts' `landscapeOf`): a
 // pure reckoning, tested on its own since the real turn can only be tried
 // on the real HP.
 import { describe, expect, it } from 'vitest';
-import { landscapeOf } from './hp-view';
+import { landscapeOf } from './active-monitor';
 
 describe("the HP's landscape mode", () => {
   it('swaps a portrait HP, keeping its right edge and its middle', () => {

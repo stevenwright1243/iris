@@ -13,7 +13,13 @@ import type {
   ModifierName,
   ShortcutName,
 } from './contract';
-import { MODIFIERS, PICTURE_KEYS, SHORTCUTS } from './contract';
+import {
+  ACTIVE_MONITORS,
+  MODIFIERS,
+  PICTURE_KEYS,
+  SHORTCUTS,
+  type ActiveMonitor,
+} from './contract';
 
 /** What sends the picture: the real one captures the LG; tests' only record. */
 export interface PictureSender {
@@ -21,7 +27,7 @@ export interface PictureSender {
    * A viewer has joined (a newer one replacing any other): make it a fresh
    * offer, and from now on hand everything for the viewer to `toViewer`.
    * `monitor`: the monitor to send, by Windows' device name (`\\.\DISPLAY2`,
-   * the HP in HP view); the LG without it.
+   * the HP while it's the active monitor); the LG without it.
    */
   start(toViewer: (message: PictureFromPc) => void, monitor?: string): void;
   /** A message from the viewer: its answer or a candidate. */
@@ -89,6 +95,7 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     modifier,
     held,
     on,
+    monitor,
   } = fields;
   if (type === 'answer' && typeof sdp === 'string') {
     return { type, sdp };
@@ -157,8 +164,11 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
   if (type === 'mic' && typeof on === 'boolean') {
     return { type, on };
   }
-  if (type === 'setHpView' && typeof on === 'boolean') {
-    return { type, on };
+  if (
+    type === 'setActiveMonitor' &&
+    ACTIVE_MONITORS.includes(monitor as ActiveMonitor)
+  ) {
+    return { type, monitor: monitor as ActiveMonitor };
   }
   if (type === 'shortcut' && SHORTCUTS.includes(shortcut as ShortcutName)) {
     return { type, shortcut: shortcut as ShortcutName };

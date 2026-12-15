@@ -35,9 +35,7 @@ import type {
   DisplayMode,
   PixelRect,
   MemoryUse,
-  MoveToMonitor,
   ProcessInfo,
-  ProgramWindow,
   Fill,
   TailnetDevice,
   TailnetPeer,
@@ -306,18 +304,16 @@ interface CoreFakeState extends SharedFakeState {
   gpuByProcess: Map<number, number>;
   // How busy the processor is, as `cpuPercent` gives it.
   cpuPercent: number | undefined;
-  // HP view's monitor: its device name and mode now; undefined: none.
+  // The HP: its device name and mode now; undefined: none.
   hp: { device: string; mode: DisplayMode } | undefined;
   // Why Windows refuses to change the HP's mode, if it does.
   displayRefused: string | undefined;
-  // HP view as the settings file had it at each change of the HP's mode,
-  // so a test can see it was saved first.
+  // The active monitor as the settings file had it at each change of the
+  // HP's mode, so a test can see it was saved first.
   savedAtDisplayChange: unknown[];
-  // The front-most program window on the LG; undefined: none.
-  lgFront: ProgramWindow | undefined;
-  // How moving a window onto the HP, and back onto the LG, goes.
-  toMonitorOutcome: MoveToMonitor;
-  backOutcome: WindowMove;
+  // The active monitor the port was last told (undefined: the LG); window
+  // moves record it while it's another.
+  activeMonitor: string | undefined;
   // The monitor each start of the picture sender was asked to send
   // (undefined: the LG).
   pictureMonitors: (string | undefined)[];
@@ -413,9 +409,7 @@ const freshFake = (): Fake => ({
   hp: { device: HP_DEVICE, mode: HP_PORTRAIT },
   displayRefused: undefined,
   savedAtDisplayChange: [],
-  lgFront: VLC_WINDOW,
-  toMonitorOutcome: 'enteredFullScreen',
-  backOutcome: 'moved',
+  activeMonitor: undefined,
   pictureMonitors: [],
 });
 
@@ -429,12 +423,6 @@ export const HP_PORTRAIT: DisplayMode = {
   x: 1120,
   y: -200,
   orientation: 1,
-};
-/** VLC's window, in front on the LG unless a test says otherwise. */
-export const VLC_WINDOW: ProgramWindow = {
-  hwnd: 4242,
-  exe: 'C:\\Program Files\\VideoLAN\\VLC\\vlc.exe',
-  name: 'vlc',
 };
 
 /** Chrome and Discord, open in the fake PC unless a test says otherwise. */
@@ -475,6 +463,10 @@ const killTrees = (ids: readonly number[]) => {
   }
   fake.processes = fake.processes.filter((each) => !ending.has(each.id));
 };
+
+// The active monitor, for a window move to record, while it isn't the LG.
+const onMonitor = () =>
+  fake.activeMonitor === undefined ? {} : { monitor: fake.activeMonitor };
 
 // The fake Windows port: whoever the test says is calling, whatever
 // processes the test says are running, and starts, closes and kills it only
@@ -614,13 +606,13 @@ const windows: WindowsPort = {
     return true;
   },
   placeApp: async (exe, quadrant, keepFullScreen) => {
-    fake.input.push({ place: quadrant, exe });
+    fake.input.push({ place: quadrant, exe, ...onMonitor() });
     return fake.moveOutcome === 'keptFullScreen' && !keepFullScreen
       ? 'moved'
       : fake.moveOutcome;
   },
   fillFocused: async () => {
-    fake.input.push({ fill: true });
+    fake.input.push({ fill: true, ...onMonitor() });
     return fake.fillOutcome === 'noWindow'
       ? { outcome: 'noWindow' }
       : { outcome: fake.fillOutcome, name: fake.programInFront };
@@ -638,8 +630,8 @@ const windows: WindowsPort = {
     fake.input.push({ displayMode: device, mode });
     const saved = JSON.parse(
       fs.readFileSync(path.join(fake.folder, 'settings.json'), 'utf8'),
-    ) as { hpView?: unknown };
-    fake.savedAtDisplayChange.push(saved.hpView);
+    ) as { activeMonitor?: unknown };
+    fake.savedAtDisplayChange.push(saved.activeMonitor);
     if (fake.displayRefused) {
       return fake.displayRefused;
     }
@@ -648,14 +640,8 @@ const windows: WindowsPort = {
     }
     return undefined;
   },
-  lgFrontProgram: () => fake.lgFront,
-  moveToMonitor: async ({ hwnd }, device) => {
-    fake.input.push({ toMonitor: device, hwnd });
-    return fake.toMonitorOutcome;
-  },
-  moveBackToLg: async ({ hwnd }, to) => {
-    fake.input.push({ backToLg: to, hwnd });
-    return fake.backOutcome;
+  setActiveMonitor: (device) => {
+    fake.activeMonitor = device;
   },
   // Takes the new size at once, unless the test says Windows refuses.
   setLgResolution: async (width, height, refreshRate) => {

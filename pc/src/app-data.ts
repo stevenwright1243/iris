@@ -109,11 +109,12 @@ written by its PC app.
     each its \`hash\` and when (\`pausedAt\`), so Resume starts again only
     those, and only within 24 hours. Recorded by the PC app; Resume clears
     it.
-  - \`hpView\`: only while HP view is on (its button on the phone: the app
-    from the LG full screen on the HP, turned to landscape): the HP's
-    \`device\` name, its whole display \`mode\` from before (put back when
-    HP view ends) and the \`app\` moved there. Written by the PC app before
-    it changes anything, and taken out once HP view is off.
+  - \`activeMonitor\`: only while the HP is the active monitor (the phone's
+    monitor switch: the picture and the window buttons on the HP, turned
+    to landscape): \`monitor\` \`hp\`, the HP's \`device\` name and its whole
+    display \`mode\` from before (put back when the LG is active again).
+    Written by the PC app before it changes anything, and taken out once
+    the LG is active again.
 - \`discord-api.json\`: the Discord app (made by the user on Discord's
   developer site) through which the Picture page's Discord menu mutes,
   deafens, leaves and rejoins the voice call, lists its people and sets
