@@ -337,31 +337,34 @@ class PictureSessionTest {
         }
 
     @Test
-    fun `the HP view button asks for HP view on, or off while the PC says it's on, which a new opening forgets`() =
+    fun `the monitor switch asks for the other monitor, as the PC last said, which a new opening forgets`() =
         runTest {
             val session = session()
             val connection = transport.connections.single()
             runCurrent()
             session.bringQuadrantApp(Quadrant.TopRight)
-            session.toggleHpView()
+            session.switchMonitor()
             runCurrent()
-            assertEquals(example("picture-set-hp-view.json"), connection.sentMessages.last())
+            assertEquals(example("picture-set-active-monitor.json"), connection.sentMessages.last())
             // The whole picture, which is about to be the HP.
             assertTrue(session.view.value.same(View.WHOLE))
             assertTrue(session.bounds.value.same(View.WHOLE))
-            assertEquals(false, session.hpView.value)
-            connection.toPhone.send(ContractExamples.text("picture-hp-view.json"))
+            assertEquals(ActiveMonitor.Lg, session.activeMonitor.value)
+            connection.toPhone.send(ContractExamples.text("picture-active-monitor.json"))
             runCurrent()
-            assertEquals(true, session.hpView.value)
-            session.toggleHpView()
+            assertEquals(ActiveMonitor.Hp, session.activeMonitor.value)
+            session.switchMonitor()
             runCurrent()
-            assertEquals("""{"type":"setHpView","on":false}""".asJson(), connection.sentMessages.last())
-            // Lost and opened again: off until the PC says it's on.
+            assertEquals(
+                """{"type":"setActiveMonitor","monitor":"lg"}""".asJson(),
+                connection.sentMessages.last(),
+            )
+            // Lost and opened again: the LG until the PC says it's the HP.
             connection.end.complete(null)
             advanceTimeBy(1_500)
             runCurrent()
             assertEquals(2, transport.connections.size)
-            assertEquals(false, session.hpView.value)
+            assertEquals(ActiveMonitor.Lg, session.activeMonitor.value)
         }
 
     @Test

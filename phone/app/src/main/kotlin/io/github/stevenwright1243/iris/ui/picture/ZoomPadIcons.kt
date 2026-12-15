@@ -11,9 +11,9 @@ import io.github.stevenwright1243.iris.data.Direction
 
 // The zoom pad's icons: Hermit Purple's own (line drawings on a 24-unit
 // square, from its phone-view.html), drawn as lines 2 units wide. `Icon`
-// colours them to fit the button. (Also the quadrant row's HP view icon.)
+// colours them to fit the button.
 
-internal fun lineIcon(
+private fun lineIcon(
     name: String,
     pathData: String,
 ): ImageVector =

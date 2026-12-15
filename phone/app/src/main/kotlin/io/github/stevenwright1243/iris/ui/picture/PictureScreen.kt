@@ -122,7 +122,7 @@ fun PictureScreen(
     val bounds by viewModel.bounds.collectAsStateWithLifecycle()
     val scrollTaps = remember { ScrollTaps() }
     val lgMode by viewModel.lgMode.collectAsStateWithLifecycle()
-    val hpView by viewModel.hpView.collectAsStateWithLifecycle()
+    val activeMonitor by viewModel.activeMonitor.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val quadrantChoices by viewModel.quadrantChoices.collectAsStateWithLifecycle()
     val modifiers by viewModel.modifiers.collectAsStateWithLifecycle()
@@ -318,11 +318,11 @@ fun PictureScreen(
                                         appMenu = null
                                         viewModel.showWholeLg()
                                     },
-                                    hpView = hpView,
-                                    onHpView = {
+                                    activeMonitor = activeMonitor,
+                                    onMonitorSwitch = {
                                         panelOpen = false
                                         appMenu = null
-                                        viewModel.toggleHpView()
+                                        viewModel.switchMonitor()
                                     },
                                     onTheater = {
                                         panelOpen = false

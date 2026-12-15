@@ -435,31 +435,43 @@ data class PictureMic(
 ) : PictureFromPhone
 
 /**
- * The quadrant row's HP view button: HP view [on] (the app in front on the LG moved
- * onto the HP, full screen, the HP turned to landscape, and the picture
- * showing the HP) or off (all of it put back). The PC app answers with
- * [PictureHpView].
+ * The monitor the picture shows, taps land on and the window buttons
+ * (quadrants, Place all, Fill) act on: the LG, or the HP.
  */
 @Serializable
-@SerialName("setHpView")
-data class PictureSetHpView(
-    val on: Boolean,
+enum class ActiveMonitor {
+    @SerialName("lg")
+    Lg,
+
+    @SerialName("hp")
+    Hp,
+}
+
+/**
+ * The quadrant row's monitor switch: [monitor] made the active monitor
+ * (the HP turned to landscape and the LG kept at 5K2K; or the HP as it was).
+ * No window moves. The PC app answers with [PictureActiveMonitor].
+ */
+@Serializable
+@SerialName("setActiveMonitor")
+data class PictureSetActiveMonitor(
+    val monitor: ActiveMonitor,
 ) : PictureFromPhone
 
 /**
- * Whether HP view is [on], from the PC app: after each [PictureSetHpView]
- * (also one that failed), after a quadrant button ended it, and as the
- * picture opens while it's on (it starts off each time).
+ * The active monitor, from the PC app: after each [PictureSetActiveMonitor]
+ * (also one that failed), and as the picture opens while it's the HP (it
+ * starts as the LG each time). One this version doesn't know reads as the LG.
  */
 @Serializable
-@SerialName("hpView")
-data class PictureHpView(
-    val on: Boolean = false,
+@SerialName("activeMonitor")
+data class PictureActiveMonitor(
+    val monitor: ActiveMonitor = ActiveMonitor.Lg,
 ) : PictureFromPc
 
 /**
- * The size of the monitor the picture shows now (the LG, or in HP view the
- * HP), from the PC app: when the picture opens and after it changes.
+ * The size of the monitor the picture shows now (the active monitor), from
+ * the PC app: when the picture opens and after it changes.
  */
 @Serializable
 @SerialName("lg")

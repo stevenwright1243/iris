@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.stevenwright1243.iris.R
+import io.github.stevenwright1243.iris.data.ActiveMonitor
 import io.github.stevenwright1243.iris.data.Quadrant
 import io.github.stevenwright1243.iris.data.QuadrantChoices
 import io.github.stevenwright1243.iris.data.View
@@ -57,19 +59,19 @@ private val quadrantNames =
 
 /**
  * The quadrant row: a button for each quadrant and the whole LG (the one
- * shown lit; none once zoomed or moved elsewhere), HP view (lit while
- * [hpView] is on, as the PC says), Theater, and the panel's button (lit
- * while it's open).
+ * shown lit; none once zoomed or moved elsewhere), the monitor switch
+ * (its icon showing the [activeMonitor], as the PC says), Theater, and the
+ * panel's button (lit while it's open).
  */
 @Composable
 fun QuadrantRow(
     view: View,
     choices: QuadrantChoices?,
     panelOpen: Boolean,
-    hpView: Boolean,
+    activeMonitor: ActiveMonitor,
     onQuadrant: (Quadrant) -> Unit,
     onWhole: () -> Unit,
-    onHpView: () -> Unit,
+    onMonitorSwitch: () -> Unit,
     onTheater: () -> Unit,
     onPanel: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -87,13 +89,21 @@ fun QuadrantRow(
         RowButton(QuadrantIcons.Whole, stringResource(R.string.show_whole_lg), lit = view.same(View.WHOLE)) {
             onWhole()
         }
-        // HP view (the user's ask, 2026-12-15): a tap turns it on or off; the
-        // toggle's checked state says which to screen readers too.
-        RowButton(
-            QuadrantIcons.HpView,
-            stringResource(if (hpView) R.string.hp_view_end else R.string.hp_view_start),
-            lit = hpView,
-        ) { onHpView() }
+        // The monitor switch (the user's ask, 2026-12-15): a tap makes the
+        // other monitor the active one. Never lit: its icon fills the active
+        // monitor, and its label says what a tap does.
+        FilledTonalIconButton(
+            onClick = onMonitorSwitch,
+            shape = ROW_SHAPE,
+            modifier = Modifier.weight(1f).height(48.dp),
+        ) {
+            Icon(
+                QuadrantIcons.monitors(activeMonitor),
+                stringResource(
+                    if (activeMonitor == ActiveMonitor.Hp) R.string.make_lg_active else R.string.make_hp_active,
+                ),
+            )
+        }
         // Theater, in Maximize's old place (the user's ask, 2026-12-08), at
         // the row's size; never lit, since theater hides the row.
         RowButton(ZoomPadIcons.Theater, stringResource(R.string.key_theater), lit = false) {

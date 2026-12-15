@@ -247,21 +247,22 @@ class PictureSession(
         sendControl(PictureFill)
     }
 
-    // HP view, as the PC app last said (it says so as the picture opens
-    // while it's on, so it starts off each time): its button in the quadrant
-    // row is lit while it's on.
-    private val mutableHpView = MutableStateFlow(false)
-    val hpView: StateFlow<Boolean> = mutableHpView.asStateFlow()
+    // The active monitor, as the PC app last said (it says so as the picture
+    // opens while it's the HP, so it starts as the LG each time): the
+    // monitor switch's icon shows it.
+    private val mutableActiveMonitor = MutableStateFlow(ActiveMonitor.Lg)
+    val activeMonitor: StateFlow<ActiveMonitor> = mutableActiveMonitor.asStateFlow()
 
     /**
-     * The quadrant row's HP view button: HP view on, or off while it's on
-     * (the PC app answers with how it stands). The whole picture, which is
+     * The quadrant row's monitor switch: the other monitor made the active
+     * one (the PC app answers with which is). The whole picture, which is
      * about to be the other monitor.
      */
-    override fun toggleHpView() {
+    override fun switchMonitor() {
         mutableBounds.value = View.WHOLE
         chooseView(View.WHOLE)
-        sendControl(PictureSetHpView(!mutableHpView.value))
+        val other = if (mutableActiveMonitor.value == ActiveMonitor.Lg) ActiveMonitor.Hp else ActiveMonitor.Lg
+        sendControl(PictureSetActiveMonitor(other))
     }
 
     /** Place all: the whole LG, so the apps are seen landing in their quadrants. */
@@ -398,8 +399,8 @@ class PictureSession(
         outgoing = out
         // The PC app lets go of every modifier for a new viewer.
         mutableModifiers.value = PictureModifiers()
-        // And says if HP view is on.
-        mutableHpView.value = false
+        // And says if the HP is the active monitor.
+        mutableActiveMonitor.value = ActiveMonitor.Lg
         // And tells the app in focus, once asked: first thing, so the app
         // button follows it.
         out.trySend(encodePictureFromPhone(PictureWatchFocusedApp))
@@ -455,8 +456,8 @@ class PictureSession(
                     LgMode.entries.firstOrNull { it.width == message.width && it.height == message.height }
             }
 
-            is PictureHpView -> {
-                mutableHpView.value = message.on
+            is PictureActiveMonitor -> {
+                mutableActiveMonitor.value = message.monitor
             }
 
             is QuadrantChoices -> {

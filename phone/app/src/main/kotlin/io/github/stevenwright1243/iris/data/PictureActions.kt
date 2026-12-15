@@ -71,8 +71,8 @@ interface ViewActions {
     /** The zoom pad's Fill button: maximized on the LG, then full screen, then out of it. */
     fun fill()
 
-    /** The quadrant row's HP view button: HP view on, or off while it's on. */
-    fun toggleHpView()
+    /** The quadrant row's monitor switch: the other monitor made the active one. */
+    fun switchMonitor()
 
     /** The whole-LG button: shows the whole LG, and the PC app gives the front-most app on it focus. */
     fun showWholeLg()

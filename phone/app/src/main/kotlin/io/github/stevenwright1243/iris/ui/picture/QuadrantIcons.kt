@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
+import io.github.stevenwright1243.iris.data.ActiveMonitor
 import io.github.stevenwright1243.iris.data.Quadrant
 
 // The quadrant row's icons: Hermit Purple's own (its phone-view.html), on
@@ -52,10 +53,35 @@ object QuadrantIcons {
     val Whole = lgIcon("whole", "M0 0h64v27H0z")
 
     /**
-     * HP view: a landscape monitor on its stand, with an arrow turning round
-     * in it (24 units square, drawn as the zoom pad's are).
+     * The monitor switch: the two monitors as they sit on the desk, a small
+     * upright HP on the left (upright whichever way it's turned, so the icon
+     * always reads the same) and the wide LG on the right, their feet in
+     * line; the [active] one filled in, the other an outline (24 units
+     * square, lines as the zoom pad's).
      */
-    val HpView = lineIcon("hpView", "M3 4h18v12H3zM12 16v4M8 20h8M9 10a3 3 0 1 0 3-3M10.5 5.5 12 7l-1.5 1.5")
+    fun monitors(active: ActiveMonitor): ImageVector = if (active == ActiveMonitor.Hp) hpActive else lgActive
+
+    private const val HP = "M2 8h5v11H2z"
+    private const val LG = "M10.5 13H22v6H10.5z"
+    private val hpActive = monitorsIcon("hpActive", HP)
+    private val lgActive = monitorsIcon("lgActive", LG)
+
+    // Both monitors' outlines, with `filled` filled in wholly (not at half
+    // strength as a quadrant is: the HP's inside is only 3 units wide).
+    private fun monitorsIcon(
+        name: String,
+        filled: String,
+    ): ImageVector =
+        ImageVector
+            .Builder(name, 24.dp, 24.dp, 24f, 24f)
+            .addPath(pathData = PathParser().parsePathString(filled).toNodes(), fill = SolidColor(Color.Black))
+            .addPath(
+                pathData = PathParser().parsePathString(HP + LG).toNodes(),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ).build()
 
     /** The Quadrants' apps panel: three sliders (24 units square, like the zoom pad's). */
     val Settings: ImageVector =

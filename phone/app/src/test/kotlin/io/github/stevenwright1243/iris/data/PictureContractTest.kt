@@ -50,8 +50,15 @@ class PictureContractTest {
     }
 
     @Test
-    fun `reads whether HP view is on`() {
-        assertEquals(PictureHpView(on = true), decodePictureFromPc(ContractExamples.text("picture-hp-view.json")))
+    fun `reads the active monitor, and one it doesn't know as the LG`() {
+        assertEquals(
+            PictureActiveMonitor(ActiveMonitor.Hp),
+            decodePictureFromPc(ContractExamples.text("picture-active-monitor.json")),
+        )
+        assertEquals(
+            PictureActiveMonitor(ActiveMonitor.Lg),
+            decodePictureFromPc("""{"type":"activeMonitor","monitor":"tv"}"""),
+        )
     }
 
     @Test
@@ -193,7 +200,7 @@ class PictureContractTest {
                 "picture-drag.json" to PictureDrag(DragStage.Start, 0.25, 0.25),
                 "picture-lg-resolution.json" to PictureLgResolution(LgMode.FourK),
                 "picture-mic.json" to PictureMic(on = true),
-                "picture-set-hp-view.json" to PictureSetHpView(on = true),
+                "picture-set-active-monitor.json" to PictureSetActiveMonitor(ActiveMonitor.Hp),
                 "picture-shortcut.json" to PictureShortcut(ShortcutName.Copy),
                 "picture-focus-lg-front.json" to PictureFocusLgFront,
                 "picture-hover.json" to PictureHover(0.25, 0.75),

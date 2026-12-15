@@ -147,8 +147,8 @@ class PictureViewModel private constructor(
     val lgMode = session.lgMode
     val notice = session.notice
 
-    /** HP view, as the PC app says: its quadrant row button is lit while it's on. */
-    val hpView = session.hpView
+    /** The active monitor, as the PC app says: the monitor switch's icon shows it. */
+    val activeMonitor = session.activeMonitor
 
     // The quadrant buttons and the Quadrants' apps panel (Hermit Purple's
     // settings panel).
