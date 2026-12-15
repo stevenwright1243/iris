@@ -223,6 +223,9 @@
     <string name="scroll_up">Scroll up</string>
     <string name="scroll_down">Scroll down</string>
     <string name="fill_lg">Fill the LG with the app in focus: maximize, then full screen, then out of full screen</string>
+    <string name="hp_view_start">Start HP view: the app in front on the LG full screen on the HP, in landscape</string>
+    <string name="hp_view_end">End HP view: the app back on the LG, the HP as it was</string>
+    <string name="hp_view_on">HP view on</string>
     <string name="drag_mode">Drag mode</string>
     <string name="hover_mode">Hover mode: taps move the cursor without clicking</string>
     <string name="click_mode_off">Click mode: off. Tap for right-click</string>

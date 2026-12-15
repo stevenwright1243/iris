@@ -435,8 +435,31 @@ data class PictureMic(
 ) : PictureFromPhone
 
 /**
- * The LG's size now, from the PC app: when the picture opens and after its
- * resolution changes.
+ * Fill held for a second: HP view [on] (the app in front on the LG moved
+ * onto the HP, full screen, the HP turned to landscape, and the picture
+ * showing the HP) or off (all of it put back). The PC app answers with
+ * [PictureHpView].
+ */
+@Serializable
+@SerialName("setHpView")
+data class PictureSetHpView(
+    val on: Boolean,
+) : PictureFromPhone
+
+/**
+ * Whether HP view is [on], from the PC app: after each [PictureSetHpView]
+ * (also one that failed), after a quadrant button ended it, and as the
+ * picture opens while it's on (it starts off each time).
+ */
+@Serializable
+@SerialName("hpView")
+data class PictureHpView(
+    val on: Boolean = false,
+) : PictureFromPc
+
+/**
+ * The size of the monitor the picture shows now (the LG, or in HP view the
+ * HP), from the PC app: when the picture opens and after it changes.
  */
 @Serializable
 @SerialName("lg")

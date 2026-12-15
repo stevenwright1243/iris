@@ -337,6 +337,34 @@ class PictureSessionTest {
         }
 
     @Test
+    fun `Fill held asks for HP view on, or off while the PC says it's on, which a new opening forgets`() =
+        runTest {
+            val session = session()
+            val connection = transport.connections.single()
+            runCurrent()
+            session.bringQuadrantApp(Quadrant.TopRight)
+            session.holdFill()
+            runCurrent()
+            assertEquals(example("picture-set-hp-view.json"), connection.sentMessages.last())
+            // The whole picture, which is about to be the HP.
+            assertTrue(session.view.value.same(View.WHOLE))
+            assertTrue(session.bounds.value.same(View.WHOLE))
+            assertEquals(false, session.hpView.value)
+            connection.toPhone.send(ContractExamples.text("picture-hp-view.json"))
+            runCurrent()
+            assertEquals(true, session.hpView.value)
+            session.holdFill()
+            runCurrent()
+            assertEquals("""{"type":"setHpView","on":false}""".asJson(), connection.sentMessages.last())
+            // Lost and opened again: off until the PC says it's on.
+            connection.end.complete(null)
+            advanceTimeBy(1_500)
+            runCurrent()
+            assertEquals(2, transport.connections.size)
+            assertEquals(false, session.hpView.value)
+        }
+
+    @Test
     fun `File Explorer's quadrant button goes to its own view, kept in its quarter`() =
         runTest {
             val session = session()

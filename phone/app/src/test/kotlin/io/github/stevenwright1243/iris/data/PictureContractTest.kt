@@ -50,6 +50,11 @@ class PictureContractTest {
     }
 
     @Test
+    fun `reads whether HP view is on`() {
+        assertEquals(PictureHpView(on = true), decodePictureFromPc(ContractExamples.text("picture-hp-view.json")))
+    }
+
+    @Test
     fun `reads why the picture can't be sent`() {
         assertEquals(
             PictureError(
@@ -188,6 +193,7 @@ class PictureContractTest {
                 "picture-drag.json" to PictureDrag(DragStage.Start, 0.25, 0.25),
                 "picture-lg-resolution.json" to PictureLgResolution(LgMode.FourK),
                 "picture-mic.json" to PictureMic(on = true),
+                "picture-set-hp-view.json" to PictureSetHpView(on = true),
                 "picture-shortcut.json" to PictureShortcut(ShortcutName.Copy),
                 "picture-focus-lg-front.json" to PictureFocusLgFront,
                 "picture-hover.json" to PictureHover(0.25, 0.75),

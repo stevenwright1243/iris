@@ -247,6 +247,23 @@ class PictureSession(
         sendControl(PictureFill)
     }
 
+    // HP view, as the PC app last said (it says so as the picture opens
+    // while it's on, so it starts off each time): the Fill button is lit
+    // while it's on.
+    private val mutableHpView = MutableStateFlow(false)
+    val hpView: StateFlow<Boolean> = mutableHpView.asStateFlow()
+
+    /**
+     * The Fill button held for a second: HP view on, or off while it's on
+     * (the PC app answers with how it stands). The whole picture, which is
+     * about to be the other monitor.
+     */
+    override fun holdFill() {
+        mutableBounds.value = View.WHOLE
+        chooseView(View.WHOLE)
+        sendControl(PictureSetHpView(!mutableHpView.value))
+    }
+
     /** Place all: the whole LG, so the apps are seen landing in their quadrants. */
     override fun placeAll() {
         mutableBounds.value = View.WHOLE
@@ -381,6 +398,8 @@ class PictureSession(
         outgoing = out
         // The PC app lets go of every modifier for a new viewer.
         mutableModifiers.value = PictureModifiers()
+        // And says if HP view is on.
+        mutableHpView.value = false
         // And tells the app in focus, once asked: first thing, so the app
         // button follows it.
         out.trySend(encodePictureFromPhone(PictureWatchFocusedApp))
@@ -434,6 +453,10 @@ class PictureSession(
             is PictureLg -> {
                 mutableLgMode.value =
                     LgMode.entries.firstOrNull { it.width == message.width && it.height == message.height }
+            }
+
+            is PictureHpView -> {
+                mutableHpView.value = message.on
             }
 
             is QuadrantChoices -> {

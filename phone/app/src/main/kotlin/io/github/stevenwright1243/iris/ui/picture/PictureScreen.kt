@@ -122,6 +122,7 @@ fun PictureScreen(
     val bounds by viewModel.bounds.collectAsStateWithLifecycle()
     val scrollTaps = remember { ScrollTaps() }
     val lgMode by viewModel.lgMode.collectAsStateWithLifecycle()
+    val hpView by viewModel.hpView.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val quadrantChoices by viewModel.quadrantChoices.collectAsStateWithLifecycle()
     val modifiers by viewModel.modifiers.collectAsStateWithLifecycle()
@@ -487,7 +488,17 @@ fun PictureScreen(
                             view,
                             viewModel::chooseView,
                             Modifier.padding(horizontal = 16.dp),
-                            left = leftGrid(viewModel, dragMode, hoverMode, clickMode, scrollTaps, pageSwitch, mic),
+                            left =
+                                leftGrid(
+                                    viewModel,
+                                    dragMode,
+                                    hoverMode,
+                                    hpView,
+                                    clickMode,
+                                    scrollTaps,
+                                    pageSwitch,
+                                    mic,
+                                ),
                             bounds = bounds,
                             onMiddle = viewModel::centreOrWhole,
                         )
@@ -733,6 +744,7 @@ private fun leftGrid(
     viewModel: PictureViewModel,
     dragMode: Boolean,
     hoverMode: Boolean,
+    hpView: Boolean,
     clickMode: ClickMode,
     scrollTaps: ScrollTaps,
     pageSwitch: PageSwitch?,
@@ -754,9 +766,19 @@ private fun leftGrid(
     }
     // Fill (the user's pick, 2026-12-08: the maximize and full-screen
     // buttons in one): each tap a step, maximized on the LG, full screen,
-    // out of full screen.
+    // out of full screen. Held for a second, HP view on or off (2026-12-15),
+    // lit while it's on.
+    val hpViewHold = stringResource(if (hpView) R.string.hp_view_end else R.string.hp_view_start)
+    val hpViewOn = stringResource(R.string.hp_view_on)
     val fill: @Composable RowScope.() -> Unit = {
-        PadButton(ZoomPadIcons.Fill, fillLabel) { viewModel.fill() }
+        PadHoldButton(
+            ZoomPadIcons.Fill,
+            fillLabel,
+            hpViewHold,
+            lit = hpView,
+            litWords = hpViewOn,
+            onHold = viewModel::holdFill,
+        ) { viewModel.fill() }
     }
     // Right-click mode, top left (in the LG's resolution button's place, which
     // moved to the panel's settings; the user's ask, 2026-12-03).

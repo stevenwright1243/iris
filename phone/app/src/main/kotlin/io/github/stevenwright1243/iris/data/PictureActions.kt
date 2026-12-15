@@ -71,6 +71,9 @@ interface ViewActions {
     /** The zoom pad's Fill button: maximized on the LG, then full screen, then out of it. */
     fun fill()
 
+    /** The Fill button held for a second: HP view on, or off while it's on. */
+    fun holdFill()
+
     /** The whole-LG button: shows the whole LG, and the PC app gives the front-most app on it focus. */
     fun showWholeLg()
 
