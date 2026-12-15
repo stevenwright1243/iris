@@ -154,6 +154,9 @@ export const realPictureSender = (
   };
 
   return {
+    // Always the LG: HP view's monitor (the start's second argument) is
+    // left to the picture helper. Matching Electron's displays to Windows'
+    // device names would take more than this fallback is worth.
     start: (send) => {
       toViewer = send;
       if (window && ready) {

@@ -102,6 +102,10 @@ _Avoid_: panel (on its own; the VLC panel is VLC's app menu), plugin
 The one phone app showing the picture now. A newer one takes over, and the older stays off.
 _Avoid_: client, peer, watcher
 
+**HP view**:
+The picture showing the HP (the PC's other monitor) instead of the LG: Fill held for a second moves the app in front on the LG onto the HP, full screen, with the HP turned to landscape, so the user can work on the LG while it plays; held again, it's all put back. Kept on across a dropped phone or a PC app restart.
+_Avoid_: second screen, monitor mode
+
 **Picture sender**:
 The part of the PC app that captures the LG and sends the picture, in a hidden window, only while there's a viewer.
 _Avoid_: streamer, host, encoder (on its own)

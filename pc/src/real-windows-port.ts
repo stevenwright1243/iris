@@ -17,6 +17,7 @@ import { t3Code } from './t3-code';
 import { tailscalePort } from './tailscale';
 import {
   closeWindow,
+  currentDisplayMode,
   foregroundRoot,
   isKeyDown,
   monitorPath,
@@ -27,6 +28,7 @@ import {
   programInFront,
   sendKeyPresses,
   setDisplayMode,
+  setWholeDisplayMode,
   shownWindowsOf,
   terminateIfSame,
   turnWheel,
@@ -50,7 +52,7 @@ import { realQbittorrentPort } from './apps/qbittorrent/qbittorrent-port';
 import { realVlcPort } from './apps/vlc/vlc-port';
 import { realMediaPort } from './media-port';
 import { powerShellSession, quietAsk } from './powershell-session';
-import { windowMover } from './window-mover';
+import { otherMonitor, windowMover } from './window-mover';
 import type {
   KeyName,
   ProcessInfo,
@@ -356,6 +358,9 @@ const inputPort: Pick<
   | 'releaseLeft'
   | 'programInFront'
   | 'setLgResolution'
+  | 'hpDisplay'
+  | 'monitorBounds'
+  | 'setDisplayMode'
 > = {
   // Without its device name. (`...rest`: every field but those named.)
   lgBounds: () => {
@@ -384,6 +389,36 @@ const inputPort: Pick<
       await sleep(100);
     }
     return "the LG didn't show the new resolution within 5 seconds.";
+  },
+  hpDisplay: () => {
+    const hp = otherMonitor();
+    const mode = hp && currentDisplayMode(hp.device);
+    return hp && mode ? { device: hp.device, mode } : undefined;
+  },
+  monitorBounds: (device) => {
+    const found = monitors().find((each) => each.device === device);
+    if (!found) {
+      return undefined;
+    }
+    const { device: _device, work: _work, ...bounds } = found;
+    return bounds;
+  },
+  // As `setLgResolution`, for HP view's turning of the HP.
+  setDisplayMode: async (device, mode) => {
+    const code = setWholeDisplayMode(device, mode);
+    if (code !== 0) {
+      return code === -2
+        ? "the HP doesn't take that mode."
+        : (MODE_REFUSALS[code] ?? `Windows refused (code ${code}).`);
+    }
+    for (let waited = 0; waited < 5000; waited += 100) {
+      const now = monitors().find((each) => each.device === device);
+      if (now?.width === mode.width && now.height === mode.height) {
+        return undefined;
+      }
+      await sleep(100);
+    }
+    return "the HP didn't show its new size within 5 seconds.";
   },
   // The waits are the picture trial's (from Hermit Purple): long enough for
   // a program to see the hover before the press, and the press before the

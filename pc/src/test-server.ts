@@ -32,9 +32,12 @@ import {
   type SettingsWindowCalls,
 } from './settings-window-calls';
 import type {
+  DisplayMode,
   PixelRect,
   MemoryUse,
+  MoveToMonitor,
   ProcessInfo,
+  ProgramWindow,
   Fill,
   TailnetDevice,
   TailnetPeer,
@@ -303,6 +306,21 @@ interface CoreFakeState extends SharedFakeState {
   gpuByProcess: Map<number, number>;
   // How busy the processor is, as `cpuPercent` gives it.
   cpuPercent: number | undefined;
+  // HP view's monitor: its device name and mode now; undefined: none.
+  hp: { device: string; mode: DisplayMode } | undefined;
+  // Why Windows refuses to change the HP's mode, if it does.
+  displayRefused: string | undefined;
+  // HP view as the settings file had it at each change of the HP's mode,
+  // so a test can see it was saved first.
+  savedAtDisplayChange: unknown[];
+  // The front-most program window on the LG; undefined: none.
+  lgFront: ProgramWindow | undefined;
+  // How moving a window onto the HP, and back onto the LG, goes.
+  toMonitorOutcome: MoveToMonitor;
+  backOutcome: WindowMove;
+  // The monitor each start of the picture sender was asked to send
+  // (undefined: the LG).
+  pictureMonitors: (string | undefined)[];
 }
 
 /** Every field of the fake PC: the core part's and each app's. */
@@ -392,7 +410,32 @@ const freshFake = (): Fake => ({
   memoryFails: false,
   gpuByProcess: new Map(),
   cpuPercent: 12,
+  hp: { device: HP_DEVICE, mode: HP_PORTRAIT },
+  displayRefused: undefined,
+  savedAtDisplayChange: [],
+  lgFront: VLC_WINDOW,
+  toMonitorOutcome: 'enteredFullScreen',
+  backOutcome: 'moved',
+  pictureMonitors: [],
 });
+
+/** The HP's device name, in the fake PC. */
+export const HP_DEVICE = '\\\\.\\DISPLAY2';
+/** The HP as the fake PC starts: portrait, to the LG's left. */
+export const HP_PORTRAIT: DisplayMode = {
+  width: 1440,
+  height: 2560,
+  refreshRate: 60,
+  x: 1120,
+  y: -200,
+  orientation: 1,
+};
+/** VLC's window, in front on the LG unless a test says otherwise. */
+export const VLC_WINDOW: ProgramWindow = {
+  hwnd: 4242,
+  exe: 'C:\\Program Files\\VideoLAN\\VLC\\vlc.exe',
+  name: 'vlc',
+};
 
 /** Chrome and Discord, open in the fake PC unless a test says otherwise. */
 export const CHROME: OpenProgramInfo = {
@@ -582,6 +625,38 @@ const windows: WindowsPort = {
       ? { outcome: 'noWindow' }
       : { outcome: fake.fillOutcome, name: fake.programInFront };
   },
+  hpDisplay: () => fake.hp,
+  monitorBounds: (device) => {
+    if (device !== fake.hp?.device) {
+      return undefined;
+    }
+    const { x, y, width, height } = fake.hp.mode;
+    return { x, y, width, height };
+  },
+  // Takes the new mode at once, unless the test says Windows refuses.
+  setDisplayMode: async (device, mode) => {
+    fake.input.push({ displayMode: device, mode });
+    const saved = JSON.parse(
+      fs.readFileSync(path.join(fake.folder, 'settings.json'), 'utf8'),
+    ) as { hpView?: unknown };
+    fake.savedAtDisplayChange.push(saved.hpView);
+    if (fake.displayRefused) {
+      return fake.displayRefused;
+    }
+    if (fake.hp?.device === device) {
+      fake.hp = { device, mode };
+    }
+    return undefined;
+  },
+  lgFrontProgram: () => fake.lgFront,
+  moveToMonitor: async ({ hwnd }, device) => {
+    fake.input.push({ toMonitor: device, hwnd });
+    return fake.toMonitorOutcome;
+  },
+  moveBackToLg: async ({ hwnd }, to) => {
+    fake.input.push({ backToLg: to, hwnd });
+    return fake.backOutcome;
+  },
   // Takes the new size at once, unless the test says Windows refuses.
   setLgResolution: async (width, height, refreshRate) => {
     fake.input.push({ resolution: [width, height, refreshRate] });
@@ -608,8 +683,9 @@ const windows: WindowsPort = {
 // The fake picture sender: it only records, and keeps the way to the viewer
 // so a test can send as the real sender would.
 const picture: PictureSender = {
-  start: (toViewer) => {
+  start: (toViewer, monitor) => {
     fake.picture.push('start');
+    fake.pictureMonitors.push(monitor);
     fake.toViewer = toViewer;
   },
   fromViewer: (message) => fake.picture.push(message),

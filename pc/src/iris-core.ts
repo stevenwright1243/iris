@@ -66,6 +66,7 @@ import {
   hermitPurplePicks,
   settingAllowedPhone,
   settingDictationStyle,
+  settingHpView,
   settingDictationWords,
   settingPcDictation,
   settingPick,
@@ -78,6 +79,7 @@ import {
   unusableEntries,
   type AllowedPhone,
   type Change,
+  type HpViewSaved,
   type Picks,
   type Project,
   type QuadrantApp,
@@ -245,6 +247,10 @@ export interface IrisCore {
   qbittorrentPaused(): PausedTorrent[];
   /** Keeps the torrents Pause stopped (the whole list); or answers why not. */
   setQbittorrentPaused(paused: PausedTorrent[]): Answer;
+  /** HP view, while it's on: what's needed to undo it. */
+  hpView(): HpViewSaved | undefined;
+  /** Saves HP view on, with what's needed to undo it, or off (null); or answers why not. */
+  setHpView(hpView: HpViewSaved | null): Answer;
   /** Stops watching the settings file, the process list and the threads. */
   close(): void;
 }
@@ -1012,6 +1018,8 @@ export const createIrisCore = (
     setPcDictation: (on) => save(settingPcDictation(on)),
     qbittorrentPaused: () => settings.qbittorrentPaused ?? [],
     setQbittorrentPaused: (paused) => save(settingQbittorrentPaused(paused)),
+    hpView: () => settings.hpView,
+    setHpView: (hpView) => save(settingHpView(hpView)),
     recordWatched: (video) => {
       // Once (an earlier entry for the same file goes), newest first, the
       // last 20.

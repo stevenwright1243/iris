@@ -41,6 +41,43 @@ export interface PixelRect {
   height: number;
 }
 
+/**
+ * A display's mode, as Windows' Display settings set it: its size in real
+ * pixels as it shows (a portrait display is taller than wide), refresh rate,
+ * place on the desktop, and orientation (Windows' DMDO_ values: 0
+ * landscape, 1 portrait, 2 landscape flipped, 3 portrait flipped).
+ */
+export interface DisplayMode {
+  width: number;
+  height: number;
+  refreshRate: number;
+  x: number;
+  y: number;
+  orientation: number;
+}
+
+/** A program's window, by its handle, with its program's file and name. */
+export interface ProgramWindow {
+  hwnd: number;
+  exe: string;
+  /** Its file's name without `.exe` (e.g. `vlc`). */
+  name: string;
+}
+
+/**
+ * How moving a window onto another monitor, full screen, went (HP view):
+ * - enteredFullScreen: it's there, full screen;
+ * - noFullScreen: it's there, maximized, but its full-screen key (or a
+ *   Discord stream's button) didn't make it full screen;
+ * - or why it wasn't moved at all (a `WindowMove` but `moved`): `noLg`
+ *   here means that monitor isn't on the desktop, and `noFocus` that
+ *   Windows wouldn't bring it to the front for its keys.
+ */
+export type MoveToMonitor =
+  | 'enteredFullScreen'
+  | 'noFullScreen'
+  | Exclude<WindowMove, 'moved'>;
+
 /** A device on the tailnet, as Tailscale names it. */
 export interface TailnetDevice {
   /** Tailscale's stable device id (e.g. `nXXXXXXCNTRL`), which never changes. */
@@ -400,6 +437,46 @@ export interface WindowsCorePort {
    * when no program window has focus. With the program's name, when found.
    */
   fillFocused(): Promise<{ outcome: Fill; name?: string }>;
+  /**
+   * The HP (the PC's other monitor: the biggest that isn't the LG), by its
+   * device name (e.g. `\\.\DISPLAY2`), with its mode now; undefined with no
+   * other monitor, or if Windows won't say its mode.
+   */
+  hpDisplay(): { device: string; mode: DisplayMode } | undefined;
+  /**
+   * A monitor's place and size on the desktop now, by its device name;
+   * undefined if it isn't on the desktop.
+   */
+  monitorBounds(device: string): PixelRect | undefined;
+  /**
+   * Sets a display's whole mode (size, refresh rate, place and orientation:
+   * turning it), saved as Windows' Display settings do, and waits up to 5
+   * seconds for it to show the new size. Resolves undefined once it has, or
+   * why not, in words for the user.
+   */
+  setDisplayMode(
+    device: string,
+    mode: DisplayMode,
+  ): Promise<string | undefined>;
+  /** The front-most program window on the LG (not minimized); undefined with none. */
+  lgFrontProgram(): ProgramWindow | undefined;
+  /**
+   * Moves a program's window onto the monitor `device`, full screen there,
+   * in front with focus: out of full screen first with its own program's
+   * keys, maximized on that monitor, then full screen the way Fill does it
+   * (its full-screen key; a stream being watched in Discord, its button).
+   */
+  moveToMonitor(window: ProgramWindow, device: string): Promise<MoveToMonitor>;
+  /**
+   * Moves a program's window back onto the LG, in front with focus: out of
+   * full screen with its own program's keys, then into `to`, a quadrant of
+   * the LG or maximized (`whole`). The window by its handle while it's still
+   * that program's; else the program's front-most window.
+   */
+  moveBackToLg(
+    window: ProgramWindow,
+    to: Quadrant | 'whole',
+  ): Promise<WindowMove>;
 }
 
 /**

@@ -107,7 +107,9 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   across (the widest NVIDIA's H.264 encoder takes; a 5K2K LG goes at 4096 x
   1728), at a steady 60 frames a second (the last frame again while the LG
   is still). The phone app zooms and moves its own view of it, so the view
-  never travels; an older phone app's `view` message is ignored.
+  never travels; an older phone app's `view` message is ignored. In HP
+  view (below) it's the whole HP instead, and the clicks' fractions below
+  are of the HP.
 - **Clicks and keys**, from the viewer, done on the PC as the real mouse
   and keyboard would, one at a time in the order sent:
   - `picture-click.json`: a click on the LG, `left` (a tap on the picture)
@@ -181,6 +183,23 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   at that size (a new offer). If Windows won't, the viewer gets
   `picture-lg-failed.json` (code `lgResolutionFailed`) and the picture goes
   on as it was.
+- **HP view** (the zoom pad's Fill button held for a second).
+  `picture-set-hp-view.json` (from the viewer, in the clicks' queue, all of
+  it one step) with `on` true: the HP (the PC's other monitor) turned to
+  landscape if it's portrait (its right edge kept against the LG's left),
+  the program window in front on the LG moved onto it, full screen (as Fill
+  does it), and the picture, taps and all, on the HP: `picture-lg.json`
+  then gives the HP's size, and the picture starts afresh on it (a new
+  offer). `false` undoes it: the app back on the LG, in its quadrant if
+  it's a quadrant's app, else maximized; the HP as it was; the picture on
+  the LG. Asking for what already is changes nothing. Each is answered with
+  `picture-hp-view.json` (whether it's `on`), after notices if something
+  went wrong (no app in front on the LG, Windows wouldn't turn the HP, the
+  app couldn't be moved; HP view then stays as it was). It's kept in the PC
+  app's settings, so it outlasts a dropped phone or a PC app restart: a
+  viewer that joins while it's on hears `picture-hp-view.json` after the
+  size (a viewer starts with it off). A quadrant button or Place all ends it
+  first, also answered with `picture-hp-view.json`.
 - **The phone's mic** (the zoom pad's mic button). The picture helper's
   offer has a third stream, audio from the phone (`iris-mic`), which the
   phone answers send-only from the start and sends on only while the mic

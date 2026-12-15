@@ -151,8 +151,14 @@ app.whenReady().then(() => {
     core,
     windows,
     picture: useHelper
-      ? helperPictureSender(() =>
-          spawn(helper, ['serve'], { windowsHide: true }),
+      ? helperPictureSender((monitor) =>
+          spawn(helper, ['serve'], {
+            windowsHide: true,
+            // The monitor to send (HP view's HP); the LG without it.
+            env: monitor
+              ? { ...process.env, IRIS_PICTURE_MONITOR: monitor }
+              : process.env,
+          }),
         )
       : realPictureSender(windows.lgBounds),
     lgWhileViewing: { putBackMs: LG_PUT_BACK_MS },

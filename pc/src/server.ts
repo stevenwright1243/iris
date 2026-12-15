@@ -15,8 +15,9 @@
 // The routes are in contract/README.md. It decides nothing about projects:
 // it reads each command, hands it to Iris core, and sends back Iris core's
 // answer (commands.ts). Nor about the picture: it passes messages between
-// the one viewer on `/picture` and the picture sender (picture.ts), and the
-// viewer's clicks and keys to picture-input.ts.
+// the one viewer on `/picture` and the picture sender (picture.ts), the
+// viewer's clicks and keys to picture-input.ts, and its HP view to
+// hp-view.ts (starting the picture afresh on the monitor it then shows).
 import http from 'node:http';
 import path from 'node:path';
 import type { Duplex } from 'node:stream';
@@ -35,6 +36,7 @@ import {
   type PictureSender,
 } from './picture';
 import { pictureInputs } from './picture-input';
+import { createHpView } from './hp-view';
 import { appControls, type AppControlsOptions } from './quadrant-apps';
 import { watchFocusedApp } from './focused-app';
 import { nameOf } from './app-windows';
@@ -417,21 +419,45 @@ export const startServer = ({
       viewer.send(JSON.stringify(message));
     }
   };
-  // Tells the viewer the LG's size now (when it joins, and after a change).
-  const tellLgSize = () => {
-    const lg = windows.lgBounds();
-    if (lg) {
-      toViewer({ type: 'lg', width: lg.width, height: lg.height });
+  // Tells the viewer the size of the monitor the picture shows now (the LG,
+  // or HP view's HP), as `lg`: when it joins, and after a change.
+  const tellShownSize = () => {
+    const shown = hpView.shownBounds();
+    if (shown) {
+      toViewer({ type: 'lg', width: shown.width, height: shown.height });
     }
   };
 
-  // Its clicks and keys, done on the PC in order.
+  // Its clicks and keys, done on the PC in order, on the monitor shown.
   const input = pictureInputs(windows, {
     dragIdleMs,
     parkDelayMs,
     onModifiers: (states) => toViewer({ type: 'modifiers', ...states }),
     onNotice: (message) => toViewer({ type: 'notice', message }),
+    // A closure: HP view is made just below, with the queue made here.
+    shownBounds: () => hpView.shownBounds(),
   });
+  const notify = (message: string) => toViewer({ type: 'notice', message });
+  // HP view (the phone's hold on Fill), whose changes wait their turn among
+  // the clicks and keys.
+  const hpView = createHpView({
+    windows,
+    core,
+    inTurn: input.inTurn,
+    notify,
+  });
+  // Turns HP view on or off, then shows the monitor it leaves on (the
+  // picture starts afresh, sending it) and tells the viewer how it stands,
+  // also after a change that couldn't be made.
+  const switchHpView = async (on: boolean) => {
+    const changed = await hpView.set(on);
+    if (changed && viewer) {
+      tellShownSize();
+      picture.stop();
+      startPicture(viewer);
+    }
+    toViewer({ type: 'hpView', on: hpView.isOn() });
+  };
   // Its controls for the LG's apps, whose moves wait their turn among them.
   const apps = appControls(
     {
@@ -440,6 +466,13 @@ export const startServer = ({
       core,
       toViewer,
       library: videoLibrary(videosFolder),
+      // A quadrant button in HP view ends it first.
+      leaveHpView: async () => {
+        if (hpView.isOn()) {
+          await switchHpView(false);
+        }
+      },
+      shownBounds: hpView.shownBounds,
     },
     appOptions,
   );
@@ -473,13 +506,14 @@ export const startServer = ({
   );
 
   // The zoom pad's resolution buttons. After the LG's resolution changes,
-  // the picture starts afresh, captured at the new size.
+  // the picture starts afresh, captured at the new size (of the monitor it
+  // shows: in HP view, the HP's, which hasn't changed).
   const changeLg = async (mode: LgMode) => {
     const change = await input.setLgMode(mode);
     if (typeof change === 'object') {
       toViewer(lgResolutionFailed(change.problem));
     } else if (change === 'changed' && viewer) {
-      tellLgSize();
+      tellShownSize();
       picture.stop();
       startPicture(viewer);
     }
@@ -540,7 +574,8 @@ export const startServer = ({
     clearTimeout(putBackTimer);
     const lg = windows.lgBounds();
     if (!lgWhileViewing || !(is(lg, '5k2k') || is(lg, '4k'))) {
-      tellLgSize();
+      tellShownSize();
+      tellHpView();
       startPicture(client);
       return;
     }
@@ -553,19 +588,28 @@ export const startServer = ({
       if (typeof change === 'object') {
         toViewer(lgResolutionFailed(change.problem));
       }
-      tellLgSize();
+      tellShownSize();
+      tellHpView();
       startPicture(client);
     });
   };
 
+  // A viewer starts with HP view off, so it hears only when it's on (it
+  // outlasts a dropped phone and a PC app restart).
+  const tellHpView = () => {
+    if (hpView.isOn()) {
+      toViewer({ type: 'hpView', on: true });
+    }
+  };
+
   // Starts the picture sender for `client`, which hears from it only while
-  // it's the viewer.
+  // it's the viewer, sending the monitor shown (the LG, or HP view's HP).
   const startPicture = (client: WebSocket) =>
     picture.start((message) => {
       if (viewer === client) {
         toViewer(message);
       }
-    });
+    }, hpView.shownMonitor());
 
   // Takes `client` as the viewer, in place of any other, and starts the
   // picture sender for it. Messages pass between the two while it's the
@@ -593,6 +637,10 @@ export const startServer = ({
         focusWatch.start();
       } else if (message.type === 'mic') {
         void switchMic(message.on, client);
+      } else if (message.type === 'setHpView') {
+        void switchHpView(message.on).catch((error: unknown) =>
+          console.error('HP view went wrong:', error),
+        );
       } else {
         input.take(message);
       }

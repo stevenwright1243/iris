@@ -20,8 +20,10 @@ export interface PictureSender {
   /**
    * A viewer has joined (a newer one replacing any other): make it a fresh
    * offer, and from now on hand everything for the viewer to `toViewer`.
+   * `monitor`: the monitor to send, by Windows' device name (`\\.\DISPLAY2`,
+   * the HP in HP view); the LG without it.
    */
-  start(toViewer: (message: PictureFromPc) => void): void;
+  start(toViewer: (message: PictureFromPc) => void, monitor?: string): void;
   /** A message from the viewer: its answer or a candidate. */
   fromViewer(message: PictureToSender): void;
   /** The viewer has gone: stop capturing and sending. */
@@ -153,6 +155,9 @@ export const pictureMessageIn = (raw: string): PictureFromPhone | undefined => {
     return { type, mode };
   }
   if (type === 'mic' && typeof on === 'boolean') {
+    return { type, on };
+  }
+  if (type === 'setHpView' && typeof on === 'boolean') {
     return { type, on };
   }
   if (type === 'shortcut' && SHORTCUTS.includes(shortcut as ShortcutName)) {

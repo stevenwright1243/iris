@@ -13,8 +13,12 @@ import type { PictureOffer, SenderStats } from './contract';
 import { pictureFailed } from './contract';
 import type { PictureSender } from './picture';
 
-/** Starts the helper (`iris-picture serve`); tests stand in a fake. */
-export type StartHelper = () => ChildProcessWithoutNullStreams;
+/**
+ * Starts the helper (`iris-picture serve`) sending `monitor` (a device
+ * name, for its `IRIS_PICTURE_MONITOR`), or the LG without one; tests stand
+ * in a fake.
+ */
+export type StartHelper = (monitor?: string) => ChildProcessWithoutNullStreams;
 
 /** What the helper says on stdout. */
 export type FromHelper = PictureOffer | SenderStats | HelperFailed;
@@ -87,9 +91,9 @@ export const helperPictureSender = (
   };
 
   return {
-    start: (toViewer) => {
+    start: (toViewer, monitor) => {
       end();
-      const started = startHelper();
+      const started = startHelper(monitor);
       helper = started;
       // Only the current helper is heard: one replaced may still say
       // something on its way out.

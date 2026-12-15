@@ -330,6 +330,87 @@ export const setDisplayMode = (
     null,
   );
 
+// `_Inout_`: koffi passes the object in (with its size filled in) and copies
+// Windows' answer back into it.
+const EnumDisplaySettings = user32.func(
+  'bool __stdcall EnumDisplaySettingsW(const char16_t *lpszDeviceName, uint32_t iModeNum, _Inout_ DEVMODEW *lpDevMode)',
+);
+// The mode a display has now (rather than one of the modes it can take).
+const ENUM_CURRENT_SETTINGS = 0xffffffff;
+const DM_POSITION = 0x20;
+const DM_DISPLAYORIENTATION = 0x80;
+
+/** A display's whole mode: size, refresh rate, place and orientation. */
+export interface WholeDisplayMode {
+  width: number;
+  height: number;
+  refreshRate: number;
+  x: number;
+  y: number;
+  /** DMDO_: 0 landscape, 1 portrait, 2 landscape flipped, 3 portrait flipped. */
+  orientation: number;
+}
+
+/**
+ * The mode display `device` (e.g. `\\.\DISPLAY2`) has now, its size as it
+ * shows (a portrait display's is taller than wide); undefined if Windows
+ * won't say.
+ */
+export const currentDisplayMode = (
+  device: string,
+): WholeDisplayMode | undefined => {
+  const mode = {
+    dmDeviceName: '',
+    dmSize: koffi.sizeof(DEVMODEW),
+    dmPosition: { x: 0, y: 0 },
+    dmDisplayOrientation: 0,
+    dmPelsWidth: 0,
+    dmPelsHeight: 0,
+    dmDisplayFrequency: 0,
+  };
+  if (!EnumDisplaySettings(device, ENUM_CURRENT_SETTINGS, mode)) {
+    return undefined;
+  }
+  return {
+    width: mode.dmPelsWidth,
+    height: mode.dmPelsHeight,
+    refreshRate: mode.dmDisplayFrequency,
+    x: mode.dmPosition.x,
+    y: mode.dmPosition.y,
+    orientation: mode.dmDisplayOrientation,
+  };
+};
+
+/**
+ * Sets a display's whole mode (turning it, and placing it on the desktop),
+ * saved so it lasts past a restart; a fresh DEVMODEW with only those
+ * fields, as `setDisplayMode`. Answers Windows' code, as `setDisplayMode`.
+ */
+export const setWholeDisplayMode = (
+  device: string,
+  { width, height, refreshRate, x, y, orientation }: WholeDisplayMode,
+): number =>
+  ChangeDisplaySettingsEx(
+    device,
+    {
+      dmSize: koffi.sizeof(DEVMODEW),
+      dmFields:
+        DM_PELSWIDTH |
+        DM_PELSHEIGHT |
+        DM_DISPLAYFREQUENCY |
+        DM_POSITION |
+        DM_DISPLAYORIENTATION,
+      dmPelsWidth: width,
+      dmPelsHeight: height,
+      dmDisplayFrequency: refreshRate,
+      dmPosition: { x, y },
+      dmDisplayOrientation: orientation,
+    },
+    0,
+    CDS_UPDATEREGISTRY,
+    null,
+  );
+
 // --- Real mouse and keyboard input ------------------------------------------------
 // Cut down from Hermit Purple's (its win32.ts and docs/input.md): Windows'
 // own SendInput, as if the mouse and keyboard did it.

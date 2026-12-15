@@ -44,7 +44,7 @@ import {
 import type { IrisCore } from './iris-core';
 import type { PictureInputs } from './picture-input';
 import type { QuadrantApp } from './settings';
-import type { Fill, WindowMove, WindowsPort } from './windows-port';
+import type { Fill, PixelRect, WindowMove, WindowsPort } from './windows-port';
 
 export interface AppControlsOptions {
   /** How long a started app has to open its window (tests make it short). */
@@ -156,8 +156,14 @@ const quadrantMenu = (
     panel,
     lookMs,
     fullScreenMs,
+    leaveHpView,
+    shownBounds,
   }: {
     core: Pick<IrisCore, 'quadrantApps' | 'setQuadrantApp'>;
+    /** Ends HP view, if it's on, before a quadrant button or Place all. */
+    leaveHpView: () => Promise<void>;
+    /** Where the picture is on the desktop now (the LG, or HP view's HP). */
+    shownBounds: () => PixelRect | undefined;
     /** What the panel opens with besides the choices. */
     panel: {
       sendWebAddresses: () => void;
@@ -179,8 +185,10 @@ const quadrantMenu = (
 
   // A quadrant button: its app brought forward. One that's full screen on
   // the LG stays so, and the phone app is told, to show the whole LG (the
-  // user's ask, 2026-12-09).
+  // user's ask, 2026-12-09). In HP view, HP view ends first (the user's
+  // choice, 2026-12-15), as it does for Place all.
   const quadrantButton = async (quadrant: Quadrant) => {
+    await leaveHpView();
     const brought = await bring(quadrant, true);
     // In the PC app's log, so a press that went wrong can be looked into.
     console.log(`Quadrant button ${quadrant}: ${brought.outcome}`);
@@ -216,6 +224,7 @@ const quadrantMenu = (
   // how it went, in the quadrant buttons' words (Windows not bringing one
   // to the front still counts as placed: it's in its quadrant).
   const placeAll = async () => {
+    await leaveHpView();
     const results: Brought[] = [];
     for (const quadrant of QUADRANTS) {
       results.push(await bring(quadrant, false));
@@ -323,12 +332,12 @@ const quadrantMenu = (
               'Finding the window in focus',
               async () => {
                 const at = windows.focusedWindowMiddle();
-                const lg = windows.lgBounds();
-                if (!at || !lg) {
+                const shown = shownBounds();
+                if (!at || !shown) {
                   return null;
                 }
-                const x = (at.x - lg.x) / lg.width;
-                const y = (at.y - lg.y) / lg.height;
+                const x = (at.x - shown.x) / shown.width;
+                const y = (at.y - shown.y) / shown.height;
                 return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
               },
               null,
@@ -371,8 +380,14 @@ export const appControls = (
     core,
     toViewer,
     library,
+    leaveHpView,
+    shownBounds,
   }: {
     library: VideoLibrary;
+    /** Ends HP view, if it's on, before a quadrant button or Place all. */
+    leaveHpView: () => Promise<void>;
+    /** Where the picture is on the desktop now (the LG, or HP view's HP). */
+    shownBounds: () => PixelRect | undefined;
     windows: WindowsPort;
     inTurn: PictureInputs['inTurn'];
     core: Pick<
@@ -502,6 +517,8 @@ export const appControls = (
       },
       lookMs,
       fullScreenMs,
+      leaveHpView,
+      shownBounds,
     }),
   );
   add(chromeReaders, chrome);

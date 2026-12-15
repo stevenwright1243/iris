@@ -3,8 +3,8 @@
 // buttons turn the wheel, and the phone's keyboard types into the program with keyboard focus. Changes of
 // the LG's resolution (the zoom pad's buttons, and the server's own while
 // there's a viewer) wait their turn among them. Points come as fractions
-// of the LG; the Windows port gives the LG's real pixels and does the
-// clicking and typing. The rules are Hermit Purple's (`click-lg.ts`).
+// of the monitor the picture shows (the LG, or in HP view the HP); the
+// Windows port gives its real pixels and does the clicking and typing. The rules are Hermit Purple's (`click-lg.ts`).
 import type { LgMode, PictureInput, PictureLgResolution } from './contract';
 import { LG_MODES } from './contract';
 import {
@@ -98,7 +98,10 @@ export const pictureInputs = (
     onModifiers = () => {},
     onNotice = () => {},
     now = () => performance.now(),
+    shownBounds = windows.lgBounds,
   }: {
+    /** Where the picture is on the desktop now: the LG unless given (HP view). */
+    shownBounds?: () => PixelRect | undefined;
     dragIdleMs?: number;
     /** How long the cursor lingers after hover mode is turned off. */
     parkDelayMs?: number;
@@ -140,11 +143,12 @@ export const pictureInputs = (
     });
   };
 
-  // A point on the LG in real pixels, looked up at its turn so a new
-  // resolution is used at once; undefined with no monitor.
-  const onLg = (x: number, y: number) => {
-    const lg = windows.lgBounds();
-    return lg ? pixelOn(lg, x, y) : undefined;
+  // A point on the monitor the picture shows (the LG, or HP view's HP) in
+  // real pixels, looked up at its turn so a new resolution or monitor is
+  // used at once; undefined with no monitor.
+  const onShown = (x: number, y: number) => {
+    const shown = shownBounds();
+    return shown ? pixelOn(shown, x, y) : undefined;
   };
 
   // The sticky modifiers (keys.ts): the viewer hears their states whenever
@@ -206,7 +210,7 @@ export const pictureInputs = (
 
   // Moves the cursor to where the finger is, once the button is down.
   const followFinger = (current: Drag) => {
-    const at = current.pressed && onLg(current.to.x, current.to.y);
+    const at = current.pressed && onShown(current.to.x, current.to.y);
     if (at) {
       windows.moveCursor(at.x, at.y);
     }
@@ -233,7 +237,7 @@ export const pictureInputs = (
     // The once modifiers are held for the whole drag (Ctrl to copy a file).
     const wrap = forMouse();
     enqueue('A drag on the LG', async () => {
-      const start = !current.replaced && onLg(x, y);
+      const start = !current.replaced && onShown(x, y);
       if (!start) {
         return;
       }
@@ -246,7 +250,7 @@ export const pictureInputs = (
         }
         await ended;
         // `??`: with no monitor now, let go where the cursor is.
-        const end = onLg(current.to.x, current.to.y) ?? start;
+        const end = onShown(current.to.x, current.to.y) ?? start;
         windows.releaseLeft(end.x, end.y);
       });
     });
@@ -292,7 +296,7 @@ export const pictureInputs = (
           // after it doesn't count for it.
           const wrap = forMouse();
           enqueue('A click on the LG', async () => {
-            const at = onLg(input.x, input.y);
+            const at = onShown(input.x, input.y);
             if (at) {
               await withModifiers(wrap, () =>
                 windows.click(at.x, at.y, input.button),
@@ -304,7 +308,7 @@ export const pictureInputs = (
         // Hover mode: the cursor only moves (no click), in its turn.
         case 'hover':
           enqueue('Moving the cursor', () => {
-            const at = onLg(input.x, input.y);
+            const at = onShown(input.x, input.y);
             if (at) {
               windows.moveCursor(at.x, at.y);
             }
@@ -431,7 +435,7 @@ export const pictureInputs = (
         case 'scroll': {
           const wrap = forMouse();
           enqueue('Scrolling the LG', async () => {
-            const at = onLg(input.x, input.y);
+            const at = onShown(input.x, input.y);
             if (at) {
               await withModifiers(wrap, () =>
                 windows.scroll(at.x, at.y, input.notches),

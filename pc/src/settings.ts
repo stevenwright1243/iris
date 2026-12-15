@@ -27,6 +27,7 @@ import {
   type WebAddressInfo,
 } from './contract';
 import type { VoiceChannelSeen } from './discord';
+import type { DisplayMode, ProgramWindow } from './windows-port';
 import { webAddress } from './apps/chrome/web-address';
 
 /** One of the user's projects: a folder and the command that starts it. */
@@ -204,7 +205,63 @@ export interface Settings {
   // Whether holding Ctrl+Win dictates on the PC itself; on unless turned
   // off (the tray's menu).
   pcDictation: boolean;
+  // HP view, while it's on; undefined while it's off (or the file's entry
+  // can't be used).
+  hpView?: HpViewSaved;
 }
+
+/**
+ * HP view while it's on (the phone's hold on Fill): what's needed to undo
+ * it, saved before anything changes, so a PC app that stops midway can
+ * still put things back.
+ */
+export interface HpViewSaved {
+  on: true;
+  /** The HP's device name (e.g. `\\.\DISPLAY2`). */
+  device: string;
+  /** The HP's whole mode from before, put back as it was. */
+  mode: DisplayMode;
+  /** The app moved onto the HP. */
+  app: ProgramWindow;
+}
+
+// HP view as saved, if it's on and whole.
+const readHpView = (saved: unknown): HpViewSaved | undefined => {
+  if (
+    !isObject(saved) ||
+    saved.on !== true ||
+    !isText(saved.device) ||
+    !isObject(saved.mode) ||
+    !isObject(saved.app)
+  ) {
+    return undefined;
+  }
+  const { width, height, refreshRate, x, y, orientation } = saved.mode;
+  const { hwnd, exe, name } = saved.app;
+  if (
+    ![width, height, refreshRate, x, y, orientation, hwnd].every((number) =>
+      Number.isInteger(number),
+    ) ||
+    !isText(exe) ||
+    !isText(name)
+  ) {
+    return undefined;
+  }
+  // `as number`: each was checked to be a whole number just above.
+  return {
+    on: true,
+    device: saved.device,
+    mode: {
+      width: width as number,
+      height: height as number,
+      refreshRate: refreshRate as number,
+      x: x as number,
+      y: y as number,
+      orientation: orientation as number,
+    },
+    app: { hwnd: hwnd as number, exe, name },
+  };
+};
 
 /** A torrent Pause stopped: its hash, and when (an ISO time). */
 export interface PausedTorrent {
@@ -538,6 +595,7 @@ const known = (saved: Saved): Settings => ({
     DEFAULTS.dictationStyle,
   // Off only if the file says exactly `false`.
   pcDictation: saved.pcDictation !== false,
+  hpView: readHpView(saved.hpView),
 });
 
 // What a save writes back of the known settings. Not the lists (projects,
@@ -560,6 +618,7 @@ const knownToWrite = (saved: Saved): Partial<Settings> => {
   delete settings.discordRecentVoice;
   delete settings.qbittorrentPaused;
   delete settings.dictationWords;
+  delete settings.hpView;
   // Nor T3 Code's folder unless the file names one: its default is in the
   // PC's own user folder, and a file copied to another PC should find that
   // PC's.
@@ -839,6 +898,18 @@ export const settingDictationStyle =
 export const settingPcDictation =
   (on: boolean): Change =>
   (saved) => ({ saved: { ...saved, pcDictation: on } });
+
+/**
+ * The change that keeps HP view on with what's needed to undo it, or (null)
+ * takes it out of the file: off.
+ */
+export const settingHpView =
+  (hpView: HpViewSaved | null): Change =>
+  (saved) => {
+    // Every field of the file but `hpView` (`_`: not used).
+    const { hpView: _before, ...rest } = saved;
+    return { saved: hpView ? { ...rest, hpView } : rest };
+  };
 
 /** The change that turns the thread watch on or off. */
 export const settingThreadWatch =

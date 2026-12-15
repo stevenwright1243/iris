@@ -818,6 +818,29 @@ export interface PictureMic {
   on: boolean;
 }
 
+/**
+ * Fill held for a second: HP view on or off (not a toggle, so a repeat
+ * changes nothing). On: the HP turned to landscape if it's portrait, the
+ * program window in front on the LG moved onto it, full screen, and the
+ * picture (and taps on it) on the HP. Off: that app back on the LG (in its
+ * quadrant, or maximized if it's no quadrant's), the HP as it was, and the
+ * picture on the LG. Answered with `hpView`, after notices if it went wrong.
+ */
+export interface PictureSetHpView {
+  type: 'setHpView';
+  on: boolean;
+}
+
+/**
+ * Whether HP view is on, after each `setHpView` (also one that failed),
+ * after a quadrant button left it, and as a viewer joins while it's on (a
+ * viewer starts with it off).
+ */
+export interface PictureHpView {
+  type: 'hpView';
+  on: boolean;
+}
+
 /** The LG's two resolutions, by name, with their sizes. */
 export const LG_MODES = {
   '4k': { width: 3840, height: 2160, refreshRate: 165 },
@@ -1632,6 +1655,7 @@ export type PictureFromPhone =
   | PictureToSender
   | PictureInput
   | PictureMic
+  | PictureSetHpView
   | PictureAppControl
   | PictureWatchFocusedApp;
 
@@ -1641,6 +1665,7 @@ export type PictureFromPc =
   | PictureCandidate
   | SenderStats
   | PictureLg
+  | PictureHpView
   | QuadrantChoices
   | PictureQuadrantFullScreen
   | PictureLgFullScreen

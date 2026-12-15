@@ -2,7 +2,7 @@
 // own `*-fake.ts`, put together in test-server.ts). Only tests import this.
 import type { Quadrant } from './contract';
 import type { KeyPress } from './keys';
-import type { ProcessInfo } from './windows-port';
+import type { DisplayMode, ProcessInfo } from './windows-port';
 import type { ChromeInput } from './apps/chrome/chrome-fake';
 import type { DiscordInput } from './apps/discord/discord-fake';
 import type { ExplorerInput } from './apps/explorer/explorer-fake';
@@ -27,7 +27,10 @@ export type CoreInput =
   | { desktop: true }
   | { start: string; args?: string[] }
   | { place: Quadrant; exe: string }
-  | { fill: true };
+  | { fill: true }
+  | { displayMode: string; mode: DisplayMode }
+  | { toMonitor: string; hwnd: number }
+  | { backToLg: Quadrant | 'whole'; hwnd: number };
 
 /**
  * One thing the fake Windows port was asked to do with the mouse, the keys
