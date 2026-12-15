@@ -123,12 +123,16 @@ const windowIsFullScreen = (hwnd: number) => {
   });
 };
 
-// Whether a window is Discord's.
-const isDiscord = (hwnd: number) => {
+// A window's program's name (its file's, without `.exe`), if Windows says.
+const programOf = (hwnd: number) => {
   const exe = topLevelWindows().find((each) => each.hwnd === hwnd)?.exe;
   // `!= null`: neither null (Windows won't say) nor undefined (no window).
-  return exe != null && nameOf(exe).toLowerCase() === 'discord';
+  return exe != null ? nameOf(exe) : undefined;
 };
+
+// Whether a window is Discord's.
+const isDiscord = (hwnd: number) =>
+  programOf(hwnd)?.toLowerCase() === 'discord';
 
 // Brings the window to the front with focus; answers whether it got there
 // (it, or a dialog of its own, in front). (Also used by the Chrome and VLC
@@ -254,13 +258,17 @@ const moveWindow = async (
   if (outOfReach(hwnd)) {
     return 'admin';
   }
-  // Full screen holds it in place, so it's taken out first; if it stays,
-  // it's left where it is (in front, so the user can try its own key).
+  // Full screen holds it in place, so it's taken out first, with its own
+  // key if F11 doesn't (VLC's F: on 2026-12-15 a quadrant button left VLC
+  // full screen on the HP); if it stays, it's left where it is (in front,
+  // so the user can try its own key).
   if (windowIsFullScreen(hwnd)) {
     if (!(await focusWindow(hwnd))) {
       return windowExists(hwnd) ? 'noFocus' : 'noWindow';
     }
-    if (!(await leaveFullScreen(hwnd, fullScreenDiscordStream))) {
+    if (
+      !(await leaveFullScreen(hwnd, fullScreenDiscordStream, programOf(hwnd)))
+    ) {
       return 'fullScreen';
     }
   }
