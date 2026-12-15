@@ -53,35 +53,64 @@ object QuadrantIcons {
     val Whole = lgIcon("whole", "M0 0h64v27H0z")
 
     /**
-     * The monitor switch: the two monitors as they sit on the desk, a small
-     * upright HP on the left (upright whichever way it's turned, so the icon
-     * always reads the same) and the wide LG on the right, their feet in
-     * line; the [active] one filled in, the other an outline (24 units
-     * square, lines as the zoom pad's).
+     * The monitor switch: two monitors on stands, overlapping (the user's
+     * pick, 2026-12-15, over a monitor with its name in it): the [active]
+     * one in front, solid, and the other behind it as an outline, cut away
+     * round the front one with a gap. The LG is wide, the HP narrow and
+     * upright (24 units square, lines as the zoom pad's).
      */
     fun monitors(active: ActiveMonitor): ImageVector = if (active == ActiveMonitor.Hp) hpActive else lgActive
 
-    private const val HP = "M2 8h5v11H2z"
-    private const val LG = "M10.5 13H22v6H10.5z"
-    private val hpActive = monitorsIcon("hpActive", HP)
-    private val lgActive = monitorsIcon("lgActive", LG)
+    private val lgActive =
+        monitorsIcon(
+            "lgActive",
+            // The HP behind, upper left.
+            back = "M3 2.8h6a1 1 0 0 1 1 1v10.4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z",
+            // The whole canvas less the front LG and a gap round it (the
+            // inner square drawn the other way round, so it's a hole).
+            notFront = "M0 0h24v24H0z M5.4 5.4v19h19v-19z",
+            // The LG's screen, neck and foot.
+            front =
+                "M8.5 7h12.5a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H8.5" +
+                    "A1.5 1.5 0 0 1 7 15.5v-7A1.5 1.5 0 0 1 8.5 7z" +
+                    "M13.75 17h2v2.6h-2z M12 19.4h5.5a.8.8 0 0 1 0 1.6H12a.8.8 0 0 1 0-1.6z",
+        )
 
-    // Both monitors' outlines, with `filled` filled in wholly (not at half
-    // strength as a quadrant is: the HP's inside is only 3 units wide).
+    private val hpActive =
+        monitorsIcon(
+            "hpActive",
+            // The LG behind, upper right, with its neck and foot.
+            back =
+                "M9 2.8h12a1 1 0 0 1 1 1v7.7a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z" +
+                    "M15 12.5v2.8 M12.6 15.3h4.8",
+            notFront = "M0 0h24v24H0z M0 4.4v20h12.6v-20z",
+            // The HP's screen, neck and foot.
+            front =
+                "M3.3 6h6.4a1.3 1.3 0 0 1 1.3 1.3v10a1.3 1.3 0 0 1-1.3 1.3H3.3" +
+                    "A1.3 1.3 0 0 1 2 17.3v-10A1.3 1.3 0 0 1 3.3 6z" +
+                    "M5.6 18.6h1.8v1.8H5.6z M4.25 20.2h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5z",
+        )
+
+    // The `back` monitor's outline, kept only within `notFront`, and the
+    // `front` one solid.
     private fun monitorsIcon(
         name: String,
-        filled: String,
+        back: String,
+        notFront: String,
+        front: String,
     ): ImageVector =
         ImageVector
             .Builder(name, 24.dp, 24.dp, 24f, 24f)
-            .addPath(pathData = PathParser().parsePathString(filled).toNodes(), fill = SolidColor(Color.Black))
+            .addGroup(clipPathData = PathParser().parsePathString(notFront).toNodes())
             .addPath(
-                pathData = PathParser().parsePathString(HP + LG).toNodes(),
+                pathData = PathParser().parsePathString(back).toNodes(),
                 stroke = SolidColor(Color.Black),
-                strokeLineWidth = 2f,
+                strokeLineWidth = 1.6f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
-            ).build()
+            ).clearGroup()
+            .addPath(pathData = PathParser().parsePathString(front).toNodes(), fill = SolidColor(Color.Black))
+            .build()
 
     /** The Quadrants' apps panel: three sliders (24 units square, like the zoom pad's). */
     val Settings: ImageVector =

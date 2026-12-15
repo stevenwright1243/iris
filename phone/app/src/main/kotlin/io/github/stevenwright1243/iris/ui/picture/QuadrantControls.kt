@@ -1,5 +1,6 @@
 package io.github.stevenwright1243.iris.ui.picture
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.ActiveMonitor
@@ -39,6 +41,7 @@ import io.github.stevenwright1243.iris.data.Quadrant
 import io.github.stevenwright1243.iris.data.QuadrantChoices
 import io.github.stevenwright1243.iris.data.View
 import io.github.stevenwright1243.iris.data.quadrantView
+import io.github.stevenwright1243.iris.ui.theme.IrisTheme
 
 // Hermit Purple's quadrant buttons and its settings panel's Quadrants' apps.
 // A quadrant button shows that quarter of the LG and brings its app forward
@@ -258,6 +261,34 @@ private fun ProgramList(
                 },
         ) {
             Text(words, Modifier.fillMaxWidth(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+// The row as the phone shows it, with each monitor active: for checking the
+// icons by eye (`android preview render`), as the user's rule on visual
+// changes asks.
+@Preview(widthDp = 411)
+@Composable
+private fun QuadrantRowPreview() {
+    IrisTheme(darkTheme = true) {
+        Column(
+            Modifier.background(MaterialTheme.colorScheme.background).padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (active in ActiveMonitor.entries) {
+                QuadrantRow(
+                    view = View.WHOLE,
+                    choices = null,
+                    panelOpen = false,
+                    activeMonitor = active,
+                    onQuadrant = {},
+                    onWhole = {},
+                    onMonitorSwitch = {},
+                    onTheater = {},
+                    onPanel = {},
+                )
+            }
         }
     }
 }
