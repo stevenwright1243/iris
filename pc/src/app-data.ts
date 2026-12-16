@@ -60,7 +60,10 @@ written by its PC app.
       regular expression, runs; either or both), or \`{ "command": <check> }\`
       (on while it exits with 0; run every 10 seconds). An optional
       \`lgModeBeforeOff\` (\`5k2k\` or \`4k\`) sets the LG to that resolution
-      first when it's turned off (the LG monitor's switch).
+      first when it's turned off (the LG monitor's switch). Or
+      \`builtIn\` in place of the commands and check, for one built into
+      the PC app (\`monitorSwitch\`: the monitor switch, on while the HP is
+      the active monitor). A switch's \`iconOn\` is its icon while on.
     - \`app\`: an \`open\` command; running while a process is under its
       folder, or under \`processes\` if given (a \`*\` in it stands for any
       part of one folder's name). Closed by its \`close\` command if it has

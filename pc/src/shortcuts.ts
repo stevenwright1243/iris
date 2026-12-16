@@ -18,7 +18,12 @@ import {
 } from './contract';
 import type { ProcessList } from './process-list';
 import { processesUnder, withWhatsBelow } from './running-rules';
-import type { BuiltIn, Shortcut, ShortcutCheck } from './settings';
+import type {
+  BuiltIn,
+  BuiltInSwitch,
+  Shortcut,
+  ShortcutCheck,
+} from './settings';
 import type { ProcessInfo, WindowsPort } from './windows-port';
 
 /**
@@ -33,6 +38,17 @@ export interface BuiltInAction {
   run(whenIdle: boolean): Promise<{ ok: boolean; text: string }>;
   /** What it would cut short now, for the phone to ask about first. */
   askFirst(): string | undefined;
+}
+
+/**
+ * A switch built into the PC app (a switch shortcut's `builtIn`), as its
+ * shortcut turns it.
+ */
+export interface BuiltInSwitchPart {
+  /** Whether it's on now; undefined if that can't be told. */
+  isOn(): boolean | undefined;
+  /** Turns it on or off; resolves whether it did, and why not if it didn't. */
+  turn(on: boolean): Promise<{ ok: true } | { ok: false; text: string }>;
 }
 
 /** What the shortcuts need from the rest of Iris core. */
@@ -51,6 +67,8 @@ export interface ShortcutHelpers {
    * `Record<A, B>`: an object with a `B` for every name in `A`.
    */
   builtIns: Record<BuiltIn, BuiltInAction>;
+  /** The built-in switches, by the name a shortcut gives (`builtIn`). */
+  builtInSwitches: Record<BuiltInSwitch, BuiltInSwitchPart>;
   /** The full path of a shortcut's log file in the data folder. */
   logFile(shortcutId: string): string;
   /** The same as the user sees it: where it is in the data folder. */
@@ -102,9 +120,10 @@ export interface Shortcuts {
   closeApp(shortcut: Shortcut & { kind: 'app' }): Promise<void>;
   /**
    * A shortcut's icon as a PNG (`ICON_SIZE` pixels square), or undefined if
-   * it has none or it can't be read.
+   * it has none or it can't be read: the one whose tag is `tag` (a switch
+   * with `iconOn` has two), else the one it shows now.
    */
-  icon(shortcut: Shortcut): Promise<Buffer | undefined>;
+  icon(shortcut: Shortcut, tag?: string): Promise<Buffer | undefined>;
   /** Runs the check commands now, then every `checkMs` until closed. */
   watch(shortcuts: () => readonly Shortcut[]): void;
   close(): void;
@@ -246,9 +265,30 @@ export const createShortcuts = (
     return matching(check, processes()).length > 0;
   };
 
+  // Whether a switch is on now, built in or by its check, busy or not
+  // (false for the other kinds); undefined if it can't tell.
+  const switchOn = (shortcut: Shortcut) => {
+    if (shortcut.kind !== 'switch') {
+      return false;
+    }
+    return 'builtIn' in shortcut
+      ? helpers.builtInSwitches[shortcut.builtIn].isOn()
+      : isOn(shortcut.id, shortcut.isOn);
+  };
+
+  // The icon a shortcut shows now: a switch's `iconOn` while it's on.
+  const iconNow = (shortcut: Shortcut) =>
+    shortcut.iconOn !== undefined && switchOn(shortcut) === true
+      ? shortcut.iconOn
+      : shortcut.icon;
+
   // Runs one switch's check command and keeps what it says.
   const runCheck = async (shortcut: Shortcut) => {
-    if (shortcut.kind !== 'switch' || !('command' in shortcut.isOn)) {
+    if (
+      shortcut.kind !== 'switch' ||
+      !('isOn' in shortcut) ||
+      !('command' in shortcut.isOn)
+    ) {
       return;
     }
     const code = await windows.runCheck(
@@ -265,7 +305,7 @@ export const createShortcuts = (
     }
     switch (shortcut.kind) {
       case 'switch': {
-        const on = isOn(shortcut.id, shortcut.isOn);
+        const on = switchOn(shortcut);
         return on === undefined ? 'unknown' : on ? 'on' : 'off';
       }
       case 'app': {
@@ -362,6 +402,34 @@ export const createShortcuts = (
     }
   };
 
+  // Does a built-in's `work` for a tap on `shortcut`, busy until it's done,
+  // keeping what it came to when that's said.
+  const runBuiltIn = (
+    shortcut: Shortcut,
+    work: () => Promise<{ ok: boolean; text?: string }>,
+  ) => {
+    busy.add(shortcut.id);
+    void work()
+      .then(({ ok, text }) => {
+        if (text !== undefined) {
+          say(shortcut.id, ok, text);
+        }
+      })
+      .catch((error: unknown) =>
+        say(
+          shortcut.id,
+          false,
+          `${shortcut.name} didn't work: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      )
+      .finally(() => {
+        busy.delete(shortcut.id);
+        if (!closed) {
+          publish();
+        }
+      });
+  };
+
   const tap = (
     shortcut: Shortcut,
     what: ShortcutDo,
@@ -383,6 +451,11 @@ export const createShortcuts = (
     outcomes.delete(shortcut.id);
     switch (shortcut.kind) {
       case 'switch':
+        if ('builtIn' in shortcut) {
+          const part = helpers.builtInSwitches[shortcut.builtIn];
+          runBuiltIn(shortcut, () => part.turn(what === 'on'));
+          break;
+        }
         runForTap(
           shortcut,
           what === 'on' ? shortcut.on : shortcut.off,
@@ -426,23 +499,8 @@ export const createShortcuts = (
         break;
       case 'action':
         if ('builtIn' in shortcut) {
-          busy.add(shortcut.id);
-          void helpers.builtIns[shortcut.builtIn]
-            .run(what === 'runWhenIdle')
-            .then(({ ok, text }) => say(shortcut.id, ok, text))
-            .catch((error: unknown) =>
-              say(
-                shortcut.id,
-                false,
-                `${shortcut.name} didn't work: ${error instanceof Error ? error.message : String(error)}`,
-              ),
-            )
-            .finally(() => {
-              busy.delete(shortcut.id);
-              if (!closed) {
-                publish();
-              }
-            });
+          const action = helpers.builtIns[shortcut.builtIn];
+          runBuiltIn(shortcut, () => action.run(what === 'runWhenIdle'));
         } else if (what === 'runWhenIdle') {
           return WRONG_FOR_SHORTCUT;
         } else {
@@ -499,17 +557,22 @@ export const createShortcuts = (
         // seen running in time).
         const state = stateOf(shortcut);
         const outcome = outcomes.get(shortcut.id);
-        const icon = shortcut.icon && iconTag(shortcut.icon);
+        const shown = iconNow(shortcut);
+        const icon = shown && iconTag(shown);
         // Only a switch can have a warning file, and it counts only while on.
         const warningFile =
-          shortcut.kind === 'switch' ? shortcut.warning : undefined;
+          shortcut.kind === 'switch' && 'warning' in shortcut
+            ? shortcut.warning
+            : undefined;
         const warns = warningFile !== undefined;
         const warning =
           warns && state === 'on'
             ? warningIn(warningFile, shortcut.folder)
             : undefined;
         const askFirst =
-          'builtIn' in shortcut && state !== 'busy'
+          shortcut.kind === 'action' &&
+          'builtIn' in shortcut &&
+          state !== 'busy'
             ? helpers.builtIns[shortcut.builtIn].askFirst()
             : undefined;
         return {
@@ -528,16 +591,22 @@ export const createShortcuts = (
       }),
     tap,
     closeApp,
-    icon: (shortcut) => {
-      const tag = shortcut.icon && iconTag(shortcut.icon);
-      if (!shortcut.icon || !tag) {
+    icon: (shortcut, asked) => {
+      // The one asked for by its tag, if it's one of the shortcut's: the
+      // switch may have turned since the phone read the tag.
+      const icon =
+        [shortcut.icon, shortcut.iconOn].find(
+          (each) => each !== undefined && asked && iconTag(each) === asked,
+        ) ?? iconNow(shortcut);
+      const tag = icon && iconTag(icon);
+      if (!icon || !tag) {
         return Promise.resolve(undefined);
       }
       // Made once for each version of the file, and kept; one that couldn't
       // be made is tried again next time.
       let png = icons.get(tag);
       if (!png) {
-        png = iconFrom(shortcut.icon, windows);
+        png = iconFrom(icon, windows);
         icons.set(tag, png);
         void png.then((made) => {
           if (!made) icons.delete(tag);

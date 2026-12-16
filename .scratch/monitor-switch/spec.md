@@ -15,6 +15,7 @@ The current model (the user's, later on 2026-12-15). It supersedes the earlier d
 - **The LG stays at 5K2K while the HP is active.** While a phone views, Iris normally switches the LG to 4K (and back to 5K2K once the viewer leaves); on 2026-12-15 that switch broke the user's Guilty Gear Strive testing on the LG. While the HP is active the picture shows the HP, so the LG needn't change: switching to the HP puts the LG back to 5K2K (or leaves it there), a viewer joining with the HP active leaves it at 5K2K, and switching back to the LG with a viewer switches it to 4K as usual.
 - **Reconnects:** the active monitor is remembered across a dropped phone or a PC app restart. The phone reopens on the HP, its icon showing the HP active.
 - **Delivery:** straight to master, step by step. No trial branch.
+- **On the home page too** (the user's ask, 2026-12-16): the shortcut grid has a "Monitor" switch, the grid's tenth tile. A tap does just what the quadrant row's monitor switch does (the viewer, if any, is told), it's lit while the HP is active, and its icon follows the active monitor like the row's (two PNGs, `tools/shortcuts/icons/monitor-lg.png` and `monitor-hp.png`, in Stop AI's blue). It's a built-in switch shortcut (`"builtIn": "monitorSwitch"`, with `iconOn` for its icon while on), so the PC app alone has it: no new phone app. Picked from drawn options (B).
 
 ### Superseded (earlier on 2026-12-15)
 

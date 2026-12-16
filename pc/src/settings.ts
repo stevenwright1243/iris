@@ -81,6 +81,11 @@ interface ShortcutBase {
    * instead of in the shortcut grid, e.g. Voice. Only when true.
    */
   onPicturePage?: true;
+  /**
+   * A switch's icon while it's on, in place of `icon` (the monitor switch's
+   * shows the HP in front while the HP is active).
+   */
+  iconOn?: string;
 }
 
 /**
@@ -119,6 +124,9 @@ export type Shortcut = ShortcutBase &
          */
         health?: string;
       }
+    // Built into the PC app rather than commands: the monitor switch, on
+    // while the HP is the active monitor (the user's ask, 2026-12-16).
+    | { kind: 'switch'; builtIn: BuiltInSwitch }
     | { kind: 'action'; run: string }
     // Built into the PC app rather than a command: Stop AI stops every AI
     // engine in the stack file (the user's ask, 2026-12-05).
@@ -127,6 +135,9 @@ export type Shortcut = ShortcutBase &
 
 /** The actions built into the PC app, by the name a shortcut gives. */
 export type BuiltIn = 'stopAi';
+
+/** The switches built into the PC app, by the name a shortcut gives. */
+export type BuiltInSwitch = 'monitorSwitch';
 
 /**
  * A place in the shortcut list given to an entry of the AI stack file: the
@@ -451,7 +462,8 @@ const readShortcut = (saved: unknown): Shortcut | string => {
   if (!isObject(saved)) {
     return 'not a shortcut';
   }
-  const { id, name, folder, icon, phoneApp, onPicturePage, kind } = saved;
+  const { id, name, folder, icon, iconOn, phoneApp, onPicturePage, kind } =
+    saved;
   if (!isText(id)) return 'no id';
   if (!isText(name)) return 'no name';
   if (!isText(folder)) return 'no folder';
@@ -460,9 +472,13 @@ const readShortcut = (saved: unknown): Shortcut | string => {
     name,
     folder,
     ...(isText(icon) && { icon }),
+    ...(isText(iconOn) && { iconOn }),
     ...(isText(phoneApp) && { phoneApp }),
     ...(onPicturePage === true && { onPicturePage: true as const }),
   };
+  if (kind === 'switch' && saved.builtIn === 'monitorSwitch') {
+    return { ...base, kind, builtIn: saved.builtIn };
+  }
   if (kind === 'switch') {
     const { on, off, warning } = saved;
     if (!isText(on)) return 'no on command';

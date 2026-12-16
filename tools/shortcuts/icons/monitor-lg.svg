@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 24 24">
+  <!-- The monitor switch's icon while the LG is active: the LG in front,
+       filled, the HP's outline behind. The same shapes as the phone's
+       QuadrantIcons.lgActive, in Stop AI's blue. Rendered to monitor-lg.png
+       by render-icon.cjs. -->
+  <defs>
+    <clipPath id="not-front" clip-rule="evenodd"><path d="M0 0h24v24H0z M5.4 5.4h19v19h-19z"/></clipPath>
+  </defs>
+  <path clip-path="url(#not-front)" fill="none" stroke="#8AB4F8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3 2.8h6a1 1 0 0 1 1 1v10.4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z"/>
+  <path fill="#8AB4F8" d="M8.5 7h12.5a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H8.5A1.5 1.5 0 0 1 7 15.5v-7A1.5 1.5 0 0 1 8.5 7z M13.75 17h2v2.6h-2z M12 19.4h5.5a.8.8 0 0 1 0 1.6H12a.8.8 0 0 1 0-1.6z"/>
+</svg>

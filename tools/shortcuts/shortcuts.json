@@ -36,6 +36,15 @@
     "icon": "C:\\Windows\\System32\\imageres.dll,104"
   },
   {
+    "id": "monitor",
+    "name": "Monitor",
+    "kind": "switch",
+    "folder": "C:\\AI\\Iris\\tools\\shortcuts",
+    "builtIn": "monitorSwitch",
+    "icon": "C:\\AI\\Iris\\tools\\shortcuts\\icons\\monitor-lg.png",
+    "iconOn": "C:\\AI\\Iris\\tools\\shortcuts\\icons\\monitor-hp.png"
+  },
+  {
     "id": "claude",
     "name": "Claude",
     "kind": "app",

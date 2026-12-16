@@ -39,7 +39,7 @@ import type { HowToWrite } from './dictation-text';
 import { runningApps } from './heavy-apps';
 import { createProcessList } from './process-list';
 import type { StopAiTimings } from './stop-ai';
-import { createShortcuts } from './shortcuts';
+import { createShortcuts, type BuiltInSwitchPart } from './shortcuts';
 import {
   sameVoiceChannel,
   withRecentVoice,
@@ -177,10 +177,16 @@ export interface IrisCore {
    */
   shortcut(shortcutId: string, what: ShortcutDo): Answer;
   /**
-   * A shortcut's icon as a PNG; undefined for a shortcut it doesn't have,
-   * or one with no icon (or one that can't be read).
+   * A shortcut's icon as a PNG (the one with `tag`, if it has two);
+   * undefined for a shortcut it doesn't have, or one with no icon (or one
+   * that can't be read).
    */
-  shortcutIcon(shortcutId: string): Promise<Buffer | undefined>;
+  shortcutIcon(shortcutId: string, tag?: string): Promise<Buffer | undefined>;
+  /**
+   * Has the monitor switch's shortcut turn it through `turn` (the server's,
+   * which tells the viewer too); undefined while there's none.
+   */
+  useMonitorSwitch(turn: BuiltInSwitchPart['turn'] | undefined): void;
   /**
    * Turns the thread watch on or off, saving it before it's shown; T3
    * Code's threads are then read straight away, and show once they have
@@ -393,7 +399,10 @@ const lgOf = (
   infos: readonly ShortcutInfo[],
 ): Pick<FullState, 'lg'> => {
   const shortcut = settings.shortcuts.find(
-    (each) => each.kind === 'switch' && each.lgModeBeforeOff !== undefined,
+    (each) =>
+      each.kind === 'switch' &&
+      'lgModeBeforeOff' in each &&
+      each.lgModeBeforeOff !== undefined,
   );
   if (!shortcut) {
     return {};
@@ -476,6 +485,9 @@ export const createIrisCore = (
   }: IrisCoreOptions = {},
 ): IrisCore => {
   let settings = readSettings(folder);
+  // How the monitor switch's shortcut turns it: the server's, once it has
+  // started (`useMonitorSwitch`).
+  let turnMonitorSwitch: BuiltInSwitchPart['turn'] | undefined;
   // Every shortcut: the hand-written ones, with the AI stack's.
   const allShortcuts = () =>
     aiStack.shortcutsWith(settings.shortcuts, settings.stackShortcuts);
@@ -524,6 +536,19 @@ export const createIrisCore = (
       logFile: (shortcutId) => path.join(folder, shortcutLogName(shortcutId)),
       logName: shortcutLogName,
       builtIns: { stopAi: aiStack.stopAi },
+      // The monitor switch: on while the HP is the active monitor.
+      builtInSwitches: {
+        monitorSwitch: {
+          isOn: () => settings.activeMonitor !== undefined,
+          turn: (on) =>
+            turnMonitorSwitch
+              ? turnMonitorSwitch(on)
+              : Promise.resolve({
+                  ok: false,
+                  text: "The monitor switch isn't ready yet.",
+                }),
+        },
+      },
     },
     // A starting app's health is asked as often as the process list is read.
     {
@@ -920,9 +945,14 @@ export const createIrisCore = (
       phoneListeners.add(listener);
       return () => phoneListeners.delete(listener);
     },
-    shortcutIcon: (shortcutId) => {
+    shortcutIcon: (shortcutId, tag) => {
       const shortcut = allShortcuts().find(({ id }) => id === shortcutId);
-      return shortcut ? shortcuts.icon(shortcut) : Promise.resolve(undefined);
+      return shortcut
+        ? shortcuts.icon(shortcut, tag)
+        : Promise.resolve(undefined);
+    },
+    useMonitorSwitch: (turn) => {
+      turnMonitorSwitch = turn;
     },
     shortcut: (shortcutId, what) => {
       const shortcut = allShortcuts().find(({ id }) => id === shortcutId);

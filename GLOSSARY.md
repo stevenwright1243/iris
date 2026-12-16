@@ -107,7 +107,7 @@ The monitor Hermit Purple works on: the LG, or the HP (the PC's other monitor). 
 _Avoid_: HP view, second screen, monitor mode
 
 **Monitor switch**:
-The quadrant row's button that makes the other monitor the active one. Its icon is the two monitors side by side, the active one filled in; it's never lit.
+The quadrant row's button that makes the other monitor the active one. Its icon is the two monitors side by side, the active one filled in; it's never lit. The home page's shortcut grid has it too, as the "Monitor" switch (a built-in switch shortcut): on while the HP is active, its icon the same two monitors.
 _Avoid_: HP button, HP view button
 
 **Picture sender**:

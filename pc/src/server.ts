@@ -315,7 +315,11 @@ export const startServer = ({
       // `!`: the route matched, so its id is there. The `?v=` the phone
       // app adds (the icon's tag) only makes each version its own address.
       const shortcutId = decodeURIComponent(ICON_ROUTE.exec(request.url!)![1]!);
-      const png = await core.shortcutIcon(shortcutId);
+      // The tag picks between a switch's two icons (off and on).
+      const tag =
+        new URL(request.url!, 'http://phone').searchParams.get('v') ??
+        undefined;
+      const png = await core.shortcutIcon(shortcutId, tag);
       if (png) {
         response.writeHead(200, {
           'Content-Type': 'image/png',
@@ -443,7 +447,13 @@ export const startServer = ({
     // here.
     shownBounds: () => monitorSwitch.shownBounds(),
   });
-  const notify = (message: string) => toViewer({ type: 'notice', message });
+  // What the monitor switch says goes to the viewer, and to the home
+  // grid's tap that's waiting on it, if one is (`heard`).
+  let heard: string[] | undefined;
+  const notify = (message: string) => {
+    heard?.push(message);
+    toViewer({ type: 'notice', message });
+  };
   // The active monitor (the phone's monitor switch), whose changes wait
   // their turn among the clicks and keys.
   const monitorSwitch = createMonitorSwitch({
@@ -455,7 +465,8 @@ export const startServer = ({
   // Makes `monitor` the active monitor, then puts the LG at its size for
   // viewing (5K2K while the HP is active, else 4K), shows the active monitor
   // (the picture starts afresh, sending it) and tells the viewer which it
-  // is, also after a switch that couldn't be made.
+  // is, also after a switch that couldn't be made. Resolves whether it
+  // changed.
   const switchMonitor = async (monitor: ActiveMonitor) => {
     const changed = await monitorSwitch.set(monitor);
     if (changed && viewer && mayChangeLg()) {
@@ -470,7 +481,26 @@ export const startServer = ({
       startPicture(viewer);
     }
     toViewer({ type: 'activeMonitor', monitor: monitorSwitch.active() });
+    return changed;
   };
+  // The home grid's monitor switch (a built-in switch shortcut, the user's
+  // ask, 2026-12-16) does just what the picture's does, the viewer told
+  // too; when it can't, its tile says why.
+  core.useMonitorSwitch(async (on) => {
+    const said: string[] = [];
+    heard = said;
+    try {
+      if (await switchMonitor(on ? 'hp' : 'lg')) {
+        return { ok: true };
+      }
+    } finally {
+      heard = undefined;
+    }
+    return {
+      ok: false,
+      text: said.at(-1) ?? 'The active monitor stayed as it was.',
+    };
+  });
   // Its controls for the LG's apps, whose moves wait their turn among them.
   const apps = appControls(
     {
@@ -856,6 +886,7 @@ export const startServer = ({
     },
     close: async () => {
       closed = true;
+      core.useMonitorSwitch(undefined);
       clearTimeout(pause);
       wake();
       stopSending();

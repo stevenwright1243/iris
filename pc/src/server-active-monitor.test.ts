@@ -16,6 +16,8 @@ import {
   PHONE,
   pictureRecords,
   restart,
+  send,
+  url,
   useServerHarness,
   writeSettings,
 } from './test-server';
@@ -311,5 +313,130 @@ describe('the active monitor kept', () => {
     expect(await viewer.next()).toEqual(HP_SIZE);
     expect(fake.input).toEqual([{ resolution: [3840, 2160, 165] }]);
     expect(fake.pictureMonitors.at(-1)).toEqual(HP_DEVICE);
+  });
+});
+
+describe("the home grid's monitor switch", () => {
+  // The shortcut, as the user's list has it: built in, with an icon for
+  // each state.
+  const LG_ICON = 'monitor-lg.png';
+  const HP_ICON = 'monitor-hp.png';
+  const MONITOR = {
+    id: 'monitor',
+    name: 'Monitor',
+    kind: 'switch',
+    folder: '',
+    builtIn: 'monitorSwitch',
+    icon: '',
+    iconOn: '',
+  };
+
+  // The shortcut as the full state shows it.
+  const tile = async () => {
+    const state = (await (await fetch(url('/state'))).json()) as {
+      shortcuts: {
+        id: string;
+        state: string;
+        icon?: string;
+        outcome?: object;
+      }[];
+    };
+    const { id: _id, ...shown } = state.shortcuts.find(
+      (each) => each.id === 'monitor',
+    )!;
+    return shown;
+  };
+  // Resolves once it shows `state`, looking at most 200 times.
+  const tileBecomes = async (state: string) => {
+    for (let i = 0; i < 200; i++) {
+      if ((await tile()).state === state) return;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error(`the monitor switch never became ${state}`);
+  };
+  const tap = (doing: 'on' | 'off') =>
+    send({ type: 'shortcut', shortcutId: 'monitor', do: doing });
+
+  beforeEach(async () => {
+    fs.writeFileSync(path.join(fake.folder, LG_ICON), 'the LG in front');
+    fs.writeFileSync(path.join(fake.folder, HP_ICON), 'the HP in front');
+    writeSettings({
+      allowedPhone: PHONE,
+      shortcuts: [
+        {
+          ...MONITOR,
+          folder: fake.folder,
+          icon: path.join(fake.folder, LG_ICON),
+          iconOn: path.join(fake.folder, HP_ICON),
+        },
+      ],
+    });
+    await restart();
+  });
+
+  it('is off while the LG is active, and its tap makes the HP active as the picture’s does', async () => {
+    expect(await tile()).toMatchObject({ name: 'Monitor', state: 'off' });
+    expect((await tap('on')).status).toBe(200);
+    await tileBecomes('on');
+    expect(fake.input).toEqual([
+      { displayMode: HP_DEVICE, mode: HP_LANDSCAPE },
+    ]);
+    expect(fake.activeMonitor).toEqual(HP_DEVICE);
+    expect(savedActiveMonitor()).toEqual(SAVED);
+  });
+
+  it('turns the HP back when turned off', async () => {
+    await tap('on');
+    await tileBecomes('on');
+    fake.input = [];
+    await tap('off');
+    await tileBecomes('off');
+    expect(fake.input).toEqual([{ displayMode: HP_DEVICE, mode: HP_PORTRAIT }]);
+    expect(fake.activeMonitor).toBeUndefined();
+    expect(savedActiveMonitor()).toBeUndefined();
+  });
+
+  it('tells the viewer, whose picture then shows the HP', async () => {
+    const viewer = await openViewer();
+    await tap('on');
+    expect(await viewer.next()).toEqual(HP_SIZE);
+    expect(await viewer.next()).toEqual(HP_ACTIVE);
+    expect(fake.pictureMonitors.at(-1)).toEqual(HP_DEVICE);
+  });
+
+  it("shows on once the picture's monitor switch makes the HP active", async () => {
+    await viewerOnHp();
+    expect(await tile()).toMatchObject({ state: 'on' });
+  });
+
+  it('shows the HP in front while on, the LG while off', async () => {
+    const icon = async (tag?: string) =>
+      (
+        await fetch(url(`/shortcuts/monitor/icon${tag ? `?v=${tag}` : ''}`))
+      ).text();
+    const offTag = (await tile()).icon;
+    expect(await icon(offTag)).toBe('the LG in front');
+    await tap('on');
+    await tileBecomes('on');
+    const onTag = (await tile()).icon;
+    expect(onTag).not.toBe(offTag);
+    expect(await icon(onTag)).toBe('the HP in front');
+    // Asked by its tag, each is still there (the phone read the tag just
+    // before a turn).
+    expect(await icon(offTag)).toBe('the LG in front');
+    expect(await icon()).toBe('the HP in front');
+  });
+
+  it("says why when the HP can't become active, and stays off", async () => {
+    fake.hp = undefined;
+    await tap('on');
+    await tileBecomes('off');
+    expect(await tile()).toMatchObject({
+      state: 'off',
+      outcome: {
+        ok: false,
+        text: "Windows doesn't list the HP, so it can't be the active monitor",
+      },
+    });
   });
 });
