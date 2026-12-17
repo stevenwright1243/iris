@@ -9,6 +9,7 @@ import androidx.core.app.ServiceCompat
 import io.github.stevenwright1243.iris.IrisApp
 import io.github.stevenwright1243.iris.data.FullState
 import io.github.stevenwright1243.iris.data.PcLinkState
+import io.github.stevenwright1243.iris.picture.ScreenWindows
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -154,7 +155,7 @@ class WarningWatchService : Service() {
         }
         // `?: return`: nothing more until the news told before has been read.
         val threads = threadAlerts ?: return
-        val threadChanges = threads.update(state.threadWatch)
+        val threadChanges = threads.update(state.threadWatch, ScreenWindows::viewedT3Thread)
         for (news in threadChanges.tell) postThreadNews(this, news, threadsSilent)
         for (threadId in threadChanges.takeBack) takeBackThreadNews(this, threadId)
         if (threadChanges.tell.isNotEmpty() || threadChanges.takeBack.isNotEmpty()) {

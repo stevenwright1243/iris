@@ -22,7 +22,7 @@ private val LOOK_AGAIN_MS = listOf(150L, 400L, 900L)
 private const val LEAST_KEYBOARD_DP = 100
 
 /**
- * Iris's one accessibility service, for two things. (It keeps its first
+ * Iris's one accessibility service. (It keeps its first
  * name: Android would take another for a new service, and the user would
  * have to switch it on again.)
  *
@@ -40,7 +40,8 @@ private const val LEAST_KEYBOARD_DP = 100
  * Switched on by the user in Android's accessibility settings (Iris's
  * Settings has the way there); it looks only while the picture page wants
  * it ([ScreenWindows.watch]) or dictation is on, on each change Android
- * reports in the windows.
+ * reports in the windows. Separately, when a thread finishes, the thread
+ * watch can ask once for the title in T3 Mobile's header.
  */
 class CoverWatchService : AccessibilityService() {
     private val bounds = Rect()
@@ -56,7 +57,7 @@ class CoverWatchService : AccessibilityService() {
     private val lookAgain = Runnable { look(fresh = true) }
 
     override fun onServiceConnected() {
-        ScreenWindows.serviceStarted { look(fresh = true) }
+        ScreenWindows.serviceStarted(::viewedT3Thread) { look(fresh = true) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             dictation?.close()
             dictation = DictationOverlay(this) { look(fresh = true) }

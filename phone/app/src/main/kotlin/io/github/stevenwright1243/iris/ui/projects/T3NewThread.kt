@@ -10,7 +10,7 @@ import androidx.core.net.toUri
 // page, https://app.t3.codes/, opened Chrome instead (the user's report,
 // 2026-12-12); `t3code://new` is the path T3 Code's app gives that screen
 // (apps/mobile/src/Stack.tsx in T3 Code's source).
-private const val T3_APP = "com.t3tools.t3code"
+internal const val T3_APP = "com.t3tools.t3code"
 private const val T3_APP_NEW = "t3code://new"
 
 // T3 Code's start page, for a phone without its app.

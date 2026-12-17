@@ -151,7 +151,7 @@
     <string name="watching_text">Iris will tell you if something needs you.</string>
     <string name="watching_threads">T3 threads: %1$s</string>
     <string name="threads_notify">Notify me about threads</string>
-    <string name="threads_notify_help">A notification when a T3 Code thread on the PC finishes, fails or waits on you. While it\'s on, Iris keeps watching in the background (with a quiet notification), and the main screen shows how many threads are working beside Iris\'s name.</string>
+    <string name="threads_notify_help">Iris watches in the background and notifies you when a thread finishes, fails or waits on you. With Iris\'s accessibility service on, it skips the finish alert for the thread you\'re viewing in T3 Mobile.</string>
     <string name="threads_offline">Connect to the PC to turn thread notifications on or off.</string>
     <string name="thread_notifications_refused">Iris tells you about threads in notifications. Allow them in Android\'s settings for Iris, then turn this on again.</string>
     <string name="threads_channel">T3 threads</string>
@@ -198,7 +198,7 @@
     <!-- Split screen: Iris's accessibility service (picture/CoverWatchService.kt). -->
     <string name="split_heading">Split screen</string>
     <string name="cover_watch_label">Iris: dictation, and the picture in sight</string>
-    <string name="cover_watch_description">Dictation, when it\'s on in Iris\'s Settings: a mic button by the keyboard types what you say into the text field you\'re in. Your speech goes only to your PC. Iris looks at what kind of field it is, and at the text just before the cursor, to put yours in properly.\n\nIn split screen, when the app below slides up over Iris for its keyboard, the PC\'s picture moves up and shrinks into the part of Iris still in sight; for that, Iris looks only at where windows are on the screen.</string>
+    <string name="cover_watch_description">Dictation, when it\'s on in Iris\'s Settings: a mic button by the keyboard types what you say into the text field you\'re in. Your speech goes only to your PC. Iris looks at what kind of field it is, and at the text just before the cursor, to put yours in properly.\n\nIn split screen, when the app below slides up over Iris for its keyboard, the PC\'s picture moves up and shrinks into the part of Iris still in sight; for that, Iris looks only at where windows are on the screen.\n\nWhen a watched thread finishes, Iris checks the header in T3 Mobile to skip the alert if you\'re already viewing that thread. The check stays on your phone.</string>
     <string name="cover_watch_on">Keeping the picture in sight: on</string>
     <string name="cover_watch_off">Keeping the picture in sight: off</string>
     <string name="cover_watch_help">In split screen, when the app below opens its keyboard over Iris, the picture moves up and shrinks to stay in sight. It needs Iris\'s accessibility service, switched on in Android\'s settings.</string>

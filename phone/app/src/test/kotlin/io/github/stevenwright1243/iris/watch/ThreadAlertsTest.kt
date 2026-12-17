@@ -30,6 +30,53 @@ class ThreadAlertsTest {
     }
 
     @Test
+    fun `a finish seen in T3 stays quiet after leaving and restarting, other news still alerts`() {
+        val alerts = ThreadAlerts()
+        val other = finished.copy(id = "other|finished:1", threadId = "other", title = "Other thread")
+        val watch = watchWith(waiting, finished, failed, other)
+        var looks = 0
+        val changes =
+            alerts.update(watch) {
+                looks++
+                finished.title
+            }
+        assertEquals(listOf(failed, other, waiting), changes.tell)
+        assertEquals(listOf(finished.threadId), changes.takeBack)
+        assertEquals(1, looks)
+        assertEquals(emptyList<ThreadNews>(), alerts.update(watch) { error("Already seen") }.tell)
+        assertEquals(emptyList<ThreadNews>(), ThreadAlerts(alerts.told).update(watch).tell)
+        val later = finished.copy(id = "t-lag|finished:run-10")
+        assertEquals(listOf(later), alerts.update(watchWith(later)).tell)
+    }
+
+    @Test
+    fun `waiting and failed never need to look at T3, and a viewed finish clears a prior request`() {
+        val alerts = ThreadAlerts()
+        val before = waiting.copy(threadId = finished.threadId, title = finished.title)
+        val changes = alerts.update(watchWith(before, failed)) { error("Nothing finished") }
+        assertEquals(listOf(failed, before), changes.tell)
+        assertEquals(
+            ThreadAlertChanges(takeBack = listOf(finished.threadId), watching = true),
+            alerts.update(watchWith(finished, failed)) { finished.title },
+        )
+    }
+
+    @Test
+    fun `unknown, partial and ambiguous titles leave alerts on`() {
+        val watch = watchWith(finished)
+        for (title in listOf(null, "", "Fix laggy", "Fix laggy back navigation again")) {
+            assertEquals(listOf(finished), ThreadAlerts().update(watch) { title }.tell)
+        }
+        val active = example.active.first().copy(title = finished.title)
+        val duplicate = finished.copy(threadId = "other", id = "other|finished:1")
+        for (ambiguous in listOf(watch.copy(active = listOf(active)), watch.copy(recent = listOf(duplicate)))) {
+            assertEquals(listOf(finished), ThreadAlerts().update(ambiguous) { finished.title }.tell)
+        }
+        val both = watchWith(finished, duplicate)
+        assertEquals(both.news, ThreadAlerts().update(both) { finished.title }.tell)
+    }
+
+    @Test
     fun `tells nothing while there's no news`() {
         val alerts = ThreadAlerts()
         assertEquals(ThreadAlertChanges(watching = true), alerts.update(watchWith()))

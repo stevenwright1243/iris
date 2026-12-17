@@ -43,6 +43,10 @@ object ScreenWindows {
 
     private var watchers = 0
     private var look: (() -> Unit)? = null
+    private var readTitle: (() -> String?)? = null
+
+    /** A fresh look only when a thread finishes. Never keep the title after that look. */
+    fun viewedT3Thread(): String? = readTitle?.invoke()
 
     /** Whether anyone wants the windows: the service looks only then. */
     internal val wanted get() = watchers > 0
@@ -61,13 +65,18 @@ object ScreenWindows {
         }
     }
 
-    internal fun serviceStarted(lookNow: () -> Unit) {
+    internal fun serviceStarted(
+        threadTitle: () -> String?,
+        lookNow: () -> Unit,
+    ) {
+        readTitle = threadTitle
         look = lookNow
         onNow.value = true
         if (wanted) lookNow()
     }
 
     internal fun serviceStopped() {
+        readTitle = null
         look = null
         onNow.value = false
         seenNow.value = null
