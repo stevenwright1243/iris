@@ -60,6 +60,7 @@ import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.ProjectState
 import io.github.stevenwright1243.iris.data.ShortcutKind
 import io.github.stevenwright1243.iris.data.ShortcutState
+import io.github.stevenwright1243.iris.ui.agents.rememberAgentPicker
 import io.github.stevenwright1243.iris.ui.shortcuts.ShortcutTile
 import io.github.stevenwright1243.iris.ui.theme.IrisTheme
 import java.util.Date
@@ -89,6 +90,7 @@ fun ProjectsScreen(
         onOpenSettings,
         modifier,
         message = message,
+        onAgents = rememberAgentPicker((uiState as? ProjectsUiState.Projects)?.let { it.offlineSince == null } == true),
         onTapShortcut = viewModel::tapShortcut,
         onStart = viewModel::start,
         onStop = viewModel::stop,
@@ -127,6 +129,7 @@ internal fun ProjectsScreen(
     onCloseApp: (appId: String) -> Unit = {},
     onOneTab: () -> Unit = {},
     onMoveShortcuts: (ids: List<String>) -> Unit = {},
+    onAgents: () -> Unit = {},
 ) {
     // A message (why a tap didn't work) shows once, at the bottom, then
     // goes. `remember` keeps the same host across redraws; the effect runs
@@ -239,6 +242,7 @@ internal fun ProjectsScreen(
                     onOpenGuestPage,
                     onDismissThread,
                     onSettleThread,
+                    onAgents,
                 )
             }
         }
@@ -260,6 +264,7 @@ private fun ProjectList(
     onOpenGuestPage: (name: String, address: String) -> Unit,
     onDismissThread: (key: String) -> Unit,
     onSettleThread: (ThreadItem) -> Unit,
+    onAgents: () -> Unit,
 ) {
     Column(modifier) {
         state.offlineSince?.let { since ->
@@ -290,6 +295,7 @@ private fun ProjectList(
                     ThreadsBanner(
                         card,
                         onOpenThread = onOpenWebPage,
+                        onAgents = onAgents,
                         onOpenSettings = onOpenSettings,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                         onDismissThread = onDismissThread,

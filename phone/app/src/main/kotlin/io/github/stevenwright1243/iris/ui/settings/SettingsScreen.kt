@@ -62,6 +62,7 @@ import io.github.stevenwright1243.iris.data.DictationStyle
 import io.github.stevenwright1243.iris.irisApp
 import io.github.stevenwright1243.iris.picture.CoverWatchService
 import io.github.stevenwright1243.iris.picture.ScreenWindows
+import io.github.stevenwright1243.iris.ui.agents.rememberAgentPicker
 import io.github.stevenwright1243.iris.ui.folderbrowser.BrowseButton
 import io.github.stevenwright1243.iris.ui.folderbrowser.FolderBrowserDialog
 import kotlinx.coroutines.launch
@@ -194,6 +195,7 @@ fun SettingsScreen(
         warnInNotification = warnInNotification,
         onWarnChange = onWarnChange,
         threadWatch = threadWatch,
+        onAgents = rememberAgentPicker(threadWatch != null),
         onThreadWatchChange = onThreadWatchChange,
         threadsSilent = threadsSilent,
         onThreadsSilentChange = viewModel::setThreadsSilent,
@@ -256,6 +258,7 @@ internal fun SettingsScreen(
     warnInNotification: Boolean = false,
     onWarnChange: (Boolean) -> Unit = {},
     threadWatch: ThreadWatchRow? = null,
+    onAgents: () -> Unit = {},
     onThreadWatchChange: (Boolean) -> Unit = {},
     threadsSilent: Boolean = false,
     onThreadsSilentChange: (Boolean) -> Unit = {},
@@ -311,6 +314,7 @@ internal fun SettingsScreen(
             }
             Warnings(warnInNotification, onWarnChange)
             Threads(threadWatch, onThreadWatchChange, threadsSilent, onThreadsSilentChange)
+            OutlinedButton(onClick = onAgents) { Text(stringResource(R.string.agent_settings)) }
             Dictation(
                 dictationOn,
                 onDictationChange,

@@ -78,7 +78,19 @@ sealed interface ListingAnswer {
     ) : ListingAnswer
 }
 
+sealed interface AgentAnswer {
+    data class Loaded(
+        val settings: AgentSettings,
+    ) : AgentAnswer
+
+    data class Failed(
+        val message: String,
+    ) : AgentAnswer
+}
+
 interface PcLink {
+    suspend fun agents(command: AgentCommand): AgentAnswer
+
     /** The connection's state, and the PC's full state while connected. */
     val state: Flow<PcLinkState>
 
@@ -212,6 +224,41 @@ class RealPcLink(
             null
         }
     }
+
+    override suspend fun agents(command: AgentCommand): AgentAnswer =
+        when (val posted = post(command)) {
+            is Posted.Failed -> {
+                AgentAnswer.Failed(
+                    if (command is SetAgent) {
+                        "Couldn’t confirm the change. Refresh to check the saved choices."
+                    } else {
+                        posted.reason
+                    },
+                )
+            }
+
+            is Posted.Answered -> {
+                when (val message = posted.message) {
+                    is AgentSettings -> {
+                        AgentAnswer.Loaded(message)
+                    }
+
+                    is PcError -> {
+                        AgentAnswer.Failed(
+                            if (message.code == "badRequest") {
+                                "Update the PC app to use Agent settings."
+                            } else {
+                                message.message
+                            },
+                        )
+                    }
+
+                    else -> {
+                        AgentAnswer.Failed(UNEXPECTED)
+                    }
+                }
+            }
+        }
 
     override suspend fun scan(): ScanAnswer =
         when (val posted = post(ScanCommand)) {

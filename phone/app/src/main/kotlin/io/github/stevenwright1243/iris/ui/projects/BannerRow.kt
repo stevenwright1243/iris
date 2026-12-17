@@ -19,10 +19,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -115,6 +117,7 @@ internal fun BannerRow(
     titleFont: FontFamily? = null,
     subtitleWarns: Boolean = false,
     trailing: @Composable RowScope.() -> Unit = {},
+    actionsByTitle: Boolean = false,
     expanded: Boolean? = null,
     onClick: (() -> Unit)? = null,
     clickLabel: String? = null,
@@ -175,28 +178,54 @@ internal fun BannerRow(
                             ),
                         ),
                     )
+                    // T3's actions sit beside the title, leaving the entire second line for activity.
+                    val actions: @Composable RowScope.() -> Unit = {
+                        trailing()
+                        if (expanded != null) {
+                            val turn by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
+                            IconButton(
+                                onClick = { onClick?.invoke() },
+                                modifier = Modifier.width(40.dp),
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_expand_more),
+                                    contentDescription = clickLabel,
+                                    tint = Color.White,
+                                    modifier = Modifier.rotate(turn),
+                                )
+                            }
+                        }
+                    }
                     Row(
-                        Modifier.fillMaxSize().padding(start = 10.dp, end = 12.dp),
+                        Modifier.fillMaxSize().padding(start = 10.dp, end = if (actionsByTitle) 4.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (actionsByTitle) 8.dp else 12.dp),
                     ) {
                         Image(
                             icon,
                             contentDescription = null,
-                            modifier = Modifier.size(54.dp).clip(RoundedCornerShape(12.dp)),
+                            modifier =
+                                Modifier
+                                    .size(
+                                        if (actionsByTitle) 48.dp else 54.dp,
+                                    ).clip(RoundedCornerShape(12.dp)),
                         )
                         // `weight(1f)`: the text takes the room the icon and
                         // chevron leave.
                         Column(Modifier.weight(1f)) {
-                            Text(
-                                title,
-                                style = MaterialTheme.typography.titleMedium.copy(shadow = TEXT_SHADOW),
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = titleFont,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    title,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleMedium.copy(shadow = TEXT_SHADOW),
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = titleFont,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (actionsByTitle) actions()
+                            }
                             lines.forEachIndexed { index, line ->
                                 val colour =
                                     if (index == 0 && subtitleWarns) {
@@ -245,18 +274,7 @@ internal fun BannerRow(
                                 }
                             }
                         }
-                        trailing()
-                        if (expanded != null) {
-                            // The chevron turns to point up while open
-                            // (`animateFloatAsState`: smoothly, not at once).
-                            val turn by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
-                            Icon(
-                                painterResource(R.drawable.ic_expand_more),
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.rotate(turn),
-                            )
-                        }
+                        if (!actionsByTitle) actions()
                     }
                 }
                 // The dropdown slides open under the band.

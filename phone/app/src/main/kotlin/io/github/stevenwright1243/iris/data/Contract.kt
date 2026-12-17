@@ -440,6 +440,64 @@ fun protocolVersionOf(text: String): Int? {
 @Serializable
 sealed interface PcCommand
 
+// On demand only. The PC owns the settings and resolves the engine catalog.
+@Serializable
+sealed interface AgentCommand : PcCommand
+
+@Serializable
+@SerialName("getAgentSettings")
+data object GetAgentSettings : AgentCommand
+
+@Serializable
+@SerialName("setAgent")
+data class SetAgent(
+    val revision: String,
+    val role: String,
+    val choice: String,
+    val engine: String? = null,
+    val model: String? = null,
+) : AgentCommand
+
+@Serializable
+@SerialName("agentSettings")
+data class AgentSettings(
+    val revision: String,
+    val reasoner: AgentProfile,
+    val worker: AgentProfile,
+    val tools: String,
+    val engines: List<AgentEngine>,
+    val local: LocalModel? = null,
+    val catalogUnavailable: Boolean = false,
+) : PcMessage
+
+@Serializable
+data class AgentProfile(
+    val inherit: Boolean = false,
+    val provider: String = "",
+    val model: String = "",
+    val effort: String = "",
+)
+
+@Serializable
+data class LocalModel(
+    val engine: String,
+    val model: String,
+)
+
+@Serializable
+data class AgentEngine(
+    val engine: String,
+    val device: String,
+    val status: String,
+    val models: List<EngineModel>,
+)
+
+@Serializable
+data class EngineModel(
+    val id: String,
+    val state: String? = null,
+)
+
 /**
  * Tap a shortcut: [doing] is `on` or `off` for a switch, `open` or `close` for
  * an app, `run` for an action. Asking for what already is changes nothing.

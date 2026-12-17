@@ -65,6 +65,8 @@ class FakePcLink : PcLink {
     /** The scan's answer, once a test gives it. */
     val scanned = CompletableDeferred<ScanAnswer>()
 
+    override suspend fun agents(command: AgentCommand): AgentAnswer = error("Unexpected agent command")
+
     override suspend fun scan(): ScanAnswer = scanned.await()
 
     /** The folders the PC has, by path; any other can't be listed. */

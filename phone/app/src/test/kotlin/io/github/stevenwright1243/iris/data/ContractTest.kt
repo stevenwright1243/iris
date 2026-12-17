@@ -465,6 +465,9 @@ class ContractTest {
         // Each example, and the command that should be written the same.
         val commands =
             mapOf(
+                "get-agent-settings.json" to GetAgentSettings,
+                "set-agent.json" to SetAgent("a".repeat(64), "worker", "high"),
+                "select-local-ai.json" to SetAgent("a".repeat(64), "local-ai", "select", "llama-cpu", "example.gguf"),
                 "set-dictation-style.json" to SetDictationStyleCommand(DictationStyle.VeryCasual),
                 "set-dictation-words.json" to SetDictationWordsCommand(listOf("Snowball", "Hyte")),
                 "scan.json" to ScanCommand,

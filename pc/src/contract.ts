@@ -529,8 +529,43 @@ export interface SetDictationStyleCommand {
   style: DictationStyle;
 }
 
+/** Global defaults for new delegations. No project paths or raw router output. */
+export type AgentProfile =
+  | { inherit: true }
+  | { provider: string; model: string; effort: string };
+
+export interface LocalModel {
+  engine: string;
+  model: string;
+}
+
+export interface AgentSettings {
+  type: 'agentSettings';
+  revision: string;
+  reasoner: AgentProfile;
+  worker: AgentProfile;
+  tools: 'deterministic';
+  local?: LocalModel;
+  engines: {
+    engine: string;
+    device: string;
+    status: string;
+    models: { id: string; state?: string }[];
+  }[];
+  catalogUnavailable?: boolean;
+}
+
+export type AgentCommand =
+  | { type: 'getAgentSettings' }
+  | ({ type: 'setAgent'; revision: string } & (
+      | { role: 'reasoner' | 'worker'; choice: 'high' | 'low' | 'inherit' }
+      | ({ role: 'local-ai'; choice: 'select' } & LocalModel)
+      | { role: 'local-ai'; choice: 'unselect' }
+    ));
+
 /** What the phone app can ask the PC app to do. */
 export type Command =
+  | AgentCommand
   | SetDictationWordsCommand
   | SetDictationStyleCommand
   | ShortcutCommand
@@ -572,6 +607,8 @@ export interface ErrorMessage {
     | 'alreadyRunning'
     | 'notRunning'
     | 'badCommand'
+    | 'agentConflict'
+    | 'agentUnavailable'
     | 'settingsBusy'
     | 'saveFailed'
     | 'unknownShortcut'

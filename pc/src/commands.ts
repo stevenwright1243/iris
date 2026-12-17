@@ -3,6 +3,7 @@
 // handed to Iris core. Neither caller holds logic of its own about them.
 // There is deliberately no command for changing the allowed phone: only the
 // settings window can, through its own call (settings-window-calls.ts).
+import { agentCommandIn } from './agent-routing';
 import { DICTATION_STYLES, type Command, type ErrorMessage } from './contract';
 import type { Answer, IrisCore } from './iris-core';
 
@@ -34,6 +35,8 @@ export const commandIn = (body: unknown): Command | undefined => {
     words,
     style,
   } = body as Record<string, unknown>;
+  if (type === 'getAgentSettings' || type === 'setAgent')
+    return agentCommandIn(body);
   // `value is string`: where this check passes, TypeScript treats the value
   // as text.
   const isText = (value: unknown): value is string => typeof value === 'string';
@@ -136,6 +139,9 @@ export const replyTo = async (
   const fromAnswer = (answer: Answer): Reply =>
     answer.ok ? { ok: true, body: answer.state } : answer;
   switch (command.type) {
+    case 'getAgentSettings':
+    case 'setAgent':
+      return core.agents(command);
     case 'shortcut':
       return fromAnswer(core.shortcut(command.shortcutId, command.do));
     case 'setDictationWords':

@@ -7,6 +7,24 @@ side makes and the other doesn't follow fails a check.
 
 Every message is a JSON object tagged with a `type` field.
 
+## Agent settings
+
+The allowed phone sends `get-agent-settings.json` to `POST /commands` when
+the picker opens. The reply (`agent-settings.json`) contains global roles,
+the settings revision and the engine catalog. A missing `local` means no
+model is selected. An unreachable engine may list installed models. If
+discovery fails, `catalogUnavailable` is true and hosted roles still work.
+
+Only Apply sends `set-agent.json` (reasoner or worker, high or low on Codex
+GPT-6.3 Astra, or inherit) or `select-local-ai.json` (select the exact
+engine and model, or unselect without either field). Both use the revision
+originally shown. The PC previews and applies one global change through
+`C:\AI\agent-config\routing.py` and returns the reread settings. A stale
+revision or unavailable selection gives 409 `agentConflict`. Failure to
+confirm the result gives 503 `agentUnavailable`. Refresh before another
+edit, including after a lost reply. No project overrides, running sessions
+or engines are changed. Older PC apps reject these optional commands.
+
 ## Protocol version
 
 `1`. It's in every full state (`protocolVersion`); raise it when a change

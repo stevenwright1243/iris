@@ -1,20 +1,25 @@
 package io.github.stevenwright1243.iris.ui.projects
 
 import android.content.ActivityNotFoundException
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +41,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -65,6 +72,7 @@ internal fun ThreadsBanner(
     onDismissThread: (key: String) -> Unit = {},
     onSettleThread: (ThreadItem) -> Unit = {},
     initiallyOpen: Boolean = false,
+    onAgents: () -> Unit = {},
 ) {
     // Open or not, kept across rotations (`rememberSaveable`); closed at
     // first, but for previews.
@@ -98,6 +106,12 @@ internal fun ThreadsBanner(
             value = System.currentTimeMillis()
         }
     }
+    val density = LocalDensity.current
+    val roomForIcon =
+        with(density) {
+            LocalWindowInfo.current.containerSize.width
+                .toDp() >= 356.dp && fontScale <= 1.1f
+        }
     val logo = painterResource(R.drawable.t3_logo)
     val context = LocalContext.current
     BannerRow(
@@ -112,7 +126,24 @@ internal fun ThreadsBanner(
         // A plus before the arrow opens T3 Code's app on its new-thread
         // screen, where the project is picked (the user's ask, 2026-12-12;
         // T3NewThread.kt).
+        actionsByTitle = true,
         trailing = {
+            FilledTonalButton(
+                onClick = onAgents,
+                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
+                border = BorderStroke(1.dp, Color(0xFF5194B2)),
+                modifier = Modifier.height(32.dp),
+                colors =
+                    ButtonDefaults.filledTonalButtonColors(
+                        containerColor = Color(0xFF173E53),
+                        contentColor = Color(0xFFACE1FF),
+                    ),
+            ) {
+                if (roomForIcon) {
+                    Icon(painterResource(R.drawable.ic_agent_tune), null, Modifier.padding(end = 4.dp).size(16.dp))
+                }
+                Text(stringResource(R.string.agents), style = MaterialTheme.typography.labelLarge)
+            }
             IconButton(onClick = {
                 try {
                     context.startActivity(newT3ThreadIntent(context))

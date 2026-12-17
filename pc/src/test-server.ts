@@ -191,6 +191,7 @@ export interface Start {
 // share, in fake-shared.ts), and each app's in its own `*-fake.ts`. The tests
 // see them all as fields of the one `fake`.
 interface CoreFakeState extends SharedFakeState {
+  runRouter: WindowsPort['runRouter'];
   // The temporary data folder of this test's PC app.
   folder: string;
   // Who Tailscale says is calling.
@@ -334,6 +335,9 @@ type Fake = CoreFakeState &
 // fields onto `fake` before each test. (`...`: each app's fields, as its
 // own `fresh...Fake` makes them.)
 const freshFake = (): Fake => ({
+  runRouter: async () => {
+    throw new Error('Unexpected Agent Routing command');
+  },
   ...freshChromeFake(),
   ...freshCrunchyrollFake(),
   ...freshDiscordFake(),
@@ -473,6 +477,7 @@ const onMonitor = () =>
 // records (closing and killing take the processes out of the list). These
 // are the core part's; each app's fake port is spread in below.
 const windows: WindowsPort = {
+  runRouter: (args) => fake.runRouter(args),
   // `...`: each app's part, copied in; they read and record in `fake`.
   ...fakeChromePort(fake),
   ...fakeCrunchyrollPort(fake),

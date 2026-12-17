@@ -1,0 +1,8 @@
+{
+  "type": "setAgent",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "role": "local-ai",
+  "choice": "select",
+  "engine": "llama-cpu",
+  "model": "example.gguf"
+}

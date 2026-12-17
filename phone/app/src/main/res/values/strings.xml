@@ -1,5 +1,7 @@
 <resources>
     <string name="app_name">Iris</string>
+    <string name="agents">Agents</string>
+    <string name="agent_settings">Agent settings</string>
     <string name="settings">Settings</string>
     <string name="open_settings">Open Settings</string>
     <string name="save">Save</string>

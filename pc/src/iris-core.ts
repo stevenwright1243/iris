@@ -6,6 +6,7 @@
 // change at a time (settings.ts). The server and the settings window only
 // call it; neither holds logic of its own.
 import fs from 'node:fs';
+import { agentRouting } from './agent-routing';
 import path from 'node:path';
 import {
   ALREADY_RUNNING,
@@ -23,6 +24,7 @@ import {
   PROTOCOL_VERSION,
   UNKNOWN_PROJECT,
   UNKNOWN_SHORTCUT,
+  type AgentCommand,
   type Candidates,
   type DictationStyle,
   type ErrorMessage,
@@ -90,6 +92,7 @@ import {
 import type { WindowsPort } from './windows-port';
 
 export interface IrisCore {
+  agents(command: AgentCommand): ReturnType<typeof agentRouting>;
   /** The settings as last read. */
   settings(): Settings;
   /** Everything the phone app shows. */
@@ -832,6 +835,7 @@ export const createIrisCore = (
       void runStop(project);
       return { ok: true, state };
     },
+    agents: (command) => agentRouting(command, windows.runRouter),
     scan: () => ({
       type: 'candidates',
       candidates: findCandidates(

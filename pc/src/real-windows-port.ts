@@ -8,6 +8,7 @@
 // PC; a fresh PowerShell each time would cost about 270 ms). The picture's
 // clicks and typing are Windows' own SendInput (win32.ts), as the real mouse
 // and keyboard.
+import { runRouter } from './agent-routing';
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -573,6 +574,7 @@ export const realWindowsPort = ({
     // Claude Code's; the picture's mouse and keyboard; and the LG's window
     // mover.
     ...tailscalePort,
+    runRouter,
     ...t3Code(),
     ...claudeCheck(),
     ...inputPort,

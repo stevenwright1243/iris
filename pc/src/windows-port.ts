@@ -167,6 +167,8 @@ export interface ThreadMessage {
  * and Claude Code. (The apps' parts are in their own files; see the top.)
  */
 export interface WindowsCorePort {
+  /** Run the local Agent Routing CLI with arguments chosen by Iris core. */
+  runRouter(args: string[]): Promise<unknown>;
   /**
    * A thread's latest messages (at most `count`, oldest first), read with
    * T3 Code's own command; undefined if they can't be read. Never rejects.

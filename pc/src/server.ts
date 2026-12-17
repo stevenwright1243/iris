@@ -156,6 +156,8 @@ const STATUS: Record<ErrorMessage['code'], number> = {
   notRunning: 409,
   badCommand: 400,
   settingsBusy: 409,
+  agentConflict: 409,
+  agentUnavailable: 503,
   saveFailed: 500,
   unknownShortcut: 404,
   shortcutBusy: 409,
