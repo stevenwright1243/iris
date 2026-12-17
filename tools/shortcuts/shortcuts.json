@@ -37,7 +37,7 @@
   },
   {
     "id": "monitor",
-    "name": "Monitor",
+    "name": "Rotation",
     "kind": "switch",
     "folder": "C:\\AI\\Iris\\tools\\shortcuts",
     "builtIn": "monitorSwitch",
