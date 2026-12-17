@@ -31,11 +31,11 @@ fun rememberFloatButtons(viewModel: PictureViewModel): List<FloatButton> {
         ) { viewModel.discord.act(DiscordAction.Mute) }
     if (!isWatching(focused)) return listOf(mute)
     return listOf(
-        FloatButton("playPause", R.drawable.ic_play_pause, stringResource(R.string.media_play_pause)) {
-            viewModel.pressShortcut(ShortcutName.PlayPause)
-        },
         FloatButton("skipIntro", R.drawable.ic_skip_next, stringResource(R.string.media_skip_intro)) {
             viewModel.pressShortcut(ShortcutName.SkipIntro)
+        },
+        FloatButton("playPause", R.drawable.ic_play_pause, stringResource(R.string.media_play_pause)) {
+            viewModel.pressShortcut(ShortcutName.PlayPause)
         },
         mute,
     )
