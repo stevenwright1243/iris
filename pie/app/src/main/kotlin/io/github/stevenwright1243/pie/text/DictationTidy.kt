@@ -23,11 +23,45 @@ import io.github.stevenwright1243.pie.data.DictationText
 // - A replacement that is a function in JavaScript is a lambda here, whose
 //   text goes in as it is; a plain replacement string means `$1` and the like.
 
-/** How the user wants dictations written: their own words, as they write them, and their style. */
+/**
+ * How the user wants dictations written: their own words, a line each as
+ * their list holds them ([userWord] reads a line), and their style.
+ */
 data class HowToWrite(
     val words: List<String>,
     val style: DictationStyle,
 )
+
+/**
+ * One of the user's words: how they [write] it, and what the speech engine
+ * has been [heard] to write in its place ("mellow", for the name "Melo"),
+ * if anything.
+ */
+data class UserWord(
+    val write: String,
+    val heard: List<String> = emptyList(),
+)
+
+/**
+ * A line of the user's list as a word: the word alone ("Tailscale"), or
+ * with what's heard in its place after an equals sign, commas between
+ * ("Melo = mellow, mello"). Null for a line with no word.
+ */
+fun userWord(line: String): UserWord? {
+    val write = line.substringBefore('=').trim()
+    // (`substringAfter`: what follows the first equals sign, or "" with none.)
+    val heard =
+        line
+            .substringAfter('=', "")
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+    return if (write.isEmpty()) null else UserWord(write, heard)
+}
+
+// The user's list ([own], a line each) as words. (`mapNotNull`: each line's
+// word, the lines with none left out.)
+private fun ownWords(own: List<String>) = own.mapNotNull(::userWord)
 
 /**
  * Words the speech engine would otherwise spell its own way, known to every
@@ -55,9 +89,13 @@ val BASE_WORDS: List<String> =
         "Wispr Flow",
     )
 
-/** The words to get right: Pie's own, then the user's that aren't among them. */
-fun wordsWith(own: List<String>): List<String> =
-    BASE_WORDS.filter { word -> own.none { it.lowercase() == word.lowercase() } } + own
+/** The words to get right: Pie's own, then the user's ([own], a line each), whose spelling wins. */
+fun wordsWith(own: List<String>): List<UserWord> {
+    val theirs = ownWords(own)
+    return BASE_WORDS
+        .filter { word -> theirs.none { it.write.lowercase() == word.lowercase() } }
+        .map { UserWord(it) } + theirs
+}
 
 // A pattern that is case-insensitive or not, and Unicode-minded either way.
 private fun pattern(
@@ -137,19 +175,24 @@ private fun literally(word: String) =
         .let { BETWEEN_SMALL_AND_CAPITAL.replace(it) { "[\\s-]?" } }
 
 // The words written as the user writes them, whatever capitals the engine
-// gave them ("tailscale" to "Tailscale") and however it split them ("silly
-// tavern" to "SillyTavern"); whole words only.
+// gave them ("tailscale" to "Tailscale"), however it split them ("silly
+// tavern" to "SillyTavern"), and whatever it's been heard to write in their
+// place ("mellow" to "Melo", wherever it's said: the engine can't tell a
+// name from the word it sounds like); whole words only.
 private fun withWords(
     text: String,
-    words: List<String>,
+    words: List<UserWord>,
 ) = words
+    // Each thing to look for, with the word to write there. (`flatMap`: a
+    // list from each word, joined into one; `to` makes a pair.)
+    .flatMap { word -> (listOf(word.write) + word.heard).map { found -> found to word.write } }
     // Longest last, so "Claude Code" has the last say over "Claude".
-    // (`sortedBy` keeps the order of words that are as long.)
-    .sortedBy { it.length }
-    .fold(text) { sofar, word ->
-        pattern("(?<![\\p{L}\\p{N}])${literally(word)}(?![\\p{L}\\p{N}])", ignoreCase = true)
+    // (`sortedBy` keeps the order of those that are as long.)
+    .sortedBy { (found, _) -> found.length }
+    .fold(text) { sofar, (found, write) ->
+        pattern("(?<![\\p{L}\\p{N}])${literally(found)}(?![\\p{L}\\p{N}])", ignoreCase = true)
             // A lambda, as `$&` in a plain replacement would mean something.
-            .replace(sofar) { word }
+            .replace(sofar) { write }
     }
 
 // A mark that ends a word rather than sitting inside one: the comma of
@@ -216,6 +259,6 @@ fun tidyDictation(
             .let { COMMAS_BEFORE_STOP.replace(it, "$1") }
     // Very casual, only the words the user asked for themselves keep their
     // capitals.
-    val right = if (how.style == DictationStyle.VeryCasual) how.words else wordsWith(how.words)
+    val right = if (how.style == DictationStyle.VeryCasual) ownWords(how.words) else wordsWith(how.words)
     return DictationText(withWords(styled(text, how.style), right).trim(), pressEnter)
 }

@@ -81,7 +81,10 @@ written by its PC app.
     the user. It only reads from T3 Code, with a read-only pass it asks T3
     Code for and keeps in memory, never in this folder.
   - \`dictationWords\`: the words for dictation to get right (names,
-    jargon), each as it should be written. Kept from the phone's Settings.
+    jargon), each as it should be written; one that dictation writes as
+    something else has that after an equals sign (\`Melo = mellow\`), and
+    is swapped in for it. Kept from the phone's Settings, and from the
+    phone's dictation button held 3 seconds.
   - \`dictationStyle\`: how dictations are written: \`formal\` (unless set),
     \`casual\` (less punctuation) or \`veryCasual\` (no capitals or
     punctuation). Picked in the phone's Settings.

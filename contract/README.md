@@ -110,7 +110,14 @@ dictation: what the user says on the phone, turned into text on the PC.
   the PC.
 - The user's own words, for dictation to get right, are the full state's
   `dictationWords` (left out while there are none), set by
-  `set-dictation-words.json` on `/commands`.
+  `set-dictation-words.json` on `/commands`. Each is a line: the word as
+  the user writes it, alone ("Tailscale") or with what dictation writes in
+  its place after an equals sign, commas between ("Melo = mellow, mello"),
+  which is swapped for the word wherever it's heard.
+  `add-dictation-word.json` adds one word (its `heard` may be left out) and
+  keeps the rest: to the word's line if it has one, and `heard` is taken
+  from any other word's. Answered with the new full state, or 400
+  `badCommand` (no word; an equals sign, comma or line break in either).
 - The style it's written in is the full state's `dictationStyle`
   (`casual`, `veryCasual`; left out while it's `formal`), set by
   `set-dictation-style.json`.

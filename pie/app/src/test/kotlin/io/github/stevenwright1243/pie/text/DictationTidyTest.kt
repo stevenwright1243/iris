@@ -91,6 +91,19 @@ class DictationTidyTest {
     }
 
     @Test
+    fun `has the user's words for what's heard in their place`() {
+        val words = listOf("Melo = mellow, mello", "CUA=Kua", "Melocet")
+        assertEquals(
+            "Melo's here. Tell Melo and Melocet: CUA driver, not Kuala.",
+            tidy("Mellow's here. Tell mello and melocet: kua driver, not Kuala.", words),
+        )
+        // Very casual, where only the user's own words keep their capitals.
+        assertEquals("feeling Melo claude", inStyle(DictationStyle.VeryCasual, "Feeling mellow, Claude.", words))
+        // A line with no word before its equals sign is no word.
+        assertEquals("An equals sign.", tidy("An equals sign.", listOf(" = sign")))
+    }
+
+    @Test
     fun `of nothing heard is nothing`() {
         assertEquals(
             DictationText("", false),
@@ -156,7 +169,7 @@ class DictationTidyTest {
 
     @Test
     fun `the words are Pie's own and the user's, whose spelling wins`() {
-        val words = wordsWith(listOf("IRIS", "Snowball"))
+        val words = wordsWith(listOf("IRIS", "Snowball")).map { it.write }
         assertTrue(words.contains("Tailscale"))
         assertTrue(words.contains("Snowball"))
         assertTrue(words.contains("IRIS"))

@@ -586,6 +586,18 @@ data class SetDictationWordsCommand(
     val words: List<String>,
 ) : PcCommand
 
+/**
+ * Add one word to the words for dictation to get right, the others kept:
+ * written as [word], and [heard], if any, is what dictation writes in its
+ * place ("mellow", for "Melo"). `heard` is left out of the JSON while null.
+ */
+@Serializable
+@SerialName("addDictationWord")
+data class AddDictationWordCommand(
+    val word: String,
+    val heard: String? = null,
+) : PcCommand
+
 /** Have dictations written in this style from now on, the phone's and the PC's. */
 @Serializable
 @SerialName("setDictationStyle")

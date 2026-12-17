@@ -28,10 +28,17 @@ const val BUBBLE_DP = 52
 // near a slow tap, 0.05-0.15 s, and Android's own touch-and-hold is 0.4 s).
 private const val HOLD_MS = 300L
 
+// Held on this long, it opens the card for adding a word to the
+// dictionary instead (3 s, the user's choice, 2026-12-17): long enough that
+// a finger resting on the button while speaking doesn't reach it by chance.
+private const val DICTIONARY_MS = 3000L
+
+// The button's colours: its back, its edge, what's live on it, and its
+// ink. Its card (DictionaryCard.kt) has the last three too.
 private const val BACK = 0xF02B2540.toInt()
-private const val EDGE = 0xFF6A5A9C.toInt()
-private const val LIVE = 0xFFC3ADFF.toInt()
-private const val INK = 0xFFF3EEFF.toInt()
+internal const val EDGE = 0xFF6A5A9C.toInt()
+internal const val LIVE = 0xFFC3ADFF.toInt()
+internal const val INK = 0xFFF3EEFF.toInt()
 
 /** What the user does to the button. */
 interface BubbleTouches {
@@ -40,6 +47,9 @@ interface BubbleTouches {
 
     /** Held a moment ([HOLD_MS]) while idle: listens as for a tap, with what the phone's playing paused. */
     fun held()
+
+    /** Held on, 3 s in all ([DICTIONARY_MS]): the card for adding a word is wanted, not that dictation. */
+    fun heldLong()
 
     /** Its ✓, its ✕, and its "try again". */
     fun done()
@@ -132,10 +142,15 @@ class DictationBubble(
 
     private fun buzz() = performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 
-    /** Shows [state]. */
-    fun show(state: DictationState) {
+    /** Shows [state]; and while idle, [note] if there is one (a word was added), in the mic's place. */
+    fun show(
+        state: DictationState,
+        note: String? = null,
+    ) {
+        // (`takeIf`: the note, or null unless idle.)
+        val noted = note.takeIf { state == DictationState.Idle }
         val listening = state == DictationState.Listening
-        mic.shown(state == DictationState.Idle)
+        mic.shown(state == DictationState.Idle && noted == null)
         drop.shown(listening || state is DictationState.Failed)
         levels.shown(listening)
         done.shown(listening)
@@ -159,7 +174,7 @@ class DictationBubble(
                 }
 
                 else -> {
-                    ""
+                    noted ?: ""
                 }
             }
         words.text = text
@@ -187,6 +202,18 @@ class DictationBubble(
             touches.held()
         }
 
+    // The finger is still down 3 s on: a longer buzz, and the card.
+    private val openDictionary =
+        Runnable {
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            touches.heldLong()
+        }
+
+    private fun stopWaiting() {
+        removeCallbacks(startHold)
+        removeCallbacks(openDictionary)
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -194,19 +221,22 @@ class DictationBubble(
                 downY = event.rawY
                 dragging = false
                 holding = false
-                if (mic.visibility == VISIBLE) postDelayed(startHold, HOLD_MS)
+                if (mic.visibility == VISIBLE) {
+                    postDelayed(startHold, HOLD_MS)
+                    postDelayed(openDictionary, DICTIONARY_MS)
+                }
             }
 
             MotionEvent.ACTION_MOVE -> {
                 if (!holding && !dragging && hypot(event.rawX - downX, event.rawY - downY) > slop) {
                     dragging = true
-                    removeCallbacks(startHold)
+                    stopWaiting()
                 }
                 if (dragging) touches.dragged(event.rawX, event.rawY)
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                removeCallbacks(startHold)
+                stopWaiting()
                 when {
                     // Already listening: letting go changes nothing.
                     holding -> {}
@@ -224,6 +254,12 @@ class DictationBubble(
             }
         }
         return true
+    }
+
+    // Taken off the screen mid-touch: nothing more comes of that touch.
+    override fun onDetachedFromWindow() {
+        stopWaiting()
+        super.onDetachedFromWindow()
     }
 
     override fun performClick(): Boolean {

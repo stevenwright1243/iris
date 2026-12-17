@@ -503,6 +503,7 @@ class ContractTest {
                 "select-local-ai.json" to SetAgent("a".repeat(64), "local-ai", "select", "llama-cpu", "example.gguf"),
                 "set-dictation-style.json" to SetDictationStyleCommand(DictationStyle.VeryCasual),
                 "set-dictation-words.json" to SetDictationWordsCommand(listOf("Snowball", "Hyte")),
+                "add-dictation-word.json" to AddDictationWordCommand("Melo", "mellow"),
                 "scan.json" to ScanCommand,
                 "list-folder.json" to ListFolderCommand("C:\\Iris-test\\projects"),
                 "add-project.json" to AddProjectCommand("serplora", "C:\\Iris-test\\projects\\serplora", "npm run dev"),

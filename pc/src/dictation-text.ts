@@ -7,11 +7,84 @@
 
 import type { DictationStyle } from './contract';
 
-/** How the user wants dictations written: their own words, as they write them, and their style. */
+/**
+ * How the user wants dictations written: their own words, a line each as
+ * their list holds them (`userWord` reads a line), and their style.
+ */
 export interface HowToWrite {
   words: readonly string[];
   style: DictationStyle;
 }
+
+/**
+ * One of the user's words: how they `write` it, and what the speech engine
+ * has been `heard` to write in its place ("mellow", for the name "Melo"),
+ * if anything.
+ */
+export interface UserWord {
+  write: string;
+  heard: readonly string[];
+}
+
+/**
+ * A line of the user's list as a word: the word alone ("Tailscale"), or
+ * with what's heard in its place after an equals sign, commas between
+ * ("Melo = mellow, mello"). Undefined for a line with no word.
+ */
+export const userWord = (line: string): UserWord | undefined => {
+  // (`[write = '', ...rest]`: the first piece, and a list of the others.)
+  const [write = '', ...rest] = line.split('=');
+  const heard = rest
+    .join('=')
+    .split(',')
+    .map((each) => each.trim())
+    .filter((each) => each);
+  return write.trim() ? { write: write.trim(), heard } : undefined;
+};
+
+// A word as a line of the list, which `userWord` reads back.
+const lineOf = ({ write, heard }: UserWord) =>
+  heard.length ? `${write} = ${heard.join(', ')}` : write;
+
+// Whether two words are the same but for their capitals.
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/**
+ * The user's list with a word added, written as `write`, and `heard` (if
+ * any) as something the engine writes in its place: beside what's already
+ * heard for that word, and no longer heard for any other. Undefined if it
+ * can't be a line of the list (no word; an equals sign, comma or line break
+ * in either).
+ */
+export const withWordAdded = (
+  lines: readonly string[],
+  write: string,
+  heard = '',
+): string[] | undefined => {
+  const word = write.trim();
+  // (Heard as it's written is no more than the word itself.)
+  const said = same(heard.trim(), word) ? '' : heard.trim();
+  if (!word || /[=,\r\n]/.test(word + said)) {
+    return undefined;
+  }
+  const words = lines
+    .map(userWord)
+    .filter((each) => each !== undefined)
+    .map((each) => ({
+      ...each,
+      heard: each.heard.filter((one) => !same(one, said)),
+    }));
+  const before = words.find((each) => same(each.write, word));
+  const added = {
+    write: word,
+    heard: [...(before?.heard ?? []), ...(said ? [said] : [])],
+  };
+  return (
+    before
+      ? words.map((each) => (each === before ? added : each))
+      : [...words, added]
+  ).map(lineOf);
+};
 
 /** A dictation, ready to go in: its text, and whether Enter follows it. */
 export interface Dictated {
@@ -44,13 +117,20 @@ export const BASE_WORDS: readonly string[] = [
   'Wispr Flow',
 ];
 
-/** The words to get right: Iris's own, then the user's that aren't among them. */
-export const wordsWith = (own: readonly string[]): string[] => [
-  ...BASE_WORDS.filter(
-    (word) => !own.some((each) => each.toLowerCase() === word.toLowerCase()),
-  ),
-  ...own,
-];
+// The user's list (`own`, a line each) as words.
+const ownWords = (own: readonly string[]): UserWord[] =>
+  own.map(userWord).filter((each) => each !== undefined);
+
+/** The words to get right: Iris's own, then the user's (`own`, a line each), whose spelling wins. */
+export const wordsWith = (own: readonly string[]): UserWord[] => {
+  const theirs = ownWords(own);
+  return [
+    ...BASE_WORDS.filter(
+      (word) => !theirs.some((each) => same(each.write, word)),
+    ).map((write) => ({ write, heard: [] })),
+    ...theirs,
+  ];
+};
 
 // Stands in the text where something was taken out, until the sentence
 // around it has been put right. Never in what the engine hears.
@@ -100,21 +180,28 @@ const literally = (word: string) =>
     .replace(/(?<=\p{Ll})(?=\p{Lu})/gu, '[\\s-]?');
 
 // The words written as the user writes them, whatever capitals the engine
-// gave them ("tailscale" to "Tailscale") and however it split them ("silly
-// tavern" to "SillyTavern"); whole words only.
-const withWords = (text: string, words: readonly string[]) =>
+// gave them ("tailscale" to "Tailscale"), however it split them ("silly
+// tavern" to "SillyTavern"), and whatever it's been heard to write in their
+// place ("mellow" to "Melo", wherever it's said: the engine can't tell a
+// name from the word it sounds like); whole words only.
+const withWords = (text: string, words: readonly UserWord[]) =>
   words
+    // Each thing to look for, with the word to write there. (`flatMap`: a
+    // list from each word, joined into one.)
+    .flatMap(({ write, heard }) =>
+      [write, ...heard].map((found) => ({ found, write })),
+    )
     // Longest last, so "Claude Code" has the last say over "Claude".
-    .toSorted((a, b) => a.length - b.length)
+    .toSorted((a, b) => a.found.length - b.found.length)
     .reduce(
-      (sofar, word) =>
+      (sofar, { found, write }) =>
         sofar.replace(
           new RegExp(
-            `(?<![\\p{L}\\p{N}])${literally(word)}(?![\\p{L}\\p{N}])`,
+            `(?<![\\p{L}\\p{N}])${literally(found)}(?![\\p{L}\\p{N}])`,
             'giu',
           ),
           // A function, as `$&` in a plain replacement would mean something.
-          () => word,
+          () => write,
         ),
       text,
     );
@@ -169,6 +256,6 @@ export const tidyDictation = (
     .replace(/,+([.?!])/g, '$1');
   // Very casual, only the words the user asked for themselves keep their
   // capitals.
-  const right = style === 'veryCasual' ? words : wordsWith(words);
+  const right = style === 'veryCasual' ? ownWords(words) : wordsWith(words);
   return { text: withWords(styled(text, style), right).trim(), pressEnter };
 };

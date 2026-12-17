@@ -220,8 +220,10 @@ export interface FullState {
    */
   resources?: ResourcesInfo;
   /**
-   * The user's own words for dictation to get right (names, jargon), as
-   * they write them; none while there are none.
+   * The user's own words for dictation to get right (names, jargon), a
+   * line each: the word as they write it, alone or with what dictation
+   * writes in its place after an equals sign, commas between ("Melo =
+   * mellow, mello"). None while there are none.
    */
   dictationWords?: string[];
   /** How dictations are written; left out while it's formal. */
@@ -534,6 +536,20 @@ export interface SetDictationWordsCommand {
 }
 
 /**
+ * Add one word to the words for dictation to get right, the others kept
+ * (`POST /commands`): written as `word`, and `heard`, if given, is what
+ * dictation writes in its place ("mellow", for "Melo"), which it's swapped
+ * for from now on. Answered with the new full state, where the word is a
+ * line of `dictationWords` ("Melo = mellow"); or with a `badCommand` error
+ * (no word; an equals sign, comma or line break in either).
+ */
+export interface AddDictationWordCommand {
+  type: 'addDictationWord';
+  word: string;
+  heard?: string;
+}
+
+/**
  * Have dictations written in this style from now on, the phone's and the
  * PC's (`POST /commands`). Answered with the new full state.
  */
@@ -621,6 +637,7 @@ export type AgentCommand = { projectId?: string } & (
 export type Command =
   | AgentCommand
   | SetDictationWordsCommand
+  | AddDictationWordCommand
   | SetDictationStyleCommand
   | ShortcutCommand
   | SetThreadWatchCommand
@@ -1832,6 +1849,11 @@ const badCommand = (message: string): ErrorMessage => ({
 
 /** Close app, for an app that has gone (or was never one to close). */
 export const APP_NOT_RUNNING = badCommand("That app isn't running any more.");
+
+/** A word for dictation that can't be a line of the user's list. */
+export const NOT_A_WORD = badCommand(
+  "That can't be added: type a word, without an equals sign or a comma in it.",
+);
 
 /** Close app, for an app with no window: only Force close can end it. */
 export const noWindowToClose = (name: string) =>

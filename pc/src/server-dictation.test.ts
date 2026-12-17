@@ -131,6 +131,65 @@ describe('the words for dictation', () => {
     expect(await state()).not.toHaveProperty('dictationWords');
   });
 
+  it('take one more, with what dictation writes in its place', async () => {
+    await send({ type: 'setDictationWords', words: ['Snowball'] });
+    const { status, body } = await send(example('add-dictation-word.json'));
+    expect(status).toBe(200);
+    expect((body as FullState).dictationWords).toEqual([
+      'Snowball',
+      'Melo = mellow',
+    ]);
+    // The same word again, spelt anew, heard another way, and one alone.
+    await send({ type: 'addDictationWord', word: 'MELO', heard: 'mello' });
+    const { body: after } = await send({
+      type: 'addDictationWord',
+      word: 'CUA',
+    });
+    expect((after as FullState).dictationWords).toEqual([
+      'Snowball',
+      'MELO = mellow, mello',
+      'CUA',
+    ]);
+    // What's heard belongs to the last word it was given to.
+    const { body: moved } = await send({
+      type: 'addDictationWord',
+      word: 'Mellow Yellow',
+      heard: 'Mellow',
+    });
+    expect((moved as FullState).dictationWords).toEqual([
+      'Snowball',
+      'MELO = mello',
+      'CUA',
+      'Mellow Yellow = Mellow',
+    ]);
+    fake.speechHeard = 'Tell mello I use the kua driver.';
+    await send({ type: 'addDictationWord', word: 'CUA', heard: 'Kua' });
+    const { socket, next } = await dictating();
+    socket.send(SECOND);
+    socket.send(end);
+    expect(await next()).toMatchObject({
+      text: 'Tell MELO I use the CUA driver.',
+    });
+    // The engine is given the words, not what's heard for them.
+    expect(fake.speech.at(-1)!.words).toContain('MELO');
+    expect(fake.speech.at(-1)!.words).not.toContain('MELO = mello');
+  });
+
+  it("won't add what can't be a line of the list", async () => {
+    for (const bad of [
+      { word: ' ' },
+      { word: 'a = b' },
+      { word: 'Melo', heard: 'mellow, mello' },
+      { word: 7 },
+    ]) {
+      const { status } = await send({ type: 'addDictationWord', ...bad });
+      expect(status).toBe(400);
+    }
+    expect(
+      (await (await fetch(url('/state'))).json()) as FullState,
+    ).not.toHaveProperty('dictationWords');
+  });
+
   it('come with a style, which dictations are written in', async () => {
     const { body } = await send(example('set-dictation-style.json'));
     expect((body as FullState).dictationStyle).toBe('veryCasual');

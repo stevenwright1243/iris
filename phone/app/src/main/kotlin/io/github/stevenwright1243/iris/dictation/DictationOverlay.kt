@@ -12,8 +12,11 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import io.github.stevenwright1243.iris.IrisApp
+import io.github.stevenwright1243.iris.R
 import io.github.stevenwright1243.iris.data.BubblePlace
+import io.github.stevenwright1243.iris.data.CommandAnswer
 import io.github.stevenwright1243.iris.data.PhoneLog
+import io.github.stevenwright1243.iris.data.addDictationWord
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -28,6 +31,13 @@ private const val MARGIN_DP = 8
 // The keyboard has come to rest once it's been seen in one place this long:
 // its slide is seen about every 0.3 s.
 private const val SETTLE_MS = 600L
+
+// The widest the card for adding a word gets, in dp (sideways, the screen
+// is far wider than its two boxes want).
+private const val CARD_WIDEST_DP = 420
+
+// How long the button says a word was added.
+private const val NOTE_MS = 2500L
 
 /**
  * The dictation button floating over other apps, in Iris's accessibility
@@ -102,6 +112,16 @@ class DictationOverlay(
     private var dragging = false
     private var bubble: DictationBubble? = null
 
+    // The card for adding a word to the dictionary, while it's open (the
+    // button held 3 s), and its word on its way to the PC.
+    private var card: DictionaryCard? = null
+    private var adding: Job? = null
+
+    // What the button says for a moment after a word is added, and the
+    // wait for that moment to end.
+    private var note: String? = null
+    private var noteEnds: Job? = null
+
     /** Whether it wants to know where the keyboard is. */
     val wanted get() = on
 
@@ -109,7 +129,10 @@ class DictationOverlay(
         scope.launch {
             app.dictationSetting.on.collect {
                 on = it
-                if (!on) dictation.cancel()
+                if (!on) {
+                    dictation.cancel()
+                    closeCard()
+                }
                 lookNow()
                 refresh()
             }
@@ -175,6 +198,7 @@ class DictationOverlay(
     fun close() {
         dictation.cancel()
         media.resume()
+        closeCard()
         takeDown()
         scope.cancel()
     }
@@ -182,13 +206,21 @@ class DictationOverlay(
     private fun field() = service.inputMethod?.currentInputEditorInfo
 
     private fun refresh() {
+        // While the card is open the button is away: the keyboard is the
+        // card's, and the card sits where the button would.
+        card?.let { open ->
+            takeDown()
+            if (lock.isKeyguardLocked) closeCard() else placeCard(open)
+            return
+        }
         val offered = keyboardTop != null && !away && !lock.isKeyguardLocked && !secretField()
-        if (!on || (dictation.state.value == DictationState.Idle && !offered)) {
+        // (A note is said even with the keyboard gone.)
+        if (!on || (dictation.state.value == DictationState.Idle && !offered && note == null)) {
             takeDown()
             return
         }
         val shown = bubble ?: DictationBubble(service, touches)
-        shown.show(dictation.state.value)
+        shown.show(dictation.state.value, note)
         if (dragging) return
         val params = layoutFor(place)
         if (bubble != null) {
@@ -257,6 +289,115 @@ class DictationOverlay(
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             }
 
+    // --- The card for adding a word to the dictionary -------------------------
+
+    // Opens the card on the keyboard, where it takes the keyboard for its
+    // own boxes; whatever dictation the hold began is dropped.
+    private fun openCard() {
+        if (card != null) return
+        dictation.cancel()
+        say(null)
+        val opened = DictionaryCard(service, cardTouches)
+        try {
+            screen.addView(opened, cardParams())
+            card = opened
+        } catch (refused: WindowManager.BadTokenException) {
+            // The service is on its way out.
+            PhoneLog.say("dictation", "no card: $refused")
+        }
+        refresh()
+    }
+
+    private fun closeCard() {
+        adding?.cancel()
+        card?.let(screen::removeView)
+        card = null
+    }
+
+    // Kept on the keyboard, wherever that settles once it's the card's.
+    private fun placeCard(open: DictionaryCard) {
+        val params = cardParams()
+        val now = open.layoutParams as WindowManager.LayoutParams
+        if (now.y != params.y || now.width != params.width) screen.updateViewLayout(open, params)
+    }
+
+    // Across the screen (no wider than a phone held upright shows well),
+    // its foot just above the keyboard.
+    private fun cardParams() =
+        WindowManager
+            .LayoutParams(
+                minOf(screenBounds().width() - 2 * px(MARGIN_DP), px(CARD_WIDEST_DP)),
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                // Unlike the button it takes the keyboard (no
+                // FLAG_NOT_FOCUSABLE); touches beside it still reach the
+                // app behind.
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT,
+            ).apply {
+                fitInsetsTypes = 0
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                // The keyboard up at once, and Android not to move the
+                // card for it: it's placed here.
+                softInputMode =
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                val top = keyboardTop ?: lastTop ?: (screenBounds().height() * 3 / 5)
+                y = (screenBounds().height() - top + px(MARGIN_DP)).coerceAtLeast(0)
+            }
+
+    // Has the button say [words] for a moment (null: nothing any more).
+    private fun say(words: String?) {
+        noteEnds?.cancel()
+        note = words
+        if (words != null) {
+            noteEnds =
+                scope.launch {
+                    delay(NOTE_MS)
+                    note = null
+                    refresh()
+                }
+        }
+        refresh()
+    }
+
+    private val cardTouches =
+        object : CardTouches {
+            override fun add(
+                word: String,
+                heard: String?,
+            ) {
+                val open = card ?: return
+                open.sending()
+                adding?.cancel()
+                adding =
+                    scope.launch {
+                        // (`when` over the answer's two kinds; `is` also
+                        // lets its fields be read.)
+                        when (val answer = app.pcLink.addDictationWord(word, heard)) {
+                            is CommandAnswer.Done -> {
+                                // (Done, so closing the card has nothing
+                                // of this to cancel.)
+                                adding = null
+                                closeCard()
+                                say(service.getString(R.string.dictionary_added, word))
+                            }
+
+                            is CommandAnswer.NotDone -> {
+                                PhoneLog.say("dictation", "word not added: ${answer.message}")
+                                open.failed(answer.message)
+                            }
+                        }
+                    }
+            }
+
+            override fun cancel() {
+                closeCard()
+                refresh()
+            }
+        }
+
     private val touches =
         object : BubbleTouches {
             override fun tapped() = dictation.start()
@@ -265,6 +406,8 @@ class DictationOverlay(
                 media.pause()
                 dictation.start()
             }
+
+            override fun heldLong() = openCard()
 
             override fun done() = dictation.finish()
 

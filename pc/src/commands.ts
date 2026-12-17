@@ -33,6 +33,8 @@ export const commandIn = (body: unknown): Command | undefined => {
     app,
     force,
     words,
+    word,
+    heard,
     style,
   } = body as Record<string, unknown>;
   if (
@@ -50,6 +52,14 @@ export const commandIn = (body: unknown): Command | undefined => {
     words.every(isText)
   ) {
     return { type, words };
+  }
+  if (
+    type === 'addDictationWord' &&
+    isText(word) &&
+    (heard === undefined || isText(heard))
+  ) {
+    // (`...(x && {...})`: the field only when there's something heard.)
+    return { type, word, ...(heard && { heard }) };
   }
   if (type === 'setDictationStyle') {
     const known = DICTATION_STYLES.find((each) => each === style);
@@ -151,6 +161,8 @@ export const replyTo = async (
       return fromAnswer(core.shortcut(command.shortcutId, command.do));
     case 'setDictationWords':
       return fromAnswer(core.setDictationWords(command.words));
+    case 'addDictationWord':
+      return fromAnswer(core.addDictationWord(command.word, command.heard));
     case 'setDictationStyle':
       return fromAnswer(core.setDictationStyle(command.style));
     case 'setThreadWatch':

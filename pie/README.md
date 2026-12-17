@@ -2,7 +2,7 @@
 
 Pie is the Iris phone app's dictation, as an app of its own. A floating mic button sits by the keyboard in any app: tap it (or hold it), speak, and the words are typed into the field.
 
-**How it differs from Iris's dictation:** Iris sends the sound to the PC, which turns it into text. Pie does that on the phone, so it needs no PC and sends your speech nowhere. Things that live on the PC in Iris (your words to get right, the style, the speech model) are settings in Pie.
+**How it differs from Iris's dictation:** Iris sends the sound to the PC, which turns it into text. Pie does that on the phone, so it needs no PC and sends your speech nowhere. Things that live on the PC in Iris (your words to get right, the style, the speech model) are settings in Pie. A word it writes as another is put right the same way as in Iris, typed into the words box as `Melo = mellow`; but Pie has no card for it on a 3-second hold, since holding Pie's button is how you talk.
 
 It needs Android 13 or later (an accessibility service can only type into a field from there).
 

@@ -34,8 +34,9 @@ android {
         // the field in use, which dictation needs.
         minSdk = 33
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        // 0.1.1 (2): a word it writes as another is put right ("Melo = mellow").
+        versionCode = 2
+        versionName = "0.1.1"
         // Only the phone's kind of processor (an S24+ is 64-bit Arm).
         ndk { abiFilters += "arm64-v8a" }
         // The speech engine (app/src/main/cpp/), always optimised, debug

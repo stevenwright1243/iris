@@ -90,6 +90,22 @@ describe('a dictation', () => {
     );
   });
 
+  it("has the user's words for what's heard in their place", () => {
+    const words = ['Melo = mellow, mello', 'CUA=Kua', 'Melocet'];
+    expect(
+      tidy(
+        "Mellow's here. Tell mello and melocet: kua driver, not Kuala.",
+        words,
+      ),
+    ).toBe("Melo's here. Tell Melo and Melocet: CUA driver, not Kuala.");
+    // Very casual, where only the user's own words keep their capitals.
+    expect(inStyle('veryCasual', 'Feeling mellow, Claude.', words)).toBe(
+      'feeling Melo claude',
+    );
+    // A line with no word before its equals sign is no word.
+    expect(tidy('An equals sign.', [' = sign'])).toBe('An equals sign.');
+  });
+
   it('of nothing heard is nothing', () => {
     expect(tidyDictation('  ', { words: ['Iris'], style: 'formal' })).toEqual({
       text: '',
@@ -146,7 +162,7 @@ describe("a dictation in the user's style", () => {
 
 describe('the words to get right', () => {
   it("are Iris's own and the user's, whose spelling wins", () => {
-    const words = wordsWith(['IRIS', 'Snowball']);
+    const words = wordsWith(['IRIS', 'Snowball']).map((word) => word.write);
     expect(words).toContain('Tailscale');
     expect(words).toContain('Snowball');
     expect(words).toContain('IRIS');

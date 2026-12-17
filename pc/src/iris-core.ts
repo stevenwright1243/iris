@@ -13,6 +13,7 @@ import {
   FOLDER_LISTED,
   FOLDER_NOT_LISTED,
   APP_NOT_RUNNING,
+  NOT_A_WORD,
   FOLDER_TAKEN,
   NO_COMMAND,
   NO_SUCH_FOLDER,
@@ -37,7 +38,7 @@ import {
   type ThreadWatchInfo,
 } from './contract';
 import { createAiStack } from './ai-stack';
-import type { HowToWrite } from './dictation-text';
+import { withWordAdded, type HowToWrite } from './dictation-text';
 import { runningApps } from './heavy-apps';
 import { createProcessList } from './process-list';
 import type { StopAiTimings } from './stop-ai';
@@ -246,6 +247,12 @@ export interface IrisCore {
    * ones before (blanks and repeats dropped); or answers why not.
    */
   setDictationWords(words: readonly string[]): Answer;
+  /**
+   * Adds one word to them, written as `word`; `heard`, if any, is what
+   * dictation writes in its place, swapped for it from now on. Or answers
+   * why not (it can't be a line of the list).
+   */
+  addDictationWord(word: string, heard?: string): Answer;
   /** Has dictations written in this style from now on, saving it. */
   setDictationStyle(style: DictationStyle): Answer;
   /** How the user wants dictations written: their words, and their style. */
@@ -1043,6 +1050,12 @@ export const createIrisCore = (
       const whole = words.map((word) => word.trim()).filter((word) => word);
       // A `Set` holds each once, in the order first put in.
       return save(settingDictationWords([...new Set(whole)]));
+    },
+    addDictationWord: (word, heard) => {
+      const added = withWordAdded(settings.dictationWords ?? [], word, heard);
+      return added
+        ? save(settingDictationWords(added))
+        : { ok: false, error: NOT_A_WORD };
     },
     setDictationStyle: (style) => save(settingDictationStyle(style)),
     howToWrite: () => ({

@@ -179,4 +179,11 @@ export const dictate = async (
   pcm: Uint8Array,
   how: HowToWrite,
 ): Promise<Dictated> =>
-  tidyDictation(await speech.hear(pcm, wordsWith(how.words)), how);
+  tidyDictation(
+    // The engine is given each word as it's written, not what's heard for it.
+    await speech.hear(
+      pcm,
+      wordsWith(how.words).map((word) => word.write),
+    ),
+    how,
+  );

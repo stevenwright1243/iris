@@ -46,7 +46,7 @@
     <string name="dictation_ignore_playing">Ignore what the phone is playing</string>
     <string name="dictation_ignore_playing_help">With music or a video out loud, the phone takes its own sound out of what the mic hears. If dictation mishears you more with this on, turn it off.</string>
     <string name="dictation_words">Words to get right</string>
-    <string name="dictation_words_help">Names and jargon, one a line, each as you write it.</string>
+    <string name="dictation_words_help">Names and jargon, one a line, each as you write it. Where dictation writes something else for one, put that after an equals sign: Melo = mellow</string>
     <string name="save">Save</string>
     <string name="dictation_style">Style</string>
     <string name="style_formal">Formal</string>
