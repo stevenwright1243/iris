@@ -21,11 +21,16 @@ import io.github.stevenwright1243.iris.data.AgentAnswer
 import io.github.stevenwright1243.iris.data.AgentCommand
 import io.github.stevenwright1243.iris.data.AgentEngine
 import io.github.stevenwright1243.iris.data.AgentProfile
+import io.github.stevenwright1243.iris.data.AgentProject
 import io.github.stevenwright1243.iris.data.AgentSettings
 import io.github.stevenwright1243.iris.data.EngineModel
 import io.github.stevenwright1243.iris.data.GetAgentSettings
+import io.github.stevenwright1243.iris.data.HostedModel
 import io.github.stevenwright1243.iris.data.ProjectState
 import io.github.stevenwright1243.iris.data.SetAgent
+import io.github.stevenwright1243.iris.data.SetCollection
+import io.github.stevenwright1243.iris.data.SkillInventory
+import io.github.stevenwright1243.iris.data.SkillPack
 import io.github.stevenwright1243.iris.ui.projects.AiCard
 import io.github.stevenwright1243.iris.ui.projects.ProjectRow
 import io.github.stevenwright1243.iris.ui.projects.ProjectsScreen
@@ -52,6 +57,7 @@ class AgentPickerTest {
                 AgentEngine("basalt", "gpu", "unreachable", listOf(EngineModel("hemmingway-1.5"))),
                 AgentEngine("llama-cpu", "cpu", "online", listOf(EngineModel("Qwen4-35B-A3B.gguf", "loaded"))),
             ),
+            hosted = listOf(HostedModel("codex", "gpt-6.3-astra", listOf("low", "high"))),
         )
 
     private val calls = mutableListOf<AgentCommand>()
@@ -95,8 +101,8 @@ class AgentPickerTest {
                     AgentPicker(online, { command ->
                         calls += command
                         when (command) {
-                            GetAgentSettings -> AgentAnswer.Loaded(settings)
-                            is SetAgent -> AgentAnswer.Failed("Settings changed on the PC.")
+                            is GetAgentSettings -> AgentAnswer.Loaded(settings)
+                            else -> AgentAnswer.Failed("Settings changed on the PC.")
                         }
                     }) { open = false }
                 }
@@ -131,14 +137,28 @@ class AgentPickerTest {
         text("Worker").performClick()
         text("Apply globally").assertIsNotEnabled()
         text("High effort").performClick()
-        assertEquals(listOf(GetAgentSettings), calls)
+        assertEquals(listOf(GetAgentSettings()), calls)
         capture("edit")
         text("Apply globally").performScrollTo().performClick()
         text("Settings changed on the PC.").assertIsDisplayed()
         text("Apply globally").assertDoesNotExist()
         text("Refresh").performClick()
         text("Low").assertIsDisplayed()
-        assertEquals(listOf(GetAgentSettings, SetAgent(settings.revision, "worker", "high"), GetAgentSettings), calls)
+        assertEquals(
+            listOf(
+                GetAgentSettings(),
+                SetAgent(
+                    settings.revision,
+                    "worker",
+                    "hosted",
+                    model = "gpt-6.3-astra",
+                    provider = "codex",
+                    effort = "high",
+                ),
+                GetAgentSettings(),
+            ),
+            calls,
+        )
         ui.onNodeWithContentDescription("Close").performClick()
         // Hit the arrow itself. The containing band's center can be inside Agents.
         ui.onNodeWithContentDescription("Show the threads").performClick()
@@ -162,7 +182,7 @@ class AgentPickerTest {
         ui.runOnIdle { online = true }
         text("Local AI").assertIsDisplayed().performClick()
         text("Apply globally").assertIsNotEnabled()
-        assertEquals(listOf(GetAgentSettings, GetAgentSettings), calls)
+        assertEquals(listOf(GetAgentSettings(), GetAgentSettings()), calls)
         text("Qwen4-35B-A3B.gguf · loaded").performClick()
         text("Apply globally").performScrollTo().performClick()
         ui.waitForIdle()
@@ -180,5 +200,78 @@ class AgentPickerTest {
         text("Agent settings").performScrollTo().performClick()
         text("Reasoner").assertIsDisplayed()
         text("Tools").assertIsDisplayed()
+    }
+
+    @Test
+    fun projectChoicesAndCollectionPreviewStayScoped() {
+        val id = "c".repeat(64)
+        val revision = "d".repeat(64)
+        val roles =
+            settings.copy(
+                projects = listOf(AgentProject(id, "Studio")),
+                hosted = settings.hosted + HostedModel("other", "demo", listOf("default")),
+            )
+        val inventory =
+            SkillInventory(
+                revision,
+                listOf("pstack-unslop"),
+                emptyList(),
+                listOf("pstack-unslop"),
+                emptyList(),
+                listOf(SkillPack("sample", "off", listOf("one"))),
+            )
+        ui.setContent {
+            IrisTheme {
+                AgentPicker(true, { command ->
+                    calls += command
+                    val project =
+                        when (command) {
+                            is GetAgentSettings -> command.projectId
+                            is SetAgent -> command.projectId
+                            is SetCollection -> command.projectId
+                        }
+                    AgentAnswer.Loaded(
+                        roles.copy(
+                            projectId = project,
+                            skills =
+                                if (command is GetAgentSettings &&
+                                    command.skills
+                                ) {
+                                    inventory
+                                } else {
+                                    null
+                                },
+                        ),
+                    )
+                }) {}
+            }
+        }
+        text("Global defaults · Change scope").performClick()
+        text("Studio").performClick()
+        text("Worker").performClick()
+        text("Change model").performScrollTo().performClick()
+        text("other · demo").performScrollTo().performClick()
+        text("Default effort").performScrollTo().performClick()
+        text("Apply to project").performScrollTo().performClick()
+        ui.waitForIdle()
+        assertEquals(
+            SetAgent(
+                settings.revision,
+                "worker",
+                "hosted",
+                model = "demo",
+                provider = "other",
+                effort = "default",
+                projectId = id,
+            ),
+            calls.last(),
+        )
+        text("Skills and collections").performScrollTo().performClick()
+        text("sample · off · 1 skill").performScrollTo().performClick()
+        text("Enable sample for Studio?").assertIsDisplayed()
+        assertEquals(GetAgentSettings(id, skills = true), calls.last())
+        text("Enable collection").performClick()
+        ui.waitForIdle()
+        assertEquals(SetCollection(id, "sample", true, revision), calls.last())
     }
 }

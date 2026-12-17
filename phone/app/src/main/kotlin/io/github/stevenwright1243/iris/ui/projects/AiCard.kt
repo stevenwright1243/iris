@@ -42,6 +42,7 @@ data class AiCard(
     val engines: List<String>,
     /** One line for each heavy app, heaviest first. */
     val apps: List<AppLine>,
+    val activity: List<String> = emptyList(),
 )
 
 // MiB as whole GB, and as GB with one decimal (1024 MiB to the GB, as
@@ -105,6 +106,27 @@ fun aiCardOf(
         ramFull = resources.ram.usedMiB.toFloat() / resources.ram.totalMiB.coerceAtLeast(1),
         cpuFull = resources.cpuPercent?.let { it / 100f },
         engines = resources.engines.map { it.line() },
+        activity =
+            buildList {
+                resources.activity?.let { activity ->
+                    if (activity.unavailable) {
+                        add("Reservations unavailable.")
+                    } else if (activity.jobs.isEmpty()) {
+                        add("No cooperating jobs reserved.")
+                    }
+                    activity.jobs.forEach { job ->
+                        val device = job.gpu?.let { "GPU $it" } ?: "CPU"
+                        add(
+                            "${job.project} · ${job.owner} · ${job.workload} on ${job.engine} · $device · ${gb(
+                                job.ramMiB,
+                            )} RAM reserved",
+                        )
+                    }
+                    activity.conflict?.let { add("Recent conflict · $it") }
+                    activity.reported?.let { add("Recent response · $it") }
+                    add("Games and other unregistered jobs can still use memory.")
+                }
+            },
         apps = resources.apps.map { AppLine(it.id, it.line(), it.id in pressed, it.oneTab) },
     )
 }

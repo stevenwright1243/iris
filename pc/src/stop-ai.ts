@@ -4,6 +4,7 @@
 // Gracefully, the T3 Code threads using the engines are first asked to
 // pause (`pause-threads.ts`), then each engine is stopped once it's idle
 // instead of at once.
+import { activity } from './activity';
 import { askEngine, inWords } from './ai-watch';
 import {
   askThreadsToPause,
@@ -75,6 +76,30 @@ export const stopAi = async (
   if (running.length === 0) {
     return { ok: true, text: 'No AI engine was running.' };
   }
+  const drain = gently ? await helpers.threads.windows.beginDrain() : undefined;
+  if (gently && !drain)
+    return {
+      ok: false,
+      text: 'Could not reserve the engines for shutdown. Check Agent Routing. Nothing stopped.',
+    };
+  try {
+    return await stopRunning(helpers, running, drain, {
+      settleMs,
+      lookMs,
+      idleLimitMs,
+      threadWaitMs,
+    });
+  } finally {
+    await drain?.release();
+  }
+};
+
+async function stopRunning(
+  helpers: StopAiHelpers,
+  running: StackEngine[],
+  drain: { active(): boolean } | undefined,
+  { settleMs, lookMs, idleLimitMs, threadWaitMs }: StopAiTimings,
+) {
   const before = await helpers.memoryUse();
   const stopping: Promise<void>[] = [];
   const stopped: StackEngine[] = [];
@@ -85,9 +110,11 @@ export const stopAi = async (
   // Left running at the wait's end: still working, or still not answering.
   let leftWorking: StackEngine[] = [];
   let leftSilent: StackEngine[] = [];
+  let leftReserved: StackEngine[] = [];
+  let ownershipUnavailable = false;
   // Gracefully, the threads using the engines are asked to pause first.
   let threads: ThreadsAsked = { asked: [] };
-  if (gently) {
+  if (drain) {
     threads = await askThreadsToPause(helpers.threads, running);
     // Those asked are waited for (an engine idle between two of a thread's
     // jobs would otherwise be stopped under it), for a while: one that
@@ -104,7 +131,20 @@ export const stopAi = async (
     const since = Date.now();
     // `for (;;)`: a loop with no condition of its own; the `break`s end it.
     for (;;) {
-      const said = await Promise.all(waiting.map(askEngine));
+      const [states, snapshot] = await Promise.all([
+        Promise.all(waiting.map(askEngine)),
+        activity(helpers.threads.windows),
+      ]);
+      ownershipUnavailable = snapshot === undefined || !drain.active();
+      if (ownershipUnavailable) {
+        leftReserved = waiting;
+        break;
+      }
+      const said = waiting.map((engine, i) =>
+        snapshot?.jobs.some((j) => j.engine === engine.shortcut.id)
+          ? 'reserved'
+          : states[i],
+      );
       waiting.filter((_, at) => said[at] === 'idle').forEach(stop);
       // One that doesn't answer may be the one mid-job (too loaded to
       // answer): it's waited on like one working (the user's choice,
@@ -119,12 +159,13 @@ export const stopAi = async (
       waiting = unfinished.map(({ engine }) => engine);
       if (waiting.length === 0) break;
       if (Date.now() - since >= idleLimitMs) {
-        const of = (what: 'working' | 'silent') =>
+        const of = (what: 'working' | 'silent' | 'reserved') =>
           unfinished
             .filter(({ said: each }) => each === what)
             .map(({ engine }) => engine);
         leftWorking = of('working');
         leftSilent = of('silent');
+        leftReserved = of('reserved');
         break;
       }
       await sleep(lookMs);
@@ -153,12 +194,17 @@ export const stopAi = async (
     still.length > 0 && `${names(still)} ${isOrAre(still)} still running.`,
     leftWorking.length > 0 &&
       `${names(leftWorking)} ${leftWorking.length === 1 ? 'was' : 'were'} still working after ${howLong(idleLimitMs)}, so left running.`,
+    leftReserved.length > 0 &&
+      `${names(leftReserved)} left running. ${ownershipUnavailable ? 'Could not check reservations.' : 'A job still holds a reservation.'}`,
     leftSilent.length > 0 &&
       `${names(leftSilent)} hadn't answered after ${howLong(idleLimitMs)}, so left running.`,
     // `(part): part is string`: tells TypeScript that what's kept is text,
     // dropping the `false`s from parts that don't apply.
   ].filter((part): part is string => typeof part === 'string');
   const allStopped =
-    still.length === 0 && leftWorking.length === 0 && leftSilent.length === 0;
+    leftReserved.length === 0 &&
+    still.length === 0 &&
+    leftWorking.length === 0 &&
+    leftSilent.length === 0;
   return { ok: allStopped, text: parts.join(' ') };
-};
+}

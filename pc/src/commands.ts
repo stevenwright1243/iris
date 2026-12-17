@@ -35,7 +35,11 @@ export const commandIn = (body: unknown): Command | undefined => {
     words,
     style,
   } = body as Record<string, unknown>;
-  if (type === 'getAgentSettings' || type === 'setAgent')
+  if (
+    type === 'getAgentSettings' ||
+    type === 'setCollection' ||
+    type === 'setAgent'
+  )
     return agentCommandIn(body);
   // `value is string`: where this check passes, TypeScript treats the value
   // as text.
@@ -140,6 +144,7 @@ export const replyTo = async (
     answer.ok ? { ok: true, body: answer.state } : answer;
   switch (command.type) {
     case 'getAgentSettings':
+    case 'setCollection':
     case 'setAgent':
       return core.agents(command);
     case 'shortcut':

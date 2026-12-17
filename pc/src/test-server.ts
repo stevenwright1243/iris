@@ -191,6 +191,7 @@ export interface Start {
 // share, in fake-shared.ts), and each app's in its own `*-fake.ts`. The tests
 // see them all as fields of the one `fake`.
 interface CoreFakeState extends SharedFakeState {
+  providers: unknown;
   runRouter: WindowsPort['runRouter'];
   // The temporary data folder of this test's PC app.
   folder: string;
@@ -238,10 +239,6 @@ interface CoreFakeState extends SharedFakeState {
   // of each.
   threadsMessaged: { threadId: string; runId: string; text: string }[];
   messaged: ThreadSettled;
-  // What Claude answers when asked (undefined: it can't be asked), given
-  // the question; and the questions it was asked.
-  claude: ((prompt: string) => string | undefined) | undefined;
-  claudeAsked: string[];
   /**
    * The fake picture sender: what has happened to it, in order (`start`,
    * `stop`, or a message from the viewer), and its way to the viewer now.
@@ -335,7 +332,9 @@ type Fake = CoreFakeState &
 // fields onto `fake` before each test. (`...`: each app's fields, as its
 // own `fresh...Fake` makes them.)
 const freshFake = (): Fake => ({
-  runRouter: async () => {
+  providers: undefined,
+  runRouter: async ([cmd]) => {
+    if (cmd === 'activity') return { jobs: [] };
     throw new Error('Unexpected Agent Routing command');
   },
   ...freshChromeFake(),
@@ -371,8 +370,6 @@ const freshFake = (): Fake => ({
   threadMessages: {},
   threadsMessaged: [],
   messaged: { ok: true },
-  claude: undefined,
-  claudeAsked: [],
   threadReads: [],
   settled: { ok: true },
   settles: [],
@@ -477,6 +474,8 @@ const onMonitor = () =>
 // records (closing and killing take the processes out of the list). These
 // are the core part's; each app's fake port is spread in below.
 const windows: WindowsPort = {
+  beginDrain: async () => ({ active: () => true, release: async () => {} }),
+  readProviders: async () => fake.providers,
   runRouter: (args) => fake.runRouter(args),
   // `...`: each app's part, copied in; they read and record in `fake`.
   ...fakeChromePort(fake),
@@ -533,10 +532,6 @@ const windows: WindowsPort = {
       text,
     });
     return fake.messaged;
-  },
-  askClaude: async (prompt) => {
-    fake.claudeAsked.push(prompt);
-    return fake.claude?.(prompt);
   },
   readThreads: async (t3Folder) => {
     fake.threadReads.push(t3Folder);

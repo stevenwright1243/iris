@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
@@ -48,6 +49,8 @@ import io.github.stevenwright1243.iris.data.AgentSettings
 import io.github.stevenwright1243.iris.data.GetAgentSettings
 import io.github.stevenwright1243.iris.data.LocalModel
 import io.github.stevenwright1243.iris.data.SetAgent
+import io.github.stevenwright1243.iris.data.SetCollection
+import io.github.stevenwright1243.iris.data.SkillPack
 import io.github.stevenwright1243.iris.irisApp
 import kotlinx.coroutines.launch
 
@@ -95,16 +98,19 @@ private fun ConnectedPicker(
     var editing by remember { mutableStateOf<String?>(null) }
     var updated by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { answer = request(GetAgentSettings) }
+    var projectId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { answer = request(GetAgentSettings()) }
 
     fun submit(command: AgentCommand) {
         if (answer == null) return
+        if (command is GetAgentSettings) projectId = command.projectId
         answer = null
         editing = null
         updated = null
         scope.launch {
             val result = request(command)
             if (command is SetAgent && result is AgentAnswer.Loaded) updated = nameOf(command.role)
+            if (result is AgentAnswer.Loaded && result.settings.skills != null) editing = "skills"
             answer = result
         }
     }
@@ -122,9 +128,9 @@ private fun ConnectedPicker(
             if (role == null) {
                 Heading(stringResource(R.string.agent_settings), close)
             } else {
-                Heading(nameOf(role), { editing = null }, back = true)
+                Heading(if (role == "scope") "Choose scope" else nameOf(role), { editing = null }, back = true)
             }
-            Text("Global defaults · Future runs only", color = MaterialTheme.colorScheme.primary)
+
             when (val result = answer) {
                 null -> {
                     CircularProgressIndicator()
@@ -132,16 +138,36 @@ private fun ConnectedPicker(
 
                 is AgentAnswer.Failed -> {
                     Text(result.message, color = MaterialTheme.colorScheme.error)
-                    Button(onClick = { submit(GetAgentSettings) }) { Text("Refresh") }
+                    Button(onClick = { submit(GetAgentSettings(projectId)) }) { Text("Refresh") }
+                    if (projectId != null) {
+                        TextButton(
+                            onClick = { submit(GetAgentSettings()) },
+                        ) { Text("Global defaults") }
+                    }
                 }
 
                 is AgentAnswer.Loaded -> {
-                    if (role == null) {
+                    val settings = result.settings
+                    val title = settings.projects.find { it.id == settings.projectId }?.name ?: "Global defaults"
+                    if (role == "skills") {
+                        Skills(settings, title, ::submit)
+                    } else if (role == "scope") {
+                        TextButton(onClick = { submit(GetAgentSettings()) }) { Text("Global defaults") }
+                        settings.projects.forEach { project ->
+                            TextButton(onClick = { submit(GetAgentSettings(project.id)) }) { Text(project.name) }
+                        }
+                        if (settings.projects.isEmpty()) Detail("No local T3 projects available.")
+                    } else if (role == null) {
+                        TextButton(onClick = { editing = "scope" }) { Text("$title · Change scope") }
                         updated?.let { Text("$it updated for future runs.") }
                         Categories(result.settings) { editing = it }
-                        TextButton(onClick = { submit(GetAgentSettings) }) { Text("Refresh") }
+                        TextButton(
+                            onClick = { submit(GetAgentSettings(projectId, skills = true)) },
+                        ) { Text("Skills and collections") }
+                        TextButton(onClick = { submit(GetAgentSettings(projectId)) }) { Text("Refresh") }
                     } else {
-                        Choices(result.settings, role, { editing = null }, ::submit)
+                        Text("$title · Future runs only", color = MaterialTheme.colorScheme.primary)
+                        Choices(settings, role, { editing = null }) { submit(it.copy(projectId = settings.projectId)) }
                     }
                 }
             }
@@ -171,13 +197,13 @@ private fun nameOf(role: String) =
     when (role) {
         "reasoner" -> "Reasoner"
         "worker" -> "Worker"
+        "skills" -> "Skills"
         else -> "Local AI"
     }
 
 private fun AgentProfile.label() =
     when {
         inherit -> "Follow parent thread"
-        provider == "codex" && model == "gpt-6.3-astra" -> "Codex · GPT-6.3 Astra"
         else -> "$provider · $model"
     }
 
@@ -201,22 +227,40 @@ private fun Categories(
     settings: AgentSettings,
     edit: (String) -> Unit,
 ) {
-    Detail("Running agents and project overrides stay as they are.")
-    Category(R.drawable.ic_agent_reasoner, "Reasoner", settings.reasoner.label(), settings.reasoner.effortLabel()) {
+    Detail("Future runs only. A task choice takes priority over project and global settings.")
+
+    fun source(role: String): String =
+        when {
+            settings.projectId == null -> ""
+            role in settings.overrides -> "Project override · "
+            else -> "From global · "
+        }
+    Category(
+        R.drawable.ic_agent_reasoner,
+        "Reasoner",
+        source("reasoner") + settings.reasoner.label(),
+        settings.reasoner.effortLabel(),
+    ) {
         edit("reasoner")
     }
-    Category(R.drawable.ic_agent_worker, "Worker", settings.worker.label(), settings.worker.effortLabel()) {
+    Category(
+        R.drawable.ic_agent_worker,
+        "Worker",
+        source("worker") + settings.worker.label(),
+        settings.worker.effortLabel(),
+    ) {
         edit("worker")
     }
     Category(R.drawable.ic_agent_tools, "Tools", "Deterministic scripts, such as Python", "No AI")
     Category(
         R.drawable.ic_agent_local,
         "Local AI",
-        "By request only · ${settings.local.label()}",
+        source("local-ai") + "By request only · ${settings.local.label()}",
         if (settings.local == null) "Choose" else "Edit",
     ) {
         edit("local-ai")
     }
+    settings.notices.forEach { Detail(it) }
     if (settings.catalogUnavailable) Detail("Local model catalog unavailable.")
     settings.engines.forEach { engine ->
         val loaded = engine.models.filter { it.state == "loaded" }.joinToString { it.id }
@@ -295,6 +339,11 @@ private fun Choices(
         },
     )
     Detail("Current · $current")
+    if (role in settings.overrides) {
+        Option("Use global default", "Remove this project override", draft?.choice == "clear") {
+            draft = SetAgent(settings.revision, role, "clear")
+        }
+    }
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (local) {
             if (settings.catalogUnavailable || settings.engines.isEmpty()) Detail("No engine inventory is available.")
@@ -303,7 +352,7 @@ private fun Choices(
                 engine.models.forEach { model ->
                     val pair = LocalModel(engine.engine, model.id)
                     val option = SetAgent(settings.revision, role, "select", pair.engine, pair.model)
-                    val same = pair == settings.local
+                    val same = pair == settings.local && (settings.projectId == null || role in settings.overrides)
                     Option(
                         engine.summary(),
                         model.id + (model.state?.let { " · $it" } ?: ""),
@@ -318,26 +367,65 @@ private fun Choices(
                 }
             }
         } else {
-            listOf("high", "low", "inherit").forEach { choice ->
-                val inherit = choice == "inherit"
-                val same =
-                    if (inherit) {
-                        profile.inherit
-                    } else {
-                        profile ==
-                            AgentProfile(false, "codex", "gpt-6.3-astra", choice)
-                    }
-                Option(
-                    if (inherit) "Follow parent thread" else "Codex · GPT-6.3 Astra",
-                    if (inherit) {
-                        "Use its provider, model and effort"
-                    } else {
-                        choice.replaceFirstChar { it.uppercase() } +
-                            " effort"
-                    },
-                    draft?.let { it.choice == choice } ?: same,
-                ) { draft = if (same) null else SetAgent(settings.revision, role, choice) }
+            val canOverride = settings.projectId != null && role !in settings.overrides
+            val inherit = SetAgent(settings.revision, role, "inherit")
+            Option(
+                "Follow parent thread",
+                "Use its provider, model and effort",
+                draft?.let { it == inherit } ?: profile.inherit,
+            ) {
+                draft = if (profile.inherit && !canOverride) null else inherit
             }
+            val saved = settings.hosted.find { it.provider == profile.provider && it.model == profile.model }
+            if (!profile.inherit && saved?.efforts?.contains(profile.effort) != true) {
+                Detail("T3 cannot confirm this saved choice. No replacement will run automatically.")
+            }
+            var query by remember { mutableStateOf("") }
+            var selected by remember { mutableStateOf(saved) }
+            var browsing by remember { mutableStateOf(saved == null) }
+            if (settings.hosted.isNotEmpty()) {
+                TextButton(
+                    onClick = { browsing = !browsing },
+                ) { Text(if (browsing) "Hide model list" else "Change model") }
+            }
+            if (browsing && settings.hosted.isNotEmpty()) {
+                OutlinedTextField(value = query, onValueChange = {
+                    query = it
+                }, label = { Text("Find a provider or model") }, singleLine = true)
+                val matches = settings.hosted.filter { "${it.provider} ${it.model}".contains(query, ignoreCase = true) }
+                if (matches.size > 20) Detail("Showing 20 of ${matches.size}. Type to narrow the list.")
+                matches.take(20).forEach { target ->
+                    TextButton(onClick = {
+                        selected = target
+                        browsing = false
+                        draft = null
+                    }) { Text("${target.provider} · ${target.model}") }
+                }
+                if (matches.isEmpty()) Detail("No matching models.")
+            }
+            selected?.let { target ->
+                Detail("${target.provider} · ${target.model}")
+                target.efforts.forEach { effort ->
+                    val option =
+                        SetAgent(
+                            settings.revision,
+                            role,
+                            "hosted",
+                            model = target.model,
+                            provider = target.provider,
+                            effort = effort,
+                        )
+                    val same = target == saved && effort == profile.effort
+                    Option(
+                        effort.replaceFirstChar { it.uppercase() } + " effort",
+                        if (effort == "default") "Use the provider default" else target.model,
+                        draft?.let { it == option } ?: same,
+                    ) {
+                        draft = if (same && !canOverride) null else option
+                    }
+                }
+            }
+            settings.notices.forEach { Detail(it) }
         }
     }
     Row(
@@ -346,7 +434,10 @@ private fun Choices(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(onClick = cancel) { Text(stringResource(R.string.cancel)) }
-        Button(enabled = draft != null, onClick = { draft?.let(apply) }) { Text("Apply globally") }
+        Button(enabled = draft != null, onClick = { draft?.let(apply) }) {
+            val label = if (settings.projectId == null) "Apply globally" else "Apply to project"
+            Text(label)
+        }
     }
 }
 
@@ -377,6 +468,63 @@ private fun Option(
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 Detail(detail)
             }
+        }
+    }
+}
+
+@Composable
+private fun Skills(
+    settings: AgentSettings,
+    title: String,
+    submit: (AgentCommand) -> Unit,
+) {
+    val inventory = settings.skills ?: return
+    var selected by remember { mutableStateOf<SkillPack?>(null) }
+    val pack = selected
+    Text(title, style = MaterialTheme.typography.titleMedium)
+    if (pack != null && settings.projectId != null) {
+        val enable = pack.state == "off"
+        val action = if (enable) "Enable" else "Disable"
+        Text("$action ${pack.name} for $title?")
+        Detail(pack.skills.joinToString { "$$it" })
+        Detail("This changes the project link. The original files stay in the library. Reverse it here at any time.")
+        Row {
+            TextButton(onClick = { selected = null }) { Text("Cancel") }
+            Button(onClick = {
+                submit(SetCollection(settings.projectId, pack.name, enable, inventory.revision))
+            }) { Text("$action collection") }
+        }
+        return
+    }
+    Detail("Local skill folders · New sessions pick up changes. Parked workflows are inactive.")
+    if (settings.projectId == null) Detail("Choose a project to enable or disable collections.")
+    inventory.packs.forEach {
+        TextButton(onClick = { selected = it }, enabled = it.state in listOf("on", "off")) {
+            val count = if (it.skills.size == 1) "1 skill" else "${it.skills.size} skills"
+            Text("${it.name} · ${it.state} · $count")
+        }
+    }
+    var query by remember { mutableStateOf("") }
+    OutlinedTextField(
+        value = query,
+        onValueChange = { query = it },
+        label = { Text("Find a skill") },
+        singleLine = true,
+    )
+    listOf(
+        "Project" to inventory.projectSkills,
+        "Global" to inventory.globalSkills,
+        "Parked" to inventory.parked,
+    ).forEach { (group, names) ->
+        val matches = names.filter { it.contains(query, ignoreCase = true) }
+        if (matches.isNotEmpty()) {
+            Text(group, style = MaterialTheme.typography.titleMedium)
+            Detail(
+                matches.joinToString("\n") { name ->
+                    "$$name" +
+                        if (group != "Parked" && name in inventory.manual) " · Manual only" else ""
+                },
+            )
         }
     }
 }

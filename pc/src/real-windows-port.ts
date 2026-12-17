@@ -1,19 +1,18 @@
 // The real Windows port (see windows-port.ts). This is its core half and the
 // putting together of the parts; each app's part is in its own folder
 // (apps/<app>/<app>-port.ts, and media-port.ts), and the Tailscale, T3 Code
-// and Claude Code halves in tailscale.ts, t3-code.ts and claude-check.ts.
+// halves in tailscale.ts and t3-code.ts.
 // Iris only reads from Tailscale; it never changes a Tailscale setting.
 // The process list comes from Windows' `Win32_Process`, read by one hidden
 // PowerShell kept running (powershell-session.ts; about 60 ms a look on this
 // PC; a fresh PowerShell each time would cost about 270 ms). The picture's
 // clicks and typing are Windows' own SendInput (win32.ts), as the real mouse
 // and keyboard.
-import { runRouter } from './agent-routing';
+import { beginDrain, runRouter } from './router-port';
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { claudeCheck } from './claude-check';
 import { t3Code } from './t3-code';
 import { tailscalePort } from './tailscale';
 import {
@@ -570,13 +569,12 @@ export const realWindowsPort = ({
         terminateIfSame(id, created);
       }
     },
-    // `...`: the Tailscale half's three functions, copied in; T3 Code's and
-    // Claude Code's; the picture's mouse and keyboard; and the LG's window
+    // `...`: the Tailscale half's three functions, copied in; T3 Code's; the picture's mouse and keyboard; and the LG's window
     // mover.
     ...tailscalePort,
+    beginDrain,
     runRouter,
     ...t3Code(),
-    ...claudeCheck(),
     ...inputPort,
     ...mover,
     setActiveMonitor: (device) => {

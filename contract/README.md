@@ -15,15 +15,29 @@ the settings revision and the engine catalog. A missing `local` means no
 model is selected. An unreachable engine may list installed models. If
 discovery fails, `catalogUnavailable` is true and hosted roles still work.
 
-Only Apply sends `set-agent.json` (reasoner or worker, high or low on Codex
-GPT-6.3 Astra, or inherit) or `select-local-ai.json` (select the exact
-engine and model, or unselect without either field). Both use the revision
-originally shown. The PC previews and applies one global change through
-`C:\AI\agent-config\routing.py` and returns the reread settings. A stale
-revision or unavailable selection gives 409 `agentConflict`. Failure to
-confirm the result gives 503 `agentUnavailable`. Refresh before another
-edit, including after a lost reply. No project overrides, running sessions
-or engines are changed. Older PC apps reject these optional commands.
+For a project, send a `projectId` returned by the PC on reads and writes.
+The ID binds a local T3 project to its workspace root. Omit it for global
+defaults. `overrides` identifies roles set at the selected project. A task
+choice takes priority. The picker shows preferences for future runs.
+
+`set-agent.json` supplies a hosted provider, model and effort from `hosted`.
+The PC rereads T3 on Apply. Retained, unauthenticated or stale catalogs
+(older than 30 minutes) cannot authorize a change. Only Codex has an effort
+adapter. Other providers use `default`. `inherit` follows the parent and
+`clear` removes one project override. `select-local-ai.json` requires an
+online engine and a listed model. `unselect` clears that pair.
+
+The PC previews, applies and verifies a single change using the original
+revision through `C:\AI\agent-config\routing.py`. A stale revision or choice
+gives 409 `agentConflict`. An unconfirmed change gives 503 `agentUnavailable`.
+Refresh after errors. Earlier clients' implicit high and low choices are
+rejected. No command here starts a model or changes a running chat.
+
+`get-skills.json` requests a local folder inventory (`agent-skills.json`).
+Manual skills require explicit invocation. Parked workflows stay inactive.
+Only `set-collection.json` changes a project junction, using the skill
+inventory revision. The PC checks the preview and rereads the result.
+Disable reverses Enable. Neither operation edits source skills.
 
 ## Protocol version
 
@@ -512,7 +526,12 @@ size, and the viewer's clicks and keys travel over the WebSocket.
   hold, what it's `doing` in a word while at work (`rendering`,
   `answering`; none while idle), and on the GPU what
   it `holds` there, in words (a Basalt model, ComfyUI's models), if
-  anything. `apps` is the heaviest apps on the PC, the heaviest first:
+  anything. `activity.jobs` names cooperating jobs and their RAM and GPU
+  reservations. A missing `activity` means an older PC. `unavailable` means
+  Iris could not read ownership. `conflict` is a recent refusal and `reported`
+  is a model ID returned by a local engine. Neither contains a prompt or
+  a T3 run ID. Unregistered jobs and games can consume resources at any time.
+  `apps` is the heaviest apps on the PC, the heaviest first:
   every program whose processes together hold more than 1 GB of RAM or
   more than 500 MB of the graphics card's memory (`gpuMiB`, none when it
   holds none or Windows can't say), each with the `id` that `close-app.json`

@@ -835,7 +835,7 @@ export const createIrisCore = (
       void runStop(project);
       return { ok: true, state };
     },
-    agents: (command) => agentRouting(command, windows.runRouter),
+    agents: (command) => agentRouting(command, windows, settings.t3Folder),
     scan: () => ({
       type: 'candidates',
       candidates: findCandidates(

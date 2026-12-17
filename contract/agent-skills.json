@@ -1,0 +1,76 @@
+{
+  "type": "agentSettings",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "reasoner": {
+    "provider": "codex",
+    "model": "gpt-6.3-astra",
+    "effort": "high"
+  },
+  "worker": {
+    "provider": "codex",
+    "model": "gpt-6.3-astra",
+    "effort": "low"
+  },
+  "tools": "deterministic",
+  "engines": [
+    {
+      "engine": "llama-cpu",
+      "device": "cpu",
+      "status": "online",
+      "models": [
+        {
+          "id": "example.gguf",
+          "state": "loaded"
+        }
+      ]
+    },
+    {
+      "engine": "basalt",
+      "device": "gpu",
+      "status": "unreachable",
+      "models": []
+    }
+  ],
+  "projects": [
+    {
+      "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "name": "Project A"
+    }
+  ],
+  "overrides": [],
+  "hosted": [
+    {
+      "provider": "codex",
+      "model": "example-model",
+      "efforts": [
+        "default",
+        "low",
+        "high"
+      ]
+    }
+  ],
+  "notices": [],
+  "projectId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "skills": {
+    "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "globalSkills": [
+      "pstack-unslop"
+    ],
+    "projectSkills": [],
+    "manual": [
+      "pstack-unslop"
+    ],
+    "parked": [
+      "old"
+    ],
+    "packs": [
+      {
+        "name": "sample",
+        "state": "off",
+        "skills": [
+          "one"
+        ]
+      }
+    ]
+  }
+}

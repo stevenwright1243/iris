@@ -12,9 +12,9 @@ Judgement calls for reviewing a change to Iris; the linters (oxlint, oxfmt, ktli
 
 - Iris core decides; the PC app's server and the settings window only translate (read a request, call Iris core, send its answer). Whether a full state is new ("no change, no push") is decided in one place in Iris core.
 - The phone app presents what the full state says: it turns it into words, bars and warnings (e.g. "Basalt and ComfyUI both hold the GPU" from the engines' `holds`). A rule the PC app also acts on (what to stop, whether to ask first) comes from the PC in the full state.
-- The Windows port is the only code that touches Windows, Tailscale, T3 Code or Claude Code.
+- The Windows port is the only code that touches Windows, Tailscale, T3 Code or Agent Routing.
 - Iris reads from T3 Code, as it does from Tailscale: its kept pass is read-only, in memory, and sent only to T3 Code's server on this PC. It changes a thread in two ways only, each with a pass asked for that one command and never kept: Settle, on the user's tap, and the request to pause before a graceful Stop AI (the user's choices). Nothing else writes into a thread, and that message says it's from Iris.
-- What goes to Claude (the check before a graceful Stop AI: the titles, projects and latest messages of the threads at work) goes through Claude Code on the user's own subscription, with no tools; nothing else of the user's is sent anywhere.
+- Graceful Stop AI uses local reservations and engine status. Only a matching thread and run can receive a pause request. Never classify threads by sending their messages to a provider.
 
 ## The contract
 

@@ -275,6 +275,19 @@ export interface EngineUse {
 
 /** What the AI stack holds of the PC (the phone's AI row). */
 export interface ResourcesInfo {
+  activity?: {
+    jobs: {
+      engine: string;
+      owner: string;
+      project: string;
+      workload: string;
+      ramMiB: number;
+      gpu?: string;
+    }[];
+    conflict?: string;
+    reported?: string;
+    unavailable?: boolean;
+  };
   /** The graphics card's memory; none if nvidia-smi can't say. */
   gpu?: MemoryAmount;
   ram: MemoryAmount;
@@ -529,7 +542,7 @@ export interface SetDictationStyleCommand {
   style: DictationStyle;
 }
 
-/** Global defaults for new delegations. No project paths or raw router output. */
+/** Effective choices for future delegations. */
 export type AgentProfile =
   | { inherit: true }
   | { provider: string; model: string; effort: string };
@@ -539,7 +552,28 @@ export interface LocalModel {
   model: string;
 }
 
+export interface HostedModel {
+  provider: string;
+  model: string;
+  efforts: string[];
+}
+
+export interface SkillInventory {
+  revision: string;
+  globalSkills: string[];
+  projectSkills: string[];
+  manual: string[];
+  parked: string[];
+  packs: { name: string; state: string; skills: string[] }[];
+}
 export interface AgentSettings {
+  skills?: SkillInventory;
+  projects: { id: string; name: string }[];
+  projectId?: string;
+  overrides: string[];
+  hosted: HostedModel[];
+  notices: string[];
+
   type: 'agentSettings';
   revision: string;
   reasoner: AgentProfile;
@@ -555,13 +589,33 @@ export interface AgentSettings {
   catalogUnavailable?: boolean;
 }
 
-export type AgentCommand =
-  | { type: 'getAgentSettings' }
+export type AgentCommand = { projectId?: string } & (
+  | { type: 'getAgentSettings'; skills?: boolean }
+  | {
+      type: 'setCollection';
+      projectId: string;
+      pack: string;
+      enabled: boolean;
+      revision: string;
+    }
   | ({ type: 'setAgent'; revision: string } & (
-      | { role: 'reasoner' | 'worker'; choice: 'high' | 'low' | 'inherit' }
+      | { role: 'reasoner' | 'worker'; choice: 'inherit' }
+      | {
+          role: 'reasoner' | 'worker';
+          choice: 'hosted';
+          provider: string;
+          model: string;
+          effort: string;
+        }
+      | {
+          role: 'reasoner' | 'worker' | 'local-ai';
+          choice: 'clear';
+          projectId: string;
+        }
       | ({ role: 'local-ai'; choice: 'select' } & LocalModel)
       | { role: 'local-ai'; choice: 'unselect' }
-    ));
+    ))
+);
 
 /** What the phone app can ask the PC app to do. */
 export type Command =

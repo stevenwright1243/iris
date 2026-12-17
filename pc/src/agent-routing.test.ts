@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
-import { runRouter } from './agent-routing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beginDrain, runRouter } from './router-port';
 import type { AgentCommand, AgentSettings } from './contract';
 import { example, fake, send, useServerHarness } from './test-server';
 
@@ -28,6 +28,32 @@ const edit = example('set-agent.json') as AgentCommand;
 const local = example('select-local-ai.json') as AgentCommand;
 
 useServerHarness();
+const provider = () => ({
+  instanceId: 'codex',
+  enabled: true,
+  installed: true,
+  authenticated: true,
+  status: 'ready',
+  checkedAt: new Date().toISOString(),
+  models: [
+    {
+      slug: 'example-model',
+      isCustom: false,
+      capabilities: {
+        optionDescriptors: [
+          {
+            id: 'reasoningEffort',
+            type: 'select',
+            options: [{ id: 'low' }, { id: 'high' }, { id: 'invented' }],
+          },
+        ],
+      },
+    },
+  ],
+});
+beforeEach(() => {
+  fake.providers = [provider()];
+});
 
 describe('Agent Routing', () => {
   it('only returns approved fields from the router and its engine catalog', async () => {
@@ -94,7 +120,7 @@ describe('Agent Routing', () => {
         revision: 'b'.repeat(64),
       });
     fake.runRouter = run;
-    expect(await send({ ...edit, project: 'C:\\demo' })).toMatchObject({
+    expect(await send(edit)).toMatchObject({
       status: 409,
       body: { code: 'agentConflict' },
     });
@@ -103,7 +129,7 @@ describe('Agent Routing', () => {
         'set',
         'worker',
         'codex',
-        'gpt-6.3-astra',
+        'example-model',
         'high',
         '--revision',
         revision,
@@ -176,6 +202,111 @@ describe('Agent Routing', () => {
 describe.runIf(fs.existsSync('C:\\AI\\agent-config\\routing.py'))(
   'real router through the phone endpoint',
   () => {
+    it('holds a crash-safe shutdown lock until the controlling pipe closes', async () => {
+      const lock = await beginDrain();
+      expect(lock?.active()).toBe(true);
+      try {
+        const second = await beginDrain();
+        await second?.release();
+        expect(second).toBeUndefined();
+      } finally {
+        await lock?.release();
+      }
+      const next = await beginDrain();
+      await next?.release();
+      expect(next).toBeDefined();
+    });
+
+    it('previews then reverses a real collection without changing its source or global scope', async () => {
+      const base = path.join(fake.folder, 'agent-routing');
+      const root = path.join(base, 'project');
+      const source = path.join(base, '.agents/library/packs/sample/one');
+      fs.mkdirSync(root, { recursive: true });
+      fs.mkdirSync(source, { recursive: true });
+      fs.writeFileSync(path.join(source, 'SKILL.md'), 'demo');
+      fake.threads = {
+        ok: true,
+        threads: [],
+        projects: [{ id: 'p', name: 'Project A', root }],
+      };
+      fake.runRouter = (args) =>
+        args[0] === 'catalog' ? Promise.resolve(catalog) : runRouter(args);
+      await runRouter(['init']);
+      const global = (await send({ type: 'getAgentSettings' }))
+        .body as AgentSettings;
+      const projectId = global.projects[0]!.id;
+      const get = { ...(example('get-skills.json') as object), projectId };
+      const first = (await send(get)).body as AgentSettings;
+      const expected = example('agent-skills.json') as AgentSettings;
+      expect(first.skills?.packs).toEqual(expected.skills?.packs);
+      const change = {
+        ...(example('set-collection.json') as object),
+        projectId,
+        revision: first.skills!.revision,
+      };
+      const result = (await send(change)).body as AgentSettings;
+      expect(result.skills?.projectSkills).toEqual(['one']);
+      expect((await send(change)).status).toBe(409);
+      expect((await send({ ...change, pack: '../other' })).status).toBe(400);
+      const undo = await send({
+        ...change,
+        enabled: false,
+        revision: result.skills!.revision,
+      });
+      expect(undo.body).toMatchObject({
+        skills: first.skills,
+        revision: global.revision,
+      });
+      expect(fs.readFileSync(path.join(source, 'SKILL.md'), 'utf8')).toBe(
+        'demo',
+      );
+    }, 30000);
+
+    it('edits then clears only a confirmed T3 workspace and checks scope on reread', async () => {
+      const root = path.join(fake.folder, 'demo');
+      fs.mkdirSync(root);
+      fake.threads = {
+        ok: true,
+        threads: [],
+        projects: [{ id: 'demo', name: 'Project A', root }],
+      };
+      fake.runRouter = (args) =>
+        args[0] === 'catalog' ? Promise.resolve(catalog) : runRouter(args);
+      await runRouter(['init']);
+      const get = example('get-agent-settings.json') as AgentCommand;
+      const global = (await send(get)).body as AgentSettings;
+      const projectId = global.projects[0]!.id;
+      expect(JSON.stringify(global)).not.toContain(root);
+      const applied = await send({
+        ...edit,
+        revision: global.revision,
+        projectId,
+      });
+      expect(applied.body).toMatchObject({
+        projectId,
+        overrides: ['worker'],
+        worker: { model: 'example-model' },
+      });
+      expect((await send(get)).body).toMatchObject({
+        worker: global.worker,
+        overrides: [],
+      });
+      const clear = {
+        type: 'setAgent',
+        revision: (applied.body as AgentSettings).revision,
+        projectId,
+        role: 'worker',
+        choice: 'clear',
+      };
+      expect((await send(clear)).body).toMatchObject({
+        projectId,
+        overrides: [],
+        worker: global.worker,
+      });
+      fake.threads.projects![0]!.root = path.join(fake.folder, 'renamed');
+      expect((await send({ ...get, projectId })).status).toBe(409);
+    }, 30000);
+
     it('keeps project overrides and rejects replay of the old revision', async () => {
       // Use the real CLI only for settings. The catalog stays simulated.
       fake.runRouter = (args) =>
@@ -212,3 +343,28 @@ describe.runIf(fs.existsSync('C:\\AI\\agent-config\\routing.py'))(
     }, 30000);
   },
 );
+
+it('blocks expired, unverified and unsupported selections, including phone-supplied paths', async () => {
+  const run = vi.fn(async ([cmd]: string[]) => (cmd === 'show' ? show : []));
+  fake.runRouter = run;
+  for (const value of [
+    undefined,
+    [{ ...provider(), status: 'warning' }],
+    [{ ...provider(), modelsRetained: true }],
+    [{ ...provider(), checkedAt: '2000-01-01' }],
+  ]) {
+    fake.providers = value;
+    expect(await send(edit)).toMatchObject({ status: 409 });
+  }
+  fake.providers = [{ ...provider(), instanceId: 'other' }];
+  expect(await send({ ...edit, provider: 'other' })).toMatchObject({
+    status: 409,
+  });
+  expect(await send({ ...edit, project: 'C:/foo' })).toMatchObject({
+    status: 400,
+  });
+  expect(await send({ ...edit, projectId: 'f'.repeat(64) })).toMatchObject({
+    status: 409,
+  });
+  expect(run.mock.calls.flat(2)).not.toContain('--apply');
+});

@@ -9,6 +9,20 @@ import org.junit.Test
 // answers against.
 class ContractTest {
     @Test
+    fun `reads hosted choices and tolerates an older PC`() {
+        val roles = ContractExamples.message("agent-settings.json") as AgentSettings
+        assertEquals(listOf("default", "low", "high"), roles.hosted.single().efforts)
+        val old =
+            decodePcMessage(
+                """{"type":"agentSettings","revision":"a","reasoner":{"inherit":true},"worker":{"inherit":true},"tools":"deterministic","engines":[]}""",
+            ) as AgentSettings
+        assertTrue(old.hosted.isEmpty())
+        val skills = (ContractExamples.message("agent-skills.json") as AgentSettings).skills!!
+        assertEquals(listOf("pstack-unslop"), skills.manual)
+        assertEquals("off", skills.packs.single().state)
+    }
+
+    @Test
     fun `reads the full state`() {
         assertEquals(
             FullState(
@@ -256,7 +270,16 @@ class ContractTest {
 
     @Test
     fun `reads the heavy apps in the resources`() {
-        val apps = (ContractExamples.message("full-state-resources.json") as FullState).resources!!.apps
+        val resources = (ContractExamples.message("full-state-resources.json") as FullState).resources!!
+        assertEquals(
+            "Studio",
+            resources.activity!!
+                .jobs
+                .single()
+                .owner,
+        )
+        assertEquals("GPU reserved by Studio", resources.activity.conflict)
+        val apps = resources.apps
         assertEquals(
             listOf(
                 HeavyApp("c:\\iris-test\\llama-cpu\\llama-server.exe", "llama.cpp CPU", 50_000),
@@ -465,8 +488,18 @@ class ContractTest {
         // Each example, and the command that should be written the same.
         val commands =
             mapOf(
-                "get-agent-settings.json" to GetAgentSettings,
-                "set-agent.json" to SetAgent("a".repeat(64), "worker", "high"),
+                "get-agent-settings.json" to GetAgentSettings(),
+                "get-skills.json" to GetAgentSettings("c".repeat(64), skills = true),
+                "set-collection.json" to SetCollection("c".repeat(64), "sample", true, "b".repeat(64)),
+                "set-agent.json" to
+                    SetAgent(
+                        "a".repeat(64),
+                        "worker",
+                        "hosted",
+                        model = "example-model",
+                        provider = "codex",
+                        effort = "high",
+                    ),
                 "select-local-ai.json" to SetAgent("a".repeat(64), "local-ai", "select", "llama-cpu", "example.gguf"),
                 "set-dictation-style.json" to SetDictationStyleCommand(DictationStyle.VeryCasual),
                 "set-dictation-words.json" to SetDictationWordsCommand(listOf("Snowball", "Hyte")),

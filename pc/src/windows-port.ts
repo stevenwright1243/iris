@@ -6,8 +6,8 @@
 // only that app's part:
 // - `WindowsCorePort`, here: Windows itself (processes, starting and closing
 //   things, windows and where they sit, the mouse and keys, the LG, icons,
-//   memory, CPU and GPU), Tailscale, and T3 Code and Claude Code (the real
-//   ones: real-windows-port.ts, t3-code.ts, claude-check.ts);
+//   memory, CPU and GPU), Tailscale, and T3 Code (the real
+//   ones: real-windows-port.ts, t3-code.ts);
 // - one for each app menu, in its folder under apps/ (`DiscordPort` in
 //   apps/discord/discord-port.ts, and likewise Chrome, Crunchyroll, File
 //   Explorer, Proton VPN, qBittorrent and VLC), each with its real adapter;
@@ -150,7 +150,11 @@ export interface T3Thread {
  * user. (`|`: one or the other.)
  */
 export type ThreadsRead =
-  | { ok: true; threads: T3Thread[] }
+  | {
+      ok: true;
+      threads: T3Thread[];
+      projects?: { id: string; name: string; root: string }[];
+    }
   | { ok: false; problem: string };
 
 /** Whether T3 Code settled a thread, or why not, in words for the user. */
@@ -164,10 +168,14 @@ export interface ThreadMessage {
 
 /**
  * The core part of the Windows port: Windows itself, Tailscale, and T3 Code
- * and Claude Code. (The apps' parts are in their own files; see the top.)
+ * and Agent Routing. (The apps' parts are in their own files; see the top.)
  */
 export interface WindowsCorePort {
-  /** Run the local Agent Routing CLI with arguments chosen by Iris core. */
+  /** Only provider capabilities, read with the thread watch pass. */
+  readProviders(t3Folder: string): Promise<unknown>;
+  beginDrain(): Promise<
+    { active(): boolean; release(): Promise<void> } | undefined
+  >;
   runRouter(args: string[]): Promise<unknown>;
   /**
    * A thread's latest messages (at most `count`, oldest first), read with
@@ -191,13 +199,6 @@ export interface WindowsCorePort {
     thread: { id: string; runId: string },
     text: string,
   ): Promise<ThreadSettled>;
-  /**
-   * Asks Claude one question, through Claude Code on this PC, signed in as
-   * the user (their subscription), its small model, with no tools: the
-   * answer's text, or undefined if it can't be had (Claude Code isn't
-   * there, isn't signed in, or took too long). Never rejects.
-   */
-  askClaude(prompt: string): Promise<string | undefined>;
   /**
    * T3 Code's threads, across all its projects, read from the T3 Code
    * running on this PC, whose own folder is `t3Folder`. Only reads: T3

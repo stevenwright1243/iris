@@ -11,13 +11,17 @@ import {
   type StackEngine,
 } from './stack-file';
 import type { EngineUse, ResourcesInfo } from './contract';
+import { activity } from './activity';
 import { heavyApps } from './heavy-apps';
 import { createWatchLoop } from './watch-loop';
 import type { ProcessInfo, WindowsPort } from './windows-port';
 
 /** What the watch needs from the AI stack (`ai-stack.ts`), which makes it. */
 export interface AiWatchHelpers {
-  windows: Pick<WindowsPort, 'memoryUse' | 'cpuPercent' | 'gpuMemoryByProcess'>;
+  windows: Pick<
+    WindowsPort,
+    'memoryUse' | 'cpuPercent' | 'gpuMemoryByProcess' | 'runRouter'
+  >;
   /** Every process on the PC, by the latest process list. */
   processes(): readonly ProcessInfo[];
   /** The stack file's engines, as last read. */
@@ -95,7 +99,7 @@ export const createAiWatch = (
     const running = all.filter(
       (engine) => helpers.processesOf(engine).length > 0,
     );
-    const [answers, memory, gpuByProcess] = await Promise.all([
+    const [answers, memory, gpuByProcess, reservations] = await Promise.all([
       Promise.all(
         running.map(async (engine) => ({
           working: (await askEngine(engine)) === 'working',
@@ -104,8 +108,9 @@ export const createAiWatch = (
       ),
       helpers.windows.memoryUse(),
       helpers.windows.gpuMemoryByProcess(),
+      all.length ? activity(helpers.windows) : undefined,
     ]);
-    return { all, running, answers, memory, gpuByProcess };
+    return { all, running, answers, memory, gpuByProcess, reservations };
   };
 
   // The engine a process belongs to, by name, for the list of heavy apps
@@ -123,9 +128,20 @@ export const createAiWatch = (
     {
       look,
       // Shows what a look saw.
-      keep: ({ all, running, answers, memory, gpuByProcess }) => {
+      keep: ({ all, running, answers, memory, gpuByProcess, reservations }) => {
         checked = true;
         working = running.filter((_, at) => answers[at]!.working).map(doing);
+        for (const engine of running) {
+          if (
+            reservations?.jobs.some(
+              (job) => job.engine === engine.shortcut.id,
+            ) &&
+            !working.includes(doing(engine))
+          )
+            working.push(`${engine.shortcut.name} is reserved`);
+        }
+        if (!reservations && running.length)
+          working.push('Job reservations are unavailable');
         if (all.length > 0) {
           const cpuPercent = helpers.windows.cpuPercent();
           resources = {
@@ -157,6 +173,21 @@ export const createAiWatch = (
               memory.gpuTotalMiB,
               engineOf,
             ),
+            activity: reservations
+              ? {
+                  ...reservations,
+                  jobs: reservations.jobs.map(
+                    ({ engine, owner, workload, project, ramMiB, gpu }) => ({
+                      engine,
+                      owner,
+                      project,
+                      workload,
+                      ramMiB,
+                      gpu,
+                    }),
+                  ),
+                }
+              : { jobs: [], unavailable: true },
           };
         }
         helpers.publish();
@@ -199,15 +230,16 @@ export const askBeforeStopping = (working: readonly string[]) =>
   working.length === 0 ? undefined : `${inWords(working)}.`;
 
 /**
- * What an engine says when asked at its busy address: working, idle (no
- * address to ask counts as idle), or silent, when it doesn't answer: too
+ * What an engine says when asked at its busy address: working, idle,
+ * or silent, when it cannot confirm either state: too
  * loaded to, or stuck.
  */
 export const askEngine = async (
   engine: StackEngine,
 ): Promise<'working' | 'idle' | 'silent'> => {
-  if (!engine.busy) return 'idle';
+  if (!engine.busy) return 'silent';
   const answer = await ask(engine.busy.url);
-  if (answer === undefined) return 'silent';
-  return isWorking(engine.busy.how, answer) ? 'working' : 'idle';
+  const working = isWorking(engine.busy.how, answer);
+  if (working === undefined) return 'silent';
+  return working ? 'working' : 'idle';
 };

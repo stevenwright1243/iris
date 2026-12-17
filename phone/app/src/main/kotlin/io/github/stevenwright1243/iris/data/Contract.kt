@@ -114,6 +114,25 @@ data class Resources(
     val engines: List<EngineUse> = emptyList(),
     /** The heaviest apps on the PC, heaviest first. */
     val apps: List<HeavyApp> = emptyList(),
+    val activity: JobActivity? = null,
+)
+
+@Serializable
+data class JobActivity(
+    val jobs: List<Reservation> = emptyList(),
+    val unavailable: Boolean = false,
+    val conflict: String? = null,
+    val reported: String? = null,
+)
+
+@Serializable
+data class Reservation(
+    val engine: String,
+    val owner: String,
+    val project: String,
+    val workload: String,
+    val ramMiB: Long,
+    val gpu: String? = null,
 )
 
 /** The LG's state, as its shortcut switch says. */
@@ -446,7 +465,36 @@ sealed interface AgentCommand : PcCommand
 
 @Serializable
 @SerialName("getAgentSettings")
-data object GetAgentSettings : AgentCommand
+data class GetAgentSettings(
+    val projectId: String? = null,
+    val skills: Boolean = false,
+) : AgentCommand
+
+@Serializable
+@SerialName("setCollection")
+data class SetCollection(
+    val projectId: String,
+    val pack: String,
+    val enabled: Boolean,
+    val revision: String,
+) : AgentCommand
+
+@Serializable
+data class SkillPack(
+    val name: String,
+    val state: String,
+    val skills: List<String>,
+)
+
+@Serializable
+data class SkillInventory(
+    val revision: String,
+    val globalSkills: List<String>,
+    val projectSkills: List<String>,
+    val manual: List<String>,
+    val parked: List<String>,
+    val packs: List<SkillPack>,
+)
 
 @Serializable
 @SerialName("setAgent")
@@ -456,6 +504,9 @@ data class SetAgent(
     val choice: String,
     val engine: String? = null,
     val model: String? = null,
+    val provider: String? = null,
+    val effort: String? = null,
+    val projectId: String? = null,
 ) : AgentCommand
 
 @Serializable
@@ -468,7 +519,26 @@ data class AgentSettings(
     val engines: List<AgentEngine>,
     val local: LocalModel? = null,
     val catalogUnavailable: Boolean = false,
+    val projectId: String? = null,
+    val projects: List<AgentProject> = emptyList(),
+    val overrides: List<String> = emptyList(),
+    val hosted: List<HostedModel> = emptyList(),
+    val notices: List<String> = emptyList(),
+    val skills: SkillInventory? = null,
 ) : PcMessage
+
+@Serializable
+data class AgentProject(
+    val id: String,
+    val name: String,
+)
+
+@Serializable
+data class HostedModel(
+    val provider: String,
+    val model: String,
+    val efforts: List<String>,
+)
 
 @Serializable
 data class AgentProfile(

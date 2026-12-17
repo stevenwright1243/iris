@@ -147,6 +147,10 @@ internal fun ResourcesPanel(
                 card.engines.forEach {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
                 }
+                if (card.activity.isNotEmpty()) {
+                    Text("Activity", style = MaterialTheme.typography.titleSmall)
+                    card.activity.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                }
                 card.apps.forEach { AppRow(it, onCloseApp, onOneTab) }
             }
         }

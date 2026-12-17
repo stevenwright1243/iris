@@ -428,6 +428,31 @@ describe('settling a T3 Code thread', () => {
 
   afterEach(() => sockets.close());
 
+  it('reads the provider catalog with the read pass and drops unrelated config', async () => {
+    reply = ({ id }) => ({
+      _tag: 'Exit',
+      requestId: id,
+      exit: {
+        _tag: 'Success',
+        value: {
+          settings: { secret: 'private' },
+          providers: [
+            {
+              instanceId: 'demo',
+              auth: { status: 'authenticated', email: 'private' },
+              models: [],
+            },
+          ],
+        },
+      },
+    });
+    const result = await t3Code().readProviders(t3Folder);
+    expect(result).toMatchObject([{ instanceId: 'demo', authenticated: true }]);
+    expect(JSON.stringify(result)).not.toContain('private');
+    expect(sent).toMatchObject([{ tag: 'server.getConfig', payload: {} }]);
+    expect(asked()[0]).toContain('orchestration:read');
+  });
+
   it('sends T3 Code’s Settle with a short-lived pass that can', async () => {
     expect(await t3Code().settleThread(t3Folder, 't-lag')).toEqual({
       ok: true,

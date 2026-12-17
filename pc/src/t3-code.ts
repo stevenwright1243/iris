@@ -19,7 +19,7 @@
 // before a graceful Stop AI, the user's choice, 2026-12-05) goes the same
 // way, as `message.dispatch` steering the run under way: the command line's
 // `thread send` reaches a busy thread only after its turn. A thread's
-// latest messages (for choosing whom to ask, and for the thread watch to
+// latest messages (for the thread watch to
 // see whether one that finished ended on a question) are read with the
 // command line (`thread show`).
 //
@@ -433,7 +433,11 @@ const dispatchOver = (
 /** The T3 Code part of the real Windows port; it keeps one pass in memory. */
 export const t3Code = (): Pick<
   WindowsPort,
-  'readThreads' | 'settleThread' | 'messageThread' | 'threadMessages'
+  | 'readProviders'
+  | 'readThreads'
+  | 'settleThread'
+  | 'messageThread'
+  | 'threadMessages'
 > => {
   let pass: Pass | undefined;
   // When a pass was last asked for, and what was wrong if it didn't work.
@@ -504,6 +508,13 @@ export const t3Code = (): Pick<
   };
 
   return {
+    readProviders: async (folder) => {
+      const server = runningServer(folder);
+      if ('problem' in server) return;
+      const held = await passFor(server.runtime, folder);
+      if ('problem' in held) return;
+      return readProviders(server.runtime.origin, held.token);
+    },
     settleThread: (t3Folder, threadId) =>
       change(
         t3Folder,
@@ -639,11 +650,24 @@ export const t3Code = (): Pick<
             };
           }
           const projects = new Map<string, string>();
+          const roots: { id: string; name: string; root: string }[] = [];
           for (const project of Array.isArray(body.projects)
             ? body.projects
             : []) {
             if (isObject(project) && textOf(project.id)) {
               projects.set(project.id as string, textOf(project.title) ?? '');
+              const root = textOf(project.workspaceRoot);
+              if (
+                root &&
+                /^[A-Za-z]:[\\/]/.test(root) &&
+                !project.archivedAt &&
+                !project.deletedAt
+              )
+                roots.push({
+                  id: project.id as string,
+                  name: textOf(project.title) ?? path.basename(root),
+                  root,
+                });
             }
           }
           // T3 Code's name for this PC, which a thread's page address has.
@@ -658,6 +682,7 @@ export const t3Code = (): Pick<
           }
           return {
             ok: true,
+            ...(roots.length > 0 && { projects: roots }),
             // `flatMap`: each entry gives a list of none or one thread.
             threads: body.threads.flatMap((given) => {
               const thread = threadFrom(given, projects, environmentId);
@@ -684,3 +709,87 @@ export const t3Code = (): Pick<
     },
   };
 };
+
+// Use the thread watch's read-only pass. Discard every other config field,
+// including accounts and secret references, before crossing the Windows port.
+function readProviders(origin: string, token: string) {
+  return new Promise<unknown>((resolve) => {
+    const url = new URL('/ws?orchestrationProtocol=2', origin);
+    url.protocol = 'ws:';
+    const socket = new WebSocket(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      maxPayload: 16 * 1024 * 1024,
+    });
+    const timer = setTimeout(() => done(), REQUEST_MS);
+    function done(value?: unknown) {
+      clearTimeout(timer);
+      resolve(value);
+      socket.terminate();
+    }
+    socket.on('error', () => done());
+    socket.on('close', () => done());
+    socket.on('open', () =>
+      socket.send(
+        JSON.stringify({
+          _tag: 'Request',
+          id: '1',
+          tag: 'server.getConfig',
+          payload: {},
+          headers: [],
+        }),
+      ),
+    );
+    socket.on('message', (data) => {
+      try {
+        const response: unknown = JSON.parse(String(data));
+        for (const message of Array.isArray(response) ? response : [response]) {
+          if (
+            !isObject(message) ||
+            message._tag !== 'Exit' ||
+            message.requestId !== '1'
+          )
+            continue;
+          const exit = message.exit;
+          if (
+            !isObject(exit) ||
+            exit._tag !== 'Success' ||
+            !isObject(exit.value)
+          )
+            return done();
+          const providers = exit.value.providers;
+          if (!Array.isArray(providers)) return done();
+          done(
+            providers
+              .filter(isObject)
+              .map(
+                ({
+                  instanceId,
+                  status,
+                  enabled,
+                  installed,
+                  auth,
+                  checkedAt,
+                  models,
+                  modelsRetained,
+                  modelsIncomplete,
+                }) => ({
+                  instanceId,
+                  status,
+                  enabled,
+                  installed,
+                  authenticated:
+                    isObject(auth) && auth.status === 'authenticated',
+                  checkedAt,
+                  models,
+                  modelsRetained,
+                  modelsIncomplete,
+                }),
+              ),
+          );
+        }
+      } catch {
+        done();
+      }
+    });
+  });
+}

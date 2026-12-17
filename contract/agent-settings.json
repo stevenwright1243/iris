@@ -30,5 +30,19 @@
       "status": "unreachable",
       "models": []
     }
-  ]
+  ],
+  "projects": [],
+  "overrides": [],
+  "hosted": [
+    {
+      "provider": "codex",
+      "model": "example-model",
+      "efforts": [
+        "default",
+        "low",
+        "high"
+      ]
+    }
+  ],
+  "notices": []
 }

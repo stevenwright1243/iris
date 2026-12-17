@@ -2,5 +2,8 @@
   "type": "setAgent",
   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "role": "worker",
-  "choice": "high"
+  "choice": "hosted",
+  "provider": "codex",
+  "model": "example-model",
+  "effort": "high"
 }

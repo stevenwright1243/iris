@@ -67,6 +67,20 @@
         "ramMiB": 1500,
         "oneTab": true
       }
-    ]
+    ],
+    "activity": {
+      "jobs": [
+        {
+          "engine": "comfyui",
+          "owner": "Studio",
+          "project": "Trailer",
+          "workload": "Render clip",
+          "ramMiB": 4096,
+          "gpu": "5090"
+        }
+      ],
+      "conflict": "GPU reserved by Studio",
+      "reported": "Demo · llama-cpu reported example.gguf"
+    }
   }
 }

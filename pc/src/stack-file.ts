@@ -116,25 +116,30 @@ const busyOf = (saved: unknown): { busy?: BusyCheck } =>
  * processing), ComfyUI's `/queue` (a job running or waiting).
  */
 export const isWorking = (how: BusyCheck['how'], answer: unknown) => {
+  // Only an explicit idle reply makes it safe to stop an engine.
   switch (how) {
     case 'basalt-status':
-      return (
-        isObject(answer) &&
-        (answer.busy === true ||
-          (typeof answer.queued === 'number' && answer.queued > 0))
-      );
+      if (!isObject(answer)) return;
+      if (
+        answer.busy === true ||
+        (typeof answer.queued === 'number' && answer.queued > 0)
+      )
+        return true;
+      return answer.busy === false && answer.queued === 0 ? false : undefined;
     case 'llama-slots':
-      return (
-        Array.isArray(answer) &&
-        answer.some((slot) => isObject(slot) && slot.is_processing === true)
-      );
+      if (!Array.isArray(answer) || !answer.length) return;
+      if (answer.some((slot) => isObject(slot) && slot.is_processing === true))
+        return true;
+      return answer.every(
+        (slot) => isObject(slot) && slot.is_processing === false,
+      )
+        ? false
+        : undefined;
     case 'comfyui-queue':
-      return (
-        isObject(answer) &&
-        [answer.queue_running, answer.queue_pending].some(
-          (list) => Array.isArray(list) && list.length > 0,
-        )
-      );
+      if (!isObject(answer)) return;
+      const queues = [answer.queue_running, answer.queue_pending];
+      if (queues.some((q) => Array.isArray(q) && q.length > 0)) return true;
+      return queues.every(Array.isArray) ? false : undefined;
   }
 };
 
