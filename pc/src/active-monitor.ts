@@ -46,6 +46,13 @@ const sameMode = (a: DisplayMode, b: DisplayMode) =>
   a.y === b.y &&
   a.orientation === b.orientation;
 
+/** What a switch came to: whether it changed, and what to tell the user. */
+export interface MonitorSwitched {
+  changed: boolean;
+  /** In words for the user, in order: why not, or what's amiss. */
+  said: string[];
+}
+
 export interface MonitorSwitch {
   /** The active monitor now. */
   active(): ActiveMonitor;
@@ -58,22 +65,22 @@ export interface MonitorSwitch {
   shownBounds(): PixelRect | undefined;
   /**
    * Makes `monitor` the active monitor, in its turn among the clicks and
-   * keys, telling the user why not when it can't; resolves whether it
-   * changed.
+   * keys; resolves whether it changed and what the user is to be told.
    */
-  set(monitor: ActiveMonitor): Promise<boolean>;
+  set(monitor: ActiveMonitor): Promise<MonitorSwitched>;
 }
+
+// Takes a message for the user.
+type Say = (message: string) => void;
 
 export const createMonitorSwitch = ({
   windows,
   core,
   inTurn,
-  notify,
 }: {
   windows: WindowsPort;
   core: Pick<IrisCore, 'activeHp' | 'setActiveHp'>;
   inTurn: PictureInputs['inTurn'];
-  notify: (message: string) => void;
 }): MonitorSwitch => {
   // The window moves act on the active monitor: the HP if it was active
   // before a PC app restart, else the LG.
@@ -90,38 +97,36 @@ export const createMonitorSwitch = ({
   };
 
   // Saving the LG as the active monitor; why not, said to the user.
-  const forget = () => {
+  const forget = (say: Say) => {
     const saved = core.setActiveHp(null);
     if (!saved.ok) {
-      notify(
+      say(
         `The LG couldn't be saved as the active monitor: ${saved.error.message}`,
       );
     }
   };
 
-  const toHp = async (): Promise<boolean> => {
+  const toHp = async (say: Say): Promise<boolean> => {
     const hp = windows.hpDisplay();
     if (!hp) {
-      notify("Windows doesn't list the HP, so it can't be the active monitor");
+      say("Windows doesn't list the HP, so it can't be the active monitor");
       return false;
     }
     // Saved first, so the HP can be put back whatever happens next.
     const saved: ActiveHp = { monitor: 'hp', device: hp.device, mode: hp.mode };
     const answer = core.setActiveHp(saved);
     if (!answer.ok) {
-      notify(
-        `The HP didn't become the active monitor: ${answer.error.message}`,
-      );
+      say(`The HP didn't become the active monitor: ${answer.error.message}`);
       return false;
     }
     const landscape = landscapeOf(hp.mode);
     const problem =
       landscape && (await windows.setDisplayMode(hp.device, landscape));
     if (problem) {
-      notify(`The HP wasn't turned to landscape: ${problem}`);
+      say(`The HP wasn't turned to landscape: ${problem}`);
       // It may have changed after all, later than it was waited for.
       await putHpBack(saved);
-      forget();
+      forget(say);
       return false;
     }
     windows.setActiveMonitor(hp.device);
@@ -132,19 +137,19 @@ export const createMonitorSwitch = ({
   // stay there (Windows refits them as it turns; the user's choice,
   // 2026-12-15). If the HP can't be put back, it stays active, so its mode
   // from before isn't lost and the user can try again.
-  const toLg = async (saved: ActiveHp): Promise<boolean> => {
+  const toLg = async (saved: ActiveHp, say: Say): Promise<boolean> => {
     if (windows.monitorBounds(saved.device)) {
       const problem = await putHpBack(saved);
       if (problem) {
-        notify(
+        say(
           `The HP wasn't turned back: ${problem} Tap the monitor switch again to try again.`,
         );
         return false;
       }
     } else {
-      notify("The HP isn't on the desktop, so it wasn't turned back");
+      say("The HP isn't on the desktop, so it wasn't turned back");
     }
-    forget();
+    forget(say);
     windows.setActiveMonitor(undefined);
     return true;
   };
@@ -163,21 +168,26 @@ export const createMonitorSwitch = ({
       const device = shownMonitor();
       return device ? windows.monitorBounds(device) : windows.lgBounds();
     },
-    // Asking for the monitor that's active already changes nothing.
-    set: (monitor) =>
-      inTurn(
+    // Asking for the monitor that's active already changes nothing. What
+    // was said is kept outside the step, so a step that throws keeps it.
+    set: async (monitor) => {
+      const said: string[] = [];
+      const say: Say = (message) => void said.push(message);
+      const changed = await inTurn(
         `Making the ${monitor.toUpperCase()} the active monitor`,
         async () => {
           const saved = core.activeHp();
           if (monitor === 'hp' && !saved) {
-            return toHp();
+            return toHp(say);
           }
           if (monitor === 'lg' && saved) {
-            return toLg(saved);
+            return toLg(saved, say);
           }
           return false;
         },
         false,
-      ),
+      );
+      return { changed, said };
+    },
   };
 };

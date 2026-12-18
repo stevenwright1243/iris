@@ -12,10 +12,13 @@ import {
   HP_DEVICE,
   HP_PORTRAIT,
   inputRecords,
+  LAPTOP,
+  localUrl,
   openPicture,
   PHONE,
   pictureRecords,
   restart,
+  restartWithoutTailscale,
   send,
   url,
   useServerHarness,
@@ -79,6 +82,19 @@ const viewerOnHp = async () => {
   fake.input = [];
   return viewer;
 };
+
+// Programs on this PC (Mobile Novels' main process) ask the listener of
+// their own, as Node's `fetch` does: no `Origin`, and a POST says it's JSON.
+const AS_JSON = { 'Content-Type': 'application/json' };
+const askLocally = async (init: RequestInit = {}) => {
+  const response = await fetch(await localUrl('/pc/active-monitor'), init);
+  return { status: response.status, body: (await response.json()) as unknown };
+};
+const postLocally = (
+  body: unknown,
+  headers: Record<string, string> = AS_JSON,
+) => askLocally({ method: 'POST', headers, body: JSON.stringify(body) });
+const LOCAL_TO_HP = example('pc/set-active-monitor.json');
 
 // Restarts the PC app with VLC as bottom right's app, open.
 const withVlcBottomRight = async () => {
@@ -409,6 +425,11 @@ describe("the home grid's monitor switch", () => {
     expect(await tile()).toMatchObject({ state: 'on' });
   });
 
+  it('shows on once a program on this PC makes the HP active', async () => {
+    await postLocally(LOCAL_TO_HP);
+    expect(await tile()).toMatchObject({ state: 'on' });
+  });
+
   it('shows the HP in front while on, the LG while off', async () => {
     const icon = async (tag?: string) =>
       (
@@ -438,5 +459,127 @@ describe("the home grid's monitor switch", () => {
         text: "Windows doesn't list the HP, so it can't be the active monitor",
       },
     });
+  });
+});
+
+describe('programs on this PC', () => {
+  it('hear which monitor is active', async () => {
+    expect(await askLocally()).toEqual({
+      status: 200,
+      body: example('pc/active-monitor.json'),
+    });
+    await viewerOnHp();
+    expect(await askLocally()).toEqual({
+      status: 200,
+      body: { monitor: 'hp' },
+    });
+  });
+
+  it("make the HP active as the picture's monitor switch does, the viewer told", async () => {
+    const viewer = await openViewer();
+    expect(await postLocally(LOCAL_TO_HP)).toEqual({
+      status: 200,
+      body: example('pc/active-monitor-changed.json'),
+    });
+    expect(await viewer.next()).toEqual(HP_SIZE);
+    expect(await viewer.next()).toEqual(HP_ACTIVE);
+    expect(fake.input).toEqual([
+      { displayMode: HP_DEVICE, mode: HP_LANDSCAPE },
+    ]);
+    expect(fake.activeMonitor).toEqual(HP_DEVICE);
+    expect(fake.pictureMonitors.at(-1)).toEqual(HP_DEVICE);
+    expect(savedActiveMonitor()).toEqual(SAVED);
+  });
+
+  it('make the LG active again', async () => {
+    await viewerOnHp();
+    expect(await postLocally({ monitor: 'lg' })).toEqual({
+      status: 200,
+      body: { monitor: 'lg', changed: true },
+    });
+    expect(fake.input).toEqual([{ displayMode: HP_DEVICE, mode: HP_PORTRAIT }]);
+    expect(savedActiveMonitor()).toBeUndefined();
+  });
+
+  it("hear why not, the viewer's notice, when Windows won't turn the HP", async () => {
+    fake.displayRefused = 'Windows refused (code -1).';
+    const viewer = await openViewer();
+    expect(await postLocally(LOCAL_TO_HP)).toEqual({
+      status: 200,
+      body: example('pc/active-monitor-failed.json'),
+    });
+    expect(await viewer.next()).toEqual(
+      notice("The HP wasn't turned to landscape: Windows refused (code -1)."),
+    );
+    expect(await viewer.next()).toEqual(LG_ACTIVE);
+  });
+
+  it('change nothing, with no problem, asking for the monitor active already', async () => {
+    expect(await postLocally({ monitor: 'lg' })).toEqual({
+      status: 200,
+      body: { monitor: 'lg', changed: false },
+    });
+    expect(fake.input).toEqual([]);
+  });
+
+  it('are refused from a web page, which switches nothing', async () => {
+    const page = { ...AS_JSON, Origin: 'http://localhost:5173' };
+    expect(await postLocally(LOCAL_TO_HP, page)).toEqual({
+      status: 403,
+      body: example('refused.json'),
+    });
+    expect(
+      await askLocally({ headers: { Origin: 'http://localhost:5173' } }),
+    ).toEqual({ status: 403, body: example('refused.json') });
+    expect(fake.input).toEqual([]);
+    expect(fake.activeMonitor).toBeUndefined();
+    expect(savedActiveMonitor()).toBeUndefined();
+  });
+
+  it("are refused a POST that doesn't say it's JSON, as a page's form sends", async () => {
+    expect(
+      await postLocally(LOCAL_TO_HP, { 'Content-Type': 'text/plain' }),
+    ).toEqual({ status: 403, body: example('refused.json') });
+    expect(fake.input).toEqual([]);
+  });
+
+  it("answer 400 to a monitor Iris doesn't know", async () => {
+    expect(await postLocally({ monitor: 'dell' })).toEqual({
+      status: 400,
+      body: example('bad-request.json'),
+    });
+  });
+
+  it("get nothing else from their listener, not the phone's routes", async () => {
+    const response = await fetch(await localUrl('/state'));
+    expect(response.status).toBe(404);
+  });
+
+  it("aren't served on the phone's listener, which still refuses any other device", async () => {
+    fake.caller = LAPTOP;
+    const refused = await fetch(url('/pc/active-monitor'), {
+      method: 'POST',
+      headers: AS_JSON,
+      body: JSON.stringify(LOCAL_TO_HP),
+    });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual(example('refused.json'));
+    fake.caller = PHONE;
+    expect((await fetch(url('/pc/active-monitor'))).status).toBe(404);
+    expect(fake.input).toEqual([]);
+  });
+
+  it('are answered while Tailscale is down', async () => {
+    await restartWithoutTailscale();
+    expect(await askLocally()).toEqual({
+      status: 200,
+      body: example('pc/active-monitor.json'),
+    });
+  });
+
+  it('are no longer answered once the PC app quits', async () => {
+    const before = await localUrl('/pc/active-monitor');
+    await restart();
+    await expect(fetch(before)).rejects.toThrow();
   });
 });

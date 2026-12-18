@@ -915,6 +915,11 @@ export const nextUnusable = () =>
 export const url = (route: string) =>
   `http://127.0.0.1:${server.port()}${route}`;
 
+// The same, on the listener for programs on this PC (on 127.0.0.1 too, at
+// another free port), once it listens.
+export const localUrl = async (route: string) =>
+  `http://127.0.0.1:${await server.localListening}${route}`;
+
 // Opens a WebSocket at `route`. Resolves with the open socket, a way to wait
 // for its next message and its close code once it's closed; or with the
 // HTTP status if the upgrade is refused. With `origin`, it opens the way a

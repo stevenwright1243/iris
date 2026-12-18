@@ -5,7 +5,8 @@ its own hand-written types (`pc/src/contract.ts`; the phone app's
 `data/Contract.kt`), and both sides' tests read these files, so a change one
 side makes and the other doesn't follow fails a check.
 
-Every message is a JSON object tagged with a `type` field.
+Every message is a JSON object tagged with a `type` field, except the
+routes for programs on this PC (below).
 
 ## Agent settings
 
@@ -94,6 +95,39 @@ never send an `Origin`.
   lines at a time; JSON only, as commands are. The PC app adds each line to
   `phone-log.txt` in its data folder and answers 204, or 400 `badRequest`
   for anything else.
+
+## Routes for programs on this PC
+
+For programs on the PC itself, not the phone: Mobile Novels' main process
+reads the active monitor and switches it, so a visual novel it launches
+opens on the HP. The phone app never calls them, so its `data/Contract.kt`
+has none of this; their examples are in `pc/`, which its tests don't read.
+
+- **Loopback only.** The PC app serves them on a listener of their own at
+  `http://127.0.0.1:4870` (the same port, its `port` setting), from the
+  moment it starts, whether or not Tailscale is up. Call `127.0.0.1`, not
+  `localhost`, which may be looked up as `::1` first. If the port is taken,
+  the PC app logs it and goes on without this listener. The phone's
+  listener doesn't serve them: `/pc/...` there gets a 403 like any other
+  address from any device but the allowed phone, and a 404 from it.
+- **No `Origin`.** A web page in a browser on the PC can call loopback too,
+  so anything with an `Origin` header is refused (403, `refused.json`'s
+  body). Call from a main process (Node's `fetch` or `http`), never from a
+  page. A POST must say `Content-Type: application/json`, or it's refused
+  the same way, since a page's form can post without an `Origin`.
+- `GET /pc/active-monitor`: the active monitor, `lg` or `hp`
+  (`pc/active-monitor.json`).
+- `POST /pc/active-monitor` with `pc/set-active-monitor.json`: makes that
+  monitor active through the same switch as the picture's and the home
+  grid's, in the clicks' queue: a viewer is told (a notice if it went
+  wrong, then `activeMonitor`) and its picture follows, as does the home
+  grid's tile. Answered once the switch is done, with the active monitor
+  then: `pc/active-monitor-changed.json`, or `changed` false with
+  `problem`, the notice the user was shown, when it couldn't switch
+  (`pc/active-monitor-failed.json`). Asking for the one active already:
+  `changed` false and no `problem`. A body that isn't one of the two
+  monitors gets 400 `badRequest`.
+- Anything else on this listener gets 404 `notFound`.
 
 ## Dictation: `/dictate`
 

@@ -18,6 +18,13 @@
 // the one viewer on `/picture` and the picture sender (picture.ts), the
 // viewer's clicks and keys to picture-input.ts, and its monitor switch to
 // active-monitor.ts (starting the picture afresh on the active monitor).
+//
+// Programs on this PC (Mobile Novels' main process) have a listener of
+// their own on loopback (127.0.0.1, the same port), from the start and
+// whatever Tailscale does, which serves only the active monitor
+// (`/pc/active-monitor`). A web page in a browser on the PC can call
+// loopback too, so it refuses anything with an `Origin`, and a POST must say
+// it's JSON, as above.
 import http from 'node:http';
 import path from 'node:path';
 import type { Duplex } from 'node:stream';
@@ -27,9 +34,17 @@ import type {
   ActiveMonitor,
   ErrorMessage,
   LgMode,
+  PcActiveMonitor,
+  PcActiveMonitorSwitched,
   PictureFromPc,
 } from './contract';
-import { BAD_REQUEST, LG_MODES, lgResolutionFailed, REFUSED } from './contract';
+import {
+  ACTIVE_MONITORS,
+  BAD_REQUEST,
+  LG_MODES,
+  lgResolutionFailed,
+  REFUSED,
+} from './contract';
 import { MAX_DICTATION_MESSAGE, takeDictation } from './dictation-socket';
 import type { DiscordHush } from './discord-hush';
 import type { IrisCore } from './iris-core';
@@ -61,6 +76,11 @@ export type ListenStatus =
 export interface RunningServer {
   /** Resolves with the port once the server first listens. */
   listening: Promise<number>;
+  /**
+   * Resolves with the port once it listens for programs on this PC, on
+   * 127.0.0.1; rejects if it couldn't (the port taken), which is logged.
+   */
+  localListening: Promise<number>;
   /** The port it listens on now (the one given for 0), or undefined. */
   port(): number | undefined;
   status(): ListenStatus;
@@ -74,7 +94,10 @@ interface ServerOptions {
   windows: WindowsPort;
   /** What sends the picture to the viewer on `/picture`. */
   picture: PictureSender;
-  /** The port to listen on; the settings' port unless given (tests: 0). */
+  /**
+   * The port to listen on, on the Tailscale address and on 127.0.0.1; the
+   * settings' port unless given (tests: 0, a free one for each).
+   */
   port?: number;
   /** How long between looks at the Tailscale address (tests make it short). */
   retryMs?: number;
@@ -211,6 +234,13 @@ const readJson = (request: http.IncomingMessage) =>
     });
     request.on('error', () => resolve(undefined));
   });
+
+// The monitor a program on this PC asks for in its body
+// (`pc/set-active-monitor.json`); undefined for anything else.
+const activeMonitorIn = (body: unknown) => {
+  const asked = (body as { monitor?: unknown } | null)?.monitor;
+  return ACTIVE_MONITORS.find((monitor) => monitor === asked);
+};
 
 const sendJson = (
   response: http.ServerResponse,
@@ -449,28 +479,27 @@ export const startServer = ({
     // here.
     shownBounds: () => monitorSwitch.shownBounds(),
   });
-  // What the monitor switch says goes to the viewer, and to the home
-  // grid's tap that's waiting on it, if one is (`heard`).
-  let heard: string[] | undefined;
-  const notify = (message: string) => {
-    heard?.push(message);
-    toViewer({ type: 'notice', message });
-  };
   // The active monitor (the phone's monitor switch), whose changes wait
   // their turn among the clicks and keys.
   const monitorSwitch = createMonitorSwitch({
     windows,
     core,
     inTurn: input.inTurn,
-    notify,
   });
-  // Makes `monitor` the active monitor, then puts the LG at its size for
-  // viewing (5K2K while the HP is active, else 4K), shows the active monitor
-  // (the picture starts afresh, sending it) and tells the viewer which it
-  // is, also after a switch that couldn't be made. Resolves whether it
-  // changed.
-  const switchMonitor = async (monitor: ActiveMonitor) => {
-    const changed = await monitorSwitch.set(monitor);
+  // Makes `monitor` the active monitor, for the picture's monitor switch,
+  // the home grid's and programs on this PC alike: the viewer is told what
+  // the switch said, then the LG is put at its size for viewing (5K2K while
+  // the HP is active, else 4K), the active monitor shown (the picture
+  // starts afresh, sending it) and the viewer told which it is, also after
+  // a switch that couldn't be made. Resolves with the active monitor,
+  // whether it changed, and why not (the last thing said) when it didn't.
+  const switchMonitor = async (
+    monitor: ActiveMonitor,
+  ): Promise<PcActiveMonitorSwitched> => {
+    const { changed, said } = await monitorSwitch.set(monitor);
+    for (const message of said) {
+      toViewer({ type: 'notice', message });
+    }
     if (changed && viewer && mayChangeLg()) {
       const change = await input.setLgMode(viewingMode());
       if (typeof change === 'object') {
@@ -482,26 +511,23 @@ export const startServer = ({
       picture.stop();
       startPicture(viewer);
     }
-    toViewer({ type: 'activeMonitor', monitor: monitorSwitch.active() });
-    return changed;
+    const active = monitorSwitch.active();
+    toViewer({ type: 'activeMonitor', monitor: active });
+    return changed
+      ? { monitor: active, changed }
+      : { monitor: active, changed, problem: said.at(-1) };
   };
   // The home grid's monitor switch (a built-in switch shortcut, the user's
   // ask, 2026-12-16) does just what the picture's does, the viewer told
   // too; when it can't, its tile says why.
   core.useMonitorSwitch(async (on) => {
-    const said: string[] = [];
-    heard = said;
-    try {
-      if (await switchMonitor(on ? 'hp' : 'lg')) {
-        return { ok: true };
-      }
-    } finally {
-      heard = undefined;
-    }
-    return {
-      ok: false,
-      text: said.at(-1) ?? 'The active monitor stayed as it was.',
-    };
+    const switched = await switchMonitor(on ? 'hp' : 'lg');
+    return switched.changed
+      ? { ok: true }
+      : {
+          ok: false,
+          text: switched.problem ?? 'The active monitor stayed as it was.',
+        };
   });
   // Its controls for the LG's apps, whose moves wait their turn among them.
   const apps = appControls(
@@ -799,12 +825,12 @@ export const startServer = ({
   // An error after listening (rare) is logged rather than crashing the app.
   server.on('error', (error) => console.error('Iris server error:', error));
 
-  const listen = (address: string, port: number) =>
+  const listen = (on: http.Server, address: string, port: number) =>
     new Promise<number>((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(port, address, () => {
-        server.off('error', reject);
-        const at = server.address();
+      on.once('error', reject);
+      on.listen(port, address, () => {
+        on.off('error', reject);
+        const at = on.address();
         resolve(typeof at === 'object' && at ? at.port : port);
       });
     });
@@ -855,7 +881,7 @@ export const startServer = ({
       } else if (!bound && address) {
         const port = givenPort ?? core.settings().port;
         try {
-          bound = { address, port: await listen(address, port) };
+          bound = { address, port: await listen(server, address, port) };
           if (closed) {
             // Closed while it was starting to listen.
             await stopListening();
@@ -878,8 +904,62 @@ export const startServer = ({
   // can't listen while the user's does, so leaves the LG to it.
   void listening.then(putLgBackLater);
 
+  // Programs on this PC: the active monitor, and nothing else, through the
+  // same switch as the phone's (contract/README.md, "Routes for programs on
+  // this PC").
+  const local = http.createServer(async (request, response) => {
+    if (fromWebPage(request)) {
+      sendJson(response, 403, REFUSED);
+    } else if (request.url !== '/pc/active-monitor') {
+      sendJson(response, 404, NOT_FOUND);
+    } else if (request.method === 'GET') {
+      const answer: PcActiveMonitor = { monitor: monitorSwitch.active() };
+      sendJson(response, 200, answer);
+    } else if (request.method === 'POST') {
+      // A body is read even when it's refused, so the connection is left
+      // clean for the next request. One that doesn't say it's JSON is
+      // refused, as a web page's form may send it without an `Origin`.
+      const monitor = activeMonitorIn(await readJson(request));
+      if (!saysJson(request)) {
+        sendJson(response, 403, REFUSED);
+      } else if (!monitor) {
+        sendJson(response, STATUS.badRequest, BAD_REQUEST);
+      } else {
+        sendJson(response, 200, await switchMonitor(monitor));
+      }
+    } else {
+      sendJson(response, 404, NOT_FOUND);
+    }
+  });
+  // It listens from the start, whatever Tailscale does. When it can't (the
+  // port taken, by the user's PC app while an agent's trial runs, say),
+  // that's logged, and the phone's listener goes on regardless.
+  const localPort = givenPort ?? core.settings().port;
+  const localListening = listen(local, '127.0.0.1', localPort);
+  void localListening.then(
+    (port) => {
+      if (closed) {
+        // Closed while it was starting to listen.
+        local.close();
+        return;
+      }
+      local.on('error', (error) =>
+        console.error('Iris server error (programs on this PC):', error),
+      );
+      console.log(
+        `Iris is listening for programs on this PC on 127.0.0.1:${port}`,
+      );
+    },
+    (error: unknown) =>
+      console.error(
+        `Iris can't listen for programs on this PC on 127.0.0.1:${localPort}:`,
+        error,
+      ),
+  );
+
   return {
     listening,
+    localListening,
     port: () => bound?.port,
     status: () => status,
     onStatus: (listener) => {
@@ -913,6 +993,9 @@ export const startServer = ({
       live.close();
       pictureViewers.close();
       dictations.close();
+      local.closeAllConnections();
+      // Called back at once, with an error, if it never listened.
+      await new Promise<void>((resolve) => local.close(() => resolve()));
       if (bound) {
         await stopListening();
       }

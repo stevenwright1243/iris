@@ -955,6 +955,30 @@ export interface PictureActiveMonitor {
   monitor: ActiveMonitor;
 }
 
+// Routes for programs on this PC (contract/README.md), on the PC-local
+// listener (127.0.0.1) only. Plain objects, untagged: each route has one
+// shape each way.
+
+/**
+ * `GET /pc/active-monitor`'s answer (`pc/active-monitor.json`), and
+ * `POST /pc/active-monitor`'s body (`pc/set-active-monitor.json`): the
+ * active monitor now, or the one asked for.
+ */
+export interface PcActiveMonitor {
+  monitor: ActiveMonitor;
+}
+
+/**
+ * `POST /pc/active-monitor`'s answer: the active monitor after the switch,
+ * the same switch as the picture's and the home grid's
+ * (`pc/active-monitor-changed.json`). When it couldn't switch, `problem` is
+ * the notice the user was shown (`pc/active-monitor-failed.json`); asking
+ * for the one active already changes nothing and has none.
+ */
+export type PcActiveMonitorSwitched =
+  | { monitor: ActiveMonitor; changed: true }
+  | { monitor: ActiveMonitor; changed: false; problem?: string };
+
 /** The LG's two resolutions, by name, with their sizes. */
 export const LG_MODES = {
   '4k': { width: 3840, height: 2160, refreshRate: 165 },
